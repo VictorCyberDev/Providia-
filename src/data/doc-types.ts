@@ -13,6 +13,7 @@ export const DOC_TYPES: Record<string, { label: string; sensitive?: boolean; why
   "proof-of-funds": { label: "Proof of funds", sensitive: true, why: "Some visas need it. Never share bank logins.", vault: true },
   "admission-letter": { label: "Admission letter", why: "Some awards need an offer first.", vault: true },
   "research-proposal": { label: "Research proposal", why: "Common for PhD funding.", vault: true },
+  "state-of-origin": { label: "Certificate of state of origin", why: "State bursaries use it to confirm who is eligible.", vault: true },
 };
 
 export const docLabel = (k: string) => DOC_TYPES[k]?.label ?? k;

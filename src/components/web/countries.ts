@@ -1,0 +1,110 @@
+/**
+ * Country helpers for the public web (hubs, landing chips, pricing currency).
+ * Pure functions: safe on the server and the client.
+ */
+import { countryName, getOpportunities } from "@/data";
+
+/** Countries shown as "Browse by country" chips (LandingDesktop board order). */
+export const BROWSE_COUNTRIES = ["NG", "GH", "KE", "ZA", "IN", "GB", "US", "CA", "DE", "AU", "CN"] as const;
+
+/** "United Kingdom" → "united-kingdom". */
+export function countrySlug(code: string): string {
+  return countryName(code)
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/&/g, "and")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+/** Every country a hub can exist for: browse chips + any host/eligible country in the data. */
+export function hubCountries(): string[] {
+  const set = new Set<string>(BROWSE_COUNTRIES);
+  for (const o of getOpportunities()) {
+    if (o.trust === "warning") continue;
+    if (/^[A-Z]{2}$/.test(o.country) && o.country !== "XX") set.add(o.country);
+    if (Array.isArray(o.eligibility.countries)) o.eligibility.countries.forEach((c) => set.add(c));
+  }
+  return [...set];
+}
+
+export function codeFromSlug(slug: string): string | null {
+  const s = slug.toLowerCase();
+  return hubCountries().find((c) => countrySlug(c) === s) ?? null;
+}
+
+const DEMONYM: Record<string, string> = {
+  NG: "Nigerian",
+  GH: "Ghanaian",
+  KE: "Kenyan",
+  ZA: "South African",
+  IN: "Indian",
+  GB: "UK",
+  US: "US",
+  CA: "Canadian",
+  DE: "German",
+  AU: "Australian",
+  CN: "Chinese",
+  EG: "Egyptian",
+  RW: "Rwandan",
+  UG: "Ugandan",
+  TZ: "Tanzanian",
+  ET: "Ethiopian",
+  SN: "Senegalese",
+  CM: "Cameroonian",
+};
+
+export function demonym(code: string): string {
+  return DEMONYM[code] ?? countryName(code);
+}
+
+/** Countries whose name reads better with "the" ("Scholarships in the United Kingdom"). */
+export function countryInName(code: string): string {
+  const name = countryName(code);
+  return ["GB", "US", "AE", "NL", "PH", "CZ"].includes(code) ? `the ${name}` : name;
+}
+
+/* ---------- Currency (Pricing: currency label from detected country) ---------- */
+
+const CURRENCY: Record<string, string> = {
+  NG: "NGN",
+  GH: "GHS",
+  KE: "KES",
+  ZA: "ZAR",
+  EG: "EGP",
+  UG: "UGX",
+  TZ: "TZS",
+  RW: "RWF",
+  ET: "ETB",
+  IN: "INR",
+  GB: "GBP",
+  US: "USD",
+  CA: "CAD",
+  AU: "AUD",
+  CN: "CNY",
+  CH: "CHF",
+};
+const EURO = new Set(["DE", "FR", "IT", "ES", "NL", "BE", "AT", "IE", "PT", "FI", "GR", "LU", "SK", "SI", "EE", "LV", "LT", "MT", "CY", "HR"]);
+
+export function currencyFor(code: string): string {
+  if (EURO.has(code)) return "EUR";
+  return CURRENCY[code] ?? "USD";
+}
+
+export function currencySymbol(currency: string): string {
+  try {
+    const parts = new Intl.NumberFormat("en", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).formatToParts(0);
+    return parts.find((p) => p.type === "currency")?.value ?? currency;
+  } catch {
+    return currency;
+  }
+}
+
+/* ---------- Consent regions ---------- */
+
+/** EEA + UK + Switzerland → IAB TCF variant of the cookie banner (Cookies board 11.3). */
+export const TCF_COUNTRIES = new Set([
+  "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",
+  "IS", "LI", "NO", "GB", "CH",
+]);

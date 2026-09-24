@@ -1,0 +1,59 @@
+"use client";
+import { motion, useScroll, useTransform } from "framer-motion";
+import { ArrowRight, Sparkles } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { useCalmMotion } from "@/lib/motion";
+import { ArticleScreen, HomeScreen } from "./Phones";
+
+/**
+ * Hero (LandingDesktop board, note n3): one primary action + Log in, no invented
+ * stats. Phone mockups are HTML/CSS with parallax — back phone 0.85×, front 1.1×
+ * scroll speed; off under reduced motion.
+ */
+export function Hero() {
+  const calm = useCalmMotion();
+  const { scrollY } = useScroll();
+  // Speed factor s ⇒ element moves (1 - s) × scroll relative to the page.
+  const backY = useTransform(scrollY, [0, 800], [0, 800 * 0.15]);
+  const frontY = useTransform(scrollY, [0, 800], [0, -800 * 0.1]);
+
+  return (
+    <section className="mx-auto grid max-w-[1440px] items-center gap-10 px-5 pb-8 pt-6 sm:pt-10 lg:grid-cols-[1.1fr_1fr] lg:px-[120px] lg:pb-[60px] lg:pt-[90px]">
+      <div className="flex flex-col items-start gap-5 lg:gap-7">
+        <span className="inline-flex h-8 items-center gap-[5px] whitespace-nowrap rounded-full bg-accent-soft px-3 text-[13px] font-semibold text-accent-soft-ink">
+          <Sparkles aria-hidden strokeWidth={1.8} className="size-3.5" />
+          Free for students · built for Nigeria first
+        </span>
+        <h1 className="text-[44px] font-[760] leading-[46px] tracking-[-0.05em] sm:text-[64px] sm:leading-[64px] lg:text-[84px] lg:leading-[84px] lg:tracking-[-0.055em]">
+          Scholarships that fit you. Help to win them.
+        </h1>
+        <p className="max-w-[560px] text-[17px] leading-[26px] text-ink-2 lg:text-[22px] lg:leading-8">
+          Providia finds opportunities you actually qualify for, keeps your documents safe, and helps you write applications in your own voice.
+        </p>
+        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+          <Button href="/signup" iconRight={<ArrowRight aria-hidden />} className="h-[58px] w-full sm:w-auto">
+            Get started
+          </Button>
+          <Button href="/login" variant="secondary" className="hidden h-[58px] sm:inline-flex">
+            Log in
+          </Button>
+        </div>
+        <span className="text-[14px] text-ink-3">No card needed · We never ask for application fees</span>
+      </div>
+
+      <div className="relative mx-auto h-[470px] w-full max-w-[560px] lg:h-[640px]">
+        <div aria-hidden className="pv-glow absolute left-1/2 top-[20px] size-[420px] -translate-x-1/2 rounded-full lg:left-[40px] lg:top-[40px] lg:size-[520px] lg:translate-x-0" />
+        <motion.div style={calm ? undefined : { y: backY }} className="absolute left-[calc(50%-165px)] top-[40px] scale-[0.82] origin-top-left lg:left-[60px] lg:top-[70px] lg:scale-100">
+          <div className="-rotate-[4deg]">
+            <HomeScreen />
+          </div>
+        </motion.div>
+        <motion.div style={calm ? undefined : { y: frontY }} className="absolute left-[calc(50%-35px)] top-[10px] scale-[0.82] origin-top-left lg:left-[290px] lg:top-[20px] lg:scale-100">
+          <div className="rotate-[3deg]">
+            <ArticleScreen />
+          </div>
+        </motion.div>
+      </div>
+    </section>
+  );
+}

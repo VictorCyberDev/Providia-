@@ -1,0 +1,137 @@
+"use client";
+import Link from "next/link";
+import { useId, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { ChevronDown } from "lucide-react";
+import { Segmented } from "@/components/ui/Segmented";
+import { Switch } from "@/components/ui/Switch";
+import { cn } from "@/lib/cn";
+import { useCalmMotion } from "@/lib/motion";
+import type { Level } from "@/lib/store";
+import { CheckRow } from "./AuthPage";
+import type { OptionalChoices } from "./signupDraft";
+
+export const LEVELS: Array<{ value: Level; label: string }> = [
+  { value: "secondary", label: "Secondary" },
+  { value: "undergraduate", label: "Undergraduate" },
+  { value: "postgraduate", label: "Postgraduate" },
+];
+
+export function LevelPicker({ value, onChange }: { value: Level | ""; onChange: (v: Level) => void }) {
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 text-sm font-[560] text-ink-2">Education level</legend>
+      <Segmented<Level | "">
+        label="Education level"
+        value={value}
+        onChange={(v) => v && onChange(v)}
+        options={LEVELS}
+        className="flex w-full [&>button]:h-11 [&>button]:px-2 [&>button]:text-[14px]"
+      />
+    </fieldset>
+  );
+}
+
+const OPTIONAL: Array<{ key: keyof OptionalChoices; label: string; desc: string }> = [
+  { key: "personalise", label: "Personalise my matches", desc: "Use my level, course and results to rank opportunities." },
+  { key: "aiProfile", label: "Let AI read my profile to draft applications", desc: "Only when you start a draft, and only the fields you pick." },
+  { key: "anonImprove", label: "Help improve Providia with anonymised data", desc: "No names, no documents." },
+  { key: "reminders", label: "Deadline reminders", desc: "In-app and push. Email digest is separate." },
+];
+
+/** 18+ and Terms (required), then the optional choices — collapsed, all off, never blocking the button (n9). */
+export function RequiredChecks({
+  isAdult,
+  onAdult,
+  terms,
+  onTerms,
+  termsError,
+}: {
+  isAdult: boolean;
+  onAdult: (v: boolean) => void;
+  terms: boolean;
+  onTerms: (v: boolean) => void;
+  termsError?: boolean;
+}) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-4">
+      <CheckRow id={`${id}-adult`} checked={isAdult} onChange={onAdult} hint="Under 18? Untick this and we’ll set up a simpler, safer account with a guardian step.">
+        I am 18 or older
+      </CheckRow>
+      <CheckRow
+        id={`${id}-terms`}
+        checked={terms}
+        onChange={onTerms}
+        invalid={termsError}
+        hint="Required. We use your IP address once to detect your country, then discard it."
+      >
+        I agree to the{" "}
+        <Link href="/terms" target="_blank" className="font-semibold text-accent-soft-ink underline underline-offset-2">
+          Terms
+        </Link>{" "}
+        and{" "}
+        <Link href="/privacy" target="_blank" className="font-semibold text-accent-soft-ink underline underline-offset-2">
+          Privacy Policy
+        </Link>
+      </CheckRow>
+      {termsError && (
+        <p role="alert" className="rounded-sm bg-danger-soft px-3 py-2.5 text-[13px] leading-[18px] text-danger">
+          Please agree to the Terms and Privacy Policy to continue. Your other choices are optional.
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function OptionalChoicesBox({ value, onChange, isAdult }: { value: OptionalChoices; onChange: (v: OptionalChoices) => void; isAdult: boolean }) {
+  const [open, setOpen] = useState(false);
+  const calm = useCalmMotion();
+  const id = useId();
+  const count = Object.values(value).filter(Boolean).length;
+  return (
+    <div className="rounded-[18px] bg-surface px-1 shadow-[inset_0_0_0_1px_var(--pv-line)]">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((o) => !o)}
+        className="flex min-h-14 w-full items-center gap-3 rounded-[16px] px-3 text-left"
+        data-testid="optional-choices"
+      >
+        <span className="flex-1">
+          <span className="block text-[15px] font-[650] text-ink">Optional choices</span>
+          <span className="block text-[13px] text-ink-3">{count ? `${count} on · ` : "All off · "}Change anytime in Me › Privacy</span>
+        </span>
+        <ChevronDown aria-hidden className={cn("size-5 text-ink-3 transition-transform duration-200", open && "rotate-180")} strokeWidth={1.8} />
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            id={id}
+            initial={calm ? { opacity: 0 } : { opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: calm ? 0.1 : 0.22 }}
+            className="[&>*]:hairline-t"
+          >
+            {OPTIONAL.map((o) => {
+              const locked = o.key === "aiProfile" && !isAdult;
+              return (
+                <Switch
+                  key={o.key}
+                  className="px-3"
+                  label={o.label}
+                  description={locked ? "Unlocks after a parent or guardian approves your account." : o.desc}
+                  checked={locked ? false : value[o.key]}
+                  disabled={locked}
+                  onChange={(v) => onChange({ ...value, [o.key]: v })}
+                />
+              );
+            })}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

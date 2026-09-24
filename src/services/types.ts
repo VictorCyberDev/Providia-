@@ -13,12 +13,63 @@ export interface SessionUser {
   method: "email" | "google";
 }
 
+export type AccountMethod = "none" | "email" | "google";
+export type CodePurpose = "signup" | "new-device" | "reset" | "login";
+
+/** Snapshot of the email-code limits for one address (60s resend, 5/day, 10-min expiry, 5 tries → 15-min pause). */
+export interface CodeState {
+  email: string;
+  purpose: CodePurpose;
+  /** When the latest code stops working (only the latest code works). */
+  expiresAt: number;
+  /** Earliest time another code can be requested. */
+  resendAt: number;
+  sentToday: number;
+  remainingToday: number;
+  triesLeft: number;
+  /** New codes paused after too many wrong tries. */
+  pausedUntil: number | null;
+  /** Quota "queued": the code is reserved and will be sent around this time. */
+  etaAt: number | null;
+  delivery: "sent" | "slow" | "queued";
+}
+
+export type CodeRequestResult =
+  | { ok: true; state: CodeState }
+  | { ok: false; reason: "invalid" | "cooldown" | "daily-limit" | "paused" | "capped"; state: CodeState | null; retryAt: number | null };
+
+export type CodeVerifyResult =
+  | { ok: true; user: SessionUser }
+  | { ok: false; reason: "wrong" | "expired" | "too-many" | "no-code"; triesLeft: number; pausedUntil: number | null };
+
+/** A demo account record (lives in this browser only). Never holds the password itself. */
+export interface AccountRecord {
+  email: string;
+  fullName: string;
+  method: "email" | "google";
+  passwordHash: string | null;
+  googleLinked: boolean;
+  createdAt: number;
+  /** "Stay signed in" at last login. Off → the next login asks for a new-device code. */
+  staySignedIn: boolean;
+  sample?: boolean;
+}
+
 export interface AuthService {
-  /** Sends a 6-digit code BY EMAIL ONLY (never SMS/WhatsApp). */
-  requestEmailCode(email: string): Promise<{ ok: true; resendInSec: number } | { ok: false; reason: "quota" | "rate-limited" | "invalid" }>;
-  verifyEmailCode(email: string, code: string): Promise<{ ok: true; user: SessionUser } | { ok: false; reason: "wrong" | "expired" | "too-many" }>;
+  /** Which way this email signs in: no account, email+password, or Google only. */
+  lookup(email: string): Promise<AccountMethod>;
+  account(email: string): Promise<AccountRecord | null>;
+  /** Password is the default login. Codes are only for sign-up, new devices and resets. */
+  passwordLogin(email: string, password: string): Promise<{ ok: true; account: AccountRecord } | { ok: false; reason: "wrong" | "no-account" | "google-only" }>;
+  /** Sends a 6-digit code BY EMAIL ONLY (never SMS/WhatsApp). Honours the email-quota state. */
+  requestEmailCode(email: string, purpose: CodePurpose): Promise<CodeRequestResult>;
+  verifyEmailCode(email: string, code: string): Promise<CodeVerifyResult>;
+  /** Current limits for an email, without sending anything. */
+  codeState(email: string): CodeState | null;
   /** Demo: resolves with the account picked in the simulated chooser. */
   signInWithGoogle(account: { email: string; name: string }): Promise<SessionUser>;
+  /** Save (or update) an account record after sign-up, linking or a password change. */
+  saveAccount(rec: AccountRecord): Promise<void>;
   signOut(): Promise<void>;
 }
 
@@ -38,10 +89,43 @@ export interface AiStreamOptions {
   onToken: (chunk: string) => void;
 }
 
+/** Workspace: context for the personal-statement flow (AI asks 3 questions first). */
+export interface StatementContext {
+  firstName: string;
+  course: string;
+  /** Only the profile fields the user allowed ("Let AI read my profile"). Empty when not shared. */
+  level: string;
+  programme: string;
+  prompt?: string;
+  words: number;
+  answers: string[];
+}
+export type StatementRefine = "shorter" | "warmer" | "formal" | "opening" | "regenerate";
+export interface InterviewQuestion {
+  question: string;
+  chips: string[];
+}
+export interface LetterContext {
+  template: "academic" | "leadership" | "employer";
+  studentName: string;
+  refereeName: string;
+  programme: string;
+  /** The 6 guided answers, in order. */
+  answers: string[];
+}
+
 export interface AiService {
   /** Streams a suggestion. Output is ALWAYS labelled AI-generated in the UI. */
   draft(kind: "outline" | "opening" | "improve" | "shorten" | "brag-sheet" | "request-email", input: Record<string, string>, opts: AiStreamOptions): Promise<void>;
   ask(question: string, context: { opportunityId?: string }, opts: AiStreamOptions): Promise<void>;
+  /** The 3 personal questions asked before any statement draft (n22). */
+  interview(ctx: Omit<StatementContext, "answers">): InterviewQuestion[];
+  /** Streams a statement draft that quotes the user's own answers. */
+  statement(ctx: StatementContext, opts: AiStreamOptions): Promise<void>;
+  /** Streams one refine suggestion. The UI never applies it without an explicit tap. */
+  refine(mode: StatementRefine, ctx: StatementContext & { text: string }, opts: AiStreamOptions): Promise<void>;
+  /** Streams a recommendation-letter draft FOR THE REFEREE to edit and sign. */
+  letter(ctx: LetterContext, opts: AiStreamOptions): Promise<void>;
 }
 
 export interface StorageService {

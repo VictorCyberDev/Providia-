@@ -1,5 +1,8 @@
-import { PageHeader } from "@/components/ui/PageHeader";
+import type { Metadata } from "next";
+import { HomeView } from "@/components/home/HomeView";
+
+export const metadata: Metadata = { title: "Home" };
 
 export default function HomePage() {
-  return <PageHeader title="Home" subtitle="Placeholder — built in milestone 6." />;
+  return <HomeView />;
 }

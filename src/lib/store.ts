@@ -89,6 +89,8 @@ export interface Draft {
   updatedAt: number;
   savedAt: number | null; // "Use this draft" saves; submission happens on the official portal
   feedback?: "up" | "down";
+  /** Optional (Workspace): the one-line reason after thumbs up/down (19.1). */
+  feedbackNote?: string;
 }
 
 export interface LetterDraft {
@@ -100,6 +102,13 @@ export interface LetterDraft {
   text: string;
   versions: Array<{ at: number; by: "you" | "referee" | "ai"; label: string; text: string }>;
   share: { link: string; expiresAt: number; canEdit: boolean; status: "not-opened" | "opened" | "signed"; revoked: boolean } | null;
+  /** Optional (Workspace): the application this letter is for. */
+  appId?: string;
+  createdAt?: number;
+  updatedAt?: number;
+  /** Optional (Workspace): where the builder was left (template → 6 questions → draft). */
+  stage?: "template" | "questions" | "draft";
+  step?: number;
 }
 
 export type AppStatus = "saved" | "in-progress" | "submitted" | "decision";
@@ -116,6 +125,8 @@ export interface Application {
   letterIds: string[];
   submittedAt: number | null;
   csat: number | null;
+  /** Optional (Workspace): requirement doc key → Vault doc id attached to this application. */
+  attachments?: Record<string, string>;
 }
 
 export interface VaultDoc {
@@ -127,6 +138,16 @@ export interface VaultDoc {
   addedAt: number;
   note?: string; // e.g. "auto-cropped", "front and back"
   usedIn: Array<{ appId: string; at: number }>;
+  /** Optional (Vault): a real file for this doc is stored in IndexedDB (seeded samples have none). */
+  hasFile?: boolean;
+}
+
+/** Optional (Vault): deletion and attachment events, kept on this device (n19: hard delete is logged). */
+export interface VaultLogEntry {
+  at: number;
+  action: "added" | "attached" | "detached" | "deleted" | "restored" | "hard-deleted";
+  doc: string; // document name
+  appId?: string;
 }
 
 export interface Notice {
@@ -154,6 +175,16 @@ export interface Device {
   current: boolean;
 }
 
+/** Me › Privacy › Raise a privacy complaint (Account workstream). */
+export interface PrivacyComplaint {
+  id: string; // PC-xxxx
+  at: number;
+  topic: string;
+  text: string;
+  status: "received" | "in-review" | "resolved";
+  dueAt: number;
+}
+
 export interface State {
   v: 2;
   user: User | null;
@@ -173,12 +204,18 @@ export interface State {
   settings: { theme: ThemePref; motion: MotionPref; haptics: boolean; dataSaver: boolean; textScale: 1 | 1.1 | 1.2 };
   plan: { tier: Plan; cycle: "monthly" | "yearly"; renewsAt: number | null; cancelAt: number | null; receipts: Array<{ id: string; at: number; amount: string; method: string }>; aiDraftsUsed: number };
   deletion: { requestedAt: number; graceEndsAt: number } | null;
-  feedback: { npsAskedAt: number | null };
+  feedback: { npsAskedAt: number | null; npsScore?: number | null };
   /** Demo controls (Admin): simulate email-quota states and maintenance. */
   admin: { emailQuota: EmailQuotaState; maintenance: boolean };
   /** Once per device. */
   seenColdOpen: boolean;
   recentSearches: string[];
+  /** Optional (Account workstream): privacy complaints raised from Me › Privacy. */
+  complaints?: PrivacyComplaint[];
+  /** Optional (Account workstream): the last "Download my data" export prepared. */
+  dataExport?: { scope: "all" | "profile"; readyAt: number } | null;
+  /** Optional (Vault workstream): document events on this device. */
+  vaultLog?: VaultLogEntry[];
 }
 
 const emptyConsent = (version: string): AccountConsent => ({ on: false, since: null, version });

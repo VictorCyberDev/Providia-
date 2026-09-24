@@ -1,0 +1,59 @@
+import { countryName } from "@/data";
+
+/** Currency per country. Prices stay [PRICE] placeholders until they're set (Pricing n28). */
+const CURRENCY: Record<string, { code: string; symbol: string }> = {
+  NG: { code: "NGN", symbol: "₦" },
+  GH: { code: "GHS", symbol: "GH₵" },
+  KE: { code: "KES", symbol: "KSh " },
+  ZA: { code: "ZAR", symbol: "R" },
+  UG: { code: "UGX", symbol: "USh " },
+  TZ: { code: "TZS", symbol: "TSh " },
+  RW: { code: "RWF", symbol: "FRw " },
+  CM: { code: "XAF", symbol: "FCFA " },
+  SN: { code: "XOF", symbol: "CFA " },
+  CI: { code: "XOF", symbol: "CFA " },
+  BJ: { code: "XOF", symbol: "CFA " },
+  TG: { code: "XOF", symbol: "CFA " },
+  EG: { code: "EGP", symbol: "E£" },
+  ET: { code: "ETB", symbol: "Br " },
+  ZM: { code: "ZMW", symbol: "K" },
+  ZW: { code: "USD", symbol: "$" },
+  MW: { code: "MWK", symbol: "MK " },
+  BW: { code: "BWP", symbol: "P" },
+  NA: { code: "NAD", symbol: "N$" },
+  SL: { code: "SLE", symbol: "Le " },
+  LR: { code: "LRD", symbol: "L$" },
+  GM: { code: "GMD", symbol: "D" },
+  GB: { code: "GBP", symbol: "£" },
+  US: { code: "USD", symbol: "$" },
+  CA: { code: "CAD", symbol: "CA$" },
+  IN: { code: "INR", symbol: "₹" },
+  DE: { code: "EUR", symbol: "€" },
+  FR: { code: "EUR", symbol: "€" },
+};
+
+export function currencyFor(country: string) {
+  const c = CURRENCY[country] ?? { code: "USD", symbol: "$" };
+  const known = Boolean(CURRENCY[country]);
+  return {
+    ...c,
+    price: `${c.symbol}[PRICE]`,
+    zero: `${c.symbol.trim()}0`,
+    /** "Prices in NGN for Nigeria." */
+    note: known ? `Prices in ${c.code} for ${countryName(country)}.` : "Prices in USD. Local pricing arrives for your country later.",
+  };
+}
+
+export const CARD_LAST4 = "4821";
+export const RECEIPT_ID = "PV-2026-000412";
+
+export type PayMethod = "card" | "bank" | "momo" | "ussd";
+export const PAY_METHODS: Array<{ id: PayMethod; title: string; sub: string; receipt: string }> = [
+  { id: "card", title: "Card", sub: "Verve, Mastercard, Visa", receipt: `Card •••• ${CARD_LAST4}` },
+  { id: "bank", title: "Bank transfer", sub: "We give you an account number to pay into", receipt: "Bank transfer" },
+  { id: "momo", title: "Mobile money", sub: "Where available", receipt: "Mobile money" },
+  { id: "ussd", title: "USSD", sub: "Dial a code from any phone", receipt: "USSD" },
+];
+
+export const FREE_FEATURES = ["All matches and articles", "Vault up to 10 documents", "3 AI drafts a month", "Scam Shield"];
+export const PLUS_FEATURES = ["Unlimited AI drafts and refinements", "Recommendation letter builder", "Unlimited Vault", "Priority deadline Routines"];
