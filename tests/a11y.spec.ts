@@ -19,7 +19,7 @@ async function audit(page: Page, label: string) {
 
 const PUBLIC = ["/", "/signup", "/login", "/check", "/s/delta-futures-engineering-2026", "/privacy", "/offline", "/this-page-does-not-exist"];
 const APP = ["/app", "/app/explore", "/app/applications/app_delta", "/app/vault", "/app/me"];
-const ADMIN_SYSTEM = ["/admin", "/admin/ops", "/forbidden", "/session-expired", "/maintenance", "/too-many-attempts", "/payment-failed"];
+const ADMIN_SYSTEM = ["/admin", "/admin/ops", "/admin/letterheads", "/forbidden", "/session-expired", "/maintenance", "/too-many-attempts", "/payment-failed"];
 
 test.describe("a11y: public", () => {
   for (const path of PUBLIC) {

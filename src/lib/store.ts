@@ -10,6 +10,7 @@
  *   - account.consents: the PERSON layer (sign-up choices, Me › Privacy)
  */
 import { useCallback, useSyncExternalStore } from "react";
+import type { Letterhead } from "@/data/letterheads";
 
 export type ThemePref = "system" | "light" | "dark";
 export type MotionPref = "system" | "reduce";
@@ -93,8 +94,7 @@ export interface Draft {
   feedbackNote?: string;
 }
 
-/** Letter layout details (formal letter: sender institution block, recipient block). */
-export interface LetterDetails {
+/** Letter layout details (formal letter: sender institution block, recipient block). */export interface LetterDetails {
   inUniversity: boolean;
   /** The student's (and usually the referee's) university, or the referee's school/organisation. */
   university: string;
@@ -105,6 +105,8 @@ export interface LetterDetails {
   recipientAddress: string;
   /** Leave the top of the page blank so the referee prints on their own official letterhead paper. */
   blankLetterhead: boolean;
+  /** The official letterhead from the library (src/data/letterheads.ts or admin-added). */
+  letterheadId?: string;
 }
 
 export interface LetterDraft {
@@ -232,6 +234,10 @@ export interface State {
   dataExport?: { scope: "all" | "profile"; readyAt: number } | null;
   /** Optional (Vault workstream): document events on this device. */
   vaultLog?: VaultLogEntry[];
+  /** Optional (Letters): letterheads added by the team in /admin/letterheads (demo: this browser). */
+  letterheads?: Letterhead[];
+  /** Optional (Letters): universities students asked for that aren't in the library yet. */
+  letterheadRequests?: Array<{ id: string; name: string; at: number; count: number }>;
 }
 
 const emptyConsent = (version: string): AccountConsent => ({ on: false, since: null, version });

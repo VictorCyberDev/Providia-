@@ -5,6 +5,7 @@ import { demoDb } from "./demo/db";
 import { demoAi } from "./demo/ai";
 import { demoStorage } from "./demo/storage";
 import { demoGeo } from "./demo/geo";
+import { demoLetterheads } from "./demo/letterheads";
 
 /**
  * Service registry. Phase 2: branch on env (e.g. process.env.AUTH_PROVIDER)
@@ -17,6 +18,7 @@ export const services: Services = {
   ai: demoAi,
   storage: demoStorage,
   geo: demoGeo,
+  letterheads: demoLetterheads,
 };
 
 export type { Services } from "./types";

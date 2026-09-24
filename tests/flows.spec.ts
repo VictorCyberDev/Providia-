@@ -133,16 +133,20 @@ test.describe("journeys", () => {
 test.describe("letters", () => {
   test.describe.configure({ timeout: 120_000 });
 
-  test("letter asks for university and recipient, then lays out a formal letter", async ({ page }) => {
+  async function toDetails(page: Page) {
     await page.goto("/demo?seed=chidera-plus");
     await page.waitForSelector("[data-ready]", { timeout: 20_000 });
     await page.goto("/app/letters/new?app=app_delta");
     await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("heading", { name: "Put it on official letterhead" })).toBeVisible();
+  }
 
-    await expect(page.getByRole("heading", { name: "Make it a proper letter" })).toBeVisible();
+  test("student picks their university and the letter is set on its official letterhead", async ({ page }) => {
+    await toDetails(page);
     await expect(page.getByRole("radio", { name: "At university" })).toHaveAttribute("aria-checked", "true");
-    await page.getByLabel("Your university").fill("Sample State University");
-    await page.getByLabel("Its address (optional)").fill("PMB 1234\nSample City");
+    await page.getByLabel("Your university").fill("sample st");
+    await page.getByRole("listbox").getByRole("button", { name: /Sample State University/ }).click();
+    await expect(page.getByTestId("letterhead-picked")).toContainText("Official letterhead");
     await expect(page.getByLabel("School or scholarship you’re applying to")).toHaveValue(/Delta Futures/);
     await page.getByLabel("Their address (optional)").fill("12 Sample Road, Sample City");
     await page.getByRole("button", { name: "Continue" }).click();
@@ -156,14 +160,42 @@ test.describe("letters", () => {
     }
 
     const doc = page.locator("article.pv-paper").first();
-    await expect(doc.getByText("Sample State University")).toBeVisible();
-    await expect(doc.getByText("PMB 1234 · Sample City")).toBeVisible();
+    await expect(doc.locator('[data-letterhead="lh-sample-state"]')).toBeVisible();
+    await expect(doc.getByText("Knowledge, Service, Integrity")).toBeVisible();
     await expect(doc.getByText(/Re: Letter of recommendation for Chidera/)).toBeVisible();
     await expect(page.locator("#pv-letter")).toHaveValue(/Dear Members of the Delta Futures/, { timeout: 30_000 });
-    await expect(page.getByText(/not your university’s logo or crest/)).toBeVisible();
+    await expect(page.getByText(/Set on the official Sample State University letterhead/)).toBeVisible();
 
-    const s = await readStore<{ letters: Array<{ details?: { university: string; recipientAddress: string } }> }>(page);
-    expect(s.letters[0]?.details?.university).toBe("Sample State University");
+    const s = await readStore<{ letters: Array<{ details?: { letterheadId?: string; recipientAddress: string } }> }>(page);
+    expect(s.letters[0]?.details?.letterheadId).toBe("lh-sample-state");
     expect(s.letters[0]?.details?.recipientAddress).toBe("12 Sample Road, Sample City");
+  });
+
+  test("an unknown university can be requested, then added by admin and picked", async ({ page }) => {
+    await toDetails(page);
+    await page.getByLabel("Your university").fill("Obsidian Hills University");
+    await page.getByRole("button", { name: "Ask us to add it" }).click();
+
+    await page.goto("/admin/letterheads");
+    const req = page.locator("#requests");
+    await expect(req.getByText("Obsidian Hills University")).toBeVisible();
+    await req.getByRole("button", { name: "Add" }).click();
+    await expect(page.getByLabel("Institution name")).toHaveValue("Obsidian Hills University");
+    await page.getByLabel("Address").fill("PMB 9\nObsidian Hills");
+    await page.getByLabel("Source").fill("Registry office (test)");
+    await page.getByRole("button", { name: "Save to library" }).click();
+    await expect(page.locator("#library").getByText("Obsidian Hills University")).toBeVisible();
+    await expect(req.getByText("No requests yet.")).toBeVisible();
+
+    await page.goto("/app/letters/new?app=app_delta");
+    await page.getByRole("button", { name: "Continue" }).click();
+    // The typed name is matched to the new letterhead automatically; otherwise pick it from the list.
+    const picked = page.getByTestId("letterhead-picked");
+    await expect(picked.or(page.getByLabel("Your university"))).toBeVisible();
+    if (!(await picked.isVisible())) {
+      await page.getByLabel("Your university").fill("Obsidian");
+      await page.getByRole("listbox").getByRole("button", { name: /Obsidian Hills University/ }).click();
+    }
+    await expect(page.getByTestId("letterhead-picked")).toContainText("Obsidian Hills University");
   });
 });

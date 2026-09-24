@@ -321,7 +321,7 @@ function DraftStep({ letter, back, programme, studentName, helperInput }: { lett
           </div>
         )}
 
-        <div className="rounded-lg bg-surface shadow-1 focus-within:shadow-[0_0_0_2px_var(--pv-accent)]">
+        <div className="pv-paper overflow-hidden rounded-lg shadow-1 focus-within:shadow-[0_0_0_2px_var(--pv-accent)]">
           <div className="flex items-center justify-between gap-2 px-[18px] pt-3.5 sm:px-8">
             <AiLabel />
             <SampleTag />
@@ -350,7 +350,7 @@ function DraftStep({ letter, back, programme, studentName, helperInput }: { lett
         </div>
         <p className="-mt-2 px-1 text-[13px] leading-5 text-ink-3">Keep the [bracketed] parts for your referee — those are theirs to write.</p>
 
-        <LetterheadCue />
+        <LetterheadCue details={letter.details} />
 
         <Cue tone="warning" icon={<AlertTriangle aria-hidden />}>
           Your referee must review and personally approve this letter. <b>Don’t sign on their behalf.</b>

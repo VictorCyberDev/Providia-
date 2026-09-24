@@ -1,21 +1,42 @@
 "use client";
-import { useState, type ReactNode } from "react";
-import { Building2, GraduationCap, Stamp } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { BadgeCheck, Building2, GraduationCap, Plus, Stamp } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { SampleTag } from "@/components/ui/Badge";
 import { TextArea, TextField } from "@/components/ui/Field";
 import { Switch } from "@/components/ui/Switch";
+import { toast } from "@/components/ui/Toast";
 import { Cue, SubHeader } from "@/components/workspace/ui";
+import { findLetterhead, searchLetterheads, type Letterhead } from "@/data/letterheads";
+import { countryName } from "@/data";
 import { cn } from "@/lib/cn";
 import { haptic } from "@/lib/haptics";
+import { requestLetterhead, useLetterheads } from "@/lib/letterheads";
 import type { LetterDetails, LetterDraft } from "@/lib/store";
+import { Crest, OfficialLetterhead } from "./Letterhead";
 import { defaultDetails, splitLines, updateLetter } from "./model";
 
-/* ---------------- Letter details: university, recipient and addresses ---------------- */
+/* ---------------- Letter details: university (official letterhead), recipient and addresses ---------------- */
 
 export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: { provider: string; title: string } | null; back: string }) {
-  const [d, setD] = useState<LetterDetails>(() => defaultDetails(letter, opp));
+  const library = useLetterheads();
+  const [d, setD] = useState<LetterDetails>(() => {
+    const init = defaultDetails(letter, opp);
+    const hit = init.letterheadId ? library.find((l) => l.id === init.letterheadId) : findLetterhead(library, init.university);
+    return hit ? { ...init, letterheadId: hit.id, university: hit.institution } : init;
+  });
+  const [focused, setFocused] = useState(false);
   const set = (patch: Partial<LetterDetails>) => setD((x) => ({ ...x, ...patch }));
+  const lh = d.letterheadId ? library.find((l) => l.id === d.letterheadId) : undefined;
+  const matches = useMemo(() => (lh ? [] : searchLetterheads(library, d.university)), [library, d.university, lh]);
+  const notFound = !lh && d.university.trim().length >= 3 && matches.length === 0;
   const canNext = d.recipient.trim().length > 1 && (!d.inUniversity || d.university.trim().length > 1);
+
+  const pick = (l: Letterhead) => {
+    haptic("select");
+    set({ letterheadId: l.id, university: l.institution, universityAddress: l.addressLines.join("\n"), blankLetterhead: false });
+    setFocused(false);
+  };
 
   const save = (stage: LetterDraft["stage"]) =>
     updateLetter(letter.id, (l) => ({
@@ -27,6 +48,7 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
         universityAddress: d.universityAddress.trim(),
         recipient: d.recipient.trim(),
         recipientAddress: d.recipientAddress.trim(),
+        blankLetterhead: lh ? false : d.blankLetterhead,
       },
       stage,
       step: stage === "questions" ? (l.step ?? 0) : l.step,
@@ -52,8 +74,8 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
         }}
       >
         <div>
-          <h2 className="text-[28px] font-[720] leading-[33px] tracking-[-0.03em] text-ink">Make it a proper letter</h2>
-          <p className="mt-2 text-[16px] leading-[23px] text-ink-3">We lay it out like a formal letter: your referee’s institution at the top, then the date and who it’s addressed to.</p>
+          <h2 className="text-[28px] font-[720] leading-[33px] tracking-[-0.03em] text-ink">Put it on official letterhead</h2>
+          <p className="mt-2 text-[16px] leading-[23px] text-ink-3">Pick your university and we set the letter on its official letterhead, ready for your referee to sign.</p>
         </div>
 
         <section className="flex flex-col gap-4" aria-labelledby="from-h">
@@ -81,27 +103,90 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
               </button>
             ))}
           </div>
+
+          {lh ? (
+            <div className="flex flex-col gap-3">
+              <span className="text-[15px] font-semibold text-ink">{d.inUniversity ? "Your university" : "Your referee’s school or organisation"}</span>
+              <div className="flex items-center gap-3 rounded-md bg-surface p-3.5 shadow-1" data-testid="letterhead-picked">
+                <Crest crest={lh.crest} primary={lh.colors.primary} accent={lh.colors.accent} size={40} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-semibold text-ink">{lh.institution}</span>
+                  <span className="flex items-center gap-1.5 text-[13px] text-accent-soft-ink">
+                    <BadgeCheck aria-hidden className="size-3.5" strokeWidth={2} /> Official letterhead
+                    {lh.sample && <SampleTag className="ml-1" />}
+                  </span>
+                </span>
+                <Button variant="ghost" size="sm" onClick={() => set({ letterheadId: undefined, university: "", universityAddress: "" })}>
+                  Change
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="relative">
+              <TextField
+                label={d.inUniversity ? "Your university" : "Your referee’s school or organisation (optional)"}
+                value={d.university}
+                onChange={(e) => (set({ university: e.target.value, letterheadId: undefined }), setFocused(true))}
+                onFocus={() => setFocused(true)}
+                placeholder={d.inUniversity ? "Start typing, e.g. Sample State" : "e.g. Sample Secondary School"}
+                autoComplete="off"
+                role="combobox"
+                aria-expanded={focused && matches.length > 0}
+                aria-controls="lh-options"
+                aria-autocomplete="list"
+              />
+              {focused && matches.length > 0 && (
+                <ul id="lh-options" role="listbox" aria-label="Universities with official letterheads" className="mt-2 overflow-hidden rounded-md bg-surface shadow-2">
+                  {matches.map((m, i) => (
+                    <li key={m.id} role="option" aria-selected={false} className={cn(i > 0 && "border-t border-line")}>
+                      <button type="button" onClick={() => pick(m)} className="flex min-h-14 w-full items-center gap-3 px-3.5 py-2 text-left transition-colors duration-150 hover:bg-surface-2">
+                        <Crest crest={m.crest} primary={m.colors.primary} accent={m.colors.accent} size={32} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[15px] font-medium text-ink">{m.institution}</span>
+                          <span className="block text-[12px] text-ink-3">
+                            {countryName(m.country)} · Official letterhead{m.sample ? " · Sample" : ""}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {notFound && (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md bg-surface-2 px-3.5 py-2.5 text-[13px] leading-[18px] text-ink-2">
+                  <span>We don’t have this letterhead yet. We’ll use a typed heading for now.</span>
+                  <Button
+                    variant="text"
+                    size="sm"
+                    icon={<Plus />}
+                    onClick={() => {
+                      requestLetterhead(d.university);
+                      toast("Thanks. We’ll add its official letterhead.");
+                    }}
+                  >
+                    Ask us to add it
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
           <TextField
-            label={d.inUniversity ? "Your university" : "Your referee’s school or organisation (optional)"}
-            value={d.university}
-            onChange={(e) => set({ university: e.target.value })}
-            placeholder={d.inUniversity ? "e.g. Sample State University" : "e.g. Sample Secondary School"}
-            autoComplete="organization"
-          />
-          <TextField
-            label={d.inUniversity ? "Your referee’s department (optional)" : "Department or office (optional)"}
+            label={d.inUniversity ? "Your referee’s department" : "Department or office (optional)"}
             value={d.department}
             onChange={(e) => set({ department: e.target.value })}
             placeholder="e.g. Department of Electrical Engineering"
           />
-          <TextArea
-            label="Its address (optional)"
-            value={d.universityAddress}
-            onChange={(e) => set({ universityAddress: e.target.value })}
-            placeholder={"e.g. PMB 1234\nSample City, Sample State"}
-            hint="Copy it from the official website or a past letter. One line per row."
-            className="min-h-24"
-          />
+          {!lh && (
+            <TextArea
+              label="Its address (optional)"
+              value={d.universityAddress}
+              onChange={(e) => set({ universityAddress: e.target.value })}
+              placeholder={"e.g. PMB 1234\nSample City, Sample State"}
+              hint="One line per row."
+              className="min-h-24"
+            />
+          )}
         </section>
 
         <section className="flex flex-col gap-4" aria-labelledby="to-h">
@@ -118,20 +203,22 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
             label="Their address (optional)"
             value={d.recipientAddress}
             onChange={(e) => set({ recipientAddress: e.target.value })}
-            placeholder={"e.g. The Selection Committee\n12 Sample Road, Sample City"}
+            placeholder={"e.g. 12 Sample Road\nSample City"}
             hint="It’s usually on the official scholarship page."
             className="min-h-24"
           />
         </section>
 
-        <div className="overflow-hidden rounded-lg bg-surface shadow-1">
-          <Switch
-            checked={d.blankLetterhead}
-            onChange={(v) => set({ blankLetterhead: v })}
-            label="Leave space for official letterhead"
-            description="Your referee prints it on their institution’s letterhead paper, so we leave the top of the page blank."
-          />
-        </div>
+        {!lh && (
+          <div className="overflow-hidden rounded-lg bg-surface shadow-1">
+            <Switch
+              checked={d.blankLetterhead}
+              onChange={(v) => set({ blankLetterhead: v })}
+              label="Leave the top blank"
+              description="For printing on letterhead paper you already have."
+            />
+          </div>
+        )}
 
         <Button type="submit" block disabled={!canNext}>
           Continue
@@ -145,10 +232,7 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
 
 const fmtLetterDate = (at: number) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
-/**
- * Formal letter frame around the editable body: institution block (typed by the student, never a
- * copied logo or crest), date, recipient block and subject line. Used on screen and for printing.
- */
+/** The letter on paper: official letterhead (or a typed heading), date, recipient block and subject line. */
 export function LetterDocument({
   details,
   studentName,
@@ -162,18 +246,22 @@ export function LetterDocument({
   children: ReactNode;
   className?: string;
 }) {
+  const library = useLetterheads();
   const d = details;
+  const lh = d?.letterheadId ? library.find((l) => l.id === d.letterheadId) : undefined;
   const addr = d ? splitLines(d.universityAddress) : [];
   const toAddr = d ? splitLines(d.recipientAddress) : [];
   const hasHead = d && !d.blankLetterhead && (d.university || d.department || addr.length > 0);
 
   return (
     <article className={cn("pv-paper font-serif text-ink", className)}>
-      {d?.blankLetterhead ? (
+      {lh ? (
+        <OfficialLetterhead lh={lh} department={d?.department} />
+      ) : d?.blankLetterhead ? (
         <div className="pv-letterhead-space mb-8 grid h-24 place-items-center rounded-md border border-dashed border-line-strong text-center font-sans text-[13px] leading-5 text-ink-3 print:border-0 print:text-transparent">
           <span className="flex items-center gap-2">
             <Stamp aria-hidden className="size-4" strokeWidth={1.8} />
-            Your referee’s official letterhead goes here
+            Space for letterhead paper
           </span>
         </div>
       ) : hasHead ? (
@@ -208,10 +296,14 @@ export function LetterDocument({
   );
 }
 
-export function LetterheadCue() {
+export function LetterheadCue({ details }: { details?: LetterDetails }) {
+  const library = useLetterheads();
+  const lh = details?.letterheadId ? library.find((l) => l.id === details.letterheadId) : undefined;
   return (
-    <Cue tone="neutral" icon={<Stamp aria-hidden />}>
-      The top of the letter is typed text, not your university’s logo or crest. For an official look, your referee prints it on their own letterhead paper or pastes it into their institution’s template.
+    <Cue tone={lh ? "accent" : "neutral"} icon={lh ? <BadgeCheck aria-hidden /> : <Stamp aria-hidden />}>
+      {lh
+        ? `Set on the official ${lh.institution} letterhead. Export the PDF and give it to your referee to sign.`
+        : "We don’t have your university’s letterhead yet, so the heading is typed. Pick your university in Letter details when it’s added."}
     </Cue>
   );
 }

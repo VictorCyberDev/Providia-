@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
-import { BarChart3, FileText, Lock, Mail, ShieldAlert, Sparkles, SlidersHorizontal, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, FileText, Landmark, Lock, Mail, ShieldAlert, Sparkles, SlidersHorizontal, Users, type LucideIcon } from "lucide-react";
 import { Wordmark } from "@/components/ui/Logo";
 import { cn } from "@/lib/cn";
 
@@ -17,6 +17,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { href: "/admin#users", label: "Users", icon: Users },
   { href: "/admin#email", label: "Email & sign-in", icon: Mail },
   { href: "/admin/ops#content", label: "Content", icon: FileText },
+  { href: "/admin/letterheads", label: "Letterheads", icon: Landmark },
   { href: "/admin/ops#trust", label: "Trust & safety", icon: ShieldAlert },
   { href: "/admin/ops#privacy", label: "Privacy ops", icon: Lock },
   { href: "/admin#insights", label: "Insights", icon: Sparkles },

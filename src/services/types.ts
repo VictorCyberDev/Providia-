@@ -1,3 +1,5 @@
+import type { Letterhead } from "@/data/letterheads";
+
 /**
  * Integration boundaries. Every external dependency sits behind one of these
  * interfaces. Phase 1 ships only the demo implementations (src/services/demo);
@@ -142,6 +144,13 @@ export interface GeoService {
   country(): Promise<{ country: string | null; source: "ip" | "none" }>;
 }
 
+/** Official letterhead library. Demo: sample letterheads + ones added in /admin/letterheads (this browser). */
+export interface LetterheadService {
+  list(): Promise<Letterhead[]>;
+  /** A student asked for a university that isn't in the library yet. */
+  request(name: string): Promise<void>;
+}
+
 export interface Services {
   auth: AuthService;
   email: EmailService;
@@ -149,4 +158,5 @@ export interface Services {
   ai: AiService;
   storage: StorageService;
   geo: GeoService;
+  letterheads: LetterheadService;
 }
