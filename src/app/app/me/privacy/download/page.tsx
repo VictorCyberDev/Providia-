@@ -150,9 +150,9 @@ export default function DownloadPage() {
               checked={scope === "all"}
               onChange={() => setScope("all")}
               title="Everything"
-              sub={`JSON + list of your ${docCount} document${docCount === 1 ? "" : "s"} · about ${sizes.all}`}
+              sub={`JSON + list of your ${docCount} document${docCount === 1 ? "" : "s"} · ~${sizes.all}`}
             />
-            <RadioCard name="dl" checked={scope === "profile"} onChange={() => setScope("profile")} title="Profile and applications only" sub={`JSON · about ${sizes.profile}`} />
+            <RadioCard name="dl" checked={scope === "profile"} onChange={() => setScope("profile")} title="Profile and applications only" sub={`JSON · ~${sizes.profile}`} />
           </fieldset>
 
           {phase === "preparing" ? (

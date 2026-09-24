@@ -98,9 +98,8 @@ export default function SecurityPage() {
             <div key={d.id} className="flex min-h-16 items-center gap-3.5 px-4 py-2.5">
               <span className="grid size-9 shrink-0 place-items-center rounded-[11px] bg-surface-3 text-ink-2 [&_svg]:size-[18px]">{deviceIcon(d)}</span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[15px] font-medium text-ink">{d.name}</p>
+                <p className="text-[15px] font-medium text-ink">{d.name}</p>
                 <p className="text-[13px] leading-5 text-ink-3">
-                  {d.current ? "This device · " : ""}
                   {d.where} · {d.current ? "active now" : ago(d.lastActive)}
                 </p>
               </div>

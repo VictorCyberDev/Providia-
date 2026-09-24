@@ -66,12 +66,7 @@ export function ConsentList() {
             <Switch
               key={key}
               label={CONSENT_META[key].label}
-              description={
-                <>
-                  <span className="block text-ink-2">{status}</span>
-                  <span className="block">{CONSENT_META[key].description}</span>
-                </>
-              }
+              description={status}
               checked={c.on}
               onChange={(v) => toggle(key, v)}
             />

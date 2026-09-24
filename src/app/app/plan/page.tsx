@@ -60,7 +60,7 @@ function Compare() {
           <Features items={FREE_FEATURES} />
           <Badge className="mt-1 self-start">Your plan</Badge>
         </section>
-        <section aria-labelledby="plus" className="flex flex-col gap-2.5 rounded-lg bg-ink p-[18px] text-ink-inverse shadow-2">
+        <section aria-labelledby="plus" className="flex flex-col gap-2.5 rounded-lg bg-ink p-[18px] text-ink-inverse shadow-2 dark:bg-surface-2 dark:text-ink dark:shadow-[inset_0_0_0_1.5px_var(--pv-accent)]">
           <div className="flex items-baseline justify-between gap-3">
             <h2 id="plus" className="text-lg font-bold">
               Providia Plus
@@ -90,7 +90,7 @@ function Features({ items, inverse }: { items: string[]; inverse?: boolean }) {
     <ul className="flex flex-col gap-2">
       {items.map((f) => (
         <li key={f} className={cn("flex gap-2 text-sm leading-5", inverse ? "opacity-80" : "text-ink-2")}>
-          <Check aria-hidden className={cn("mt-px size-4 shrink-0", inverse ? "" : "text-accent")} strokeWidth={2.2} />
+          <Check aria-hidden className={cn("mt-px size-4 shrink-0", inverse ? "dark:text-accent" : "text-accent")} strokeWidth={2.2} />
           {f}
         </li>
       ))}

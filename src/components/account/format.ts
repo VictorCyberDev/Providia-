@@ -105,6 +105,7 @@ export const ACTION_LABEL: Record<string, string> = {
 
 /** "v1.2" → "Privacy Policy v1.2" etc. */
 export function versionLabel(layer: "cookie" | "account", key: string, version: string): string {
+  if (key === "terms" && version.startsWith("v")) return `Terms ${version}`;
   if (version.includes("·") || /[A-Za-z]{3,}/.test(version)) return version;
   if (layer === "cookie") return `Cookie Policy ${version}`;
   if (key === "documents") return `Consent card ${version}`;

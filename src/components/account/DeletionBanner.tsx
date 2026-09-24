@@ -27,9 +27,10 @@ export function DeletionBanner({ className }: { className?: string }) {
     <div role="status" className={cn("mb-5 flex flex-wrap items-center gap-3 rounded-lg bg-danger-soft px-4 py-3.5", className)}>
       <CalendarClock aria-hidden className="size-5 shrink-0 text-danger" strokeWidth={1.8} />
       <p className="min-w-0 flex-1 text-[15px] leading-5 text-ink">
-        <span className="font-semibold">Deletion scheduled.</span> Your account and data will be deleted on {fmtDay(deletion.graceEndsAt, country)}.
+        <span className="block font-semibold">Deletion scheduled for {fmtDay(deletion.graceEndsAt, country)}</span>
+        <span className="block text-ink-2">Your account and data stay until then.</span>
       </p>
-      <Button size="sm" variant="secondary" onClick={cancelDeletion}>
+      <Button size="sm" variant="secondary" onClick={cancelDeletion} className="max-sm:w-full">
         Cancel deletion
       </Button>
     </div>

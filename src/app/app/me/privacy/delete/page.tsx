@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CalendarClock, Download, Receipt, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -69,9 +70,9 @@ export default function DeleteAccountPage() {
             <Download aria-hidden className="size-[18px] shrink-0 text-ink-3" strokeWidth={1.8} />
             <span>
               {exported ? "You’ve prepared a copy of your data. " : "Download your data first if you want a copy. "}
-              <a href="/app/me/privacy/download" className="font-semibold text-accent-soft-ink underline underline-offset-2">
+              <Link href="/app/me/privacy/download" className="font-semibold text-accent-soft-ink underline underline-offset-2">
                 {exported ? "Download it again" : "Download my data"}
-              </a>
+              </Link>
             </span>
           </li>
           <li className="flex gap-2.5">

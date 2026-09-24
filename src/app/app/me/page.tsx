@@ -89,7 +89,7 @@ export default function MePage() {
               <ListRow
                 icon={<Cookie {...I} />}
                 title="Cookie settings"
-                subtitle="This device only · separate from your account consents"
+                subtitle="This device only"
                 onClick={() => openCookieSettings(router.push)}
               />
             </Group>
