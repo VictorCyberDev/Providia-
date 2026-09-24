@@ -52,8 +52,16 @@ export function oppFor(oppId: string): OppLite {
 export const TODAY = new Date(DEMO_TODAY + "T00:00:00Z");
 export const daysLeftOf = (deadline: string | null) => (deadline ? daysUntil(deadline, TODAY) : null);
 
-export const fmtDay = (ts: number) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(ts);
-export const fmtIsoDay = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(iso + "T00:00:00Z"));
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "24 Sep" (canvas style; en-GB would print "Sept"). */
+export const fmtDay = (ts: number) => {
+  const d = new Date(ts);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+};
+export const fmtIsoDay = (iso: string) => {
+  const d = new Date(iso + "T00:00:00Z");
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+};
 export const fmtTime = (ts: number) => new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "2-digit", hour12: true }).format(ts);
 
 export function whenLabel(ts: number): string {

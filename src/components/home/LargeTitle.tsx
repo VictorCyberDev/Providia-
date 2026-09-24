@@ -45,9 +45,9 @@ export function LargeTitle({
   return (
     <>
       {/* Phone nav bar */}
-      <div className="fixed inset-x-0 top-0 z-30 pt-safe lg:hidden">
-        <motion.div aria-hidden style={{ opacity: barBg }} className="glass hairline-b absolute inset-0" />
-        <div className="relative flex h-[52px] items-center gap-1 px-2">
+      <div className={cn("pointer-events-none sticky top-0 z-30 -mx-5 -mt-4 pt-safe sm:-mx-6 lg:hidden", !back && "-mb-[52px]")}>
+        <motion.div aria-hidden style={{ opacity: barBg }} className="hairline-b absolute inset-0 bg-[color-mix(in_srgb,var(--pv-bg)_90%,transparent)] backdrop-blur-[20px] backdrop-saturate-[1.6]" />
+        <div className="relative flex h-[52px] items-center gap-1 px-2 [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
           <div className="flex w-[88px] shrink-0 items-center">
             {back && (
               <Link
@@ -66,7 +66,7 @@ export function LargeTitle({
         </div>
       </div>
 
-      <header className={cn("mb-5 flex items-center justify-between gap-3", back ? "pt-11 lg:pt-0" : "pt-2 lg:pt-0", className)}>
+      <header className={cn("mb-5 flex items-center justify-between gap-3", back ? "pt-3 lg:pt-0" : "pt-2 lg:pt-0", className)}>
         <motion.div style={{ opacity: bigOpacity, scale: bigScale }} className="min-w-0 origin-left">
           {back && (
             <Link href={back} className="mb-3 hidden items-center gap-1 text-[15px] font-semibold text-accent-soft-ink hover:underline lg:inline-flex">

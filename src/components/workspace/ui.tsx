@@ -57,7 +57,7 @@ export function ReadinessRing({ pct, size = 72, stroke = 8, className, label = "
           style={{ transition: "stroke-dashoffset 600ms var(--pv-ease-emphasized)" }}
         />
       </svg>
-      <span aria-hidden className={cn("tabular absolute inset-0 grid place-items-center font-bold tracking-[-0.02em] text-ink", size >= 64 ? "text-[18px]" : "text-[13px]")}>
+      <span aria-hidden className={cn("tabular absolute inset-0 grid place-items-center font-bold tracking-[-0.02em] text-ink", size >= 64 ? "text-[18px]" : v >= 1 ? "text-[11.5px]" : "text-[13px]")}>
         {pct === null ? "–" : `${Math.round(v * 100)}%`}
       </span>
     </div>

@@ -3,11 +3,17 @@
  *  - Precache the app shell + /offline on install.
  *  - Navigations: network-first (3.5s timeout) → cached page → /offline.
  *  - /_next/static + icons: cache-first (immutable, hashed).
- *  - Saved opportunities: the page posts {type:"CACHE_URLS"} so /o/<slug> pages
- *    are stored in a dedicated cache and readable offline.
+ *  - Saved opportunities: SWRegister posts {type:"CACHE_URLS"} with the /app/s/<slug>
+ *    and /s/<slug> pages of saved scholarships; they live in a dedicated cache
+ *    that survives version bumps, so they stay readable offline.
+ *  - /offline is fully static; its JS/CSS chunks are precached too so it can
+ *    hydrate (and list saved items from localStorage) with no network.
+ *  - Updates: a new SW waits; the page shows "A new version is ready · Reload"
+ *    and posts {type:"SKIP_WAITING"} (see SWRegister). The very first install
+ *    activates immediately because there is no old worker to replace.
  *  - Web push: handler exists for Phase 2; Phase 1 never sends pushes.
  */
-const VERSION = "pv-v1";
+const VERSION = "pv-v2";
 const SHELL = `${VERSION}-shell`;
 const PAGES = `${VERSION}-pages`;
 const STATIC = `${VERSION}-static`;
@@ -15,12 +21,31 @@ const SAVED = `pv-saved`; // survives version bumps
 
 const PRECACHE = ["/offline", "/", "/app", "/app/explore", "/app/applications", "/app/vault", "/app/me", "/check", "/manifest.webmanifest", "/icons/icon-192.png", "/icon.svg"];
 
+/** Cache the hashed /_next/static assets a precached page needs to hydrate offline. */
+async function precacheAssetsOf(url) {
+  try {
+    const res = await fetch(new Request(url, { cache: "reload" }));
+    if (!res.ok) return;
+    const html = await res.text();
+    const assets = new Set();
+    const re = /["'(](\/_next\/static\/[^"'()\s>]+)/g;
+    let m;
+    while ((m = re.exec(html))) assets.add(m[1].replace(/\\u0026/g, "&"));
+    const cache = await caches.open(STATIC);
+    await Promise.all([...assets].map((a) => cache.add(a).catch(() => {})));
+  } catch {
+    /* offline during install — try again next install */
+  }
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(SHELL).then(async (cache) => {
       // Precache individually so one failure doesn't abort install.
       await Promise.all(PRECACHE.map((u) => cache.add(new Request(u, { cache: "reload" })).catch(() => {})));
-    }).then(() => self.skipWaiting()),
+      await precacheAssetsOf("/offline");
+    }),
+    // No skipWaiting() here: an updated worker waits until the page asks (update toast).
   );
 });
 
@@ -45,7 +70,7 @@ async function networkFirst(request) {
     }
     return res;
   } catch {
-    const cached = (await caches.match(request, { ignoreSearch: true })) || (await caches.match(new URL(request.url).pathname));
+    const cached = (await caches.match(request, { ignoreSearch: true })) || (await caches.match(new URL(request.url).pathname, { ignoreSearch: true }));
     if (cached) return cached;
     return (await caches.match("/offline")) || new Response("Offline", { status: 503, headers: { "Content-Type": "text/plain" } });
   }

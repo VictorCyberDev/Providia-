@@ -106,6 +106,7 @@ function Row({ item, onChange }: { item: EditorialItem; onChange: (next: Editori
           <>
             <Button
               size="sm"
+              variant={ready ? "primary" : "secondary"}
               disabled={!ready}
               aria-describedby={ready ? undefined : hintId}
               icon={<Check strokeWidth={2} aria-hidden />}

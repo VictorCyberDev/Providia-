@@ -89,7 +89,7 @@ export function Ops() {
         <EditorialQueue />
       </Panel>
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-4 2xl:grid-cols-2">
         <Panel title="Top content (30d)">
           <div className="-mx-5 overflow-x-auto px-5 sm:-mx-[22px] sm:px-[22px]">
             <table className="w-full min-w-[520px] text-left text-[14px]">
@@ -107,7 +107,7 @@ export function Ops() {
                     <th scope="row" className="py-3 pr-3 font-medium">{r.page}</th>
                     <td className="py-3 pr-3 text-right">{r.views.toLocaleString("en-GB")}</td>
                     <td className="py-3 pr-3 text-right">{r.taps === null ? <span aria-label="not applicable">—</span> : r.taps.toLocaleString("en-GB")}</td>
-                    <td className="py-3 text-right text-ink-3">[₦ amount]</td>
+                    <td className="whitespace-nowrap py-3 text-right text-ink-3">[₦ amount]</td>
                   </tr>
                 ))}
               </tbody>

@@ -80,7 +80,7 @@ export function Overview() {
         </div>
       )}
 
-      <section aria-label="Key numbers (sample)" className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
+      <section aria-label="Key numbers (sample)" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {KPIS.map((k) => (
           <div key={k.label} className="flex min-w-0 flex-col gap-1.5 rounded-[20px] bg-surface p-4 shadow-1 sm:p-5">
             <span className="text-[13px] font-[560] text-ink-3">{k.label}</span>
@@ -115,7 +115,7 @@ export function Overview() {
               const stepPct = Math.round((f.value / prev) * 100);
               const isDrop = f.label === "Profile complete";
               return (
-                <li key={f.label} className="grid grid-cols-[minmax(110px,30%)_minmax(0,1fr)] items-center gap-3 text-[14px] sm:grid-cols-[150px_minmax(0,1fr)_150px]">
+                <li key={f.label} className="grid grid-cols-[minmax(110px,30%)_minmax(0,1fr)] items-center gap-3 text-[14px] sm:grid-cols-[140px_minmax(0,1fr)_190px]">
                   <span className="font-medium">{f.label}</span>
                   <span className="h-6 overflow-hidden rounded-r-[4px] bg-surface-2" aria-hidden>
                     <span
@@ -125,7 +125,7 @@ export function Overview() {
                   </span>
                   <span className="tabular col-span-2 text-[13px] text-ink-3 sm:col-span-1 sm:text-right">
                     <b className="font-semibold text-ink">{f.value.toLocaleString("en-GB")}</b> · {f.pct}
-                    {i > 0 && <span className="ml-1">({stepPct}% of prev.)</span>}
+                    {i > 0 && <span className="ml-1 whitespace-nowrap">· {stepPct}% of prev.</span>}
                   </span>
                 </li>
               );

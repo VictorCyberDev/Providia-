@@ -142,7 +142,7 @@ export function quotaView(state: EmailQuotaState): QuotaView {
         ...base,
         pct: 91,
         sent: 2730,
-        status: "Normal delivery",
+        status: "Delivering normally · near daily cap",
         banner: { strong: "Email quota at 91% today.", rest: "Code requests will queue after 300 more. Upgrade the sending plan or enable queued codes." },
       };
   }

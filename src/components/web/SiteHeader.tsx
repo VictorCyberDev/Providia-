@@ -83,7 +83,7 @@ export function SiteHeader() {
             />
           </form>
           {signedIn ? (
-            <Button href="/app" size="sm" iconRight={<ArrowRight aria-hidden />} className="hidden sm:inline-flex">
+            <Button href="/app" size="sm" iconRight={<ArrowRight aria-hidden />} className="max-sm:hidden">
               Open app
             </Button>
           ) : (
@@ -91,7 +91,7 @@ export function SiteHeader() {
               <Button href="/login" variant="text" size="sm">
                 Log in
               </Button>
-              <Button href="/signup" size="sm" className="hidden sm:inline-flex">
+              <Button href="/signup" size="sm" className="max-sm:hidden">
                 Get started
               </Button>
             </>

@@ -34,7 +34,7 @@ export function Hero() {
           <Button href="/signup" iconRight={<ArrowRight aria-hidden />} className="h-[58px] w-full sm:w-auto">
             Get started
           </Button>
-          <Button href="/login" variant="secondary" className="hidden h-[58px] sm:inline-flex">
+          <Button href="/login" variant="secondary" className="h-[58px] max-sm:hidden">
             Log in
           </Button>
         </div>

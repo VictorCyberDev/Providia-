@@ -38,8 +38,9 @@ export function BreachRegister() {
 
       <div className="rounded-md bg-surface-2 p-4">
         <p className="text-[13px] font-medium text-ink-3">Regulator notice due in</p>
-        <p className="tabular mt-1 text-[32px] font-[740] leading-9 tracking-[-0.02em] text-ink" aria-live="off">
-          {incident ? (left === null ? "72:00:00" : formatClock(left, true)) : "—:—:—"}
+        <p className={`tabular mt-1 text-[32px] font-[740] leading-9 tracking-[-0.02em] ${incident ? "text-ink" : "text-ink-3"}`} aria-live="off">
+          {incident ? (left === null ? "72:00:00" : formatClock(left, true)) : "72:00:00"}
+          {!incident && <span className="ml-2 align-middle text-[13px] font-semibold tracking-normal">not started</span>}
         </p>
         <p className="mt-1 text-[13px] leading-[18px] text-ink-3" aria-live="polite">
           {incident ? `Clock started ${loggedAt} when the ${incident.drill ? "drill " : ""}incident was logged.` : "72-hour clock starts when an incident is logged"}
