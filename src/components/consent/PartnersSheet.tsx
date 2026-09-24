@@ -48,7 +48,7 @@ function PartnersBody({ initialTab, consent, onDone }: { initialTab: Tab; consen
         label="Show"
         value={tab}
         onChange={setTab}
-        className="flex w-full"
+        className="flex w-full [&_button]:whitespace-nowrap [&_button]:px-2"
         options={[
           { value: "purposes", label: "Purposes" },
           { value: "legit", label: "Legit. interest" },

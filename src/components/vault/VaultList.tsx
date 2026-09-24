@@ -60,7 +60,7 @@ export function VaultList({ addType, forApp }: { addType: string | null; forApp:
     for (const a of apps) {
       if (a.status !== "in-progress") continue;
       const req = oppFor(a.oppId).requirements.find((r) => DOC_TYPES[r.doc]?.vault && !have.has(r.doc) && !a.checklist[r.doc]);
-      if (req) return { type: req.doc, why: `${oppFor(a.oppId).shortTitle} needs it. ${DOC_TYPES[req.doc]!.why}` };
+      if (req) return { type: req.doc, why: `Needed for ${oppFor(a.oppId).shortTitle}` };
     }
     const t = SUGGESTED_NEXT.find((k) => !have.has(k));
     return t ? { type: t, why: DOC_TYPES[t]!.why } : null;
@@ -81,9 +81,11 @@ export function VaultList({ addType, forApp }: { addType: string | null; forApp:
           <p className="mt-1.5 text-[16px] leading-[22px] text-ink-3">Your documents, encrypted and private.</p>
         </div>
         {!locked && vault.length > 0 && (
-          <Button size="md" icon={<Plus />} className="hidden lg:inline-flex" onClick={() => setAdd({ type: null })}>
-            Add document
-          </Button>
+          <div className="hidden lg:block">
+            <Button size="md" icon={<Plus />} onClick={() => setAdd({ type: null })}>
+              Add document
+            </Button>
+          </div>
         )}
       </header>
 
@@ -147,7 +149,7 @@ export function VaultList({ addType, forApp }: { addType: string | null; forApp:
                       <Plus aria-hidden className="size-[19px]" strokeWidth={1.8} />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[16px] font-[560] text-ink">{DOC_TYPES[next.type]!.label}</span>
+                      <span className="block text-[16px] font-[560] text-ink">{DOC_TYPES[next.type]!.label.replace("WAEC / NECO result", "WAEC result")}</span>
                       <span className="block text-[13px] leading-[18px] text-warning">Not added · {next.why}</span>
                     </span>
                     <ChevronRight aria-hidden className="size-[18px] shrink-0 text-ink-3" />
@@ -197,9 +199,11 @@ export function VaultList({ addType, forApp }: { addType: string | null; forApp:
         </details>
 
         {!locked && vault.length > 0 && (
-          <Button block icon={<Plus />} className="lg:hidden" onClick={() => setAdd({ type: null })}>
-            Add document
-          </Button>
+          <div className="lg:hidden">
+            <Button block icon={<Plus />} onClick={() => setAdd({ type: null })}>
+              Add document
+            </Button>
+          </div>
         )}
       </div>
 

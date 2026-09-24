@@ -85,19 +85,19 @@ export function WarningListing({ o, mode }: { o: Opportunity; mode: "public" | "
           ))}
         </ul>
 
-        <figure className="rounded-[20px] bg-surface-2 px-4 py-3.5">
-          <figcaption className="flex items-center justify-between gap-2 text-[12px] font-bold tracking-[0.04em] text-ink-3">
-            WHAT THE LISTING SAYS <SampleTag />
-          </figcaption>
-          <blockquote className="mt-1.5 text-[15px] leading-[21px] text-ink-2">“{o.summary}”</blockquote>
-        </figure>
-
         <p className="flex items-start gap-2.5 rounded-[14px] bg-accent-soft px-3.5 py-3 text-[14px] leading-5 text-accent-soft-ink">
           <ShieldCheck aria-hidden className="mt-0.5 size-[18px] shrink-0" />
           <span>
             <b className="font-semibold">Our rule:</b> Providia never asks for payment or bank details to apply, and we flag anyone who does.
           </span>
         </p>
+
+        <figure className="rounded-[20px] bg-surface-2 px-4 py-3.5">
+          <figcaption className="flex items-center justify-between gap-2 text-[12px] font-bold tracking-[0.04em] text-ink-3">
+            WHAT THE LISTING SAYS <SampleTag />
+          </figcaption>
+          <blockquote className="mt-1.5 text-[15px] leading-[21px] text-ink-2">“{o.summary}”</blockquote>
+        </figure>
 
         <p className="px-1 text-[14px] leading-5 text-ink-3">
           Got a message like this?{" "}

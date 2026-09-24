@@ -29,6 +29,7 @@ export function SubmittedView({ appId, onDone }: { appId: string; onDone: () => 
   useEffect(() => {
     if (once.current) return;
     once.current = true;
+    window.scrollTo({ top: 0 });
     haptic("success");
     const opp = app ? oppFor(app.oppId) : null;
     actions.notify({

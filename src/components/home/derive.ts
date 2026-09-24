@@ -177,12 +177,11 @@ export function bestMatches(profile: Profile, personalise: boolean, hidden: stri
 export function similarOpen(o: Opportunity | null, limit = 3): Opportunity[] {
   const open = getOpportunities().filter((x) => !isWarning(x) && isOpen(x) && x.id !== o?.id);
   const score = (x: Opportunity) => {
-    if (!o) return 0;
-    let n = 0;
+    let n = x.trust === "verified" ? 2 : 0;
+    if (!o) return n + (daysLeft(x.deadline) >= 7 ? 1 : 0);
     if (x.fields.some((f) => o.fields.includes(f))) n += 3;
     if (x.country === o.country) n += 2;
     if (x.levels.some((l) => o.levels.includes(l))) n += 2;
-    if (x.trust === "verified") n += 1;
     return n;
   };
   return open.sort((a, b) => score(b) - score(a) || daysLeft(a.deadline) - daysLeft(b.deadline)).slice(0, limit);

@@ -7,9 +7,10 @@ import { cn } from "@/lib/cn";
 import { countryOption } from "./countries";
 import { emailTypo, passwordStrength, type Strength } from "./validation";
 
-const box =
-  "flex h-[54px] items-center gap-2.5 rounded-md border-[1.5px] border-line bg-surface px-4 transition-[border-color,box-shadow] duration-150 focus-within:border-accent focus-within:shadow-[0_0_0_4px_var(--pv-accent-soft)]";
-const boxInvalid = "border-danger focus-within:border-danger shadow-[0_0_0_4px_var(--pv-danger-soft)]";
+const boxBase = "flex h-[54px] items-center gap-2.5 rounded-md border-[1.5px] bg-surface px-4 transition-[border-color,box-shadow] duration-150";
+const boxOk = "border-line focus-within:border-accent focus-within:shadow-[0_0_0_4px_var(--pv-accent-soft)]";
+const boxBad = "border-danger shadow-[0_0_0_4px_var(--pv-danger-soft)]";
+const boxCls = (invalid: unknown, extra?: string) => cn(boxBase, invalid ? boxBad : boxOk, extra);
 const bare = "h-full min-w-0 flex-1 bg-transparent text-[17px] text-ink outline-none placeholder:text-ink-3 focus-visible:outline-none";
 
 function Message({ id, error, hint }: { id: string; error?: string | null; hint?: ReactNode }) {
@@ -55,7 +56,7 @@ export function EmailField({
       <label htmlFor={id} className="text-sm font-[560] text-ink-2">
         {label}
       </label>
-      <div className={cn(box, error && boxInvalid)}>
+      <div className={boxCls(error)}>
         <input
           id={id}
           name="email"
@@ -120,7 +121,7 @@ export function PhoneField({
       <label htmlFor={id} className="text-sm font-[560] text-ink-2">
         Phone number
       </label>
-      <div className={cn(box, "pl-1.5", error && boxInvalid)}>
+      <div className={boxCls(error, "pl-1.5")}>
         <button
           type="button"
           onClick={onPickCountry}
@@ -150,25 +151,24 @@ export function PhoneField({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           aria-invalid={error ? true : undefined}
-          aria-describedby={`${id}-nv ${error ? `${id}-err` : `${id}-hint`}`}
+          aria-describedby={`${id}-nv ${error ? `${id}-err ` : ""}${id}-hint`}
           className={cn(bare, "tabular")}
         />
         <span id={`${id}-nv`} className="inline-flex h-6 shrink-0 items-center rounded-full bg-surface-2 px-2.5 text-xs font-semibold text-ink-2">
           Not verified
         </span>
       </div>
-      <Message
-        id={id}
-        error={error}
-        hint={
-          <>
-            Used only to contact you about your applications and to help recover your account. Never shared.{" "}
-            <button type="button" onClick={onWhy} className="font-semibold text-accent-soft-ink underline-offset-2 hover:underline">
-              Why we ask
-            </button>
-          </>
-        }
-      />
+      {error && (
+        <p id={`${id}-err`} role="alert" className="text-[13px] leading-[18px] text-danger">
+          {error}
+        </p>
+      )}
+      <p id={`${id}-hint`} className="text-[13px] leading-[18px] text-ink-3">
+        Used only to contact you about your applications and to help recover your account. Never shared.{" "}
+        <button type="button" onClick={onWhy} className="font-semibold text-accent-soft-ink underline-offset-2 hover:underline">
+          Why we ask
+        </button>
+      </p>
     </div>
   );
 }
@@ -231,7 +231,7 @@ export const PasswordField = forwardRef<
       <label htmlFor={id} className="text-sm font-[560] text-ink-2">
         {label}
       </label>
-      <div className={cn(box, "pr-1.5", error && boxInvalid)}>
+      <div className={boxCls(error, "pr-1.5")}>
         <input
           ref={ref}
           id={id}

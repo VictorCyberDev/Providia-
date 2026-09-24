@@ -96,9 +96,12 @@ export function SafetySection() {
           <h2 id="safety-title" className="text-[34px] font-[740] leading-[38px] tracking-[-0.04em] lg:text-[48px] lg:leading-[52px]">
             Real scholarships never ask you to pay. Neither do we.
           </h2>
-          <Button href="/check" variant="secondary" className="mt-2 border-0 bg-ink text-ink-inverse hover:bg-ink">
+          <Link
+            href="/check"
+            className="mt-2 inline-flex h-[54px] items-center justify-center rounded-md bg-ink px-[22px] text-[17px] font-semibold tracking-[-0.01em] text-ink-inverse transition-transform duration-100 active:scale-[0.97]"
+          >
             Check a scholarship now
-          </Button>
+          </Link>
         </div>
         <ul className="flex flex-col gap-3.5">
           {levels.map((l) => (

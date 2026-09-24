@@ -3,6 +3,7 @@ import { motion, useScroll, useTransform } from "framer-motion";
 import { ArrowRight, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useCalmMotion } from "@/lib/motion";
+import { useMedia } from "@/lib/useMedia";
 import { ArticleScreen, HomeScreen } from "./Phones";
 
 /**
@@ -11,7 +12,10 @@ import { ArticleScreen, HomeScreen } from "./Phones";
  * scroll speed; off under reduced motion.
  */
 export function Hero() {
-  const calm = useCalmMotion();
+  // Parallax only on desktop, and never under reduced motion (on phones it would drift over the trust strip).
+  const reduced = useCalmMotion();
+  const desktop = useMedia("(min-width: 1024px)");
+  const calm = reduced || !desktop;
   const { scrollY } = useScroll();
   // Speed factor s ⇒ element moves (1 - s) × scroll relative to the page.
   const backY = useTransform(scrollY, [0, 800], [0, 800 * 0.15]);
@@ -41,14 +45,14 @@ export function Hero() {
         <span className="text-[14px] text-ink-3">No card needed · We never ask for application fees</span>
       </div>
 
-      <div className="relative mx-auto h-[470px] w-full max-w-[560px] lg:h-[640px]">
+      <div className="relative mx-auto h-[400px] w-full max-w-[560px] lg:h-[640px]">
         <div aria-hidden className="pv-glow absolute left-1/2 top-[20px] size-[420px] -translate-x-1/2 rounded-full lg:left-[40px] lg:top-[40px] lg:size-[520px] lg:translate-x-0" />
-        <motion.div style={calm ? undefined : { y: backY }} className="absolute left-[calc(50%-165px)] top-[40px] scale-[0.82] origin-top-left lg:left-[60px] lg:top-[70px] lg:scale-100">
+        <motion.div style={calm ? undefined : { y: backY }} className="absolute left-[calc(50%-176px)] top-[40px] scale-[0.7] origin-top-left lg:left-[60px] lg:top-[70px] lg:scale-100">
           <div className="-rotate-[4deg]">
             <HomeScreen />
           </div>
         </motion.div>
-        <motion.div style={calm ? undefined : { y: frontY }} className="absolute left-[calc(50%-35px)] top-[10px] scale-[0.82] origin-top-left lg:left-[290px] lg:top-[20px] lg:scale-100">
+        <motion.div style={calm ? undefined : { y: frontY }} className="absolute left-[calc(50%+2px)] top-[10px] scale-[0.7] origin-top-left lg:left-[290px] lg:top-[20px] lg:scale-100">
           <div className="rotate-[3deg]">
             <ArticleScreen />
           </div>

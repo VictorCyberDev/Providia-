@@ -93,9 +93,10 @@ export const CodeInput = forwardRef<
             else if (e.key === "ArrowRight" && i < 5) inputs.current[i + 1]?.focus();
           }}
           className={cn(
-            "tabular h-[62px] w-full min-w-0 rounded-md border-[1.5px] border-line bg-surface p-0 text-center text-[26px] font-[650] text-ink caret-accent transition-[border-color,box-shadow] duration-150",
-            "focus:border-accent focus:shadow-[0_0_0_4px_var(--pv-accent-soft)] focus-visible:outline-none disabled:opacity-50",
-            invalid && "border-danger focus:border-danger focus:shadow-[0_0_0_4px_var(--pv-danger-soft)]",
+            "tabular h-[62px] w-full min-w-0 rounded-md border-[1.5px] bg-surface p-0 text-center text-[26px] font-[650] text-ink caret-accent transition-[border-color,box-shadow] duration-150 focus-visible:outline-none disabled:opacity-50",
+            invalid
+              ? "border-danger bg-danger-soft/40 focus:shadow-[0_0_0_4px_var(--pv-danger-soft)]"
+              : "border-line focus:border-accent focus:shadow-[0_0_0_4px_var(--pv-accent-soft)]",
           )}
         />
       ))}

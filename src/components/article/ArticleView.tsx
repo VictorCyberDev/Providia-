@@ -118,9 +118,11 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
               {c.kicker}
             </Badge>
             {(c.reviewedOn || o.badges.includes("updated")) && (
-              <Badge tone="accent" className="hidden lg:inline-flex lg:h-8 lg:px-3 lg:text-[13px]">
-                Updated {dayMonth(c.reviewedOn ?? o.lastVerified)}
-              </Badge>
+              <span className="hidden lg:inline-flex">
+                <Badge tone="accent" className="lg:h-8 lg:px-3 lg:text-[13px]">
+                  Updated {dayMonth(c.reviewedOn ?? o.lastVerified)}
+                </Badge>
+              </span>
             )}
             <SampleTag />
           </div>

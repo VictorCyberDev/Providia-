@@ -77,7 +77,7 @@ export function LetterBuilder({ id, appId }: { id: string; appId: string | null 
 
   const stage = letter.stage ?? (letter.text ? "draft" : "template");
   if (stage === "template") return <TemplateStep letter={letter} back={back} />;
-  if (stage === "questions") return <QuestionsStep letter={letter} programme={opp?.title} />;
+  if (stage === "questions") return <QuestionsStep key={letter.step ?? 0} letter={letter} programme={opp?.title} />;
   return <DraftStep letter={letter} back={back} programme={opp?.title ?? ""} studentName={user?.fullName ?? "the student"} helperInput={helperInput} />;
 }
 
@@ -143,7 +143,7 @@ function QuestionsStep({ letter, programme }: { letter: LetterDraft; programme?:
   const answers = normalizeAnswers(letter);
   const step = Math.min(letter.step ?? 0, 5);
   const q = qs[step]!;
-  const [value, setValue] = useState(answers[step] ?? "");
+  const [value, setValue] = useState(answers[step] || (step === 1 ? (programme ?? "") : ""));
   const [email, setEmail] = useState(letter.refereeEmail);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const reused = step >= 2 && Boolean(answers[step]) && !letter.text;
@@ -189,14 +189,14 @@ function QuestionsStep({ letter, programme }: { letter: LetterDraft; programme?:
           if (canNext) go(1);
         }}
       >
-        <p className="text-[13px] font-[650] uppercase tracking-[0.02em] text-ink-3 tabular">{step + 1} of 6</p>
+        <h2 className="text-[28px] font-[720] leading-[33px] tracking-[-0.03em] text-ink">{q.q}</h2>
         {step === 0 ? (
           <>
-            <TextField label={q.q} value={value} onChange={(e) => setValue(e.target.value)} placeholder="e.g. Dr. Okeke" hint={q.helper} autoFocus className="text-[17px]" />
+            <TextField label={q.q} hideLabel value={value} onChange={(e) => setValue(e.target.value)} placeholder="e.g. Dr. Okeke" hint={q.helper} autoFocus className="text-[17px]" />
             <TextField label="Their email (optional)" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@university.edu" hint="Only used to fill in your request email. We never email them." />
           </>
         ) : (
-          <TextArea ref={inputRef} label={q.q} value={value} onChange={(e) => setValue(e.target.value)} hint={q.helper} autoFocus className="min-h-36 text-[17px]" />
+          <TextArea ref={inputRef} label={q.q} hideLabel value={value} onChange={(e) => setValue(e.target.value)} hint={q.helper} autoFocus className="min-h-36 text-[17px]" />
         )}
         <div className="flex flex-wrap gap-2" aria-label="Suggestions">
           {q.chips.map((c) => (
@@ -352,7 +352,7 @@ function DraftStep({ letter, back, programme, studentName, helperInput }: { lett
           <Button variant="secondary" className="shrink-0 px-4" icon={<FileDown />} onClick={exportPdf} disabled={streaming}>
             Export PDF
           </Button>
-          <Button className="min-w-0 flex-1" icon={<Share2 />} onClick={() => setShareOpen(true)} disabled={streaming}>
+          <Button className="min-w-0 flex-1" onClick={() => setShareOpen(true)} disabled={streaming}>
             Share with referee
           </Button>
         </div>
@@ -408,7 +408,7 @@ function ShareSheet({ open, onClose, letter, referee }: { open: boolean; onClose
   }, [open, share, letter.id]);
 
   const [now] = useState(() => Date.now());
-  const days = share ? Math.max(0, Math.ceil((share.expiresAt - now) / 86_400_000)) : 14;
+  const days = share ? Math.max(0, Math.round((share.expiresAt - now) / 86_400_000)) : 14;
   const simulate = () => {
     if (!share) return;
     if (share.status === "not-opened") {
@@ -488,8 +488,7 @@ function ShareSheet({ open, onClose, letter, referee }: { open: boolean; onClose
             )}
             <Button
               block
-              variant="text"
-              className="text-danger hover:bg-danger-soft"
+              variant="danger"
               onClick={() => {
                 updateLetter(letter.id, (l) => ({ ...l, share: l.share && { ...l.share, revoked: true } }));
                 toast("Link revoked. It no longer works.", { tone: "info" });

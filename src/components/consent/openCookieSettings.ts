@@ -9,8 +9,12 @@
  */
 export const COOKIE_SETTINGS_EVENT = "pv:open-cookie-settings";
 
-export function openCookieSettings(): void {
+export function openCookieSettings(push?: (href: string) => void): void {
   if (typeof window === "undefined") return;
   const handled = !window.dispatchEvent(new Event(COOKIE_SETTINGS_EVENT, { cancelable: true }));
-  if (!handled) window.location.assign("/cookie-settings");
+  if (handled) return;
+  if (push) push("/cookie-settings");
+  // Callers without a router (plain scripts) get a full navigation as a last resort.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  else window.location.href = "/cookie-settings";
 }

@@ -1,8 +1,8 @@
 "use client";
 import { useMemo, useRef, useState, type FormEvent } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { History, Search, SearchX, SlidersHorizontal, TriangleAlert, WifiOff, X } from "lucide-react";
+import { ArrowLeft, Bookmark, History, Search, SearchX, SlidersHorizontal, TriangleAlert, WifiOff, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { OpportunityCard, OpportunityCardSkeleton } from "@/components/opportunity/OpportunityCard";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
@@ -63,6 +63,8 @@ function writeMemo(m: Memo) {
 /** Explore (Opportunities 7.1–7.4): local first, then Africa, then global. Warnings last, never recommended. */
 export function ExploreView() {
   const params = useSearchParams();
+  const router = useRouter();
+  const savedView = params.get("view") === "saved";
   const profile = useStore(selProfile);
   const personalise = useStore(selPersonalise);
   const hidden = useStore(selHidden);
@@ -210,7 +212,7 @@ export function ExploreView() {
           </div>
         )}
 
-        {online && (
+        {online && !savedView && (
           <>
             <div role="tablist" aria-label="Where" className="grid grid-cols-3 gap-1 rounded-[14px] bg-surface-2 p-1">
               {REGION_OPTS.map((r) => {
@@ -269,8 +271,40 @@ export function ExploreView() {
         )}
       </div>
 
-      <div id="explore-results" role={online ? "tabpanel" : undefined} aria-labelledby={online ? `tab-${region}` : undefined} className="mt-4">
-        {!online ? (
+      <div id="explore-results" role={online && !savedView ? "tabpanel" : undefined} aria-labelledby={online && !savedView ? `tab-${region}` : undefined} className="mt-4">
+        {online && savedView ? (
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-3 px-1">
+              <h2 className="flex items-center gap-2 text-[22px] font-bold leading-[28px] tracking-[-0.02em] text-ink">
+                <Bookmark aria-hidden className="size-5 text-accent-soft-ink" />
+                Saved · {savedOpps.length}
+              </h2>
+              <button
+                type="button"
+                onClick={() => router.replace("/app/explore")}
+                className="-my-2 inline-flex min-h-11 items-center gap-1.5 text-[15px] font-semibold text-accent-soft-ink hover:underline"
+              >
+                <ArrowLeft aria-hidden className="size-4" />
+                All scholarships
+              </button>
+            </div>
+            <p className="px-1 text-[13px] text-ink-3">Soonest deadline first. Saved pages also open offline.</p>
+            <CardGrid>
+              {savedOpps.filter((o) => matchesQuery(o, q)).map((o) => (
+                <OpportunityCard key={o.id} o={o} href={`/app/s/${o.slug}`} showMatch={!isWarning(o)} />
+              ))}
+            </CardGrid>
+            {!savedOpps.length && (
+              <div className="flex flex-col items-center gap-3 px-6 pt-8 text-center">
+                <p className="text-[20px] font-bold text-ink">Nothing saved yet</p>
+                <p className="max-w-sm text-[15px] leading-[21px] text-ink-3">Tap Save on any scholarship to keep it here and read it offline.</p>
+                <Button variant="soft" onClick={() => router.replace("/app/explore")}>
+                  Browse scholarships
+                </Button>
+              </div>
+            )}
+          </div>
+        ) : !online ? (
           <div className="flex flex-col gap-3">
             <p role="status" className="flex items-start gap-2.5 rounded-[14px] bg-surface-2 px-3.5 py-3 text-[14px] leading-5 text-ink-2">
               <WifiOff aria-hidden className="mt-0.5 size-4 shrink-0" />

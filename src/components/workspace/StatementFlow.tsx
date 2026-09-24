@@ -213,6 +213,7 @@ function Interview({
 
   useEffect(() => () => abort.current?.abort(), []);
   useEffect(() => {
+    if (!answers.length) return;
     endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [answers.length, stream]);
 
@@ -330,8 +331,6 @@ function Interview({
           )}
         </div>
       )}
-      <div ref={endRef} />
-
       {!allAnswered && (
         <div className="mt-6 space-y-2.5">
           <p className="px-1 text-[13px] leading-[18px] text-ink-3">Answer in your own words. Short is fine. The AI works only from what you tell it and the profile fields you allowed.</p>
@@ -388,6 +387,9 @@ function Interview({
           )}
         </div>
       )}
+
+      {/* Scroll target sits below the composer, with room for the floating Ask pill and tab bar. */}
+      <div ref={endRef} aria-hidden className="h-px scroll-mb-[calc(var(--pv-tabbar-h)+env(safe-area-inset-bottom)+84px)] lg:scroll-mb-24" />
 
       <Sheet open={showFields} onClose={() => setShowFields(false)} title="What the AI can read" description="Only for this draft. Your 3 answers are always included.">
         <FieldPicker fields={fields} setFields={setFields} />
@@ -472,6 +474,8 @@ function DraftEditor({
   const share = aiShare(text, aiChars);
   const hasAi = aiChars > 0;
 
+  // Land on the review cue, not wherever the interview left the scroll.
+  useEffect(() => window.scrollTo({ top: 0 }), []);
   useEffect(
     () => () => {
       abort.current?.abort();
