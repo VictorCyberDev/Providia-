@@ -227,7 +227,7 @@ export function buildLetter(ctx: LetterContext): string {
   const v = (s: string) => toRefereeVoice(s, first, ctx.refereeName);
   const role = ctx.template === "employer" ? "supervised" : ctx.template === "leadership" ? "worked alongside" : "taught";
   const parts = [
-    "To the Selection Committee,",
+    ctx.recipient ? `Dear Members of the ${ctx.recipient.replace(/^the\s+/i, "")} Selection Committee,` : "To the Selection Committee,",
     `I am pleased to recommend ${ctx.studentName} for the ${ctx.programme || "[programme]"}. ${knows ? v(knows) : `I ${role} ${first} [when and in what context].`}`,
   ];
   if (achievements) parts.push(`Among ${first}’s achievements, I would highlight this: ${v(achievements)}`);

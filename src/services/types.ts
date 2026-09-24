@@ -112,6 +112,8 @@ export interface LetterContext {
   programme: string;
   /** The 6 guided answers, in order. */
   answers: string[];
+  /** Optional: the school or scholarship the letter is addressed to. */
+  recipient?: string;
 }
 
 export interface AiService {

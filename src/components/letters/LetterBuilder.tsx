@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, ChevronRight, Copy, FileDown, FileQuestion, GraduationCap, History, Link2, MessageSquareText, PenLine, Share2, Users, Briefcase } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, Copy, FileDown, FileQuestion, GraduationCap, History, Landmark, Link2, MessageSquareText, PenLine, Share2, Users, Briefcase } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge, SampleTag } from "@/components/ui/Badge";
 import { TextArea, TextField } from "@/components/ui/Field";
@@ -18,6 +18,7 @@ import { services } from "@/services";
 import { LetterUpsell } from "./LetterUpsell";
 import { createLetter, letterQuestions, newShareToken, normalizeAnswers, refereeShort, shortLink, TEMPLATES, updateLetter, type Template } from "./model";
 import { RefereeHelpers } from "./RefereeHelpers";
+import { DetailsStep, LetterDocument, LetterheadCue } from "./LetterDocument";
 
 const selLetters = (s: State) => s.letters;
 const selApps = (s: State) => s.applications;
@@ -77,6 +78,7 @@ export function LetterBuilder({ id, appId }: { id: string; appId: string | null 
 
   const stage = letter.stage ?? (letter.text ? "draft" : "template");
   if (stage === "template") return <TemplateStep letter={letter} back={back} />;
+  if (stage === "details") return <DetailsStep letter={letter} opp={opp} back={back} />;
   if (stage === "questions") return <QuestionsStep key={letter.step ?? 0} letter={letter} programme={opp?.title} />;
   return <DraftStep letter={letter} back={back} programme={opp?.title ?? ""} studentName={user?.fullName ?? "the student"} helperInput={helperInput} />;
 }
@@ -128,7 +130,7 @@ function TemplateStep({ letter, back }: { letter: LetterDraft; back: string }) {
         <Cue tone="neutral" icon={<PenLine aria-hidden />}>
           Your referee reviews, edits and signs it. The letter is theirs; we just make it easier to write.
         </Cue>
-        <Button block onClick={() => updateLetter(letter.id, (l) => ({ ...l, template: t, stage: "questions", step: l.step ?? 0 }))}>
+        <Button block onClick={() => updateLetter(letter.id, (l) => ({ ...l, template: t, stage: "details" }))}>
           Continue
         </Button>
       </div>
@@ -143,7 +145,7 @@ function QuestionsStep({ letter, programme }: { letter: LetterDraft; programme?:
   const answers = normalizeAnswers(letter);
   const step = Math.min(letter.step ?? 0, 5);
   const q = qs[step]!;
-  const [value, setValue] = useState(answers[step] || (step === 1 ? (programme ?? "") : ""));
+  const [value, setValue] = useState(answers[step] || (step === 1 ? (letter.details?.recipient || programme || "") : ""));
   const [email, setEmail] = useState(letter.refereeEmail);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const reused = step >= 2 && Boolean(answers[step]) && !letter.text;
@@ -158,7 +160,7 @@ function QuestionsStep({ letter, programme }: { letter: LetterDraft; programme?:
       refereeName: step === 0 ? value.trim() : l.refereeName,
       refereeEmail: step === 0 ? email.trim() : l.refereeEmail,
       step: dir === 1 ? step + 1 : Math.max(0, step - 1),
-      stage: dir === 1 && step === 5 ? "draft" : dir === -1 && step === 0 ? "template" : "questions",
+      stage: dir === 1 && step === 5 ? "draft" : dir === -1 && step === 0 ? "details" : "questions",
     }));
   };
 
@@ -226,6 +228,8 @@ function QuestionsStep({ letter, programme }: { letter: LetterDraft; programme?:
 function DraftStep({ letter, back, programme, studentName, helperInput }: { letter: LetterDraft; back: string; programme: string; studentName: string; helperInput: Record<string, string> }) {
   const [streaming, setStreaming] = useState(false);
   const [stream, setStream] = useState("");
+  const [today] = useState(() => Date.now());
+  const letterDate = letter.createdAt ?? today;
   const [text, setText] = useState(letter.text);
   const [shareOpen, setShareOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -247,7 +251,7 @@ function DraftStep({ letter, back, programme, studentName, helperInput }: { lett
     let out = "";
     const answers = normalizeAnswers(l0);
     void services.ai
-      .letter({ template: l0.template, studentName: name, refereeName: l0.refereeName, programme: answers[1] || prog, answers }, { signal: ctl.signal, onToken: (t) => ((out += t), setStream(out)) })
+      .letter({ template: l0.template, studentName: name, refereeName: l0.refereeName, programme: answers[1] || prog, answers, recipient: l0.details?.recipient }, { signal: ctl.signal, onToken: (t) => ((out += t), setStream(out)) })
       .then(() => {
         if (ctl.signal.aborted) return;
         setStreaming(false);
@@ -318,31 +322,35 @@ function DraftStep({ letter, back, programme, studentName, helperInput }: { lett
         )}
 
         <div className="rounded-lg bg-surface shadow-1 focus-within:shadow-[0_0_0_2px_var(--pv-accent)]">
-          <div className="flex items-center justify-between gap-2 px-[18px] pt-3.5">
+          <div className="flex items-center justify-between gap-2 px-[18px] pt-3.5 sm:px-8">
             <AiLabel />
             <SampleTag />
           </div>
-          {streaming ? (
-            <p aria-live="polite" aria-busy className="min-h-[320px] whitespace-pre-wrap px-[18px] pb-[18px] pt-2 font-serif text-[17px] leading-[27px] text-ink">
-              {stream}
-              <span aria-hidden className="ml-0.5 inline-block h-5 w-0.5 translate-y-1 animate-pulse bg-accent" />
-            </p>
-          ) : (
-            <>
-              <label htmlFor="pv-letter" className="sr-only">
-                Letter draft
-              </label>
-              <textarea
-                id="pv-letter"
-                ref={area}
-                value={text}
-                onChange={(e) => onEdit(e.target.value)}
-                className="block min-h-[320px] w-full resize-none bg-transparent px-[18px] pb-[18px] pt-2 font-serif text-[17px] leading-[27px] text-ink focus-visible:outline-none"
-              />
-            </>
-          )}
+          <LetterDocument details={letter.details} studentName={studentName} date={letterDate} className="px-[18px] pb-[18px] pt-5 sm:px-8 sm:pb-8">
+            {streaming ? (
+              <p aria-live="polite" aria-busy className="min-h-[240px] whitespace-pre-wrap text-[17px] leading-[27px] text-ink">
+                {stream}
+                <span aria-hidden className="ml-0.5 inline-block h-5 w-0.5 translate-y-1 animate-pulse bg-accent" />
+              </p>
+            ) : (
+              <>
+                <label htmlFor="pv-letter" className="sr-only">
+                  Letter draft
+                </label>
+                <textarea
+                  id="pv-letter"
+                  ref={area}
+                  value={text}
+                  onChange={(e) => onEdit(e.target.value)}
+                  className="block min-h-[240px] w-full resize-none bg-transparent text-[17px] leading-[27px] text-ink focus-visible:outline-none"
+                />
+              </>
+            )}
+          </LetterDocument>
         </div>
         <p className="-mt-2 px-1 text-[13px] leading-5 text-ink-3">Keep the [bracketed] parts for your referee — those are theirs to write.</p>
+
+        <LetterheadCue />
 
         <Cue tone="warning" icon={<AlertTriangle aria-hidden />}>
           Your referee must review and personally approve this letter. <b>Don’t sign on their behalf.</b>
@@ -358,15 +366,23 @@ function DraftStep({ letter, back, programme, studentName, helperInput }: { lett
         </div>
 
         <ul className="overflow-hidden rounded-[20px] bg-surface shadow-1">
-          <RowButton icon={<History />} title="Version history" sub={`${letter.versions.length || 1} version${letter.versions.length === 1 ? "" : "s"} · restore any`} onClick={() => setHistoryOpen(true)} />
+          <RowButton
+            icon={<Landmark />}
+            title="Letter details"
+            sub={letter.details?.recipient ? `To ${letter.details.recipient}` : "University, recipient and addresses"}
+            onClick={() => updateLetter(letter.id, (l) => ({ ...l, stage: "details" }))}
+          />
+          <RowButton border icon={<History />} title="Version history" sub={`${letter.versions.length || 1} version${letter.versions.length === 1 ? "" : "s"} · restore any`} onClick={() => setHistoryOpen(true)} />
           <RowButton icon={<MessageSquareText />} title="Help asking your referee" sub="Request email and brag sheet" onClick={() => setHelpOpen(true)} border />
           <RowButton icon={<PenLine />} title="Edit my answers" sub="Your answers are reused in your next letter" onClick={() => updateLetter(letter.id, (l) => ({ ...l, stage: "questions", step: 0 }))} border />
         </ul>
       </div>
 
-      <div id="pv-letter-print" className="hidden whitespace-pre-wrap font-serif text-[12pt] leading-relaxed print:block">
-        {text}
-        {"\n\n"}— Draft prepared with Providia for the referee to edit and sign. Sample.
+      <div id="pv-letter-print" className="hidden print:block">
+        <LetterDocument details={letter.details} studentName={studentName} date={letterDate} className="text-[12pt]">
+          <div className="whitespace-pre-wrap leading-relaxed">{text}</div>
+          <p className="mt-8 font-sans text-[9pt] text-[#555]">Draft prepared with Providia for the referee to edit and sign. Sample.</p>
+        </LetterDocument>
       </div>
 
       <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} letter={letter} referee={referee} />

@@ -129,3 +129,41 @@ test.describe("journeys", () => {
     await expect(page.getByText(/may have closed/i).first()).toBeVisible();
   });
 });
+
+test.describe("letters", () => {
+  test.describe.configure({ timeout: 120_000 });
+
+  test("letter asks for university and recipient, then lays out a formal letter", async ({ page }) => {
+    await page.goto("/demo?seed=chidera-plus");
+    await page.waitForSelector("[data-ready]", { timeout: 20_000 });
+    await page.goto("/app/letters/new?app=app_delta");
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    await expect(page.getByRole("heading", { name: "Make it a proper letter" })).toBeVisible();
+    await expect(page.getByRole("radio", { name: "At university" })).toHaveAttribute("aria-checked", "true");
+    await page.getByLabel("Your university").fill("Sample State University");
+    await page.getByLabel("Its address (optional)").fill("PMB 1234\nSample City");
+    await expect(page.getByLabel("School or scholarship you’re applying to")).toHaveValue(/Delta Futures/);
+    await page.getByLabel("Their address (optional)").fill("12 Sample Road, Sample City");
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    await page.getByPlaceholder("e.g. Dr. Okeke").fill("Dr. Ada Okeke");
+    await page.getByRole("button", { name: "Next" }).click();
+    for (let i = 1; i < 6; i++) {
+      const box = page.locator("textarea").first();
+      if (!(await box.inputValue())) await box.fill(i === 4 ? "" : "Sample answer for the demo.");
+      await page.getByRole("button", { name: /^(Next|Skip|Write the draft)$/ }).click();
+    }
+
+    const doc = page.locator("article.pv-paper").first();
+    await expect(doc.getByText("Sample State University")).toBeVisible();
+    await expect(doc.getByText("PMB 1234 · Sample City")).toBeVisible();
+    await expect(doc.getByText(/Re: Letter of recommendation for Chidera/)).toBeVisible();
+    await expect(page.locator("#pv-letter")).toHaveValue(/Dear Members of the Delta Futures/, { timeout: 30_000 });
+    await expect(page.getByText(/not your university’s logo or crest/)).toBeVisible();
+
+    const s = await readStore<{ letters: Array<{ details?: { university: string; recipientAddress: string } }> }>(page);
+    expect(s.letters[0]?.details?.university).toBe("Sample State University");
+    expect(s.letters[0]?.details?.recipientAddress).toBe("12 Sample Road, Sample City");
+  });
+});

@@ -1,5 +1,5 @@
 "use client";
-import { getState, setState, uid, type LetterDraft } from "@/lib/store";
+import { getState, setState, uid, type LetterDetails, type LetterDraft } from "@/lib/store";
 
 export type Template = LetterDraft["template"];
 
@@ -98,3 +98,22 @@ export const shortLink = (link: string) => {
   const tok = link.split("/r/")[1] ?? link;
   return `providia.app/r/${tok.slice(0, 4)}…${tok.slice(-2)}`;
 };
+
+/** Starting values for the letter details: the student's university from their profile, the recipient from the linked application. */
+export function defaultDetails(l: LetterDraft, opp?: { provider: string; title: string } | null): LetterDetails {
+  if (l.details) return l.details;
+  const s = getState();
+  const last = s.letters.find((x) => x.id !== l.id && x.details)?.details;
+  const institution = /^\[.*\]$/.test(s.profile.institution.trim()) ? "" : s.profile.institution.trim();
+  return {
+    inUniversity: last?.inUniversity ?? true,
+    university: last?.university ?? institution,
+    department: last?.department ?? (s.profile.course ? `Department of ${s.profile.course}` : ""),
+    universityAddress: last?.universityAddress ?? "",
+    recipient: opp ? `${opp.title}` : "",
+    recipientAddress: "",
+    blankLetterhead: last?.blankLetterhead ?? false,
+  };
+}
+
+export const splitLines = (s: string) => s.split(/\n|,\s*(?=\S)/).map((x) => x.trim()).filter(Boolean);

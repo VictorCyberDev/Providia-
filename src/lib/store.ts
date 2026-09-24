@@ -93,6 +93,20 @@ export interface Draft {
   feedbackNote?: string;
 }
 
+/** Letter layout details (formal letter: sender institution block, recipient block). */
+export interface LetterDetails {
+  inUniversity: boolean;
+  /** The student's (and usually the referee's) university, or the referee's school/organisation. */
+  university: string;
+  department: string;
+  universityAddress: string;
+  /** Who the letter goes to: the school or scholarship. */
+  recipient: string;
+  recipientAddress: string;
+  /** Leave the top of the page blank so the referee prints on their own official letterhead paper. */
+  blankLetterhead: boolean;
+}
+
 export interface LetterDraft {
   id: string;
   template: "academic" | "leadership" | "employer";
@@ -106,8 +120,10 @@ export interface LetterDraft {
   appId?: string;
   createdAt?: number;
   updatedAt?: number;
-  /** Optional (Workspace): where the builder was left (template → 6 questions → draft). */
-  stage?: "template" | "questions" | "draft";
+  /** Optional: formal letter details (university, recipient, addresses). */
+  details?: LetterDetails;
+  /** Optional (Workspace): where the builder was left (template → details → 6 questions → draft). */
+  stage?: "template" | "details" | "questions" | "draft";
   step?: number;
 }
 
