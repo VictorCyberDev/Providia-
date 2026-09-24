@@ -75,7 +75,6 @@ export function CodeVerify({
   const [google, setGoogle] = useState(false);
   const [preview, setPreview] = useState(false);
   const boxes = useRef<CodeInputHandle>(null);
-  const started = useRef(false);
   const now = useNow();
   const masked = maskEmail(email);
 
@@ -116,8 +115,8 @@ export function CodeVerify({
 
   // First visit: reuse a live code for this email instead of burning quota on a reload.
   useEffect(() => {
-    if (started.current || !email) return;
-    started.current = true;
+    if (!email) return;
+    // Deferred so a StrictMode double-run cancels the first call instead of sending two codes.
     const existing = services.auth.codeState(email);
     const t = setTimeout(() => {
       if (existing?.pausedUntil) {
