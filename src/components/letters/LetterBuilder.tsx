@@ -1,0 +1,543 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, Check, ChevronRight, Copy, FileDown, FileQuestion, GraduationCap, History, Link2, MessageSquareText, PenLine, Share2, Users, Briefcase } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Badge, SampleTag } from "@/components/ui/Badge";
+import { TextArea, TextField } from "@/components/ui/Field";
+import { Sheet } from "@/components/ui/Sheet";
+import { Skeleton, StateView } from "@/components/ui/States";
+import { Switch } from "@/components/ui/Switch";
+import { toast } from "@/components/ui/Toast";
+import { AiLabel, Cue, PillChip, SubHeader } from "@/components/workspace/ui";
+import { fmtIsoDay, oppFor, whenLabel } from "@/components/workspace/model";
+import { cn } from "@/lib/cn";
+import { haptic } from "@/lib/haptics";
+import { actions, useHydrated, useStore, type LetterDraft, type State } from "@/lib/store";
+import { services } from "@/services";
+import { LetterUpsell } from "./LetterUpsell";
+import { createLetter, letterQuestions, newShareToken, normalizeAnswers, refereeShort, shortLink, TEMPLATES, updateLetter, type Template } from "./model";
+import { RefereeHelpers } from "./RefereeHelpers";
+
+const selLetters = (s: State) => s.letters;
+const selApps = (s: State) => s.applications;
+const selTier = (s: State) => s.plan.tier;
+const selUser = (s: State) => s.user;
+
+export function LetterBuilder({ id, appId }: { id: string; appId: string | null }) {
+  const hydrated = useHydrated();
+  const router = useRouter();
+  const letters = useStore(selLetters);
+  const apps = useStore(selApps);
+  const tier = useStore(selTier);
+  const user = useStore(selUser);
+  const letter = letters.find((l) => l.id === id);
+  const linkedAppId = letter?.appId ?? appId ?? apps.find((a) => letter && a.letterIds.includes(letter.id))?.id ?? null;
+  const app = linkedAppId ? apps.find((a) => a.id === linkedAppId) : undefined;
+  const opp = useMemo(() => (app ? oppFor(app.oppId) : null), [app]);
+  const back = app ? `/app/applications/${app.id}` : "/app/letters";
+  const created = useRef(false);
+
+  // "new" on Plus: create once, then move to the real URL.
+  useEffect(() => {
+    if (!hydrated || id !== "new" || tier !== "plus" || created.current) return;
+    created.current = true;
+    const nid = createLetter(appId);
+    router.replace(`/app/letters/${nid}${appId ? `?app=${appId}` : ""}`);
+  }, [hydrated, id, tier, appId, router]);
+
+  const helperInput = useMemo(
+    () => ({
+      programme: opp?.title ?? "",
+      deadline: opp?.deadline ? fmtIsoDay(opp.deadline) : "",
+      referee: letter ? refereeShort(letter) : "",
+      name: user?.fullName ?? "",
+    }),
+    [opp, letter, user],
+  );
+
+  if (!hydrated || (id === "new" && tier === "plus"))
+    return (
+      <div className="mx-auto max-w-xl space-y-4" aria-busy="true" aria-label="Loading letter">
+        <Skeleton className="h-[60px] w-full rounded-none lg:rounded-md" />
+        <Skeleton className="h-40 w-full rounded-lg" />
+        <Skeleton className="h-64 w-full rounded-lg" />
+      </div>
+    );
+
+  if (tier !== "plus") return <LetterUpsell back={back} helperInput={helperInput} hasDraft={Boolean(letter?.text)} />;
+
+  if (!letter)
+    return (
+      <div className="mx-auto max-w-xl">
+        <SubHeader title="Recommendation letter" back="/app/letters" />
+        <StateView icon={<FileQuestion />} title="We couldn’t find this letter" body="It may have been removed on this device." action={<Button href="/app/letters/new">Start a new letter</Button>} />
+      </div>
+    );
+
+  const stage = letter.stage ?? (letter.text ? "draft" : "template");
+  if (stage === "template") return <TemplateStep letter={letter} back={back} />;
+  if (stage === "questions") return <QuestionsStep letter={letter} programme={opp?.title} />;
+  return <DraftStep letter={letter} back={back} programme={opp?.title ?? ""} studentName={user?.fullName ?? "the student"} helperInput={helperInput} />;
+}
+
+/* ---------------- 10B.1 · Pick a template ---------------- */
+
+const TEMPLATE_ICON: Record<Template, typeof GraduationCap> = { academic: GraduationCap, leadership: Users, employer: Briefcase };
+
+function TemplateStep({ letter, back }: { letter: LetterDraft; back: string }) {
+  const [t, setT] = useState<Template>(letter.template);
+  return (
+    <div className="mx-auto max-w-xl">
+      <SubHeader title="Recommendation letter" back={back} />
+      <div className="flex flex-col gap-5">
+        <div>
+          <h2 className="text-[28px] font-[720] leading-[33px] tracking-[-0.03em] text-ink">Help your referee help you</h2>
+          <p className="mt-2 text-[16px] leading-[23px] text-ink-3">Build a draft your lecturer can edit and sign. It saves them time, and you get a stronger letter.</p>
+        </div>
+        <div role="radiogroup" aria-label="Letter template" className="flex flex-col gap-3">
+          {TEMPLATES.map((x) => {
+            const Icon = TEMPLATE_ICON[x.id];
+            const on = t === x.id;
+            return (
+              <button
+                key={x.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => (haptic("select"), setT(x.id))}
+                className={cn(
+                  "flex items-center gap-3.5 rounded-lg bg-surface p-4 text-left shadow-1 transition-[box-shadow,transform] active:scale-[0.98]",
+                  on && "shadow-[inset_0_0_0_2px_var(--pv-accent)]",
+                )}
+              >
+                <span className={cn("grid size-11 shrink-0 place-items-center rounded-[14px]", on ? "bg-accent-soft text-accent-soft-ink" : "bg-surface-2 text-ink-2")}>
+                  <Icon aria-hidden className="size-[22px]" strokeWidth={1.8} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[16px] font-[650] text-ink">{x.title}</span>
+                  <span className="block text-[13px] leading-[18px] text-ink-3">{x.sub}</span>
+                </span>
+                <span aria-hidden className={cn("grid size-6 place-items-center rounded-full", on ? "bg-accent text-accent-ink" : "shadow-[inset_0_0_0_1.5px_var(--pv-line-strong)]")}>
+                  {on && <Check className="size-3.5" strokeWidth={2.6} />}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <Cue tone="neutral" icon={<PenLine aria-hidden />}>
+          Your referee reviews, edits and signs it. The letter is theirs; we just make it easier to write.
+        </Cue>
+        <Button block onClick={() => updateLetter(letter.id, (l) => ({ ...l, template: t, stage: "questions", step: l.step ?? 0 }))}>
+          Continue
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- 10B.2 · One guided question at a time ---------------- */
+
+function QuestionsStep({ letter, programme }: { letter: LetterDraft; programme?: string }) {
+  const qs = letterQuestions(letter.template, programme);
+  const answers = normalizeAnswers(letter);
+  const step = Math.min(letter.step ?? 0, 5);
+  const q = qs[step]!;
+  const [value, setValue] = useState(answers[step] ?? "");
+  const [email, setEmail] = useState(letter.refereeEmail);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const reused = step >= 2 && Boolean(answers[step]) && !letter.text;
+  const remaining = qs.slice(step + 1, step + 4).map((x) => x.short);
+
+  const go = (dir: 1 | -1) => {
+    const next = [...answers];
+    next[step] = value.trim();
+    updateLetter(letter.id, (l) => ({
+      ...l,
+      answers: next,
+      refereeName: step === 0 ? value.trim() : l.refereeName,
+      refereeEmail: step === 0 ? email.trim() : l.refereeEmail,
+      step: dir === 1 ? step + 1 : Math.max(0, step - 1),
+      stage: dir === 1 && step === 5 ? "draft" : dir === -1 && step === 0 ? "template" : "questions",
+    }));
+  };
+
+  const canNext = step === 4 || value.trim().length > 1;
+
+  return (
+    <div className="mx-auto max-w-xl">
+      <SubHeader
+        title="Recommendation letter"
+        subtitle={<span className="tabular">{step + 1} of 6</span>}
+        right={
+          <Button variant="text" size="sm" onClick={() => go(-1)}>
+            Previous
+          </Button>
+        }
+        back={`/app/letters`}
+      />
+      <div className="mb-6 flex gap-1.5" aria-hidden>
+        {qs.map((_, i) => (
+          <span key={i} className={cn("h-1 flex-1 rounded-full", i <= step ? "bg-accent" : "bg-surface-3")} />
+        ))}
+      </div>
+      <form
+        key={step}
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (canNext) go(1);
+        }}
+      >
+        <p className="text-[13px] font-[650] uppercase tracking-[0.02em] text-ink-3 tabular">{step + 1} of 6</p>
+        {step === 0 ? (
+          <>
+            <TextField label={q.q} value={value} onChange={(e) => setValue(e.target.value)} placeholder="e.g. Dr. Okeke" hint={q.helper} autoFocus className="text-[17px]" />
+            <TextField label="Their email (optional)" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@university.edu" hint="Only used to fill in your request email. We never email them." />
+          </>
+        ) : (
+          <TextArea ref={inputRef} label={q.q} value={value} onChange={(e) => setValue(e.target.value)} hint={q.helper} autoFocus className="min-h-36 text-[17px]" />
+        )}
+        <div className="flex flex-wrap gap-2" aria-label="Suggestions">
+          {q.chips.map((c) => (
+            <PillChip
+              key={c}
+              onClick={() => {
+                setValue((v) => (step === 0 ? `${c} ${v.replace(/^(Dr\.|Prof\.|Mrs\.|Mr\.)\s*/, "")}` : v ? `${v} ${c}` : step === 1 ? c : `${c}: `));
+                inputRef.current?.focus();
+              }}
+            >
+              {c}
+            </PillChip>
+          ))}
+        </div>
+        {reused && <p className="text-[13px] text-ink-3">Reused from your last letter. Edit anything.</p>}
+        {remaining.length > 0 && <p className="text-[14px] text-ink-3">Next: {remaining.join(", ").replace(/, ([^,]*)$/, " and $1")}.</p>}
+        <Button type="submit" block disabled={!canNext}>
+          {step === 5 ? "Write the draft" : step === 4 && !value.trim() ? "Skip" : "Next"}
+        </Button>
+      </form>
+    </div>
+  );
+}
+
+/* ---------------- 10B.3 · Draft + ethics cue, 10B.4 share, 10B.5 versions ---------------- */
+
+function DraftStep({ letter, back, programme, studentName, helperInput }: { letter: LetterDraft; back: string; programme: string; studentName: string; helperInput: Record<string, string> }) {
+  const [streaming, setStreaming] = useState(false);
+  const [stream, setStream] = useState("");
+  const [text, setText] = useState(letter.text);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const sessionVersion = useRef<number | null>(null);
+  const saveT = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const started = useRef(false);
+  const referee = refereeShort(letter);
+  const versionNo = Math.max(1, letter.versions.length);
+
+  // Stream the first draft when arriving with none.
+  useEffect(() => {
+    if (letter.text || started.current) return;
+    started.current = true;
+    const [l0, prog, name] = [letter, programme, studentName];
+    const ctl = new AbortController();
+    setStreaming(true);
+    let out = "";
+    const answers = normalizeAnswers(l0);
+    void services.ai
+      .letter({ template: l0.template, studentName: name, refereeName: l0.refereeName, programme: answers[1] || prog, answers }, { signal: ctl.signal, onToken: (t) => ((out += t), setStream(out)) })
+      .then(() => {
+        if (ctl.signal.aborted) return;
+        setStreaming(false);
+        setText(out);
+        updateLetter(l0.id, (l) => ({ ...l, text: out, versions: [...l.versions, { at: Date.now(), by: "ai", label: "AI draft", text: out }] }));
+      });
+    return () => {
+      ctl.abort();
+      started.current = false;
+    };
+    // Only (re)start when the letter or its emptiness changes; the rest is read once at start.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [letter.id, letter.text]);
+
+  useEffect(() => () => {
+    if (saveT.current) clearTimeout(saveT.current);
+  }, []);
+  useEffect(() => {
+    // Keep in sync when the referee "signs" (simulated) or a version is restored.
+    setText(letter.text); // eslint-disable-line react-hooks/set-state-in-effect -- external version changes
+  }, [letter.text]);
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + 2}px`;
+  }, [text]);
+
+  const onEdit = (v: string) => {
+    setText(v);
+    if (saveT.current) clearTimeout(saveT.current);
+    saveT.current = setTimeout(() => {
+      updateLetter(letter.id, (l) => {
+        const versions = [...l.versions];
+        if (sessionVersion.current !== null && versions[sessionVersion.current]) versions[sessionVersion.current] = { ...versions[sessionVersion.current]!, at: Date.now(), text: v };
+        else {
+          versions.push({ at: Date.now(), by: "you", label: "Your edits", text: v });
+          sessionVersion.current = versions.length - 1;
+        }
+        return { ...l, text: v, versions };
+      });
+    }, 500);
+  };
+
+  const exportPdf = () => {
+    document.body.classList.add("pv-print-letter");
+    const done = () => {
+      document.body.classList.remove("pv-print-letter");
+      window.removeEventListener("afterprint", done);
+    };
+    window.addEventListener("afterprint", done);
+    window.print();
+    setTimeout(done, 1000);
+  };
+
+  const status = letter.share && !letter.share.revoked ? letter.share.status : null;
+
+  return (
+    <div className="mx-auto max-w-xl">
+      <SubHeader title="Draft letter" subtitle={streaming ? "Writing…" : `Version ${versionNo} · autosaved`} back={back} />
+      <div className="flex flex-col gap-4">
+        {status && (
+          <div className="flex items-center gap-2">
+            <Badge tone={status === "signed" ? "accent" : "neutral"} icon={status === "signed" ? <Check aria-hidden /> : undefined}>
+              {status === "signed" ? `Signed by ${referee}` : status === "opened" ? `${referee} opened it` : `Shared with ${referee} · not opened yet`}
+            </Badge>
+          </div>
+        )}
+
+        <div className="rounded-lg bg-surface shadow-1 focus-within:shadow-[0_0_0_2px_var(--pv-accent)]">
+          <div className="flex items-center justify-between gap-2 px-[18px] pt-3.5">
+            <AiLabel />
+            <SampleTag />
+          </div>
+          {streaming ? (
+            <p aria-live="polite" aria-busy className="min-h-[320px] whitespace-pre-wrap px-[18px] pb-[18px] pt-2 font-serif text-[17px] leading-[27px] text-ink">
+              {stream}
+              <span aria-hidden className="ml-0.5 inline-block h-5 w-0.5 translate-y-1 animate-pulse bg-accent" />
+            </p>
+          ) : (
+            <>
+              <label htmlFor="pv-letter" className="sr-only">
+                Letter draft
+              </label>
+              <textarea
+                id="pv-letter"
+                ref={area}
+                value={text}
+                onChange={(e) => onEdit(e.target.value)}
+                className="block min-h-[320px] w-full resize-none bg-transparent px-[18px] pb-[18px] pt-2 font-serif text-[17px] leading-[27px] text-ink focus-visible:outline-none"
+              />
+            </>
+          )}
+        </div>
+        <p className="-mt-2 px-1 text-[13px] leading-5 text-ink-3">Keep the [bracketed] parts for your referee — those are theirs to write.</p>
+
+        <Cue tone="warning" icon={<AlertTriangle aria-hidden />}>
+          Your referee must review and personally approve this letter. <b>Don’t sign on their behalf.</b>
+        </Cue>
+
+        <div className="flex gap-2.5">
+          <Button variant="secondary" className="shrink-0 px-4" icon={<FileDown />} onClick={exportPdf} disabled={streaming}>
+            Export PDF
+          </Button>
+          <Button className="min-w-0 flex-1" icon={<Share2 />} onClick={() => setShareOpen(true)} disabled={streaming}>
+            Share with referee
+          </Button>
+        </div>
+
+        <ul className="overflow-hidden rounded-[20px] bg-surface shadow-1">
+          <RowButton icon={<History />} title="Version history" sub={`${letter.versions.length || 1} version${letter.versions.length === 1 ? "" : "s"} · restore any`} onClick={() => setHistoryOpen(true)} />
+          <RowButton icon={<MessageSquareText />} title="Help asking your referee" sub="Request email and brag sheet" onClick={() => setHelpOpen(true)} border />
+          <RowButton icon={<PenLine />} title="Edit my answers" sub="Your answers are reused in your next letter" onClick={() => updateLetter(letter.id, (l) => ({ ...l, stage: "questions", step: 0 }))} border />
+        </ul>
+      </div>
+
+      <div id="pv-letter-print" className="hidden whitespace-pre-wrap font-serif text-[12pt] leading-relaxed print:block">
+        {text}
+        {"\n\n"}— Draft prepared with Providia for the referee to edit and sign. Sample.
+      </div>
+
+      <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} letter={letter} referee={referee} />
+      <HistorySheet open={historyOpen} onClose={() => setHistoryOpen(false)} letter={letter} referee={referee} />
+      <Sheet open={helpOpen} onClose={() => setHelpOpen(false)} title="Help asking your referee" description="Ask early — most referees need about 5 days.">
+        <RefereeHelpers input={helperInput} />
+      </Sheet>
+    </div>
+  );
+}
+
+function RowButton({ icon, title, sub, onClick, border }: { icon: React.ReactNode; title: string; sub: string; onClick: () => void; border?: boolean }) {
+  return (
+    <li className={border ? "border-t border-line" : ""}>
+      <button type="button" onClick={onClick} className="flex min-h-[60px] w-full items-center gap-3.5 px-4 py-2.5 text-left hover:bg-surface-2">
+        <span className="grid size-9 shrink-0 place-items-center rounded-[11px] bg-surface-2 text-ink-2 [&_svg]:size-[19px]" aria-hidden>
+          {icon}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[16px] font-[560] text-ink">{title}</span>
+          <span className="block text-[13px] leading-[18px] text-ink-3">{sub}</span>
+        </span>
+        <ChevronRight aria-hidden className="size-[18px] shrink-0 text-ink-3" />
+      </button>
+    </li>
+  );
+}
+
+function ShareSheet({ open, onClose, letter, referee }: { open: boolean; onClose: () => void; letter: LetterDraft; referee: string }) {
+  const share = letter.share && !letter.share.revoked ? letter.share : null;
+
+  // Create the private link the first time the sheet opens.
+  useEffect(() => {
+    if (!open || share) return;
+    updateLetter(letter.id, (l) => ({
+      ...l,
+      share: { link: `https://providia.app/r/${newShareToken()}`, expiresAt: Date.now() + 14 * 86_400_000, canEdit: true, status: "not-opened", revoked: false },
+    }));
+  }, [open, share, letter.id]);
+
+  const [now] = useState(() => Date.now());
+  const days = share ? Math.max(0, Math.ceil((share.expiresAt - now) / 86_400_000)) : 14;
+  const simulate = () => {
+    if (!share) return;
+    if (share.status === "not-opened") {
+      updateLetter(letter.id, (l) => ({ ...l, share: l.share && { ...l.share, status: "opened" } }));
+      actions.notify({ kind: "system", title: `${referee} opened your letter`, body: "They can edit and sign it from their private link. (Simulated)", href: `/app/letters/${letter.id}` });
+      toast(`${referee} opened the letter (simulated).`, { tone: "info" });
+    } else if (share.status === "opened") {
+      const signed =
+        letter.text
+          .replace("[Referee adds their own observations here]", `In my own words: ${letter.text.match(/recommend ([A-Z][a-z]+)/)?.[1] ?? "The student"} was consistently among the most prepared students in my class. (Sample referee text)`)
+          .replace("[Referee’s name, title and signature — added by the referee]", `${referee} — signed on the private link (sample)`) || letter.text;
+      updateLetter(letter.id, (l) => ({
+        ...l,
+        text: signed,
+        share: l.share && { ...l.share, status: "signed" },
+        versions: [...l.versions, { at: Date.now(), by: "referee", label: "Signed draft", text: signed }],
+      }));
+      actions.notify({ kind: "system", title: `${referee} signed your letter`, body: "A new version from your referee is in the history. (Simulated)", href: `/app/letters/${letter.id}` });
+      haptic("success");
+      toast(`${referee} signed the letter (simulated).`);
+    }
+  };
+
+  return (
+    <Sheet open={open} onClose={onClose} title="Share with referee" description={`Send ${referee} a private link. They can edit, sign and download it. No account needed.`}>
+      {share && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-2 rounded-md bg-surface-2 py-1.5 pl-3.5 pr-1.5">
+            <Link2 aria-hidden className="size-4 shrink-0 text-ink-3" />
+            <span className="min-w-0 flex-1 truncate font-mono text-[14px] text-ink">{shortLink(share.link)}</span>
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={<Copy />}
+              onClick={() =>
+                void navigator.clipboard?.writeText(share.link).then(
+                  () => toast("Link copied. Demo link — it doesn’t open anything."),
+                  () => toast("Couldn’t copy in this browser.", { tone: "error" }),
+                )
+              }
+            >
+              Copy
+            </Button>
+          </div>
+          <p className="-mt-2 px-1 text-[12px] text-ink-3">Demo: this is not a real link.</p>
+          <ul className="overflow-hidden rounded-md bg-surface-2">
+            <li className="flex min-h-14 items-center justify-between gap-3 px-4 py-2.5">
+              <span className="text-[15px] font-medium text-ink">Link expires</span>
+              <span className="text-[15px] text-ink-3">in {days} days</span>
+            </li>
+            <li className="border-t border-line">
+              <Switch
+                checked={share.canEdit}
+                onChange={(v) => updateLetter(letter.id, (l) => ({ ...l, share: l.share && { ...l.share, canEdit: v } }))}
+                label="Can edit and sign"
+                description={share.canEdit ? undefined : "They can read and download only."}
+              />
+            </li>
+            <li className="flex min-h-14 items-center justify-between gap-3 border-t border-line px-4 py-2.5">
+              <span className="text-[15px] font-medium text-ink">Status</span>
+              <span className="text-[15px] text-ink-3" role="status">
+                {share.status === "signed" ? "Signed" : share.status === "opened" ? "Opened · not signed yet" : "Not opened yet"}
+              </span>
+            </li>
+          </ul>
+          <p className="text-[14px] leading-5 text-ink-3">We’ll notify you in the app when they open or sign it.</p>
+          <div className="flex flex-col gap-2">
+            {typeof navigator !== "undefined" && "share" in navigator && (
+              <Button block variant="secondary" icon={<Share2 />} onClick={() => void navigator.share({ title: "Recommendation letter draft", text: `Here’s the draft letter for you to edit and sign: ${share.link}` }).catch(() => {})}>
+                Share via…
+              </Button>
+            )}
+            {share.status !== "signed" && (
+              <Button block variant="quiet" onClick={simulate}>
+                Demo: simulate referee {share.status === "not-opened" ? "opening" : "signing"}
+              </Button>
+            )}
+            <Button
+              block
+              variant="text"
+              className="text-danger hover:bg-danger-soft"
+              onClick={() => {
+                updateLetter(letter.id, (l) => ({ ...l, share: l.share && { ...l.share, revoked: true } }));
+                toast("Link revoked. It no longer works.", { tone: "info" });
+                onClose();
+              }}
+            >
+              Revoke link
+            </Button>
+          </div>
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+function HistorySheet({ open, onClose, letter, referee }: { open: boolean; onClose: () => void; letter: LetterDraft; referee: string }) {
+  const list = letter.versions.map((v, i) => ({ ...v, n: i + 1, text: v.text || letter.text })).reverse();
+  const by = (b: "you" | "referee" | "ai") => (b === "you" ? "You" : b === "referee" ? `${referee} (referee)` : "AI draft");
+  return (
+    <Sheet open={open} onClose={onClose} title="Version history" description="Every change is kept. Restoring makes a new version.">
+      <ul className="overflow-hidden rounded-md bg-surface-2">
+        {list.map((v, i) => (
+          <li key={v.n} className={cn("flex min-h-16 items-center gap-3 px-4 py-3", i && "border-t border-line")}>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-semibold text-ink">Version {v.n}</span>
+              <span className="block text-[13px] text-ink-3">
+                {whenLabel(v.at)} · {by(v.by)}
+                {v.label && v.label !== "AI draft" && v.label !== "Your edits" ? ` · ${v.label}` : ""}
+              </span>
+            </span>
+            {i === 0 ? (
+              <Badge tone="accent">Current</Badge>
+            ) : (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  updateLetter(letter.id, (l) => ({ ...l, text: v.text, versions: [...l.versions, { at: Date.now(), by: "you", label: `Restored version ${v.n}`, text: v.text }] }));
+                  toast(`Version ${v.n} restored.`);
+                  onClose();
+                }}
+              >
+                Restore
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Sheet>
+  );
+}

@@ -46,7 +46,7 @@ export function PreferenceIntro({ current }: { current: CookieConsent | null }) 
       </p>
       <p className="text-[13px] leading-[18px] text-ink-3">
         {current
-          ? `Saved ${formatDate(new Date(current.decidedAt).toISOString().slice(0, 10))} · policy ${current.version}${current.region === "tcf" ? " · IAB TCF (demo)" : ""}`
+          ? `Saved ${formatDate(new Date(current.decidedAt).toISOString().slice(0, 10)).replace("Sept", "Sep")} · policy ${current.version}${current.region === "tcf" ? " · IAB TCF (demo)" : ""}`
           : "No choice saved yet. Until you choose, only strictly necessary storage is used."}
       </p>
     </div>

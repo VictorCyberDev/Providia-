@@ -40,13 +40,13 @@ export function SystemPage({ icon, tone = "accent", title, body, children, actio
       id={asMain ? "main" : undefined}
       className={cn("flex min-h-[calc(100dvh-3.5rem-env(safe-area-inset-top))] md:min-h-[calc(100dvh-1.75rem)] flex-col bg-bg px-6 pb-[max(34px,env(safe-area-inset-bottom))] pt-6 md:px-10 md:pt-8", className)}
     >
-      <div className="mx-auto flex w-full max-w-[440px] md:mx-0 md:max-w-none">
+      <div className="mx-auto mb-0 flex w-full max-w-[440px] md:mx-0 md:mb-8 md:max-w-none">
         <Link href={homeHref} className="-mx-2 inline-flex h-11 items-center rounded-sm px-2" aria-label="Providia home">
           <Wordmark size={17} markClassName="size-[22px]" className="gap-1.5" />
         </Link>
       </div>
 
-      <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col gap-4 md:justify-center md:py-12">
+      <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col gap-4 md:my-auto md:max-w-[480px] md:flex-none md:rounded-xl md:bg-surface md:p-10 md:shadow-1">
         <div className="min-h-6 flex-1 md:hidden" aria-hidden />
         <span
           className={cn(

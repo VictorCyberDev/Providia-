@@ -36,17 +36,17 @@ export function FiltersSheet({
       onClose={onClose}
       title="Filters"
       footer={
-        <Button block onClick={() => onApply(draft)} disabled={n === 0}>
-          {n === 0 ? "No scholarships match" : `Show ${n} ${n === 1 ? "scholarship" : "scholarships"}`}
-        </Button>
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" onClick={() => setDraft(EMPTY_FILTERS)} className="shrink-0 px-4">
+            Reset
+          </Button>
+          <Button block onClick={() => onApply(draft)}>
+            {`Show ${n} ${n === 1 ? "scholarship" : "scholarships"}`}
+          </Button>
+        </div>
       }
     >
-      <div className="-mt-1 mb-2 flex justify-end">
-        <button type="button" onClick={() => setDraft(EMPTY_FILTERS)} className="h-10 px-2 text-[15px] font-semibold text-accent-soft-ink hover:underline">
-          Reset
-        </button>
-      </div>
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-5 pt-2">
         <Group label="Level">
           {LEVEL_OPTS.map((o) => (
             <Chip key={o.value} active={draft.levels.includes(o.value)} onClick={() => setDraft((d) => ({ ...d, levels: toggle(d.levels, o.value) }))}>
