@@ -171,6 +171,17 @@ test.describe("letters", () => {
     expect(s.letters[0]?.details?.recipientAddress).toBe("12 Sample Road, Sample City");
   });
 
+  test("real Nigerian institutions are in the library (acronym and state search)", async ({ page }) => {
+    await toDetails(page);
+    const uni = page.getByLabel("Your university");
+    await uni.fill("unilag");
+    await expect(page.getByRole("listbox").getByRole("button", { name: /University of Lagos/ })).toBeVisible();
+    await uni.fill("Yaba College");
+    await page.getByRole("listbox").getByRole("button", { name: /Yaba College of Technology/ }).click();
+    await expect(page.getByTestId("letterhead-picked")).toContainText("Yaba College of Technology");
+    await expect(page.getByTestId("letterhead-picked")).not.toContainText("Sample");
+  });
+
   test("an unknown university can be requested, then added by admin and picked", async ({ page }) => {
     await toDetails(page);
     await page.getByLabel("Your university").fill("Obsidian Hills University");
@@ -181,8 +192,8 @@ test.describe("letters", () => {
     await expect(req.getByText("Obsidian Hills University")).toBeVisible();
     await req.getByRole("button", { name: "Add" }).click();
     await expect(page.getByLabel("Institution name")).toHaveValue("Obsidian Hills University");
-    await page.getByLabel("Address").fill("PMB 9\nObsidian Hills");
-    await page.getByLabel("Source").fill("Registry office (test)");
+    await page.getByLabel("Address", { exact: true }).fill("PMB 9\nObsidian Hills");
+    await page.getByLabel("Source", { exact: true }).fill("Registry office (test)");
     await page.getByRole("button", { name: "Save to library" }).click();
     await expect(page.locator("#library").getByText("Obsidian Hills University")).toBeVisible();
     await expect(req.getByText("No requests yet.")).toBeVisible();

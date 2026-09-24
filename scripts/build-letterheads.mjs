@@ -1,5 +1,5 @@
 // Builds src/data/letterheads-ng.ts from researched JSON files (one per zone).
-// Usage: node scripts/build-letterheads.mjs <dir-with-zone-json>
+// Usage: node scripts/build-letterheads.mjs docs/research/letterheads
 // Every entry must carry two sources (regulator/list + the institution's own site); entries
 // with fewer are skipped and listed so they can be researched again.
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -20,6 +20,14 @@ const host = (u) => {
 };
 const clean = (s) => (typeof s === "string" ? s.replace(/\s+/g, " ").trim() : "");
 const KINDS = new Set(["federal-university", "state-university", "federal-polytechnic", "state-polytechnic", "private-polytechnic"]);
+
+// Manual corrections after review (by generated id). Kept here so a re-run keeps them.
+const OVERRIDES = {
+  "ng-unizik": { phone: undefined }, // "+234 (0)46 800 000" looks like a placeholder
+  "ng-ebsu": { crest: "monogram" }, // only a white logo was found; invisible on white paper
+  "ng-fedpolywan": { crest: "monogram" }, // logo alt text suggests an unrelated image
+  "ng-fuaeb": { crest: "monogram" }, // fuaeb.org not yet confirmed as the official domain
+};
 
 const rows = [];
 for (const f of readdirSync(dir).filter((f) => f.endsWith(".json") && !f.startsWith("wiki"))) {
@@ -66,6 +74,13 @@ for (const r of rows) {
     updatedAt: new Date().toISOString().slice(0, 10),
     sample: false,
   });
+}
+
+for (const l of seen.values()) {
+  const o = OVERRIDES[l.id];
+  if (!o) continue;
+  if ("phone" in o && o.phone === undefined) delete l.phone;
+  if (o.crest === "monogram") l.crest = { kind: "shield", monogram: l.shortName.slice(0, 4) };
 }
 
 const list = [...seen.values()].sort((a, b) => a.institution.localeCompare(b.institution));
