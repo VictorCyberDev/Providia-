@@ -13,7 +13,7 @@ export function PrefsSync() {
     const apply = () => {
       const dark = settings.theme === "dark" || (settings.theme === "system" && mq.matches);
       r.dataset.theme = dark ? "dark" : "light";
-      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", dark ? "#0a0b0d" : "#f6f6f3"));
+      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", dark ? "#090d0b" : "#f5f6f4"));
     };
     apply();
     if (settings.motion === "reduce") r.dataset.motion = "reduce";
