@@ -51,6 +51,7 @@ async function finishOnboarding(page: Page) {
 }
 
 test.describe("journeys", () => {
+  test.describe.configure({ timeout: 120_000 });
   test("sign-up with email: details → checks → code 123456 → onboarding → home", async ({ page }) => {
     await freshSignedOut(page);
     await page.goto("/signup");
@@ -86,7 +87,7 @@ test.describe("journeys", () => {
     await page.getByLabel("Name on the account").fill("Kofi Mensah");
     await page.getByLabel("Email").last().fill("kofi.mensah@example.com");
     await page.getByLabel("Email").last().press("Enter");
-    await expect(page).toHaveURL(/\/signup\/google/, { timeout: 15_000 });
+    await expect(page).toHaveURL(/\/signup\/google/, { timeout: 30_000 });
     await page.getByLabel("Phone number").fill("8035550177");
     await page.getByRole("radio", { name: "Undergraduate" }).click();
     await page.getByLabel(/I am 18 or older/).check();

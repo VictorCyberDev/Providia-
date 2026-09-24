@@ -9,22 +9,31 @@
 import { useReducedMotion, type Transition, type Variants } from "framer-motion";
 import { useStore } from "./store";
 
+/**
+ * Springs in Apple's designer-friendly form (duration + bounce ≈ response + damping).
+ * Critically damped (bounce 0) by default; bounce only when a gesture carried momentum.
+ */
 export const spring = {
-  snappy: { type: "spring", stiffness: 520, damping: 38, mass: 0.8 } as Transition,
-  gentle: { type: "spring", stiffness: 280, damping: 32 } as Transition,
-  sheet: { type: "spring", stiffness: 380, damping: 40, mass: 0.9 } as Transition,
-  bouncy: { type: "spring", stiffness: 420, damping: 22 } as Transition,
+  snappy: { type: "spring", duration: 0.32, bounce: 0 } as Transition,
+  gentle: { type: "spring", duration: 0.45, bounce: 0 } as Transition,
+  sheet: { type: "spring", duration: 0.42, bounce: 0 } as Transition,
+  bouncy: { type: "spring", duration: 0.4, bounce: 0.2 } as Transition,
 };
 
+/** Strong custom curves (mirrors design/tokens.css --pv-ease-*). Never ease-in on UI. */
 export const ease = {
-  standard: [0.2, 0, 0, 1] as const,
-  emphasized: [0.3, 0, 0, 1] as const,
+  out: [0.23, 1, 0.32, 1] as const,
+  inOut: [0.77, 0, 0.175, 1] as const,
+  drawer: [0.32, 0.72, 0, 1] as const,
+  standard: [0.23, 1, 0.32, 1] as const,
+  emphasized: [0.32, 0.72, 0, 1] as const,
   exit: [0.4, 0, 1, 1] as const,
 };
 
+/** Entrance: small 8px rise + fade, strong ease-out, under 300ms of perceived motion. */
 export const fadeUp: Variants = {
-  hidden: { opacity: 0, y: 12 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.42, ease: ease.emphasized } },
+  hidden: { opacity: 0, transform: "translateY(8px)" },
+  show: { opacity: 1, transform: "translateY(0px)", transition: { duration: 0.38, ease: ease.out } },
 };
 
 export const fadeOnly: Variants = {

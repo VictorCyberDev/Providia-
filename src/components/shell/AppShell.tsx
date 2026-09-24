@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { motion } from "framer-motion";
+import { motion, useMotionValueEvent, useScroll } from "framer-motion";
 import { Bell, MessageCircleQuestion, SlidersHorizontal, ShieldCheck } from "lucide-react";
 import { APP_NAV } from "./nav";
 import { QuickPanel } from "./QuickPanel";
@@ -33,6 +33,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   const unread = useStore(selUnread);
   const maintenance = useStore(selMaint);
   const [quick, setQuick] = useState(false);
+  const [askHidden, setAskHidden] = useState(false);
+  const { scrollY } = useScroll();
+  // Only flips state when the scroll direction changes (not per frame).
+  useMotionValueEvent(scrollY, "change", (y) => {
+    const prev = scrollY.getPrevious() ?? 0;
+    const hide = y > 80 && y > prev;
+    if (Math.abs(y - prev) > 4 && hide !== askHidden) setAskHidden(hide);
+  });
 
   useEffect(() => {
     if (!hydrated) return;
@@ -101,16 +109,22 @@ export function AppShell({ children }: { children: ReactNode }) {
         {ready ? children : <ShellSkeleton />}
       </main>
 
-      {/* Ask pill — labelled, right thumb zone, 112px clear of card text (Dashboard board 6.1) */}
+      {/* Ask: compact, right thumb zone. Tucks away while scrolling down (so it never
+          covers content or primary buttons), returns on scroll up. Drawer curve, transform only.
+          Phones show it on Home and Explore only; elsewhere Ask is one pull-down away (Quick Panel). */}
       <button
         type="button"
+        aria-label="Ask a question"
         onClick={() => {
           haptic("tap");
           setQuick(true);
         }}
-        className="glass fixed bottom-[calc(var(--pv-tabbar-h)+env(safe-area-inset-bottom)+14px)] right-4 z-40 inline-flex h-12 items-center gap-2 rounded-full px-5 text-[15px] font-semibold text-ink shadow-2 transition-transform active:scale-[0.97] lg:bottom-6 lg:right-6"
+        data-hidden={askHidden || undefined}
+        data-phone-off={!(path === "/app" || path.startsWith("/app/explore")) || undefined}
+        className="fixed bottom-[calc(var(--pv-tabbar-h)+env(safe-area-inset-bottom)+14px)] right-4 z-40 inline-flex size-12 items-center justify-center gap-2 rounded-full bg-surface text-ink shadow-2 transition-[transform,opacity] duration-[380ms] ease-[var(--pv-ease-drawer)] active:scale-[0.94] data-[hidden]:pointer-events-none data-[hidden]:translate-y-[calc(100%+var(--pv-tabbar-h))] data-[hidden]:opacity-0 max-lg:data-[phone-off]:hidden lg:bottom-6 lg:right-6 lg:h-12 lg:w-auto lg:px-5 lg:text-[15px] lg:font-semibold"
       >
-        <MessageCircleQuestion aria-hidden className="size-5 text-accent" /> Ask
+        <MessageCircleQuestion aria-hidden className="size-[22px] text-accent lg:size-5" strokeWidth={1.9} />
+        <span className="hidden lg:inline">Ask</span>
       </button>
 
       {/* Mobile tab bar */}

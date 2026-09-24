@@ -246,7 +246,7 @@ export function ExploreView() {
                   setSheetKey((k) => k + 1);
                   setSheetOpen(true);
                 }}
-                className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-ink px-4 text-[14px] font-semibold text-bg transition-transform active:scale-[0.97]"
+                className="pv-press inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-surface px-4 text-[14px] font-semibold text-ink shadow-1 hover:bg-surface-2"
               >
                 <SlidersHorizontal aria-hidden className="size-4" />
                 {n ? `Filters · ${n}` : "Filters"}

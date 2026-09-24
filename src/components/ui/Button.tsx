@@ -10,7 +10,7 @@ export type ButtonSize = "sm" | "md" | "lg";
 
 // Design System v1.0 · buttons: one primary per screen; press = scale .97 within 100ms.
 const base =
-  "relative inline-flex select-none items-center justify-center gap-2.5 whitespace-nowrap font-semibold tracking-[-0.01em] transition-[background-color,color,box-shadow,transform,opacity,filter] duration-100 ease-standard active:scale-[0.97] hover:brightness-[1.03] disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-5 [&_svg]:shrink-0";
+  "relative inline-flex select-none items-center justify-center gap-2.5 whitespace-nowrap font-semibold tracking-[-0.01em] transition-[background-color,color,box-shadow,transform,opacity,filter] duration-150 ease-standard active:scale-[0.97] hover:brightness-[1.03] disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-5 [&_svg]:shrink-0";
 const variants: Record<ButtonVariant, string> = {
   primary: "bg-accent text-accent-ink shadow-accent",
   secondary: "bg-surface text-ink border border-line shadow-[0_1px_2px_rgb(13_19_16/0.05)] hover:bg-surface-2",

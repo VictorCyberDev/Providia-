@@ -62,8 +62,14 @@ export function matchScore(o: Opportunity, p: MatchProfile): MatchResult {
     else if (ok === null) score += (weights[i] ?? 0) * 0.35;
     else score -= (weights[i] ?? 0) * 0.6;
   });
+  // Small, explainable differentiators so equally eligible awards don't all read the same.
+  if (o.fields.includes("any") && fieldOk) score -= 4; // general awards fit less specifically
+  if (o.trust === "unverified") score -= 6;
+  if (o.funding === "partial" || o.funding === "travel") score -= 3;
+  if (o.minCgpa && p.cgpa && p.cgpa.scale === o.minCgpa.scale && cgpaOk) score += Math.min(3, (p.cgpa.value - o.minCgpa.value) * 3);
+  score -= o.requirements.filter((r) => r.status === "verify").length;
   if (o.trust === "warning") score = Math.min(score, 40);
-  return { score: Math.max(5, Math.min(97, Math.round(score))), checks };
+  return { score: Math.max(5, Math.min(96, Math.round(score))), checks };
 }
 
 export function countryName(code: string): string {

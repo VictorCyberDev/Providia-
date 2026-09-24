@@ -6,7 +6,7 @@ import { useMedia } from "@/lib/useMedia";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { spring, useCalmMotion } from "@/lib/motion";
+import { ease, useCalmMotion } from "@/lib/motion";
 import { IconButton } from "./Button";
 
 const FOCUSABLE = 'a[href],button:not([disabled]),textarea,input,select,[tabindex]:not([tabindex="-1"])';
@@ -98,8 +98,8 @@ export function Sheet({
             className="absolute inset-0 bg-overlay"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            exit={{ opacity: 0, transition: { duration: 0.18 } }}
+            transition={{ duration: 0.28, ease: ease.out }}
             onClick={() => dismissible && onClose()}
             aria-hidden
           />
@@ -117,8 +117,14 @@ export function Sheet({
             )}
             initial={calm ? { opacity: 0 } : wide ? { opacity: 0, scale: 0.96, y: 8 } : { y: "100%" }}
             animate={calm ? { opacity: 1 } : wide ? { opacity: 1, scale: 1, y: 0 } : { y: 0 }}
-            exit={calm ? { opacity: 0 } : wide ? { opacity: 0, scale: 0.97, y: 4 } : { y: "100%" }}
-            transition={calm ? { duration: 0.12 } : spring.sheet}
+            exit={
+              calm
+                ? { opacity: 0, transition: { duration: 0.12 } }
+                : wide
+                  ? { opacity: 0, scale: 0.97, y: 4, transition: { duration: 0.16, ease: ease.exit } }
+                  : { y: "100%", transition: { duration: 0.26, ease: ease.drawer } }
+            }
+            transition={calm ? { duration: 0.12 } : wide ? { duration: 0.24, ease: ease.out } : { duration: 0.44, ease: ease.drawer }}
             drag={!wide && !calm && dismissible ? "y" : false}
             dragListener={false}
             dragControls={drag}

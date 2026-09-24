@@ -115,7 +115,6 @@ function SceneBlock({ scene, pinned }: { scene: Scene; pinned: boolean }) {
   const v = useVariants();
   const copy = (
     <>
-      <span className="tabular text-[15px] font-bold text-accent-soft-ink">{scene.kicker}</span>
       <h3 className="text-[34px] font-[740] leading-[38px] tracking-[-0.04em] lg:text-[52px] lg:leading-[56px]">{scene.title}</h3>
       <p className="max-w-[520px] text-[17px] leading-[26px] text-ink-2 lg:text-[20px] lg:leading-[30px]">{scene.body}</p>
     </>
