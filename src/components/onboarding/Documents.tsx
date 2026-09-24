@@ -334,24 +334,6 @@ export function GradesStep({ step, frame, onSave, onFinishLater, countryName }: 
       topRight={frame.later}
       title={step.question}
       subtitle={step.help.replace("Scholarships in Nigeria", `Scholarships in ${countryName}`)}
-      footer={
-        <>
-          <Button
-            variant="secondary"
-            block
-            onClick={() => {
-              setRows(defaultManualSubjects(step));
-              setSub("manual");
-            }}
-            data-testid="grades-manual"
-          >
-            No copy? Enter grades manually
-          </Button>
-          <Button variant="text" block onClick={onFinishLater}>
-            You can finish this later
-          </Button>
-        </>
-      }
     >
       {locked ? (
         <MinorLock />
@@ -384,6 +366,22 @@ export function GradesStep({ step, frame, onSave, onFinishLater, countryName }: 
           />
         </>
       )}
+      <div className="flex flex-col gap-1">
+        <Button
+          variant="secondary"
+          block
+          onClick={() => {
+            setRows(defaultManualSubjects(step));
+            setSub("manual");
+          }}
+          data-testid="grades-manual"
+        >
+          No copy? Enter grades manually
+        </Button>
+        <Button variant="text" size="md" block onClick={onFinishLater}>
+          You can finish this later
+        </Button>
+      </div>
       <PrivacyFootnote />
       {step.verify && <p className="text-[13px] leading-[18px] text-ink-3">Requirements vary by scholarship. Check the official page for each one.</p>}
     </AuthPage>

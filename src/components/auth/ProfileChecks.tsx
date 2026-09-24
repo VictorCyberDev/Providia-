@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronDown } from "lucide-react";
-import { Segmented } from "@/components/ui/Segmented";
+import { haptic } from "@/lib/haptics";
 import { Switch } from "@/components/ui/Switch";
 import { cn } from "@/lib/cn";
 import { useCalmMotion } from "@/lib/motion";
@@ -18,17 +18,36 @@ export const LEVELS: Array<{ value: Level; label: string }> = [
 ];
 
 export function LevelPicker({ value, onChange }: { value: Level | ""; onChange: (v: Level) => void }) {
+  const id = useId();
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="mb-2 text-sm font-[560] text-ink-2">Education level</legend>
-      <Segmented<Level | "">
-        label="Education level"
-        value={value}
-        onChange={(v) => v && onChange(v)}
-        options={LEVELS}
-        className="flex w-full [&>button]:h-11 [&>button]:px-2 [&>button]:text-[14px]"
-      />
-    </fieldset>
+    <div className="flex flex-col gap-2">
+      <span id={id} className="text-sm font-[560] text-ink-2">
+        Education level
+      </span>
+      <div role="radiogroup" aria-labelledby={id} className="grid grid-cols-3 gap-1 rounded-[14px] bg-surface-3 p-1">
+        {LEVELS.map((o) => {
+          const on = o.value === value;
+          return (
+            <button
+              key={o.value}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => {
+                haptic("select");
+                onChange(o.value);
+              }}
+              className={cn(
+                "h-11 min-w-0 rounded-[11px] px-1 text-[14px] font-semibold transition-[background-color,color,box-shadow] duration-150",
+                on ? "bg-surface text-ink shadow-1" : "text-ink-3 hover:text-ink-2",
+              )}
+            >
+              {o.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 

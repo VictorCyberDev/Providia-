@@ -130,7 +130,7 @@ for (const vp of viewports) {
       await page.getByLabel("Year").selectOption("2022");
       await page.getByTestId("step-continue").click();
       await shot(page, "onb-waec-consent");
-      await page.getByTestId("upload-gallery").click();
+      await page.getByTestId("upload-gallery").click({ force: true });
       await shot(page, "onb-waec-blocked");
       await page.getByLabel(/I agree to Providia storing/).check();
       await page.getByTestId("file-input").setInputFiles({ name: "waec-result.jpg", mimeType: "image/jpeg", buffer: photo });

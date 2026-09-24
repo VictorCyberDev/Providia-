@@ -24,7 +24,10 @@ export function DemoTools() {
     if (!seed && !theme) return;
     const s = getState();
     const keep = { settings: { ...s.settings, ...(theme ? { theme } : {}) }, cookieConsent: s.cookieConsent, admin: s.admin };
-    if (seed === "chidera") replaceState(chideraState(keep));
+    if (seed === "chidera" || seed === "chidera-plus") {
+      const base = chideraState(keep);
+      replaceState(seed === "chidera-plus" ? { ...base, plan: { ...base.plan, tier: "plus", renewsAt: Date.UTC(2026, 9, 24) } } : base);
+    }
     else if (seed === "signedout") {
       resetState();
       setState((x) => ({ ...x, seenColdOpen: true, settings: keep.settings }));
@@ -61,6 +64,21 @@ export function DemoTools() {
           }}
         >
           Explore as Chidera (sample)
+        </Button>
+        <Button
+          variant="soft"
+          icon={<UserRound />}
+          onClick={() => {
+            const s = getState();
+            const base = chideraState({ settings: s.settings, cookieConsent: s.cookieConsent, admin: s.admin });
+            replaceState({
+              ...base,
+              plan: { ...base.plan, tier: "plus", renewsAt: Date.UTC(2026, 9, 24), receipts: [{ id: "PV-2026-000412", at: Date.UTC(2026, 8, 24), amount: "₦[PRICE]", method: "Card •••• 4821" }] },
+            });
+            router.push("/app/letters/let_okeke");
+          }}
+        >
+          Explore as Chidera on Plus (letters)
         </Button>
         <Button variant="secondary" icon={<ArrowRight />} href="/signup">
           Sign up as yourself

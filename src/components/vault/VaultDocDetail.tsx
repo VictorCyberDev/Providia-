@@ -79,7 +79,7 @@ export function VaultDocDetail({ id }: { id: string }) {
 
   return (
     <div className="mx-auto max-w-xl">
-      <SubHeader title={doc.name} subtitle={`${meta?.label ?? kindOf(doc.mime)} · ${formatSize(doc.size)}`} back="/app/vault" />
+      <SubHeader title={doc.name} subtitle={`${meta && meta.label !== doc.name && !meta.label.startsWith(doc.name) ? `${meta.label} · ` : ""}${kindOf(doc.mime)} · ${formatSize(doc.size)}`} back="/app/vault" />
       <div className="flex flex-col gap-4">
         <div className="grid aspect-[4/3] place-items-center overflow-hidden rounded-lg bg-surface shadow-1">
           {loading ? (

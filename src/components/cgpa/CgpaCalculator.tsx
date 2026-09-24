@@ -78,14 +78,13 @@ export function CgpaCalculator({
 
   const motionProps = calm ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 } } : { initial: { opacity: 0, x: 24 }, animate: { opacity: 1, x: 0 }, exit: { opacity: 0, x: -24 } };
 
-  /* ---------- Live pill (thumb zone) ---------- */
+  /* ---------- Live pill (thumb zone): above the tab bar and the Ask pill on phones ---------- */
+  const stickyCls = cn(
+    "z-30",
+    variant === "sheet" ? "sticky bottom-0 -mx-5 bg-gradient-to-t from-surface from-75% to-transparent px-5 pb-1 pt-4" : "sticky bottom-[calc(var(--pv-tabbar-h)+env(safe-area-inset-bottom)+74px)] pt-4 lg:bottom-6",
+  );
   const pill = (
-    <div
-      className={cn(
-        "z-30",
-        variant === "sheet" ? "sticky bottom-0 -mx-5 bg-gradient-to-t from-surface from-75% to-transparent px-5 pb-1 pt-4" : "sticky bottom-[calc(var(--pv-tabbar-h)+env(safe-area-inset-bottom)+74px)] pt-4 lg:bottom-6",
-      )}
-    >
+    <div className={stickyCls}>
       <button
         type="button"
         onClick={() => setView(view === "result" ? "semester" : "result")}
@@ -95,7 +94,7 @@ export function CgpaCalculator({
         data-testid="cgpa-pill"
       >
         <span className="min-w-0 flex-1">
-          <span className="block text-[12px] font-semibold uppercase tracking-[0.05em] opacity-70">Cumulative GPA · {scale}.0 scale</span>
+          <span className="block truncate text-[12px] font-semibold uppercase tracking-[0.05em] opacity-70">Cumulative GPA · {scale}.0 scale</span>
           <span className="block truncate text-[15px] font-semibold">
             {cls ? cls.label : "Add grades to see it"}
             {delta !== null && Math.abs(delta) >= 0.005 && (
@@ -125,6 +124,7 @@ export function CgpaCalculator({
             { value: "5", label: "5.0 scale" },
             { value: "4", label: "4.0 scale" },
           ]}
+          className="[&>button]:whitespace-nowrap"
         />
         {view !== "list" && (
           <Button variant="quiet" size="sm" icon={<ListOrdered strokeWidth={1.8} />} onClick={() => setView("list")} data-testid="cgpa-semesters">
@@ -288,10 +288,9 @@ export function CgpaCalculator({
             </div>
             <dl className="grid grid-cols-2 gap-2.5">
               <div className="rounded-lg bg-surface p-4 shadow-1">
-                <dt className="text-[13px] text-ink-3">
-                  On a {other}.0 scale <span className="font-semibold text-warning">· a guide</span>
-                </dt>
+                <dt className="text-[13px] text-ink-3">On a {other}.0 scale</dt>
                 <dd className="tabular mt-1 text-[24px] font-[700] text-ink">{total.value === null ? "–" : fmt(convert(total.value, scale, other))}</dd>
+                <dd className="mt-0.5 text-[12px] font-semibold text-warning">A guide, not official</dd>
               </div>
               <div className="rounded-lg bg-surface p-4 shadow-1">
                 <dt className="text-[13px] text-ink-3">Units counted</dt>
@@ -302,21 +301,23 @@ export function CgpaCalculator({
               <Info aria-hidden className="mt-px size-4 shrink-0 text-ink-3" strokeWidth={1.8} />
               Universities convert grades differently. We keep your CGPA and its scale exactly as your school reports them, and only show conversions as a guide.
             </p>
-            <Button
-              block
-              disabled={total.value === null}
-              onClick={() => {
-                if (total.value === null) return;
-                haptic("success");
-                onSave(Math.round(total.value * 100) / 100, scale);
-              }}
-              data-testid="cgpa-save"
-            >
-              {saveLabel}
-            </Button>
             <Button variant="text" block icon={<ChevronLeft strokeWidth={1.8} />} onClick={() => setView("semester")}>
               Back to courses
             </Button>
+            <div className={stickyCls}>
+              <Button
+                block
+                disabled={total.value === null}
+                onClick={() => {
+                  if (total.value === null) return;
+                  haptic("success");
+                  onSave(Math.round(total.value * 100) / 100, scale);
+                }}
+                data-testid="cgpa-save"
+              >
+                {saveLabel}
+              </Button>
+            </div>
           </motion.section>
         )}
       </AnimatePresence>

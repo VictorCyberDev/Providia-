@@ -307,8 +307,8 @@ export function CodeVerify({
         title="Code expired"
         subtitle={<>The code for <b className="text-ink">{masked}</b> has expired.</>}
         footer={
-          <Button block loading={busy} onClick={() => void request(true)} data-testid="send-new-code">
-            Send a new code
+          <Button block loading={busy} disabled={!canResend} onClick={() => void request(true)} data-testid="send-new-code">
+            {canResend ? "Send a new code" : `Send a new code in ${mmss(resendIn)}`}
           </Button>
         }
       >
@@ -540,6 +540,7 @@ export function CodeVerify({
                 className="font-semibold underline underline-offset-2"
                 onClick={() => {
                   demoAuthTools.expireCode(email);
+                  setSt(services.auth.codeState(email));
                   setView("expired");
                 }}
               >

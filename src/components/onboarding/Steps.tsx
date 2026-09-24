@@ -273,7 +273,7 @@ export function CgpaStep({ frame, step, initial, defaultScale, onSave }: { frame
           { value: "5", label: "5.0 scale" },
           { value: "4", label: "4.0 scale" },
         ]}
-        className="self-start"
+        className="self-start [&>button]:whitespace-nowrap"
       />
       <div className="flex flex-col gap-2">
         <label htmlFor={id} className="text-sm font-[560] text-ink-2">

@@ -222,7 +222,9 @@ export const demoAuthTools = {
     const b = book();
     const r = b[norm(email)];
     if (r) {
+      // As if ten minutes had passed: the code is dead and the resend cooldown is over.
       r.expiresAt = Date.now() - 1;
+      r.lastSentAt = Date.now() - (CODE_LIMITS.expiryMin + 1) * MIN;
       write(K_CODES, b);
     }
   },

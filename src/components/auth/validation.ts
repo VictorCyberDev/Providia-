@@ -111,8 +111,14 @@ export function phoneHint(country: string): string {
 
 export function formatPhoneInput(raw: string, country: string): string {
   if (!country) return raw;
-  const digits = raw.replace(/[^\d+]/g, "");
-  return new AsYouType(country as CountryCode).input(digits);
+  if (raw.trim().startsWith("+")) return new AsYouType().input(raw.replace(/[^\d+]/g, ""));
+  const digits = raw.replace(/\D/g, "");
+  if (!digits || digits.startsWith("0")) return new AsYouType(country as CountryCode).input(digits);
+  // "8035550142" → "803 555 0142": format as international, then drop the +234 we already show.
+  const c = countryOption(country);
+  if (!c) return digits;
+  const intl = new AsYouType().input(`${c.dial}${digits}`);
+  return intl.startsWith(c.dial) ? intl.slice(c.dial.length).trim() : digits;
 }
 
 export function toE164(raw: string, country: string): string | null {

@@ -353,6 +353,8 @@ function Interview({
                 setInput(e.target.value);
                 e.target.style.height = "auto";
                 e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`;
+                // Keep the send button clear of the tab bar and the floating Ask pill as the answer grows.
+                if (e.target.getBoundingClientRect().bottom > window.innerHeight - 150) endRef.current?.scrollIntoView({ block: "end" });
               }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
