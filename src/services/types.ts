@@ -4,7 +4,7 @@
  * Phase 2 adds real ones and selects them via env vars in src/services/index.ts.
  */
 
-export type EmailQuota = "ok" | "near" | "exhausted";
+export type EmailQuota = "ok" | "slow" | "capped" | "queued";
 
 export interface SessionUser {
   id: string;

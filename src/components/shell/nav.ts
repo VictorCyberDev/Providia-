@@ -8,9 +8,9 @@ export interface NavItem {
 }
 
 export const APP_NAV: NavItem[] = [
-  { href: "/home", label: "Home", icon: Home, match: (p) => p === "/home" },
-  { href: "/explore", label: "Explore", icon: Compass, match: (p) => p.startsWith("/explore") },
-  { href: "/applications", label: "Applications", icon: LayoutList, match: (p) => p.startsWith("/applications") },
-  { href: "/vault", label: "Vault", icon: FolderLock, match: (p) => p.startsWith("/vault") },
-  { href: "/me", label: "Me", icon: UserRound, match: (p) => p.startsWith("/me") || p.startsWith("/tools") },
+  { href: "/app", label: "Home", icon: Home, match: (p) => p === "/app" || p.startsWith("/app/routines") },
+  { href: "/app/explore", label: "Explore", icon: Compass, match: (p) => p.startsWith("/app/explore") || p.startsWith("/app/s/") },
+  { href: "/app/applications", label: "Applications", icon: LayoutList, match: (p) => p.startsWith("/app/applications") || p.startsWith("/app/letters") },
+  { href: "/app/vault", label: "Vault", icon: FolderLock, match: (p) => p.startsWith("/app/vault") },
+  { href: "/app/me", label: "Me", icon: UserRound, match: (p) => p.startsWith("/app/me") || p.startsWith("/app/tools") || p.startsWith("/app/notifications") || p.startsWith("/app/plan") },
 ];

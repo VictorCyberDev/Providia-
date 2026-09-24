@@ -8,6 +8,6 @@ export const demoEmail: EmailService = {
   },
   async send() {
     const q = getState().admin.emailQuota;
-    return { queued: q !== "exhausted" };
+    return { queued: q !== "capped" };
   },
 };

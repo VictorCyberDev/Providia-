@@ -13,7 +13,7 @@ const PAGES = `${VERSION}-pages`;
 const STATIC = `${VERSION}-static`;
 const SAVED = `pv-saved`; // survives version bumps
 
-const PRECACHE = ["/offline", "/", "/home", "/explore", "/applications", "/vault", "/me", "/check", "/manifest.webmanifest", "/icons/icon-192.png", "/icon.svg"];
+const PRECACHE = ["/offline", "/", "/app", "/app/explore", "/app/applications", "/app/vault", "/app/me", "/check", "/manifest.webmanifest", "/icons/icon-192.png", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -114,5 +114,5 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  event.waitUntil(self.clients.openWindow("/home"));
+  event.waitUntil(self.clients.openWindow("/app"));
 });

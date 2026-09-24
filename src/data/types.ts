@@ -1,96 +1,93 @@
 /**
- * Content model. EVERYTHING in src/data is FICTIONAL sample content for the
- * demo build: organisations, programmes, amounts and people are invented and
- * must never be attached to real organisations.
+ * Content model — mirrors the canvas (Opportunities, Article, Scam Shield boards).
+ *
+ * EVERYTHING in src/data is FICTIONAL sample content for the demo build:
+ * organisations, programmes, amounts, people and URLs are invented and must
+ * never be attached to real organisations. Every record renders a "Sample" tag.
  */
 
-export type StudyLevel = "secondary" | "undergraduate" | "masters" | "phd" | "any";
-export type FundingType = "full" | "partial" | "tuition" | "stipend" | "travel" | "fellowship";
+export type Level = "secondary" | "undergraduate" | "postgraduate";
+export type Funding = "full" | "partial" | "stipend" | "travel";
+export type Field = "engineering" | "medicine" | "law" | "business" | "science" | "computing" | "arts" | "any";
+
+/** Trust levels (Landing "How Providia keeps you safe"): icon + label, never colour alone. */
+export type Trust = "verified" | "unverified" | "warning";
 
 export type ScamSignalId =
-  | "upfront-fee"
-  | "guaranteed-award"
-  | "bank-details-early"
-  | "chat-only-contact"
-  | "urgency-pressure"
-  | "free-email-domain"
-  | "no-verifiable-provider"
-  | "too-good-amount";
+  | "asks-payment"
+  | "urgent-pressure"
+  | "asks-bank-details"
+  | "guarantees-win"
+  | "no-contact-info"
+  | "not-listed-elsewhere";
 
 export interface ScamSignal {
   id: ScamSignalId;
-  label: string;
-  /** Plain-language explanation shown to students. */
-  explain: string;
-  weight: number; // 0-40, summed into a risk score
+  label: string; // e.g. "Asks for payment"
+  explain: string; // plain-language reason
 }
 
 export interface Requirement {
-  /** Key into requirements-matrix.json documentTypes. */
-  type: string;
-  /** Human detail, e.g. "2 letters, one academic". */
-  detail?: string;
+  /** Document type key (src/data/doc-types.ts) — maps to Vault items. */
+  doc: string;
+  label: string; // "One recommendation letter from a lecturer"
   /**
-   * "confirmed" = stated in the (sample) source.
-   * "verify"    = inferred or ambiguous; UI must show "Verify with provider"
-   *               and never present it as fact.
+   * "verify" = not confirmed from the official source. UI shows "Check the
+   * official page" and never states it as fact (design/requirements-matrix.json → verifyHandling).
    */
   status: "confirmed" | "verify";
-}
-
-export interface EssayPrompt {
-  id: string;
-  prompt: string;
-  wordLimit: number;
+  /** For inline minimums, e.g. { cgpa: 3.5, scale: 5 }. */
+  min?: { cgpa?: number; scale?: 4 | 5 | 7 | 10; words?: number };
 }
 
 export interface Opportunity {
-  id: string;
+  id: string; // == slug
   slug: string;
-  title: string;
-  provider: string; // fictional
-  providerKind: "university" | "foundation" | "government" | "company" | "ngo" | "unknown";
-  summary: string;
-  hostCountry: string; // ISO-3166 alpha-2 or "ONLINE"
-  eligibleCountries: string[] | "all";
-  levels: StudyLevel[];
-  fields: string[]; // e.g. ["STEM", "Any"]
-  funding: FundingType;
-  amount: { value: number; currency: string; per: "year" | "total" | "month" } | null;
-  deadline: string; // ISO date
-  opens?: string;
-  minGpa4?: number; // on 4.0 scale
+  title: string; // card headline: "Delta Futures Engineering Scholarship 2026"
+  shortTitle: string; // "Delta Futures Engineering"
+  summary: string; // exactly the 2-line card description
+  provider: string; // fictional provider name
+  trust: Trust;
+  country: string; // ISO alpha-2 of the host, or "XX" for unknown/online
+  /** For Local/Africa/Global grouping relative to the viewer. */
+  continent: "africa" | "europe" | "americas" | "asia" | "oceania" | "unknown";
+  levels: Level[];
+  fields: Field[];
+  funding: Funding;
+  amountText: string; // human copy, e.g. "Full tuition + ₦350,000/yr stipend"
+  opens?: string; // ISO date
+  deadline: string; // ISO date (demo "today" is 2026-09-24)
+  deadlineNote?: string; // "11:59 pm WAT"
+  badges: Array<"new" | "updated">;
+  minCgpa?: { value: number; scale: 4 | 5 | 7 | 10 };
+  /** Eligibility rules used to explain the match score ("Why 94%"). */
+  eligibility: { countries: string[] | "any"; note?: string };
   requirements: Requirement[];
-  essays: EssayPrompt[];
-  tags: string[];
-  /** Linked editorial article slug. */
-  articleSlug: string;
-  /** Scam Shield: when non-empty the listing is a WARNING example, not a recommendation. */
-  scamSignals: ScamSignalId[];
-  lastChecked: string; // ISO date the (fictional) editors last verified
-  sourceNote: string; // e.g. "Sample listing — not a real programme"
-  hue: number; // 0-360 used for the card artwork gradient
-}
-
-export interface ArticleSection {
-  heading: string;
-  /** Paragraphs; a string starting with "- " lines becomes a list. */
-  body: string[];
+  statementPrompt?: { prompt: string; words: number };
+  officialUrl: string; // fictional, e.g. https://delta-futures.example.org/apply
+  lastVerified: string; // ISO date
+  sponsored?: boolean;
+  scamSignals: ScamSignalId[]; // non-empty only when trust === "warning"
+  /** Present when a full editorial article exists. */
+  article?: Article;
 }
 
 export interface Article {
-  slug: string;
-  title: string;
-  dek: string;
-  opportunityId?: string;
-  kind: "opportunity" | "guide" | "warning";
-  author: { name: string; role: string }; // fictional editors
+  headline: string; // H1
+  dek: string; // standfirst
+  kicker: string; // "Nigeria · Undergraduate"
+  editor: string; // placeholder "[Editor name]" until a real person owns it
+  editorRole: string; // "Scholarships Editor"
   /** Honest authorship: how the text was produced. */
-  authorship: "human" | "human-ai-assisted";
-  reviewedBy?: string;
-  published: string;
-  updated: string;
+  authorship: "researched-with-ai-reviewed" | "human";
+  reviewedOn: string; // ISO date
   readMinutes: number;
-  sections: ArticleSection[];
-  keyFacts?: Array<{ label: string; value: string; verify?: boolean }>;
+  whoFor: string[];
+  whatYouGet: string;
+  pullQuote?: string;
+  howToApply: string[];
+  timeline?: Array<{ label: string; value: string }>;
+  tips: string;
+  insight: { commonMistake: string; typicalTimeline: string };
+  extraSections?: Array<{ heading: string; body: string[] }>;
 }

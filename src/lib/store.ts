@@ -4,71 +4,105 @@
  * Demo-mode client store. Everything lives in this browser's localStorage
  * (documents in IndexedDB, see services/demo/storage). Nothing about a person
  * is ever sent to a server in Phase 1.
+ *
+ * Two consent layers are kept separate and never bundled (design/consent-state-map.md):
+ *   - cookieConsent: the DEVICE layer (banner / Preference Centre)
+ *   - account.consents: the PERSON layer (sign-up choices, Me › Privacy)
  */
 import { useCallback, useSyncExternalStore } from "react";
 
 export type ThemePref = "system" | "light" | "dark";
 export type MotionPref = "system" | "reduce";
-export type Plan = "free" | "plus" | "pro";
-export type EmailQuotaState = "ok" | "near" | "exhausted";
+export type Plan = "free" | "plus";
+export type EmailQuotaState = "ok" | "slow" | "capped" | "queued";
+export type Level = "secondary" | "undergraduate" | "postgraduate";
+
+export const POLICY = { terms: "v1.0", privacy: "v1.2", cookies: "v1.1", consentCard: "v1.0" } as const;
 
 export interface User {
   id: string;
   email: string;
-  name: string;
+  fullName: string;
   method: "email" | "google";
+  emailVerified: boolean;
+  /** Demo only: SHA-256 of the password, never the password. Phase 2: server-side hash. */
+  passwordHash: string | null;
+  googleLinked: boolean;
   createdAt: number;
+  staySignedIn: boolean;
 }
 
 export interface Profile {
-  firstName: string;
-  country: string; // ISO alpha-2 (residence)
+  country: string; // ISO alpha-2, detected then confirmed
   countrySource: "ip" | "manual";
-  nationality: string;
-  phone: string; // E.164, required but NEVER verified; never used for SMS/WhatsApp
-  level: "secondary" | "undergraduate" | "masters" | "phd" | "";
+  phone: string; // E.164. REQUIRED but NEVER verified; never used to log in; no SMS/WhatsApp.
+  level: Level | "";
+  isAdult: boolean | null; // "I am 18 or older"
+  dob: string | null; // only if the user chose to give it
+  guardian: { name: string; email: string; status: "none" | "sent" | "approved" } | null;
+  course: string;
+  yearOfStudy: string; // e.g. "400 level"
+  institution: string;
   fields: string[];
-  gpa: { value: number; scale: string; on4: number } | null;
-  goals: string[];
+  /** Raw CGPA + scale exactly as the school reports it. Conversions are only ever "a guide". */
+  cgpa: { value: number; scale: 4 | 5 | 7 | 10 } | null;
+  exams: Record<string, { score?: string; year?: string; reg?: string; grades?: Array<{ subject: string; grade: string }> }>;
+  onboardingStep: number;
   onboarded: boolean;
+  skipped: string[];
 }
 
-export interface ConsentState {
+export type AccountConsentKey = "personalise" | "aiProfile" | "anonImprove" | "reminders" | "documents" | "digest";
+export interface AccountConsent {
+  on: boolean;
+  since: number | null;
+  version: string;
+}
+
+export interface CookieConsent {
   version: string;
   decidedAt: number;
-  /** Strictly necessary is always true and not a choice. */
-  necessary: true;
-  preferences: boolean;
+  region: "default" | "tcf";
+  variant: "banner" | "preference-centre" | "tcf-banner" | "settings";
   analytics: boolean;
-  ads: boolean;
-  personalisedAds: boolean;
+  personalisation: boolean;
+  advertising: boolean;
+  marketing: boolean;
+  /** TCF legitimate-interest objections (purpose ids). */
+  objections: string[];
 }
 
 export interface ConsentLogEntry {
   at: number;
-  source: "banner" | "preference-centre" | "signup" | "settings";
-  summary: string;
+  layer: "cookie" | "account";
+  key: string;
+  action: "accepted" | "rejected" | "turned-on" | "turned-off" | "agreed" | "withdrawn";
+  version: string;
+  region: string;
+  variant: string;
 }
 
 export interface Draft {
   text: string;
-  /** Characters inserted from AI suggestions (honest authorship meter). */
-  aiChars: number;
+  answers: string[]; // the 3 personal answers the AI asked for first
+  aiChars: number; // characters that came from AI suggestions (honest authorship meter)
   updatedAt: number;
-  aiAccepted: number;
+  savedAt: number | null; // "Use this draft" saves; submission happens on the official portal
+  feedback?: "up" | "down";
 }
 
-export interface RecRequest {
+export interface LetterDraft {
   id: string;
+  template: "academic" | "leadership" | "employer";
   refereeName: string;
   refereeEmail: string;
-  relationship: string;
-  due: string;
-  status: "draft" | "requested" | "received";
-  highlights: string[];
+  answers: string[]; // 6 guided questions
+  text: string;
+  versions: Array<{ at: number; by: "you" | "referee" | "ai"; label: string; text: string }>;
+  share: { link: string; expiresAt: number; canEdit: boolean; status: "not-opened" | "opened" | "signed"; revoked: boolean } | null;
 }
 
-export type AppStatus = "planning" | "drafting" | "ready" | "submitted" | "decision";
+export type AppStatus = "saved" | "in-progress" | "submitted" | "decision";
 
 export interface Application {
   id: string;
@@ -76,106 +110,160 @@ export interface Application {
   status: AppStatus;
   createdAt: number;
   updatedAt: number;
+  /** requirement type → user confirmed they have it / checked a "verify" item. */
   checklist: Record<string, boolean>;
-  drafts: Record<string, Draft>;
-  recs: RecRequest[];
-  notes: string;
+  statement: Draft | null;
+  letterIds: string[];
+  submittedAt: number | null;
+  csat: number | null;
 }
 
 export interface VaultDoc {
   id: string;
   name: string;
-  type: string; // requirements-matrix documentTypes key
+  type: string; // document type key
   size: number;
   mime: string;
   addedAt: number;
-  expires?: string;
-  /** Present only when user opted into AI document processing. */
-  aiSummary?: string;
+  note?: string; // e.g. "auto-cropped", "front and back"
+  usedIn: Array<{ appId: string; at: number }>;
 }
 
 export interface Notice {
   id: string;
   at: number;
+  kind: "deadline" | "match" | "nudge" | "security" | "system";
   title: string;
   body: string;
   href?: string;
   read: boolean;
 }
 
+export interface Routine {
+  id: string;
+  if: string;
+  then: string;
+  on: boolean;
+}
+
+export interface Device {
+  id: string;
+  name: string;
+  where: string;
+  lastActive: number;
+  current: boolean;
+}
+
 export interface State {
-  v: 1;
+  v: 2;
   user: User | null;
   profile: Profile;
-  consent: ConsentState | null;
+  consents: Record<AccountConsentKey, AccountConsent>;
+  cookieConsent: CookieConsent | null;
   consentLog: ConsentLogEntry[];
-  ai: { docProcessing: boolean; drafting: boolean };
-  marketingEmails: boolean;
   saved: string[];
+  hidden: string[]; // hidden warning listings
   applications: Application[];
+  letters: LetterDraft[];
   vault: VaultDoc[];
   notices: Notice[];
-  notifications: { deadlines: boolean; matches: boolean; digest: boolean; push: boolean; quietHours: boolean };
+  routines: Routine[];
+  notifications: { push: boolean; digest: boolean; quietHours: { on: boolean; from: string; to: string } };
+  security: { devices: Device[]; passkey: boolean; appLock: boolean; alerts: Array<{ id: string; at: number; kind: "login" | "blocked"; where: string; resolved: boolean }> };
   settings: { theme: ThemePref; motion: MotionPref; haptics: boolean; dataSaver: boolean; textScale: 1 | 1.1 | 1.2 };
-  plan: Plan;
+  plan: { tier: Plan; cycle: "monthly" | "yearly"; renewsAt: number | null; cancelAt: number | null; receipts: Array<{ id: string; at: number; amount: string; method: string }>; aiDraftsUsed: number };
+  deletion: { requestedAt: number; graceEndsAt: number } | null;
+  feedback: { npsAskedAt: number | null };
+  /** Demo controls (Admin): simulate email-quota states and maintenance. */
   admin: { emailQuota: EmailQuotaState; maintenance: boolean };
+  /** Once per device. */
+  seenColdOpen: boolean;
   recentSearches: string[];
 }
 
+const emptyConsent = (version: string): AccountConsent => ({ on: false, since: null, version });
+
 export const defaultProfile: Profile = {
-  firstName: "",
   country: "",
   countrySource: "manual",
-  nationality: "",
   phone: "",
   level: "",
+  isAdult: null,
+  dob: null,
+  guardian: null,
+  course: "",
+  yearOfStudy: "",
+  institution: "",
   fields: [],
-  gpa: null,
-  goals: [],
+  cgpa: null,
+  exams: {},
+  onboardingStep: 0,
   onboarded: false,
+  skipped: [],
 };
 
 export const defaultState: State = {
-  v: 1,
+  v: 2,
   user: null,
   profile: defaultProfile,
-  consent: null,
+  consents: {
+    personalise: emptyConsent(POLICY.privacy),
+    aiProfile: emptyConsent(POLICY.privacy),
+    anonImprove: emptyConsent(POLICY.privacy),
+    reminders: emptyConsent(POLICY.privacy),
+    documents: emptyConsent(POLICY.consentCard),
+    digest: emptyConsent(POLICY.privacy),
+  },
+  cookieConsent: null,
   consentLog: [],
-  ai: { docProcessing: false, drafting: false },
-  marketingEmails: false,
   saved: [],
+  hidden: [],
   applications: [],
+  letters: [],
   vault: [],
   notices: [],
-  notifications: { deadlines: true, matches: true, digest: false, push: false, quietHours: true },
+  routines: [
+    { id: "r1", if: "Deadline in 7 days", then: "Remind me at 7 pm and open the draft", on: true },
+    { id: "r2", if: "New 90%+ match", then: "Notify me once a day, never at night", on: true },
+    { id: "r3", if: "Missing document", then: "Nudge me on Saturday morning", on: false },
+  ],
+  notifications: { push: false, digest: false, quietHours: { on: true, from: "22:00", to: "07:00" } },
+  security: { devices: [], passkey: false, appLock: false, alerts: [] },
   settings: { theme: "system", motion: "system", haptics: true, dataSaver: false, textScale: 1 },
-  plan: "free",
+  plan: { tier: "free", cycle: "monthly", renewsAt: null, cancelAt: null, receipts: [], aiDraftsUsed: 0 },
+  deletion: null,
+  feedback: { npsAskedAt: null },
   admin: { emailQuota: "ok", maintenance: false },
+  seenColdOpen: false,
   recentSearches: [],
 };
 
-const KEY = "pv:state:v1";
+const KEY = "pv:state:v2";
 let state: State = defaultState;
 let loaded = false;
 const listeners = new Set<() => void>();
+
+function merge(parsed: Partial<State>): State {
+  return {
+    ...defaultState,
+    ...parsed,
+    profile: { ...defaultProfile, ...(parsed.profile ?? {}) },
+    consents: { ...defaultState.consents, ...(parsed.consents ?? {}) },
+    notifications: { ...defaultState.notifications, ...(parsed.notifications ?? {}) },
+    security: { ...defaultState.security, ...(parsed.security ?? {}) },
+    settings: { ...defaultState.settings, ...(parsed.settings ?? {}) },
+    plan: { ...defaultState.plan, ...(parsed.plan ?? {}) },
+    admin: { ...defaultState.admin, ...(parsed.admin ?? {}) },
+    feedback: { ...defaultState.feedback, ...(parsed.feedback ?? {}) },
+  };
+}
 
 function load(): State {
   if (loaded || typeof window === "undefined") return state;
   loaded = true;
   try {
     const raw = window.localStorage.getItem(KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<State>;
-      state = {
-        ...defaultState,
-        ...parsed,
-        profile: { ...defaultProfile, ...(parsed.profile ?? {}) },
-        ai: { ...defaultState.ai, ...(parsed.ai ?? {}) },
-        notifications: { ...defaultState.notifications, ...(parsed.notifications ?? {}) },
-        settings: { ...defaultState.settings, ...(parsed.settings ?? {}) },
-        admin: { ...defaultState.admin, ...(parsed.admin ?? {}) },
-      };
-    }
+    if (raw) state = merge(JSON.parse(raw) as Partial<State>);
   } catch {
     state = defaultState;
   }
@@ -210,27 +298,37 @@ export function setState(updater: (s: State) => State): void {
   listeners.forEach((l) => l());
 }
 
-export function resetState(keep?: Partial<State>): void {
-  state = { ...defaultState, ...keep };
+/** Replace the whole state (used by Admin → demo tools). */
+export function replaceState(next: State): void {
+  state = merge(next);
+  loaded = true;
   persist();
   listeners.forEach((l) => l());
 }
 
-function subscribe(l: () => void) {
-  listeners.add(l);
-  return () => listeners.delete(l);
+export function resetState(): void {
+  replaceState({ ...defaultState, settings: getState().settings, cookieConsent: getState().cookieConsent });
 }
 
-const serverSnapshot = () => defaultState;
+function subscribe(l: () => void) {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+}
 
-/** Subscribe to a slice of the store. Selector must return a stable reference for unchanged data. */
+/**
+ * Subscribe to a slice of the store. The selector MUST return a stable
+ * reference for unchanged data (select raw slices; derive with useMemo).
+ * Define selectors at module scope, e.g. `const selUser = (s: State) => s.user`.
+ */
 export function useStore<T>(selector: (s: State) => T): T {
   const get = useCallback(() => selector(load()), [selector]);
-  const getServer = useCallback(() => selector(serverSnapshot()), [selector]);
+  const getServer = useCallback(() => selector(defaultState), [selector]);
   return useSyncExternalStore(subscribe, get, getServer);
 }
 
-/** True after the client store has hydrated (use to avoid flashing signed-out UI). */
+/** False during SSR and hydration, true afterwards (avoid flashing signed-out UI). */
 export function useHydrated(): boolean {
   return useSyncExternalStore(
     subscribe,
@@ -240,6 +338,18 @@ export function useHydrated(): boolean {
 }
 
 export const uid = (p = "id") => `${p}_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
+
+export async function hashPassword(pw: string): Promise<string> {
+  const data = new TextEncoder().encode(`providia-demo:${pw}`);
+  const buf = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function region(s: State): string {
+  return s.profile.country || "unknown";
+}
 
 /* ---------- Common actions ---------- */
 
@@ -257,8 +367,9 @@ export const actions = {
     const now = Date.now();
     setState((s) => ({
       ...s,
+      saved: s.saved.includes(oppId) ? s.saved : [oppId, ...s.saved],
       applications: [
-        { id, oppId, status: "planning", createdAt: now, updatedAt: now, checklist: {}, drafts: {}, recs: [], notes: "" },
+        { id, oppId, status: "in-progress", createdAt: now, updatedAt: now, checklist: {}, statement: null, letterIds: [], submittedAt: null, csat: null },
         ...s.applications,
       ],
     }));
@@ -270,13 +381,38 @@ export const actions = {
       applications: s.applications.map((a) => (a.id === id ? { ...patch(a), updatedAt: Date.now() } : a)),
     }));
   },
-  setConsent(c: Omit<ConsentState, "version" | "decidedAt" | "necessary">, source: ConsentLogEntry["source"], version: string) {
-    const summary = `preferences:${c.preferences ? "on" : "off"}, analytics:${c.analytics ? "on" : "off"}, ads:${c.ads ? "on" : "off"}, personalised ads:${c.personalisedAds ? "on" : "off"}`;
-    setState((s) => ({
-      ...s,
-      consent: { ...c, necessary: true, version, decidedAt: Date.now() },
-      consentLog: [{ at: Date.now(), source, summary }, ...s.consentLog].slice(0, 50),
-    }));
+  /** Account-layer consent (the person). Logged with timestamp, policy version, region and UI variant. */
+  setAccountConsent(key: AccountConsentKey, on: boolean, variant: string) {
+    setState((s) => {
+      const version = s.consents[key].version;
+      return {
+        ...s,
+        consents: { ...s.consents, [key]: { on, since: on ? Date.now() : null, version } },
+        consentLog: [
+          { at: Date.now(), layer: "account" as const, key, action: on ? ("turned-on" as const) : ("turned-off" as const), version, region: region(s), variant },
+          ...s.consentLog,
+        ].slice(0, 100),
+      };
+    });
+  },
+  /** Cookie-layer consent (the device). */
+  setCookieConsent(c: Omit<CookieConsent, "version" | "decidedAt">) {
+    setState((s) => {
+      const now = Date.now();
+      const entries: ConsentLogEntry[] = (["analytics", "personalisation", "advertising", "marketing"] as const).map((k) => ({
+        at: now,
+        layer: "cookie",
+        key: k,
+        action: c[k] ? "accepted" : "rejected",
+        version: POLICY.cookies,
+        region: c.region,
+        variant: c.variant,
+      }));
+      return { ...s, cookieConsent: { ...c, version: POLICY.cookies, decidedAt: now }, consentLog: [...entries, ...s.consentLog].slice(0, 100) };
+    });
+  },
+  logConsent(e: Omit<ConsentLogEntry, "at" | "region">) {
+    setState((s) => ({ ...s, consentLog: [{ ...e, at: Date.now(), region: region(s) }, ...s.consentLog].slice(0, 100) }));
   },
   signOut() {
     setState((s) => ({ ...s, user: null }));

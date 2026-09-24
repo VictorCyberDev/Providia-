@@ -1,74 +1,35 @@
 import type { ScamSignal, ScamSignalId } from "./types";
 
-/** Scam Shield signal library. Weights sum into a 0–100 risk score. */
+/** Scam Shield's six warning signs (ScamShield board 9.3). */
 export const SCAM_SIGNALS: Record<ScamSignalId, ScamSignal> = {
-  "upfront-fee": {
-    id: "upfront-fee",
-    label: "Asks for a fee to apply or to release the award",
-    explain: "Genuine scholarships almost never charge you to apply, to 'process' your file or to release money you've won.",
-    weight: 40,
-  },
-  "guaranteed-award": {
-    id: "guaranteed-award",
-    label: "Promises you're guaranteed to win",
-    explain: "No real selection process can guarantee an outcome before assessing you.",
-    weight: 25,
-  },
-  "bank-details-early": {
-    id: "bank-details-early",
-    label: "Wants bank or card details before any offer",
-    explain: "Payment details are only ever needed after a written, verifiable offer — and never your PIN or password.",
-    weight: 35,
-  },
-  "chat-only-contact": {
-    id: "chat-only-contact",
-    label: "Contact only through a personal messaging app",
-    explain: "Real providers publish an official website and institutional email address. Chat-only contact is a common scam pattern.",
-    weight: 20,
-  },
-  "urgency-pressure": {
-    id: "urgency-pressure",
-    label: "Extreme urgency (\"reply within 24 hours\")",
-    explain: "Pressure to act immediately is designed to stop you checking. Legitimate deadlines are published well in advance.",
-    weight: 15,
-  },
-  "free-email-domain": {
-    id: "free-email-domain",
-    label: "Uses a free webmail address, not an official domain",
-    explain: "Universities and foundations email from their own domain. A free webmail address is a warning sign.",
-    weight: 15,
-  },
-  "no-verifiable-provider": {
-    id: "no-verifiable-provider",
-    label: "Provider can't be independently verified",
-    explain: "If you can't find the organisation through an independent search or official registry, don't share documents.",
-    weight: 20,
-  },
-  "too-good-amount": {
-    id: "too-good-amount",
-    label: "Amount far above typical awards",
-    explain: "Very large sums with few requirements are a classic lure.",
-    weight: 10,
-  },
+  "asks-payment": { id: "asks-payment", label: "Asks for payment", explain: "Real scholarships don’t charge to apply, to “process” your file or to release an award." },
+  "urgent-pressure": { id: "urgent-pressure", label: "Urgent deadline pressure", explain: "“Reply within 24 hours” is designed to stop you checking. Real deadlines are published weeks ahead." },
+  "asks-bank-details": { id: "asks-bank-details", label: "Asks for bank details", explain: "No genuine scheme needs your bank login, card number or PIN to consider you." },
+  "guarantees-win": { id: "guarantees-win", label: "Guarantees a win", explain: "No legitimate scheme can guarantee a win before assessing you." },
+  "no-contact-info": { id: "no-contact-info", label: "No contact information", explain: "Real providers publish an official website and an institutional email address." },
+  "not-listed-elsewhere": { id: "not-listed-elsewhere", label: "Not listed elsewhere", explain: "We couldn’t find it on any official government or university site." },
 };
 
-/** Text patterns used by the /check tool (heuristic, client-side, demo). */
+export const SCAM_SIGNAL_ORDER: ScamSignalId[] = ["asks-payment", "urgent-pressure", "asks-bank-details", "guarantees-win", "no-contact-info", "not-listed-elsewhere"];
+
+/** Heuristic patterns for the /check tool. Automated checks can be wrong — the UI says so. */
 export const SCAM_PATTERNS: Array<{ id: ScamSignalId; re: RegExp }> = [
-  { id: "upfront-fee", re: /\b(application|processing|registration|release|clearance|handling)\s+fee\b|\bpay\s+(a\s+)?(small\s+)?fee\b|\bfee\s+of\b/i },
-  { id: "guaranteed-award", re: /\bguarantee(d)?\b|\b100%\s*(sure|success|approval)\b|\byou\s+have\s+(been\s+)?(won|selected)\b/i },
-  { id: "bank-details-early", re: /\b(bank|account)\s+(details|number|login)\b|\bcard\s+(number|details)\b|\bcvv\b|\bpin\b/i },
-  { id: "chat-only-contact", re: /\b(whatsapp|telegram|signal|dm\s+us|text\s+us)\b/i },
-  { id: "urgency-pressure", re: /\bwithin\s+(24|48)\s*h(ours)?\b|\burgent(ly)?\b|\bimmediately\b|\blast\s+chance\b|\bact\s+now\b/i },
-  { id: "free-email-domain", re: /@(gmail|yahoo|outlook|hotmail|aol|proton|icloud|mail)\.(com|net|me)\b/i },
-  { id: "too-good-amount", re: /\$\s?\d{3},\d{3}|\b\d{3},\d{3}\s?(usd|eur|gbp)\b|\bmillion\b/i },
+  { id: "asks-payment", re: /\b(pay|payment|fee|registration|processing|charge|₦\s?\d|\$\s?\d|send\s+\d)/i },
+  { id: "urgent-pressure", re: /\b(within\s+\d+\s*(hours?|hrs?|h)|24\s*hours|urgent|immediately|today only|last chance|act now|expires? (today|soon))\b/i },
+  { id: "asks-bank-details", re: /\b(bank|acct|account (number|details)|card (number|details)|cvv|pin|bvn|otp)\b/i },
+  { id: "guarantees-win", re: /\b(guarantee[d]?|congratulations|you (have been|were|are) (selected|chosen)|you('ve| have) won|100%)\b/i },
 ];
 
-export function riskScore(ids: ScamSignalId[]): number {
-  return Math.min(100, ids.reduce((n, id) => n + SCAM_SIGNALS[id].weight, 0));
-}
-
-export function riskLevel(score: number): { level: "low" | "medium" | "high"; label: string } {
-  if (score >= 45) return { level: "high", label: "High risk" };
-  if (score >= 20) return { level: "medium", label: "Be careful" };
-  return { level: "low", label: "No obvious red flags" };
+export function checkText(text: string): { matched: ScamSignalId[]; verdict: "scam" | "careful" | "clear" } {
+  const t = text.trim();
+  if (!t) return { matched: [], verdict: "clear" };
+  const matched = SCAM_PATTERNS.filter((p) => p.re.test(t)).map((p) => p.id);
+  const hasContact = /(https?:\/\/[^\s]+\.(edu|gov|ac\.[a-z]{2}|org)\b)|@[a-z0-9-]+\.(edu|gov|ac\.[a-z]{2}|org)\b/i.test(t);
+  if (!hasContact) matched.push("no-contact-info");
+  // "Not listed elsewhere" requires a lookup; in the demo it's flagged when other strong signals exist.
+  if (matched.includes("asks-payment") || matched.includes("guarantees-win")) matched.push("not-listed-elsewhere");
+  const uniq = Array.from(new Set(matched));
+  const strong = uniq.filter((id) => id === "asks-payment" || id === "asks-bank-details" || id === "guarantees-win").length;
+  const verdict = strong >= 1 && uniq.length >= 3 ? "scam" : uniq.length >= 2 ? "careful" : "clear";
+  return { matched: uniq, verdict };
 }

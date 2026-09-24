@@ -2,8 +2,9 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { cn } from "@/lib/cn";
 
+// Design System v1.0 · fields: 54px, radius 16, 1.5px line border; focus = accent border + 4px soft ring.
 const control =
-  "block w-full rounded-md bg-surface px-4 text-[16px] text-ink shadow-[inset_0_0_0_1px_var(--pv-line-strong)] placeholder:text-ink-3 transition-shadow duration-150 focus:shadow-[inset_0_0_0_2px_var(--pv-accent)] focus-visible:outline-none aria-[invalid=true]:shadow-[inset_0_0_0_2px_var(--pv-danger)] disabled:opacity-50";
+  "block w-full rounded-md border-[1.5px] border-line bg-surface px-4 text-[17px] text-ink placeholder:text-ink-3 transition-[border-color,box-shadow] duration-150 focus:border-accent focus:shadow-[0_0_0_4px_var(--pv-accent-soft)] focus-visible:outline-none aria-[invalid=true]:border-danger aria-[invalid=true]:shadow-[0_0_0_4px_var(--pv-danger-soft)] disabled:opacity-50 read-only:bg-surface-2";
 
 interface Shared {
   label: string;
@@ -16,13 +17,13 @@ interface Shared {
 
 function Wrap({ id, label, hint, error, hideLabel, children }: Shared & { id: string; children: ReactNode }) {
   return (
-    <div className="space-y-1.5">
-      <label htmlFor={id} className={cn("block text-sm font-medium text-ink-2", hideLabel && "sr-only")}>
+    <div className="space-y-2">
+      <label htmlFor={id} className={cn("block text-sm font-[560] text-ink-2", hideLabel && "sr-only")}>
         {label}
       </label>
       {children}
       {error ? (
-        <p id={`${id}-err`} role="alert" className="text-[13px] font-medium text-danger">
+        <p id={`${id}-err`} role="alert" className="text-[13px] leading-[18px] text-danger">
           {error}
         </p>
       ) : hint ? (
@@ -49,7 +50,7 @@ export const TextField = forwardRef<HTMLInputElement, Shared & InputHTMLAttribut
           id={id}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-err` : hint ? `${id}-hint` : undefined}
-          className={cn(control, "h-12", leading && "pl-11", trailing && "pr-12", className)}
+          className={cn(control, "h-[54px]", leading && "pl-11", trailing && "pr-14", className)}
           {...rest}
         />
         {trailing && <div className="absolute inset-y-0 right-1 flex items-center">{trailing}</div>}
@@ -91,7 +92,7 @@ export const SelectField = forwardRef<HTMLSelectElement, Shared & SelectHTMLAttr
           ref={ref}
           id={id}
           aria-invalid={error ? true : undefined}
-          className={cn(control, "h-12 appearance-none pr-10", className)}
+          className={cn(control, "h-[54px] appearance-none pr-10", className)}
           {...rest}
         >
           {children}

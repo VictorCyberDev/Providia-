@@ -5,22 +5,25 @@ import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { haptic } from "@/lib/haptics";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "quiet";
+export type ButtonVariant = "primary" | "secondary" | "soft" | "text" | "ghost" | "danger" | "quiet";
 export type ButtonSize = "sm" | "md" | "lg";
 
+// Design System v1.0 · buttons: one primary per screen; press = scale .97 within 100ms.
 const base =
-  "relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap font-semibold tracking-[-0.01em] transition-[background-color,color,box-shadow,transform,opacity] duration-150 ease-standard active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45";
+  "relative inline-flex select-none items-center justify-center gap-2.5 whitespace-nowrap font-semibold tracking-[-0.01em] transition-[background-color,color,box-shadow,transform,opacity,filter] duration-100 ease-standard active:scale-[0.97] hover:brightness-[1.03] disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-5 [&_svg]:shrink-0";
 const variants: Record<ButtonVariant, string> = {
-  primary: "bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-press shadow-[0_1px_0_rgb(255_255_255/0.18)_inset]",
-  secondary: "bg-surface text-ink shadow-1 hover:bg-surface-2",
-  ghost: "bg-transparent text-ink hover:bg-surface-3",
-  quiet: "bg-surface-3 text-ink hover:bg-line-strong/40",
-  danger: "bg-danger text-white hover:opacity-90",
+  primary: "bg-accent text-accent-ink shadow-accent",
+  secondary: "bg-surface text-ink border border-line shadow-[0_1px_2px_rgb(13_19_16/0.05)] hover:bg-surface-2",
+  soft: "bg-accent-soft text-accent-soft-ink",
+  text: "bg-transparent text-accent-soft-ink hover:bg-accent-soft",
+  ghost: "bg-transparent text-ink hover:bg-surface-2",
+  quiet: "bg-surface-2 text-ink hover:bg-surface-3",
+  danger: "bg-danger-soft text-danger",
 };
 const sizes: Record<ButtonSize, string> = {
-  sm: "h-9 min-w-9 px-3.5 text-sm rounded-full",
-  md: "h-11 min-w-11 px-5 text-[15px] rounded-full",
-  lg: "h-14 min-w-14 px-7 text-base rounded-full",
+  sm: "h-10 min-w-10 px-4 text-[15px] rounded-sm [&_svg]:size-4",
+  md: "h-11 min-w-11 px-5 text-[15px] rounded-[14px]",
+  lg: "h-[54px] min-w-[54px] px-[22px] text-[17px] rounded-md",
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -34,7 +37,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = "primary", size = "md", loading, block, icon, iconRight, href, className, children, onClick, disabled, ...rest },
+  { variant = "primary", size = "lg", loading, block, icon, iconRight, href, className, children, onClick, disabled, ...rest },
   ref,
 ) {
   const cls = cn(base, variants[variant], sizes[size], block && "w-full", className);
@@ -83,8 +86,8 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
   const cls = cn(
     "inline-flex shrink-0 items-center justify-center rounded-full text-ink transition-[background-color,transform] duration-150 active:scale-[0.92] disabled:opacity-40",
     size === "md" ? "size-11" : "size-9",
-    variant === "ghost" && "hover:bg-surface-3",
-    variant === "quiet" && "bg-surface-3 hover:bg-line-strong/40",
+    variant === "ghost" && "hover:bg-surface-2",
+    variant === "quiet" && "bg-surface-2 hover:bg-surface-3",
     variant === "secondary" && "bg-surface shadow-1 hover:bg-surface-2",
     className,
   );

@@ -30,11 +30,11 @@ export function QuickPanel({ open, onClose }: { open: boolean; onClose: () => vo
         <Tile on={settings.haptics} icon={<Vibrate />} label="Haptics" state={settings.haptics ? "On" : "Off"} onClick={() => setSettings({ haptics: !settings.haptics })} />
         <Tile on={settings.dataSaver} icon={<Gauge />} label="Data saver" state={settings.dataSaver ? "On" : "Off"} onClick={() => setSettings({ dataSaver: !settings.dataSaver })} />
         <Tile
-          on={notif.deadlines}
+          on={notif.quietHours.on}
           icon={<Bell />}
-          label="Deadline reminders"
-          state={notif.deadlines ? "On" : "Off"}
-          onClick={() => setState((s) => ({ ...s, notifications: { ...s.notifications, deadlines: !s.notifications.deadlines } }))}
+          label="Quiet hours"
+          state={notif.quietHours.on ? `${notif.quietHours.from}–${notif.quietHours.to}` : "Off"}
+          onClick={() => setState((s) => ({ ...s, notifications: { ...s.notifications, quietHours: { ...s.notifications.quietHours, on: !s.notifications.quietHours.on } } }))}
         />
         <Tile
           on={false}

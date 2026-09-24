@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Providia",
     short_name: "Providia",
     description: "Find, check and apply for scholarships — with scam protection and honest AI help.",
-    start_url: "/home?source=pwa",
+    start_url: "/app?source=pwa",
     scope: "/",
     display: "standalone",
     display_override: ["standalone", "minimal-ui"],
@@ -21,8 +21,8 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
     shortcuts: [
-      { name: "Explore", url: "/explore", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
-      { name: "Applications", url: "/applications", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "Explore", url: "/app/explore", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "Applications", url: "/app/applications", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
       { name: "Scam check", url: "/check", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
     ],
   };

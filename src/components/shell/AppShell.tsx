@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { Bell, SlidersHorizontal, ShieldCheck } from "lucide-react";
+import { Bell, MessageCircleQuestion, SlidersHorizontal, ShieldCheck } from "lucide-react";
 import { APP_NAV } from "./nav";
 import { QuickPanel } from "./QuickPanel";
 import { Wordmark } from "@/components/ui/Logo";
@@ -45,8 +45,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh lg:pl-[var(--pv-sidebar-w)]">
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[var(--pv-sidebar-w)] flex-col border-r border-line bg-surface-2 px-3 pb-4 pt-5 lg:flex" aria-label="Primary">
-        <Link href="/home" className="mb-7 flex h-11 items-center rounded-md px-3" aria-label="Providia home">
+      <aside className="fixed bottom-0 left-0 top-7 z-40 hidden w-[var(--pv-sidebar-w)] flex-col border-r border-line bg-surface-2 px-3 pb-4 pt-5 lg:flex" aria-label="Primary">
+        <Link href="/app" className="mb-7 flex h-11 items-center rounded-md px-3" aria-label="Providia home">
           <Wordmark />
         </Link>
         <nav className="flex flex-col gap-1">
@@ -78,32 +78,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             onClick={() => setQuick(true)}
             className="flex h-11 w-full items-center gap-3 rounded-md px-3 text-[15px] font-medium text-ink-3 hover:bg-surface-3 hover:text-ink"
           >
-            <SlidersHorizontal aria-hidden className="size-5" /> Quick panel
+            <SlidersHorizontal aria-hidden className="size-5" /> Quick Panel
           </button>
         </div>
       </aside>
 
-      {/* Mobile top bar */}
-      <header className="glass sticky top-0 z-30 pt-safe hairline-b lg:hidden">
-        <div className="flex h-[var(--pv-topbar-h)] items-center gap-1 px-2 pl-4">
-          <Link href="/home" aria-label="Providia home" className="mr-auto flex h-11 items-center">
-            <Wordmark markClassName="size-7" />
-          </Link>
-          <IconButton label={unread ? `Notifications, ${unread} unread` : "Notifications"} href="/me/notifications">
-            <span className="relative">
-              <Bell className="size-[22px]" strokeWidth={1.9} />
-              {unread > 0 && <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-danger ring-2 ring-bg" />}
-            </span>
-          </IconButton>
-          <IconButton label="Open quick panel" onClick={() => setQuick(true)}>
-            <SlidersHorizontal className="size-[22px]" strokeWidth={1.9} />
-          </IconButton>
-        </div>
-      </header>
-
       {/* Desktop top-right utilities */}
       <div className="fixed right-5 top-4 z-30 hidden items-center gap-1 lg:flex">
-        <IconButton label={unread ? `Notifications, ${unread} unread` : "Notifications"} href="/me/notifications" variant="secondary">
+        <IconButton label={unread ? `Notifications, ${unread} unread` : "Notifications"} href="/app/notifications" variant="secondary">
           <span className="relative">
             <Bell className="size-5" strokeWidth={1.9} />
             {unread > 0 && <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-danger ring-2 ring-surface" />}
@@ -113,13 +95,25 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <OfflineBanner />
 
-      <main id="main" className="mx-auto w-full max-w-[var(--pv-content-max)] px-4 pb-[calc(var(--pv-tabbar-h)+env(safe-area-inset-bottom)+32px)] pt-4 sm:px-6 lg:px-10 lg:pb-16 lg:pt-10">
+      <main id="main" className="mx-auto w-full max-w-[var(--pv-content-max)] px-5 pb-[calc(var(--pv-tabbar-h)+env(safe-area-inset-bottom)+96px)] pt-4 sm:px-6 lg:px-10 lg:pb-16 lg:pt-10">
         {ready ? children : <ShellSkeleton />}
       </main>
 
+      {/* Ask pill — labelled, right thumb zone, 112px clear of card text (Dashboard board 6.1) */}
+      <button
+        type="button"
+        onClick={() => {
+          haptic("tap");
+          setQuick(true);
+        }}
+        className="glass fixed bottom-[calc(var(--pv-tabbar-h)+env(safe-area-inset-bottom)+14px)] right-4 z-40 inline-flex h-12 items-center gap-2 rounded-full px-5 text-[15px] font-semibold text-ink shadow-2 transition-transform active:scale-[0.97] lg:bottom-6 lg:right-6"
+      >
+        <MessageCircleQuestion aria-hidden className="size-5 text-accent" /> Ask
+      </button>
+
       {/* Mobile tab bar */}
       <nav aria-label="Primary" className="glass fixed inset-x-0 bottom-0 z-40 pb-safe hairline-t lg:hidden">
-        <ul className="mx-auto grid h-[var(--pv-tabbar-h)] max-w-lg grid-cols-5">
+        <ul className="mx-auto grid h-[var(--pv-tabbar-h)] max-w-lg grid-cols-5 px-1">
           {APP_NAV.map((item) => {
             const active = item.match(path);
             const Icon = item.icon;

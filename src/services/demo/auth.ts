@@ -16,9 +16,9 @@ export const demoAuth: AuthService = {
     await wait(700);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return { ok: false, reason: "invalid" };
     const quota = await demoEmail.quota();
-    if (quota === "exhausted") return { ok: false, reason: "quota" };
+    if (quota === "capped") return { ok: false, reason: "quota" };
     attempts.set(email, 0);
-    return { ok: true, resendInSec: quota === "near" ? 90 : 30 };
+    return { ok: true, resendInSec: 60 };
   },
   async verifyEmailCode(email, code) {
     await wait(600);
@@ -26,7 +26,7 @@ export const demoAuth: AuthService = {
     attempts.set(email, n);
     if (n > 5) return { ok: false, reason: "too-many" };
     if (code !== DEMO_EMAIL_CODE) return { ok: false, reason: "wrong" };
-    return { ok: true, user: { id: `u_${btoa(email).slice(0, 10)}`, email, name: nameFromEmail(email), method: "email" } };
+    return { ok: true, user: { id: `u_${btoa(email).slice(0, 10)}`, email, name: nameFromEmail(email), method: "email" as const } };
   },
   async signInWithGoogle(account) {
     await wait(900);

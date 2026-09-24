@@ -1,70 +1,73 @@
 import { OPPORTUNITIES } from "./opportunities";
-import { ARTICLES } from "./articles";
-import matrix from "./requirements-matrix.json";
-import type { Article, Opportunity, Requirement } from "./types";
+import type { Level, Opportunity } from "./types";
 
-export type { Opportunity, Article, Requirement } from "./types";
-export { SCAM_SIGNALS, SCAM_PATTERNS, riskScore, riskLevel } from "./scam-signals";
+export type { Opportunity, Article, Requirement, Trust, ScamSignalId, Level, Field, Funding } from "./types";
+export { SCAM_SIGNALS, SCAM_SIGNAL_ORDER, SCAM_PATTERNS, checkText } from "./scam-signals";
+export { DOC_TYPES, docLabel } from "./doc-types";
 
-export const REQUIREMENTS = matrix;
-export type DocTypeId = keyof typeof matrix.documentTypes;
-
-export function docType(id: string) {
-  return (matrix.documentTypes as Record<string, { label: string; icon: string; sensitive: boolean; tip: string; vaultable: boolean }>)[id] ?? {
-    label: id,
-    icon: "file",
-    sensitive: false,
-    tip: "",
-    vaultable: false,
-  };
-}
+/** Demo "today" — the sample data is written relative to this date. */
+export const DEMO_TODAY = "2026-09-24";
 
 export const getOpportunities = (): Opportunity[] => OPPORTUNITIES;
-export const getOpportunity = (idOrSlug: string): Opportunity | undefined => OPPORTUNITIES.find((o) => o.id === idOrSlug || o.slug === idOrSlug);
-export const getArticles = (): Article[] => ARTICLES;
-export const getArticle = (slug: string): Article | undefined => ARTICLES.find((a) => a.slug === slug);
-export const isScam = (o: Opportunity) => o.scamSignals.length > 0;
-export const requirementLabel = (r: Requirement) => docType(r.type).label;
+export const getOpportunity = (slug: string): Opportunity | undefined => OPPORTUNITIES.find((o) => o.slug === slug || o.id === slug);
+export const isWarning = (o: Opportunity) => o.trust === "warning";
 
-/** Very small eligibility + fit model used for "match" labels. Transparent on purpose. */
-export function matchScore(o: Opportunity, p: { country: string; level: string; fields: string[]; gpa: { on4: number } | null }): { score: number; reasons: string[]; blockers: string[] } {
-  if (isScam(o)) return { score: 0, reasons: [], blockers: ["Scam pattern — not recommended"] };
-  const reasons: string[] = [];
-  const blockers: string[] = [];
-  let score = 50;
-  if (o.eligibleCountries === "all" || (p.country && o.eligibleCountries.includes(p.country))) {
-    score += 15;
-    reasons.push(o.eligibleCountries === "all" ? "Open to all countries" : "Open to your country");
-  } else if (p.country) {
-    blockers.push("Not open to your country of residence");
-    score -= 40;
-  }
-  if (p.level && (o.levels.includes(p.level as never) || o.levels.includes("any"))) {
-    score += 15;
-    reasons.push("Matches your study level");
-  } else if (p.level) {
-    score -= 25;
-    blockers.push("Different study level");
-  }
-  if (o.fields.includes("Any") || p.fields.some((f) => o.fields.includes(f))) {
-    score += 10;
-    reasons.push("Fits your field");
-  }
-  if (o.minGpa4 && p.gpa) {
-    if (p.gpa.on4 >= o.minGpa4) {
-      score += 10;
-      reasons.push("Your grades meet the (sample) minimum");
-    } else {
-      score -= 10;
-      blockers.push("Grades may be below the minimum — verify");
-    }
-  }
-  return { score: Math.max(0, Math.min(99, score)), reasons, blockers };
+const AFRICA = new Set(["NG", "GH", "KE", "ZA", "EG", "ET", "TZ", "UG", "RW", "SN", "CI", "CM", "ZM", "ZW", "MA", "TN", "BW", "NA", "MW", "BJ", "TG", "SL", "LR", "GM"]);
+
+/** Local = same country, Africa = same continent (for African viewers), Global = everything else. */
+export function regionFor(o: Opportunity, viewerCountry: string): "local" | "africa" | "global" {
+  if (viewerCountry && o.country === viewerCountry) return "local";
+  if (AFRICA.has(viewerCountry) && o.continent === "africa") return "africa";
+  return "global";
 }
 
-/** Countries helper using Intl (no bundled list). */
+export interface MatchProfile {
+  country: string;
+  level: Level | "";
+  course: string;
+  fields: string[];
+  cgpa: { value: number; scale: number } | null;
+}
+
+export interface MatchResult {
+  score: number;
+  checks: Array<{ label: string; ok: boolean | null }>; // null = unknown / add to profile
+}
+
+/**
+ * Transparent match score (Opportunities board: "Why 94%" — level ✓, course ✓, CGPA ✓, country ✓).
+ * Warning listings never get a positive recommendation.
+ */
+export function matchScore(o: Opportunity, p: MatchProfile): MatchResult {
+  const checks: MatchResult["checks"] = [];
+  const levelOk = p.level ? o.levels.includes(p.level) : null;
+  checks.push({ label: p.level ? `Level: ${p.level}` : "Level: add to profile", ok: levelOk });
+  const fieldOk = o.fields.includes("any") || (p.fields.length ? p.fields.some((f) => o.fields.includes(f as never)) : null);
+  checks.push({ label: `Course: ${o.fields.includes("any") ? "any field" : o.fields.join(", ")}`, ok: fieldOk });
+  let cgpaOk: boolean | null = null;
+  if (o.minCgpa) {
+    if (p.cgpa && p.cgpa.scale === o.minCgpa.scale) cgpaOk = p.cgpa.value >= o.minCgpa.value;
+    checks.push({
+      label: p.cgpa ? `CGPA ${p.cgpa.value.toFixed(2)} ${cgpaOk === false ? "<" : "≥"} ${o.minCgpa.value}` : `CGPA ≥ ${o.minCgpa.value} / ${o.minCgpa.scale}.0`,
+      ok: cgpaOk,
+    });
+  }
+  const countryOk = o.eligibility.countries === "any" ? true : p.country ? o.eligibility.countries.includes(p.country) : null;
+  checks.push({ label: o.eligibility.countries === "any" ? "Country: open to all" : `Country: ${o.eligibility.countries.join(", ")}`, ok: countryOk });
+
+  const weights = [30, 25, 20, 25];
+  let score = 30;
+  [levelOk, fieldOk, cgpaOk, countryOk].forEach((ok, i) => {
+    if (ok === true) score += (weights[i] ?? 0) * 0.7;
+    else if (ok === null) score += (weights[i] ?? 0) * 0.35;
+    else score -= (weights[i] ?? 0) * 0.6;
+  });
+  if (o.trust === "warning") score = Math.min(score, 40);
+  return { score: Math.max(5, Math.min(97, Math.round(score))), checks };
+}
+
 export function countryName(code: string): string {
-  if (code === "ONLINE") return "Online";
+  if (!code || code === "XX") return "Unknown";
   try {
     return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code;
   } catch {
