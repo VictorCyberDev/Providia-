@@ -94,7 +94,7 @@ export function LetterheadsAdmin() {
           <ul className="flex flex-col divide-y divide-line">
             {[...custom, ...samples].map((l) => (
               <li key={l.id} className="flex items-center gap-3 py-3">
-                <Crest crest={l.crest} primary={l.colors.primary} accent={l.colors.accent} size={36} />
+                <Crest crest={l.crest} fallback={l.shortName} primary={l.colors.primary} accent={l.colors.accent} size={36} />
                 <button type="button" onClick={() => setPreview(l.id === preview ? null : l.id)} className="min-w-0 flex-1 text-left" aria-expanded={l.id === preview}>
                   <span className="block truncate text-[15px] font-semibold text-ink">{l.institution}</span>
                   <span className="block text-[12px] text-ink-3">

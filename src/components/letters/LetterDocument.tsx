@@ -108,7 +108,7 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
             <div className="flex flex-col gap-3">
               <span className="text-[15px] font-semibold text-ink">{d.inUniversity ? "Your university" : "Your referee’s school or organisation"}</span>
               <div className="flex items-center gap-3 rounded-md bg-surface p-3.5 shadow-1" data-testid="letterhead-picked">
-                <Crest crest={lh.crest} primary={lh.colors.primary} accent={lh.colors.accent} size={40} />
+                <Crest crest={lh.crest} fallback={lh.shortName} primary={lh.colors.primary} accent={lh.colors.accent} size={40} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-semibold text-ink">{lh.institution}</span>
                   <span className="flex items-center gap-1.5 text-[13px] text-accent-soft-ink">
@@ -140,10 +140,11 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
                   {matches.map((m, i) => (
                     <li key={m.id} role="option" aria-selected={false} className={cn(i > 0 && "border-t border-line")}>
                       <button type="button" onClick={() => pick(m)} className="flex min-h-14 w-full items-center gap-3 px-3.5 py-2 text-left transition-colors duration-150 hover:bg-surface-2">
-                        <Crest crest={m.crest} primary={m.colors.primary} accent={m.colors.accent} size={32} />
+                        <Crest crest={m.crest} fallback={m.shortName} primary={m.colors.primary} accent={m.colors.accent} size={32} />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[15px] font-medium text-ink">{m.institution}</span>
                           <span className="block text-[12px] text-ink-3">
+                            {m.region ? `${m.region}, ` : ""}
                             {countryName(m.country)} · Official letterhead{m.sample ? " · Sample" : ""}
                           </span>
                         </span>

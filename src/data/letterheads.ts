@@ -32,6 +32,11 @@ export interface Letterhead {
   layout: LetterheadLayout;
   /** Where the letterhead came from (official site, registry office…). */
   source: string;
+  /** Source URLs the details were checked against (regulator list + the institution's own site). */
+  sources?: string[];
+  kind?: "federal-university" | "state-university" | "federal-polytechnic" | "state-polytechnic" | "private-polytechnic" | "other";
+  /** State or region, e.g. "Lagos". */
+  region?: string;
   updatedAt: string; // ISO date
   sample: boolean;
 }
@@ -160,7 +165,7 @@ const norm = (s: string) =>
     .trim();
 
 /** Best matches for a typed university name (name, short name or any word prefix). */
-export function searchLetterheads(list: Letterhead[], q: string, limit = 5): Letterhead[] {
+export function searchLetterheads(list: Letterhead[], q: string, limit = 8): Letterhead[] {
   const n = norm(q);
   if (n.length < 2) return [];
   const scored = list
@@ -173,6 +178,7 @@ export function searchLetterheads(list: Letterhead[], q: string, limit = 5): Let
       else if (short.startsWith(n)) score = 70;
       else if (name.includes(n)) score = 60;
       else if (n.split(" ").every((w) => name.split(" ").some((x) => x.startsWith(w)))) score = 50;
+      else if (l.region && norm(l.region).startsWith(n)) score = 40;
       return { l, score };
     })
     .filter((x) => x.score > 0)

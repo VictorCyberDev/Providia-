@@ -1,17 +1,32 @@
-import type { CSSProperties } from "react";
+"use client";
+import { useState, type CSSProperties } from "react";
 import type { CrestSpec, Letterhead } from "@/data/letterheads";
 import { cn } from "@/lib/cn";
 
 /** The institution's crest: an uploaded image, or a drawn shield / seal / book mark with its monogram. */
-export function Crest({ crest, primary, accent, size = 56, className }: { crest: CrestSpec; primary: string; accent: string; size?: number; className?: string }) {
-  if (crest.kind === "image")
-    // eslint-disable-next-line @next/next/no-img-element -- uploaded crest (data URL), not an optimisable asset
-    return <img src={crest.src} alt="" width={size} height={size} className={cn("shrink-0 object-contain", className)} style={{ width: size, height: size }} />;
-  const m = crest.monogram.slice(0, 4);
+export function Crest({ crest, primary, accent, size = 56, className, fallback }: { crest: CrestSpec; primary: string; accent: string; size?: number; className?: string; fallback?: string }) {
+  const [broken, setBroken] = useState(false);
+  if (crest.kind === "image" && !broken)
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- official crest from the institution's site or an upload; not optimisable
+      <img
+        src={crest.src}
+        alt=""
+        width={size}
+        height={size}
+        referrerPolicy="no-referrer"
+        loading="lazy"
+        onError={() => setBroken(true)}
+        className={cn("shrink-0 object-contain", className)}
+        style={{ width: size, height: size }}
+      />
+    );
+  const m = (crest.kind === "image" ? (fallback ?? "") : crest.monogram).slice(0, 4);
+  const kind = crest.kind === "image" ? "shield" : crest.kind;
   const fs = m.length > 3 ? 13 : m.length > 2 ? 16 : 20;
   return (
     <svg aria-hidden viewBox="0 0 64 64" width={size} height={size} className={cn("shrink-0", className)}>
-      {crest.kind === "shield" && (
+      {kind === "shield" && (
         <>
           <path d="M32 3 L57 11 V30 C57 45 46 55 32 61 C18 55 7 45 7 30 V11 Z" fill={primary} />
           <path d="M32 7.5 L53 14.2 V30 C53 42.6 44 51.2 32 56.5 C20 51.2 11 42.6 11 30 V14.2 Z" fill="none" stroke={accent} strokeWidth="1.6" />
@@ -21,7 +36,7 @@ export function Crest({ crest, primary, accent, size = 56, className }: { crest:
           </text>
         </>
       )}
-      {crest.kind === "seal" && (
+      {kind === "seal" && (
         <>
           <circle cx="32" cy="32" r="30" fill={primary} />
           <circle cx="32" cy="32" r="26" fill="none" stroke={accent} strokeWidth="1.6" />
@@ -31,7 +46,7 @@ export function Crest({ crest, primary, accent, size = 56, className }: { crest:
           </text>
         </>
       )}
-      {crest.kind === "book" && (
+      {kind === "book" && (
         <>
           <rect x="4" y="4" width="56" height="56" rx="10" fill={primary} />
           <path d="M14 20 C20 17 26 17 32 21 C38 17 44 17 50 20 V35 C44 32 38 32 32 36 C26 32 20 32 14 35 Z" fill="none" stroke={accent} strokeWidth="1.8" strokeLinejoin="round" />
@@ -60,7 +75,7 @@ export function OfficialLetterhead({ lh, department }: { lh: Letterhead; departm
     return (
       <header className="mb-8" style={printExact} data-letterhead={lh.id}>
         <div className="-mx-[18px] flex items-center gap-4 px-[18px] py-4 sm:-mx-8 sm:px-8" style={{ background: primary }}>
-          <Crest crest={lh.crest} primary={primary} accent="#ffffff" size={52} className="rounded-[10px] ring-1 ring-white/40" />
+          <Crest crest={lh.crest} fallback={lh.shortName} primary={primary} accent="#ffffff" size={52} className="rounded-[10px] ring-1 ring-white/40" />
           <div className="min-w-0">
             <p className="text-[18px] font-bold uppercase leading-6 tracking-[0.08em] text-white sm:text-[20px]">{lh.institution}</p>
             {lh.motto && <p className="mt-0.5 text-[12px] italic leading-4 text-white/80">{lh.motto}</p>}
@@ -79,7 +94,7 @@ export function OfficialLetterhead({ lh, department }: { lh: Letterhead; departm
     return (
       <header className="mb-8 border-b-2 pb-4" style={{ ...printExact, borderColor: primary }} data-letterhead={lh.id}>
         <div className="flex items-start gap-4">
-          <Crest crest={lh.crest} primary={primary} accent={accent} size={60} />
+          <Crest crest={lh.crest} fallback={lh.shortName} primary={primary} accent={accent} size={60} />
           <div className="min-w-0 flex-1">
             <p className="text-[18px] font-bold uppercase leading-[23px] tracking-[0.05em] sm:text-[20px]" style={{ color: primary }}>
               {lh.institution}
@@ -103,7 +118,7 @@ export function OfficialLetterhead({ lh, department }: { lh: Letterhead; departm
 
   return (
     <header className="mb-8 flex flex-col items-center text-center" style={printExact} data-letterhead={lh.id}>
-      <Crest crest={lh.crest} primary={primary} accent={accent} size={60} />
+      <Crest crest={lh.crest} fallback={lh.shortName} primary={primary} accent={accent} size={60} />
       <p className="mt-2.5 text-[19px] font-bold uppercase leading-6 tracking-[0.07em] sm:text-[21px]" style={{ color: primary }}>
         {lh.institution}
       </p>
