@@ -8,7 +8,7 @@ import { haptic } from "@/lib/haptics";
 /** One UI–style settings row. Renders a Link, button, or static div. */
 export function ListRow({
   icon,
-  iconBg = "bg-surface-3 text-ink-2",
+  iconBg = "text-ink-3",
   title,
   subtitle,
   value,
@@ -31,7 +31,7 @@ export function ListRow({
 }) {
   const inner = (
     <>
-      {icon && <span className={cn("grid size-9 shrink-0 place-items-center rounded-[11px] [&_svg]:size-[18px]", iconBg)}>{icon}</span>}
+      {icon && <span className={cn("grid size-9 shrink-0 place-items-center rounded-[11px] [&_svg]:size-[19px]", iconBg)}>{icon}</span>}
       <span className="min-w-0 flex-1 text-left">
         <span className={cn("block text-[15px] font-medium", danger ? "text-danger" : "text-ink")}>{title}</span>
         {subtitle && <span className="mt-0.5 block text-[13px] leading-5 text-ink-3">{subtitle}</span>}
@@ -40,7 +40,7 @@ export function ListRow({
       {(href || onClick) && chevron && <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-3" />}
     </>
   );
-  const cls = cn("flex min-h-14 w-full items-center gap-3.5 px-4 py-2.5 transition-colors", (href || onClick) && "hover:bg-surface-2 active:bg-surface-3", className);
+  const cls = cn("flex min-h-14 w-full items-center gap-3 px-4 py-2.5 transition-colors duration-150", (href || onClick) && "hover:bg-surface-2 active:bg-surface-3", className);
   if (href) {
     return (
       <Link href={href} className={cls} onClick={() => haptic("select")}>

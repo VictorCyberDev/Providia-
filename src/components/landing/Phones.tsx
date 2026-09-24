@@ -61,38 +61,53 @@ function Ring({ value, size, stroke, label }: { value: number; size: number; str
   );
 }
 
-/** Hero back phone: the Home screen (72% ring, next deadline, match cards). */
+function MiniFill({ value, tone = "accent" }: { value: number; tone?: "accent" | "warning" }) {
+  return (
+    <span className="block h-1.5 w-full overflow-hidden rounded-full bg-surface-3">
+      <span className={cn("block h-full rounded-full", tone === "accent" ? "bg-accent" : "bg-warning")} style={{ width: `${value}%` }} />
+    </span>
+  );
+}
+
+function Verified() {
+  return (
+    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent-soft-ink">
+      <ShieldCheck className="size-3" strokeWidth={2} /> Verified
+    </span>
+  );
+}
+
+/** Hero back phone: the Home screen (one focus panel, then picks). */
 export function HomeScreen() {
   return (
-    <Phone size="sm" label="Providia home screen: profile 72% complete, next deadline in 6 days, and two verified matches at 94% and 88%.">
-      <span className="text-[12px] text-ink-3">Good morning</span>
-      <span className="-mt-2 text-[22px] font-[720] tracking-[-0.03em]">Chidera</span>
-      <div className="flex gap-2.5">
-        <div className="flex flex-1 flex-col gap-2 rounded-md bg-surface p-3 shadow-1">
-          <Ring value={72} size={52} stroke={6} label="72%" />
-          <span className="text-[11px] font-semibold">Profile</span>
-        </div>
-        <div className="tile-night flex flex-1 flex-col justify-between rounded-md p-3">
-          <span className="tile-sub text-[10px]">Next deadline</span>
-          <span className="tile-amber tabular text-[26px] font-[720] tracking-[-0.03em]">6d</span>
-          <span className="tile-sub text-[10px]">Delta Futures</span>
-        </div>
+    <Phone size="sm" label="Providia home screen: Delta Futures closes in 6 days and you are 80% ready, with two verified picks at 94% and 88%.">
+      <span className="text-[11px] text-ink-3">Thursday, 24 September</span>
+      <span className="-mt-2 text-[22px] font-[720] tracking-[-0.03em]">Good morning, Chidera</span>
+      <div className="mt-1 flex flex-col gap-2 rounded-lg bg-surface p-3.5 shadow-1">
+        <span className="flex items-center gap-1 text-[11px] font-semibold text-warning">
+          <Clock className="size-3" strokeWidth={2} /> Closes in 6 days
+        </span>
+        <span className="text-[15px] font-[650] leading-5 tracking-[-0.01em]">{DELTA_SHORT}</span>
+        <MiniFill value={80} />
+        <span className="text-[11px] text-ink-3">80% ready · Next: ask for a letter</span>
       </div>
-      <MiniCard score={94} title={DELTA_SHORT + " Scholarship"} sub="Full tuition + stipend" />
-      <MiniCard score={88} title={CREST_TITLE} />
+      <span className="mt-2 text-[14px] font-[650]">Picked for you</span>
+      <div className="flex flex-col divide-y divide-line rounded-lg bg-surface shadow-1">
+        <MiniRow score={94} title={DELTA_SHORT + " Scholarship"} />
+        <MiniRow score={88} title={CREST_TITLE} />
+      </div>
     </Phone>
   );
 }
 
-function MiniCard({ score, title, sub }: { score: number; title: string; sub?: string }) {
+function MiniRow({ score, title }: { score: number; title: string }) {
   return (
-    <div className="flex flex-col gap-1.5 rounded-md bg-surface p-3 shadow-1">
+    <div className="flex flex-col gap-1 px-3.5 py-3">
       <div className="flex items-center justify-between">
-        <MiniBadge icon={<ShieldCheck />}>Verified</MiniBadge>
-        <span className="tabular text-[11px] font-bold text-accent-soft-ink">{score}%</span>
+        <Verified />
+        <span className="tabular text-[11px] font-semibold text-ink-3">{score}%</span>
       </div>
       <span className="text-[13px] font-[650] leading-[17px]">{title}</span>
-      {sub && <span className="text-[11px] text-ink-3">{sub}</span>}
     </div>
   );
 }
@@ -107,9 +122,9 @@ export function ArticleScreen() {
       </div>
       <span className="text-[20px] font-[720] leading-[25px] tracking-[-0.02em]">Full tuition and a yearly stipend</span>
       <div className="rounded-md bg-accent-soft p-3 text-[13px] leading-[19px]">
-        <b className="text-accent-soft-ink">PROVIDIA INSIGHT</b>
+        <b className="text-accent-soft-ink">You have 3 of 4 documents.</b>
         <br />
-        You have 3 of 4 documents.
+        <span className="text-ink-2">Only the lecturer’s letter is missing.</span>
       </div>
       <div className="h-2.5 w-[90%] rounded bg-surface-2" />
       <div className="h-2.5 w-[75%] rounded bg-surface-2" />
@@ -120,21 +135,22 @@ export function ArticleScreen() {
 
 function StoryCard({ score, title, summary, days, isNew }: { score: number; title: string; summary: string; days: number; isNew?: boolean }) {
   return (
-    <div className="flex flex-col gap-2.5 rounded-lg bg-surface p-[18px] shadow-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <MiniBadge icon={<ShieldCheck />}>Verified by Providia</MiniBadge>
-        {isNew && <MiniBadge>New</MiniBadge>}
+    <div className="flex flex-col gap-2 rounded-lg bg-surface p-4 shadow-1">
+      <div className="flex items-center gap-2.5">
+        <Verified />
+        {isNew && <span className="text-[11px] font-semibold text-info">New</span>}
         <span className="flex-1" />
-        <span className="tabular text-[13px] font-[650] text-accent-soft-ink">{score}% match</span>
+        <span className="tabular text-[12px] font-semibold text-ink-3">{score}%</span>
       </div>
-      <span className="text-[18px] font-[650] leading-[23px] tracking-[-0.015em]">{title}</span>
-      <span className="line-clamp-2 text-[15px] leading-[21px] text-ink-3">{summary}</span>
-      <div className="flex items-center gap-2">
-        <MiniBadge tone="warning" icon={<Clock />}>
+      <span className="text-[17px] font-[650] leading-[22px] tracking-[-0.015em]">{title}</span>
+      <span className="line-clamp-2 text-[14px] leading-5 text-ink-3">{summary}</span>
+      <span className="flex items-center gap-1.5 text-[12px] text-ink-3">
+        <span className={cn("inline-flex items-center gap-1", days <= 14 && "font-semibold text-warning")}>
+          {days <= 14 && <Clock className="size-3" strokeWidth={2} />}
           {days} days left
-        </MiniBadge>
-        <span className="inline-flex h-6 items-center rounded-full px-[9px] text-[12px] font-semibold text-ink-2 shadow-[inset_0_0_0_1px_var(--pv-line-strong)]">Nigeria</span>
-      </div>
+        </span>
+        · Nigeria
+      </span>
     </div>
   );
 }
@@ -170,8 +186,9 @@ export function MatchScreen() {
       <div className="flex justify-center py-2.5">
         <Ring value={94} size={130} stroke={12} label="94%" />
       </div>
+      <div className="flex flex-col divide-y divide-line rounded-lg bg-surface shadow-1">
       {rows.map((r) => (
-        <div key={r.label} className="flex items-center gap-2.5 rounded-[14px] bg-surface px-3 py-2.5 text-[14px] font-[560]">
+        <div key={r.label} className="flex items-center gap-2.5 px-3.5 py-2.5 text-[14px] font-[560]">
           <span className={cn("grid size-6 shrink-0 place-items-center rounded-full [&_svg]:size-3.5", r.ok ? "bg-accent-soft text-accent-soft-ink" : "bg-warning-soft text-warning")}>
             {r.ok ? <Check strokeWidth={2.4} /> : <CircleAlert strokeWidth={2.2} />}
           </span>
@@ -179,6 +196,7 @@ export function MatchScreen() {
           {!r.ok && <span className="text-[12px] font-semibold text-warning">Missing</span>}
         </div>
       ))}
+      </div>
     </Phone>
   );
 }
@@ -197,7 +215,7 @@ export function StatementScreen() {
         <b>You review before submitting.</b>
       </div>
       <div className="rounded-md bg-surface p-3.5 text-[14px] leading-[21px] text-ink-2">
-        <span className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">
+        <span className="mb-1 flex items-center gap-1.5 text-[12px] font-semibold text-ink-3">
           <Sparkles className="size-3.5" strokeWidth={1.8} /> Sample draft
         </span>
         Every evening at 7 pm, our hostel went dark…
@@ -209,23 +227,25 @@ export function StatementScreen() {
 /** 04 · GET REMINDED */
 export function TodayScreen() {
   const rows = [
-    { icon: <Clock strokeWidth={1.8} />, tone: "bg-warning-soft text-warning", title: "Delta Futures closes in 6 days", sub: "You’re 80% ready" },
-    { icon: <Bell strokeWidth={1.8} />, tone: "bg-accent-soft text-accent-soft-ink", title: "2 new 85%+ matches", sub: "Crestfield State STEM Bursary…" },
-    { icon: <FileText strokeWidth={1.8} />, tone: "bg-accent-soft text-accent-soft-ink", title: "Routine ran", sub: "Opened your draft at 7 pm" },
+    { icon: <Clock strokeWidth={1.8} />, tone: "text-warning", title: "Delta Futures closes in 6 days", sub: "You’re 80% ready" },
+    { icon: <Bell strokeWidth={1.8} />, tone: "text-accent-soft-ink", title: "2 new 85%+ matches", sub: "Crestfield State STEM Bursary…" },
+    { icon: <FileText strokeWidth={1.8} />, tone: "text-accent-soft-ink", title: "Routine ran", sub: "Opened your draft at 7 pm" },
   ];
   return (
     <Phone label="Today: a deadline reminder, two new matches, and a routine that opened your draft at 7 pm.">
       <span className="text-[22px] font-[720] tracking-[-0.03em]">Today</span>
+      <div className="flex flex-col divide-y divide-line rounded-lg bg-surface shadow-1">
       {rows.map((r) => (
-        <div key={r.title} className="flex gap-2.5 rounded-md bg-surface p-3 shadow-1">
-          <span className={cn("grid size-9 shrink-0 place-items-center rounded-[11px] [&_svg]:size-[18px]", r.tone)}>{r.icon}</span>
+        <div key={r.title} className="flex gap-3 px-3.5 py-3">
+          <span className={cn("mt-0.5 shrink-0 [&_svg]:size-[18px]", r.tone)}>{r.icon}</span>
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className="text-[14px] font-[650]">{r.title}</span>
             <span className="truncate text-[12px] text-ink-3">{r.sub}</span>
           </span>
         </div>
       ))}
-      <div className="mt-1 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2.5 text-[12px] font-medium text-ink-3">
+      </div>
+      <div className="mt-1 flex items-center gap-2 px-1 text-[12px] font-medium text-ink-3">
         <Lock strokeWidth={1.8} className="size-3.5" /> Quiet hours 10 pm – 7 am · Never SMS
       </div>
     </Phone>

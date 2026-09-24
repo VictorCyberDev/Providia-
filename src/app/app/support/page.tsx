@@ -29,7 +29,7 @@ export default function SupportPage() {
         </div>
 
         <Group>
-          <ListRow icon={<MessageCircle {...I} />} iconBg="bg-accent-soft text-accent-soft-ink" title="Chat with us" subtitle="Replies in about 4 hours · Mon–Sat" onClick={() => setChat(true)} />
+          <ListRow icon={<MessageCircle {...I} />} iconBg="text-accent-soft-ink" title="Chat with us" subtitle="Replies in about 4 hours · Mon–Sat" onClick={() => setChat(true)} />
           <ListRow icon={<Mail {...I} />} title="Email support" subtitle={SUPPORT_EMAIL} onClick={() => setChat(true)} />
           <ListRow icon={<BookOpen {...I} />} title="Help centre" subtitle="Answers to the most common questions" href="/app/help" />
         </Group>

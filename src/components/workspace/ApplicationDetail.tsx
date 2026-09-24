@@ -1,8 +1,9 @@
 "use client";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { ChevronRight, ExternalLink, FileQuestion, Info, Sparkles, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { FillBar } from "@/components/ui/FillBar";
 import { SampleTag } from "@/components/ui/Badge";
 import { Sheet } from "@/components/ui/Sheet";
 import { Skeleton, StateView } from "@/components/ui/States";
@@ -14,7 +15,7 @@ import { ws } from "./actions";
 import { adviceFor, daysLeftOf, fmtDay, fmtIsoDay, oppFor, readiness, requirementStates, type ReqState } from "./model";
 import { RequirementSheet } from "./RequirementSheet";
 import { SubmittedView } from "./SubmittedView";
-import { Cue, ReadinessRing, SectionLabel, StatusDot, SubHeader } from "./ui";
+import { Cue, SectionLabel, StatusDot, SubHeader } from "./ui";
 
 const selApps = (s: State) => s.applications;
 const selVault = (s: State) => s.vault;
@@ -64,62 +65,64 @@ export function ApplicationDetail({ id }: { id: string }) {
     <div className="mx-auto max-w-2xl">
       <SubHeader title={opp.shortTitle} subtitle={subtitle} back="/app/applications" />
 
-      <div className="flex flex-col gap-[18px] lg:grid lg:grid-cols-[1fr] lg:gap-6">
+      <div className="flex flex-col gap-8">
         {!online && (
           <p role="status" className="flex items-center gap-2 rounded-[14px] bg-surface-2 px-3.5 py-3 text-[14px] leading-5 text-ink-2">
             <WifiOff aria-hidden className="size-4 shrink-0" /> You’re offline. Changes save on this device.
           </p>
         )}
 
-        <section className="flex items-center gap-4 rounded-[24px] bg-surface p-[18px] shadow-1" aria-label="Readiness">
-          <ReadinessRing pct={opp.missing ? null : pct} label="Ready" />
-          <div className="min-w-0">
-            <p className="text-[19px] font-bold tracking-[-0.02em] text-ink">
-              {submitted ? "Submitted" : opp.missing ? "Requirements not loaded" : `You’re ${Math.round(pct * 100)}% ready`}
+        <section className="pv-enter flex flex-col gap-3 rounded-xl bg-surface p-5 shadow-1 sm:p-6" style={{ "--i": 0 } as CSSProperties} aria-label="Readiness">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="text-[22px] font-[720] leading-7 tracking-[-0.025em] text-ink">
+              {submitted ? "Submitted" : opp.missing ? "Requirements not loaded" : `${Math.round(pct * 100)}% ready`}
             </p>
-            <p className="mt-1 text-[14px] leading-5 text-ink-3">
-              {submitted
-                ? `You confirmed it on ${app.submittedAt ? fmtDay(app.submittedAt) : "the official portal"}. Decisions usually take about 6 weeks.`
-                : opp.missing
-                  ? "This sample listing’s requirements aren’t in the demo data yet. Check the official page."
-                  : adviceFor(states, days)}
-            </p>
+            {!submitted && !opp.missing && docsTotal > 0 && (
+              <span className="tabular shrink-0 text-[14px] text-ink-3">
+                {r.done} of {docsTotal} done
+              </span>
+            )}
           </div>
+          {!opp.missing && <FillBar value={pct} label={`Ready: ${Math.round(pct * 100)}%`} tone={pct < 0.5 && !submitted ? "warning" : "accent"} />}
+          <p className="text-[15px] leading-[22px] text-ink-2">
+            {submitted
+              ? `You confirmed it on ${app.submittedAt ? fmtDay(app.submittedAt) : "the official portal"}. Decisions usually take about 6 weeks.`
+              : opp.missing
+                ? "This sample listing’s requirements aren’t in the demo data yet. Check the official page."
+                : adviceFor(states, days)}
+          </p>
         </section>
 
         {states.length > 0 && (
-          <section className="space-y-2" aria-labelledby="req-h">
-            <SectionLabel id="req-h">Requirements vs your Vault</SectionLabel>
-            <ul className="overflow-hidden rounded-lg bg-surface shadow-1">
+          <section className="pv-enter space-y-3" style={{ "--i": 1 } as CSSProperties} aria-labelledby="req-h">
+            <SectionLabel id="req-h">Requirements</SectionLabel>
+            <ul className="overflow-hidden rounded-xl bg-surface shadow-1">
               {states.map((s, i) => (
                 <RequirementRow key={s.req.doc} s={s} appId={app.id} first={i === 0} onOpen={() => openSheet(s)} />
               ))}
             </ul>
+            {!submitted && states.some((s) => s.kind === "statement") && (
+              <Link
+                href={`/app/applications/${app.id}/statement`}
+                className="pv-press group flex items-center gap-3 rounded-xl px-4 py-3.5 shadow-[inset_0_0_0_1px_var(--pv-line)] transition-colors duration-150 hover:bg-surface"
+              >
+                <Sparkles aria-hidden className="size-5 shrink-0 text-accent-soft-ink" strokeWidth={1.8} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-[650] text-ink">Improve my personal statement</span>
+                  <span className="block text-[13px] leading-[18px] text-ink-3">AI asks 3 questions, then drafts. You review.</span>
+                </span>
+                <ChevronRight aria-hidden className="size-[18px] shrink-0 text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
+              </Link>
+            )}
             <p className="flex items-center gap-2 px-1 text-[13px] leading-5 text-ink-3">
-              <SampleTag /> Requirements come from the sample listing. Always confirm on the official page.
+              <SampleTag /> From the sample listing. Always confirm on the official page.
             </p>
           </section>
         )}
 
-        {!submitted && states.some((s) => s.kind === "statement") && (
-          <Link
-            href={`/app/applications/${app.id}/statement`}
-            className="pv-ai-card flex items-center gap-3.5 rounded-lg p-[18px] shadow-1 transition-transform duration-100 active:scale-[0.98]"
-          >
-            <span className="grid size-11 shrink-0 place-items-center rounded-[14px] bg-[var(--pv-ai-mint-bg)] text-[var(--pv-ai-mint)]">
-              <Sparkles aria-hidden className="size-[22px]" strokeWidth={1.8} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[16px] font-[650]">Improve my personal statement</span>
-              <span className="block text-[13px] leading-[18px] text-[var(--pv-ai-sub)]">AI asks 3 questions, then drafts. You review.</span>
-            </span>
-            <ChevronRight aria-hidden className="size-[18px] shrink-0" />
-          </Link>
-        )}
-
-        <section className="space-y-2" aria-labelledby="track-h">
-          <SectionLabel id="track-h">Submission tracker</SectionLabel>
-          <ol className="rounded-lg bg-surface p-4 shadow-1">
+        <section className="pv-enter space-y-3" style={{ "--i": 2 } as CSSProperties} aria-labelledby="track-h">
+          <SectionLabel id="track-h">Progress</SectionLabel>
+          <ol className="rounded-xl bg-surface p-5 shadow-1">
             <Step done title="Saved" sub={fmtDay(app.createdAt)} />
             <Step done={r.done === docsTotal && docsTotal > 0} title="Documents ready" sub={docsTotal ? `${r.done} of ${docsTotal}` : "Check the official page"} />
             <Step done={submitted} title="Submitted on official portal" sub={submitted && app.submittedAt ? `You confirmed · ${fmtDay(app.submittedAt)}` : "You confirm"} />
@@ -318,8 +321,8 @@ function Step({ done, title, sub, last }: { done: boolean; title: string; sub: s
   return (
     <li className="flex gap-3">
       <div className="flex flex-col items-center" aria-hidden>
-        <span className={cn("mt-[3px] size-3.5 rounded-full", done ? "bg-accent" : "bg-surface-2 shadow-[inset_0_0_0_2px_var(--pv-ink-3)]")} />
-        {!last && <span className={cn("min-h-[22px] w-0.5 flex-1", done ? "bg-accent" : "bg-surface-2")} />}
+        <span className={cn("mt-1 size-3 rounded-full transition-colors duration-300", done ? "bg-accent" : "bg-surface shadow-[inset_0_0_0_1.5px_var(--pv-line-strong)]")} />
+        {!last && <span className={cn("my-1 min-h-[20px] w-px flex-1", done ? "bg-accent" : "bg-line-strong")} />}
       </div>
       <div className={cn("flex flex-col", !last && "pb-3")}>
         <span className="text-[15px] font-semibold text-ink">
@@ -336,8 +339,8 @@ function DetailSkeleton() {
   return (
     <div className="mx-auto max-w-2xl space-y-[18px]" aria-busy="true" aria-label="Loading application">
       <Skeleton className="h-[60px] w-full rounded-none lg:h-16 lg:w-2/3 lg:rounded-md" />
-      <Skeleton className="h-[108px] w-full rounded-[24px]" />
-      <Skeleton className="h-[330px] w-full rounded-lg" />
+      <Skeleton className="h-[128px] w-full rounded-xl" />
+      <Skeleton className="h-[330px] w-full rounded-xl" />
       <Skeleton className="h-20 w-full rounded-lg" />
     </div>
   );

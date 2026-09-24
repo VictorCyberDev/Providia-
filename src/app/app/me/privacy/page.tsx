@@ -65,7 +65,7 @@ export default function PrivacyPage() {
             subtitle={open ? `${open} open · tracked with an ID and due date` : undefined}
             href="/app/me/privacy/complaint"
           />
-          <ListRow icon={<Trash2 {...I} />} iconBg="bg-danger-soft text-danger" danger title="Delete account and data" subtitle="30-day grace period to change your mind" href="/app/me/privacy/delete" />
+          <ListRow icon={<Trash2 {...I} />} iconBg="text-danger" danger title="Delete account and data" subtitle="30-day grace period to change your mind" href="/app/me/privacy/delete" />
         </Group>
       </div>
       <DataStoredSheet open={stored} onClose={() => setStored(false)} country={country} />

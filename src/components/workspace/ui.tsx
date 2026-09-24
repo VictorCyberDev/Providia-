@@ -66,7 +66,7 @@ export function ReadinessRing({ pct, size = 72, stroke = 8, className, label = "
 
 export function SectionLabel({ children, className, id }: { children: ReactNode; className?: string; id?: string }) {
   return (
-    <h2 id={id} className={cn("px-1 text-[13px] font-[650] uppercase tracking-[0.02em] text-ink-3", className)}>
+    <h2 id={id} className={cn("px-1 text-[17px] font-[650] leading-[22px] tracking-[-0.01em] text-ink", className)}>
       {children}
     </h2>
   );

@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { Switch } from "@/components/ui/Switch";
 
-const iconBox = "grid size-9 shrink-0 place-items-center rounded-[11px] bg-surface-3 text-ink-2 [&_svg]:size-[18px]";
+const iconBox = "grid size-9 shrink-0 place-items-center rounded-[11px] text-ink-3 [&_svg]:size-[19px]";
 
 /** Switch row with a leading icon, aligned with ListRow. */
 export function SwitchRow({ icon, ...rest }: { icon: ReactNode; label: string; description?: ReactNode; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {

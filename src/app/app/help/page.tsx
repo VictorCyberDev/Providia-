@@ -76,7 +76,7 @@ export default function HelpPage() {
         )}
 
         <Group>
-          <ListRow icon={<LifeBuoy strokeWidth={1.8} aria-hidden />} iconBg="bg-accent-soft text-accent-soft-ink" title="Contact support" subtitle="Status, chat and email" href="/app/support" />
+          <ListRow icon={<LifeBuoy strokeWidth={1.8} aria-hidden />} iconBg="text-accent-soft-ink" title="Contact support" subtitle="Status, chat and email" href="/app/support" />
         </Group>
       </div>
     </SubPage>
