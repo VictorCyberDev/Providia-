@@ -1,0 +1,66 @@
+import type { Opportunity } from "./types";
+
+/**
+ * FICTIONAL sample opportunities (demo build). No real organisation,
+ * programme or amount is represented. Replaced by the crawler + editorial
+ * workflow in Phase 2.
+ */
+export const OPPORTUNITIES: Opportunity[] = [
+  {
+    id: "opp-01",
+    slug: "northlight-stem-futures-scholarship",
+    title: "Northlight STEM Futures Scholarship",
+    provider: "Northlight Learning Trust (fictional)",
+    providerKind: "foundation",
+    summary: "Full tuition plus a living stipend for first-generation undergraduates studying engineering, computing or the natural sciences.",
+    hostCountry: "GB",
+    eligibleCountries: "all",
+    levels: ["undergraduate"],
+    fields: ["STEM"],
+    funding: "full",
+    amount: { value: 18000, currency: "GBP", per: "year" },
+    deadline: "2026-11-30",
+    opens: "2026-09-01",
+    minGpa4: 3.3,
+    requirements: [
+      { type: "transcript", status: "confirmed" },
+      { type: "personal-statement", detail: "650 words", status: "confirmed" },
+      { type: "recommendation", detail: "2 letters, one from a science teacher", status: "confirmed" },
+      { type: "language-test", detail: "May be waived for English-medium schooling", status: "verify" },
+      { type: "passport", status: "confirmed" },
+    ],
+    essays: [
+      { id: "e1", prompt: "Describe a problem in your community that science or engineering could help solve, and the part you want to play.", wordLimit: 650 },
+      { id: "e2", prompt: "Tell us about a time you taught yourself something difficult.", wordLimit: 250 },
+    ],
+    tags: ["First-generation", "Renewable", "No fee"],
+    articleSlug: "northlight-stem-futures-scholarship",
+    scamSignals: [],
+    lastChecked: "2026-09-18",
+    sourceNote: "Sample listing — not a real programme.",
+    hue: 158,
+  },
+  {
+    id: "opp-02",
+    slug: "global-scholars-instant-award",
+    title: "Global Scholars Instant Award",
+    provider: "Unverified sender",
+    providerKind: "unknown",
+    summary: "A message circulating on social media promising a guaranteed $250,000 award after a small 'processing fee'. Shown here as a Scam Shield example.",
+    hostCountry: "ONLINE",
+    eligibleCountries: "all",
+    levels: ["any"],
+    fields: ["Any"],
+    funding: "full",
+    amount: { value: 250000, currency: "USD", per: "total" },
+    deadline: "2026-09-30",
+    requirements: [{ type: "financial-need", detail: "Asks for bank log-in details", status: "verify" }],
+    essays: [],
+    tags: ["Scam pattern"],
+    articleSlug: "scam-warning-instant-award",
+    scamSignals: ["upfront-fee", "guaranteed-award", "bank-details-early", "chat-only-contact", "urgency-pressure", "too-good-amount"],
+    lastChecked: "2026-09-20",
+    sourceNote: "Fictional example of a common scam pattern.",
+    hue: 8,
+  },
+];
