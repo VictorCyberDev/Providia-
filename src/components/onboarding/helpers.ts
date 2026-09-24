@@ -42,6 +42,8 @@ export interface ReadGrade {
   grade: string;
   /** Low-confidence read → amber, must be confirmed (n15). */
   unsure?: boolean;
+  /** Manual entry: a subject the person typed in. */
+  custom?: boolean;
 }
 
 /** Simulated OCR result (demo build — nothing is actually read from the image). */
@@ -64,7 +66,7 @@ export function simulatedRead(step: PlanStep): ReadGrade[] {
 export function defaultManualSubjects(step: PlanStep): ReadGrade[] {
   if (step.id === "waec" || step.id === "wassce") return ["English Language", "Mathematics", "Physics", "Chemistry", "Biology"].map((s) => ({ subject: s, grade: "" }));
   if (step.id === "kcse") return ["English", "Kiswahili", "Mathematics"].map((s) => ({ subject: s, grade: "" }));
-  return ["", "", ""].map((s) => ({ subject: s, grade: "" }));
+  return ["", "", ""].map((s) => ({ subject: s, grade: "", custom: true }));
 }
 
 /** Is a plan step answered in the profile? */

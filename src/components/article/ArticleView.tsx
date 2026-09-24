@@ -61,7 +61,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
   const related = useMemo(() => similarOpen(o, closed ? 3 : 2), [o, closed]);
   const existing = apps.find((a) => a.oppId === o.id);
   const [leave, setLeave] = useState(false);
-  const [report, setReport] = useState<{ kind: "scam" | "error"; n: number } | null>(null);
+  const [report, setReport] = useState<{ kind: "scam" | "error"; n: number; open: boolean }>({ kind: "scam", n: 0, open: false });
   const showAds = mode === "public";
   const base = mode === "app" ? "/app/s" : "/s";
   const path = `/s/${o.slug}`;
@@ -213,7 +213,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
           </div>
 
           <Insight o={o} c={c} signedIn={signedIn} />
-          {signedIn && mode === "app" && <WhyMatch match={match} />}
+          {signedIn && <WhyMatch match={match} />}
 
           <Section id="who" title="Who it’s for">
             <ul className="flex list-disc flex-col gap-2.5 pl-6 marker:text-ink-3">
@@ -303,10 +303,10 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
           </p>
 
           <div className="flex flex-wrap gap-2.5">
-            <Button variant="secondary" size="md" icon={<Flag />} onClick={() => setReport((r) => ({ kind: "error", n: (r?.n ?? 0) + 1 }))}>
+            <Button variant="secondary" size="md" icon={<Flag />} onClick={() => setReport((r) => ({ kind: "error", n: r.n + 1, open: true }))}>
               Report an error
             </Button>
-            <Button variant="danger" size="md" icon={<ShieldAlert />} onClick={() => setReport((r) => ({ kind: "scam", n: (r?.n ?? 0) + 1 }))}>
+            <Button variant="danger" size="md" icon={<ShieldAlert />} onClick={() => setReport((r) => ({ kind: "scam", n: r.n + 1, open: true }))}>
               Report a scam
             </Button>
           </div>
@@ -394,9 +394,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
       </div>
 
       {o.officialUrl && <LeaveSheet open={leave} onClose={() => setLeave(false)} url={o.officialUrl} provider={o.provider} />}
-      {report && (
-        <ReportSheet key={report.n} open onClose={() => setReport(null)} kind={report.kind} context={{ subject: o.id }} />
-      )}
+      <ReportSheet key={report.n} open={report.open} onClose={() => setReport((r) => ({ ...r, open: false }))} kind={report.kind} context={{ subject: o.id }} />
     </div>
   );
 }

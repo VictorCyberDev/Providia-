@@ -60,7 +60,6 @@ export function ConsentCard({ what, invalid }: { what: string; invalid?: boolean
         invalid={invalid && !on}
         onChange={(v) => {
           actions.setAccountConsent("documents", v, "consent-card");
-          if (v) actions.logConsent({ layer: "account", key: "documents", action: "agreed", version: "v1.0", variant: "consent-card" });
         }}
         hint="You can withdraw this and delete them anytime in Me › Privacy."
       >
@@ -179,6 +178,7 @@ export function GradesStep({ step, frame, onSave, onFinishLater, countryName }: 
   const [nudge, setNudge] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const consent = useStore(selDocs);
+  const [showCard] = useState(!consent);
   const locked = useStore(selMinorLocked);
   const scale = step.gradeScale ?? ["A", "B", "C", "D", "E", "F"];
   const docName = step.doc ? docLabel(step.doc).replace(" / NECO", "") : step.title;
@@ -274,20 +274,13 @@ export function GradesStep({ step, frame, onSave, onFinishLater, countryName }: 
         <ul className="overflow-hidden rounded-lg bg-surface shadow-1 [&>li+li]:hairline-t">
           {rows.map((r, i) => (
             <li key={i} className="flex items-center gap-3 px-4 py-2.5">
-              {manual && !r.subject && i >= 0 ? (
+              {manual && r.custom ? (
                 <input
                   aria-label={`Subject ${i + 1}`}
                   placeholder="Subject"
                   value={r.subject}
                   onChange={(e) => setRows((x) => x.map((y, j) => (j === i ? { ...y, subject: e.target.value } : y)))}
                   className="h-11 min-w-0 flex-1 rounded-[10px] bg-bg px-3 text-base text-ink placeholder:text-ink-3"
-                />
-              ) : manual && r.subject && !defaultManualSubjects(step).some((d) => d.subject === r.subject) ? (
-                <input
-                  aria-label={`Subject ${i + 1}`}
-                  value={r.subject}
-                  onChange={(e) => setRows((x) => x.map((y, j) => (j === i ? { ...y, subject: e.target.value } : y)))}
-                  className="h-11 min-w-0 flex-1 rounded-[10px] bg-bg px-3 text-base text-ink"
                 />
               ) : (
                 <span className="flex-1 text-base text-ink">{r.subject}</span>
@@ -313,7 +306,7 @@ export function GradesStep({ step, frame, onSave, onFinishLater, countryName }: 
           ))}
         </ul>
         {manual && (
-          <Button variant="text" size="md" icon={<Plus strokeWidth={2} />} onClick={() => setRows((x) => [...x, { subject: "", grade: "" }])} className="self-start">
+          <Button variant="text" size="md" icon={<Plus strokeWidth={2} />} onClick={() => setRows((x) => [...x, { subject: "", grade: "", custom: true }])} className="self-start">
             Add subject
           </Button>
         )}
@@ -364,7 +357,7 @@ export function GradesStep({ step, frame, onSave, onFinishLater, countryName }: 
         <MinorLock />
       ) : (
         <>
-          {!consent || blocked ? (
+          {showCard || !consent ? (
             <ConsentCard what={`Your ${docName} (photo or PDF) and the grades on it`} invalid={blocked && !consent} />
           ) : (
             <p className="flex items-center gap-2 rounded-md bg-accent-soft px-4 py-3 text-[13px] leading-[18px] text-accent-soft-ink">
@@ -400,6 +393,7 @@ export function GradesStep({ step, frame, onSave, onFinishLater, countryName }: 
 /** Optional upload step (e.g. Student ID, transcript). */
 export function UploadStep({ step, frame, onNext }: { step: PlanStep; frame: Frame; onNext: () => void }) {
   const consent = useStore(selDocs);
+  const [showCard] = useState(!consent);
   const locked = useStore(selMinorLocked);
   const [blocked, setBlocked] = useState(false);
   const [done, setDone] = useState<string | null>(null);
@@ -425,7 +419,7 @@ export function UploadStep({ step, frame, onNext }: { step: PlanStep; frame: Fra
         </p>
       ) : (
         <>
-          {!consent || blocked ? <ConsentCard what={`Your ${docName} (photo or PDF)`} invalid={blocked && !consent} /> : null}
+          {showCard || !consent ? <ConsentCard what={`Your ${docName} (photo or PDF)`} invalid={blocked && !consent} /> : null}
           <UploadButtons docType={step.doc ?? step.id} disabled={!consent} onBlocked={() => setBlocked(true)} onStored={(r) => setDone(r.name || docName)} />
         </>
       )}

@@ -50,7 +50,10 @@ export function ConsentBanner() {
   }, [consent]);
 
   useEffect(() => {
-    const on = () => openPrefs();
+    const on = (e: Event) => {
+      e.preventDefault(); // tells the caller the sheet is handling it (no /cookie-settings fallback)
+      openPrefs();
+    };
     window.addEventListener(COOKIE_SETTINGS_EVENT, on);
     return () => window.removeEventListener(COOKIE_SETTINGS_EVENT, on);
   }, [openPrefs]);
@@ -97,10 +100,12 @@ export function ConsentBanner() {
           transition={calm ? { duration: 0.12 } : spring.sheet}
           className={cn(
             "fixed inset-x-2.5 z-[70] flex flex-col gap-3.5 rounded-[26px] bg-surface p-5 shadow-3",
-            "md:inset-x-auto md:left-6 md:w-[440px]",
+            "md:inset-x-auto md:w-[440px]",
+            // Never over a primary action: public pages keep their CTAs on the left, so the card
+            // sits bottom-right; in the app the Ask pill is bottom-right, so it sits by the sidebar.
             inApp
-              ? "bottom-[calc(var(--pv-tabbar-h)+env(safe-area-inset-bottom)+10px)] lg:bottom-6 lg:left-[calc(var(--pv-sidebar-w)+24px)]"
-              : "bottom-[calc(env(safe-area-inset-bottom)+12px)] md:bottom-6",
+              ? "bottom-[calc(var(--pv-tabbar-h)+env(safe-area-inset-bottom)+10px)] md:left-6 lg:bottom-6 lg:left-[calc(var(--pv-sidebar-w)+24px)]"
+              : "bottom-[calc(env(safe-area-inset-bottom)+12px)] md:bottom-6 md:right-6",
           )}
         >
           <div className="flex items-center gap-2.5">

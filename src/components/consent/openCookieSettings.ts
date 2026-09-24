@@ -1,12 +1,16 @@
 /**
- * Opens the cookie Preference Centre (Cookies board 11.2) from anywhere:
- * the shared footer ("Cookie settings", always the last Legal item), Me › Privacy,
- * the Cookie Policy page… The sheet itself is mounted once, globally, by
- * <ConsentBanner /> in the root layout.
+ * Opens the cookie Preference Centre (Cookies board 11.2) from anywhere: the shared
+ * footer ("Cookie settings", always the last Legal item), Me › Privacy, policy pages.
+ *
+ * Contract (shared with src/components/account/cookieSettings.ts): dispatch a
+ * CANCELABLE `pv:open-cookie-settings` Event on window. <ConsentBanner /> (mounted once
+ * in the root layout) listens, calls preventDefault() and opens the sheet. If nothing
+ * cancels it, fall back to the /cookie-settings page.
  */
-export const COOKIE_SETTINGS_EVENT = "pv:cookie-settings";
+export const COOKIE_SETTINGS_EVENT = "pv:open-cookie-settings";
 
 export function openCookieSettings(): void {
   if (typeof window === "undefined") return;
-  window.dispatchEvent(new CustomEvent(COOKIE_SETTINGS_EVENT));
+  const handled = !window.dispatchEvent(new Event(COOKIE_SETTINGS_EVENT, { cancelable: true }));
+  if (!handled) window.location.assign("/cookie-settings");
 }

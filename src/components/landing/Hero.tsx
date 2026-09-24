@@ -18,7 +18,7 @@ export function Hero() {
   const frontY = useTransform(scrollY, [0, 800], [0, -800 * 0.1]);
 
   return (
-    <section className="mx-auto grid max-w-[1440px] items-center gap-10 px-5 pb-8 pt-6 sm:pt-10 lg:grid-cols-[1.1fr_1fr] lg:px-[120px] lg:pb-[60px] lg:pt-[90px]">
+    <section className="mx-auto grid overflow-x-clip max-w-[1440px] items-center gap-10 px-5 pb-8 pt-6 sm:pt-10 lg:grid-cols-[1.1fr_1fr] lg:px-[120px] lg:pb-[60px] lg:pt-[90px]">
       <div className="flex flex-col items-start gap-5 lg:gap-7">
         <span className="inline-flex h-8 items-center gap-[5px] whitespace-nowrap rounded-full bg-accent-soft px-3 text-[13px] font-semibold text-accent-soft-ink">
           <Sparkles aria-hidden strokeWidth={1.8} className="size-3.5" />
