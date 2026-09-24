@@ -30,7 +30,7 @@ export function Verify() {
         back={false}
         center
         footer={
-          <Button block href={afterSignupHref(done.isAdult)} data-testid="setup-profile">
+          <Button block onClick={() => router.push(afterSignupHref(done.isAdult))} data-testid="setup-profile">
             Set up my profile
           </Button>
         }

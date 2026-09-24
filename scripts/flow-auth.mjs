@@ -117,7 +117,7 @@ for (const vp of viewports) {
       await shot(page, "verify-help");
       await page.getByRole("button", { name: "Back" }).click();
       await page.getByLabel("Digit 1").fill("123456");
-      await page.waitForSelector('[data-testid="setup-profile"]', { timeout: 8000 });
+      await page.waitForSelector('[data-testid="setup-profile"]', { timeout: 8000 }).catch(async (e) => { await page.screenshot({ path: `${out}/FAIL.png` }); throw e; });
       await shot(page, "verify-success", 700);
       await page.getByTestId("setup-profile").click();
       await page.waitForURL("**/onboarding");

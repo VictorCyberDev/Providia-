@@ -103,7 +103,7 @@ export function Guardian() {
         }
         footer={
           <>
-            <Button block href="/onboarding" data-testid="guardian-next">
+            <Button block onClick={() => router.push("/onboarding")} data-testid="guardian-next">
               Continue
             </Button>
             {guardian.status === "sent" && (

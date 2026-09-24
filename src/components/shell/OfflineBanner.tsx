@@ -1,10 +1,14 @@
 "use client";
 import { AnimatePresence, motion } from "framer-motion";
 import { WifiOff } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { useOnline } from "@/lib/useOnline";
 
 export function OfflineBanner() {
   const online = useOnline();
+  const path = usePathname();
+  // Explore shows its own, more specific offline notice (board 7.4).
+  if (path.startsWith("/app/explore")) return null;
   return (
     <AnimatePresence>
       {!online && (
