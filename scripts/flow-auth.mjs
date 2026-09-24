@@ -125,6 +125,11 @@ for (const vp of viewports) {
       await page.getByTestId("onboarding-start").click();
       await shot(page, "onb-level");
       await page.getByTestId("step-continue").click();
+      await page.getByRole("button", { name: "Engineering" }).click();
+      await page.getByLabel(/^Course/).fill("Electrical & Electronic Engineering");
+      await page.getByLabel("Year of study").selectOption("300 level");
+      await shot(page, "onb-course");
+      await page.getByTestId("step-continue").click();
       await shot(page, "onb-jamb");
       await page.getByLabel("UTME score").fill("268");
       await page.getByLabel("Year").selectOption("2022");
@@ -289,6 +294,8 @@ for (const vp of viewports) {
       await page.getByTestId("guardian-next").click();
       await page.waitForURL("**/onboarding");
       await page.getByTestId("onboarding-start").click();
+      await page.getByTestId("step-continue").click();
+      await page.getByRole("button", { name: "Science" }).click();
       await page.getByTestId("step-continue").click();
       await shot(page, "onb-minor-locked");
       await page.getByTestId("grades-manual").click();

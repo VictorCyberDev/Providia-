@@ -44,7 +44,7 @@ export function profileStrength(p: Profile, vault: VaultDoc[]): { pct: number; i
     { key: "course", label: "Course and school", weight: 12, done: Boolean(p.course || p.fields.length), href: "/onboarding" },
     { key: "cgpa", label: "Current CGPA", weight: 12, done: Boolean(p.cgpa), href: "/onboarding" },
     { key: "waec", label: "WAEC result", weight: 14, done: has("waec") || Boolean(p.exams.waec?.grades?.length), href: "/onboarding" },
-    { key: "jamb", label: "JAMB result", weight: 14, done: has("jamb"), href: "/onboarding" },
+    { key: "jamb", label: "JAMB result", weight: 14, done: has("jamb") || Boolean(p.exams.jamb?.score), href: "/onboarding" },
     { key: "student-id", label: "Student ID", weight: 8, done: has("student-id"), href: "/app/vault" },
     { key: "passport", label: "Passport data page", weight: 14, done: has("passport"), href: "/app/vault" },
   ];

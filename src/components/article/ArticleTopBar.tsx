@@ -21,7 +21,7 @@ export function ArticleTopBar({ title, slug, backHref, canSave = true }: { title
 
   return (
     <div className="sticky top-0 z-30 -mx-5 -mt-4 mb-3 pt-safe sm:-mx-6 lg:hidden">
-      <div aria-hidden className="hairline-b absolute inset-0 bg-[color-mix(in_srgb,var(--pv-bg)_90%,transparent)] backdrop-blur-[20px] backdrop-saturate-[1.6]" />
+      <div aria-hidden className="hairline-b absolute inset-0 bg-[color-mix(in_srgb,var(--pv-bg)_90%,transparent)]" />
       <div className="relative flex h-[52px] items-center gap-1 px-2">
         <button type="button" onClick={back} aria-label="Back" className="grid size-11 shrink-0 place-items-center rounded-full text-ink active:scale-[0.92]">
           <ChevronLeft aria-hidden className="size-6" strokeWidth={2} />

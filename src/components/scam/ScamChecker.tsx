@@ -60,7 +60,7 @@ export function ScamChecker({ mode }: { mode: "public" | "app" }) {
 
   const wrap = mode === "public" ? "mx-auto w-full max-w-[640px] px-5 pb-40 pt-6 sm:px-6 lg:pb-20 lg:pt-12" : "mx-auto max-w-[640px] pb-44 lg:pb-10";
   const bar = cn(
-    "fixed inset-x-0 z-[45] flex flex-col gap-2.5 border-t border-line bg-[color-mix(in_srgb,var(--pv-bg)_92%,transparent)] px-5 pt-3.5 backdrop-blur-[20px] lg:static lg:mt-6 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none",
+    "fixed inset-x-0 z-[45] flex flex-col gap-2.5 border-t border-line bg-glass px-5 pt-3.5 lg:static lg:mt-6 lg:border-0 lg:bg-transparent lg:p-0",
     mode === "app" ? "bottom-[calc(var(--pv-tabbar-h)+env(safe-area-inset-bottom))] pb-3.5" : "bottom-0 pb-[max(14px,env(safe-area-inset-bottom))]",
   );
   const fade = { initial: { opacity: 0, y: calm ? 0 : 8 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0 }, transition: { duration: calm ? 0.12 : 0.24 } };

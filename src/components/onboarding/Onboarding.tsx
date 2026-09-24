@@ -4,18 +4,21 @@ import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { Check } from "lucide-react";
 import { AuthPage } from "@/components/auth/AuthPage";
+import { profileStrength } from "@/components/home/derive";
 import { firstName } from "@/components/auth/validation";
 import type { Scale } from "@/components/cgpa/cgpa";
 import { Button } from "@/components/ui/Button";
 import { countryName } from "@/data";
 import { onboardingPlan, type PlanStep } from "@/data/matrix";
+
+const planFor = (country: string, level: Level): OnbStep[] => withCourse(onboardingPlan(country, level), level);
 import { cn } from "@/lib/cn";
 import { haptic } from "@/lib/haptics";
 import { useCalmMotion } from "@/lib/motion";
 import { getState, setState, useStore, type Level, type Profile, type State } from "@/lib/store";
 import { GradesStep, UploadStep, type Frame } from "./Documents";
-import { matchCount, stepDone } from "./helpers";
-import { CgpaStep, ClassStep, LevelStep, PercentStep, ScoreStep } from "./Steps";
+import { matchCount, stepDone, withCourse, type OnbStep } from "./helpers";
+import { CgpaStep, ClassStep, CourseStep, LevelStep, PercentStep, ScoreStep } from "./Steps";
 
 const selUser = (s: State) => s.user;
 const selProfile = (s: State) => s.profile;
@@ -37,7 +40,7 @@ export function Onboarding() {
   const country = profile.country || "NG";
   const cName = countryName(country);
   const level: Level = profile.level || "undergraduate";
-  const plan = useMemo(() => onboardingPlan(country, level), [country, level]);
+  const plan = useMemo(() => planFor(country, level), [country, level]);
   const [screen, setScreen] = useState<"plan" | "done" | number>(() => {
     const st = getState().profile.onboardingStep;
     return st > 0 && st < plan.length ? st : "plan";
@@ -111,7 +114,7 @@ export function Onboarding() {
     );
 
   /* ---------- 5.9 done ---------- */
-  if (screen === "done") return <Done plan={plan} profile={profile} hasDoc={hasDoc} name={firstName(user.fullName)} onJump={(i) => go(i)} onFinish={finish} />;
+  if (screen === "done") return <Done plan={plan} profile={profile} vault={vault} hasDoc={hasDoc} name={firstName(user.fullName)} onJump={(i) => go(i)} onFinish={finish} />;
 
   /* ---------- one question per screen ---------- */
   const i = Math.min(screen, plan.length - 1);
@@ -138,23 +141,38 @@ export function Onboarding() {
           onSave={(l) => {
             patchProfile({ level: l });
             // The plan depends on the level; the level question is always first.
-            const nextPlan = onboardingPlan(country, l);
+            const nextPlan = planFor(country, l);
             go(nextPlan.length > 1 ? 1 : "done");
           }}
         />
       );
+    case "course":
+      return (
+        <CourseStep
+          key={step.id}
+          frame={frame}
+          question={step.question}
+          help={step.help}
+          level={level}
+          initial={profile}
+          onSave={(v) => {
+            patchProfile(v);
+            advance(i);
+          }}
+        />
+      );
     case "score":
-      return <ScoreStep key={step.id} frame={frame} step={step} initial={profile.exams[step.id]} onSave={(v) => (saveExam(step.id, v), advance(i))} />;
+      return <ScoreStep key={step.id} frame={frame} step={step as PlanStep} initial={profile.exams[step.id]} onSave={(v) => (saveExam(step.id, v), advance(i))} />;
     case "percent":
-      return <PercentStep key={step.id} frame={frame} step={step} initial={profile.exams[step.id]?.score} onSave={(v) => (saveExam(step.id, { score: v }), advance(i))} />;
+      return <PercentStep key={step.id} frame={frame} step={step as PlanStep} initial={profile.exams[step.id]?.score} onSave={(v) => (saveExam(step.id, { score: v }), advance(i))} />;
     case "class":
-      return <ClassStep key={step.id} frame={frame} step={step} initial={profile.exams[step.id]?.score} onSave={(v) => (saveExam(step.id, { score: v }), advance(i))} />;
+      return <ClassStep key={step.id} frame={frame} step={step as PlanStep} initial={profile.exams[step.id]?.score} onSave={(v) => (saveExam(step.id, { score: v }), advance(i))} />;
     case "cgpa":
       return (
         <CgpaStep
           key={step.id}
           frame={frame}
-          step={step}
+          step={step as PlanStep}
           initial={profile.cgpa}
           defaultScale={(country === "NG" || country === "GH" ? 5 : 4) as Scale}
           onSave={(v) => {
@@ -168,7 +186,7 @@ export function Onboarding() {
         <GradesStep
           key={step.id}
           frame={frame}
-          step={step}
+          step={step as PlanStep}
           countryName={cName}
           onFinishLater={() => finish()}
           onSave={(grades) => {
@@ -179,7 +197,7 @@ export function Onboarding() {
         />
       );
     case "upload-optional":
-      return <UploadStep key={step.id} frame={frame} step={step} onNext={() => advance(i)} />;
+      return <UploadStep key={step.id} frame={frame} step={step as PlanStep} onNext={() => advance(i)} />;
     default:
       return null;
   }
@@ -217,10 +235,11 @@ function StrengthRing({ value }: { value: number }) {
   );
 }
 
-function Done({ plan, profile, hasDoc, name, onJump, onFinish }: { plan: PlanStep[]; profile: Profile; hasDoc: (t: string) => boolean; name: string; onJump: (i: number) => void; onFinish: (href?: string) => void }) {
+function Done({ plan, profile, vault, hasDoc, name, onJump, onFinish }: { plan: OnbStep[]; profile: Profile; vault: State["vault"]; hasDoc: (t: string) => boolean; name: string; onJump: (i: number) => void; onFinish: (href?: string) => void }) {
   const items = [...plan.map((s, i) => ({ key: s.id, label: s.title, done: stepDone(s, profile, hasDoc), onAdd: () => onJump(i) })), { key: "letter", label: "Recommendation letter", done: false, onAdd: () => onFinish("/app/applications") }];
   const doneN = items.filter((x) => x.done).length;
-  const pct = Math.round((doneN / items.length) * 100);
+  // Same weighted score as the Home ring, so the number doesn't change between screens.
+  const pct = Math.min(100, Math.round(profileStrength(profile, vault).pct));
   const left = items.length - doneN;
   const matches = matchCount(profile);
   return (

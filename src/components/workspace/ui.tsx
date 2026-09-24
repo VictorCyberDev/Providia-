@@ -10,7 +10,7 @@ import type { ReqTone } from "./model";
 export function SubHeader({ title, subtitle, back, right }: { title: ReactNode; subtitle?: ReactNode; back?: string; right?: ReactNode }) {
   const router = useRouter();
   return (
-    <div className="sticky top-0 z-30 -mx-5 mb-5 flex h-[60px] items-center gap-2 bg-glass px-2 shadow-[inset_0_-1px_0_var(--pv-line)] backdrop-blur-xl backdrop-saturate-150 sm:-mx-6 lg:static lg:mx-0 lg:mb-8 lg:h-auto lg:bg-transparent lg:px-0 lg:shadow-none lg:backdrop-blur-none">
+    <div className="sticky top-0 z-30 -mx-5 mb-5 flex h-[60px] items-center gap-2 bg-glass px-2 shadow-[inset_0_-1px_0_var(--pv-line)] sm:-mx-6 lg:static lg:mx-0 lg:mb-8 lg:h-auto lg:bg-transparent lg:px-0 lg:shadow-none">
       {back ? (
         <Link href={back} aria-label="Back" className="grid size-11 shrink-0 place-items-center rounded-full text-ink hover:bg-surface-2 lg:-ml-2">
           <ChevronLeft aria-hidden className="size-5" strokeWidth={1.8} />

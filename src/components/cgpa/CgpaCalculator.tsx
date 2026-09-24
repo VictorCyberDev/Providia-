@@ -90,11 +90,11 @@ export function CgpaCalculator({
         onClick={() => setView(view === "result" ? "semester" : "result")}
         aria-live="polite"
         aria-label={`Cumulative GPA ${fmt(total.value)} on a ${scale}.0 scale${cls ? `, ${cls.label}` : ""}. ${view === "result" ? "Back to courses" : "See result"}`}
-        className="flex w-full items-center gap-4 rounded-lg bg-ink px-5 py-3.5 text-left text-ink-inverse shadow-2 transition-transform active:scale-[0.98]"
+        className="flex w-full items-center gap-4 rounded-lg bg-ink px-5 py-3.5 text-left text-ink-inverse shadow-2 transition-transform active:scale-[0.98] dark:bg-surface-3 dark:text-ink dark:shadow-[0_0_0_1px_var(--pv-line-strong),0_16px_40px_-8px_rgb(0_0_0/0.6)]"
         data-testid="cgpa-pill"
       >
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[12px] font-semibold uppercase tracking-[0.05em] opacity-70">Cumulative GPA · {scale}.0 scale</span>
+          <span className="block truncate text-[13px] font-medium opacity-75">Cumulative GPA · {scale}.0 scale</span>
           <span className="block truncate text-[15px] font-semibold">
             {cls ? cls.label : "Add grades to see it"}
             {delta !== null && Math.abs(delta) >= 0.005 && (
@@ -280,6 +280,9 @@ export function CgpaCalculator({
 
         {view === "result" && (
           <motion.section key="result" {...motionProps} transition={{ duration: 0.2 }} className="flex flex-col gap-4" aria-label="Your result">
+            <Button variant="text" size="sm" icon={<ChevronLeft strokeWidth={1.8} />} onClick={() => setView("semester")} className="-ml-2 self-start">
+              Back to courses
+            </Button>
             <div className="rounded-xl bg-surface p-6 text-center shadow-1">
               <p className="text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3">Cumulative GPA</p>
               <p className="tabular mt-1 text-[56px] font-[740] leading-[60px] tracking-[-0.03em] text-ink">{fmt(total.value)}</p>
@@ -301,9 +304,6 @@ export function CgpaCalculator({
               <Info aria-hidden className="mt-px size-4 shrink-0 text-ink-3" strokeWidth={1.8} />
               Universities convert grades differently. We keep your CGPA and its scale exactly as your school reports them, and only show conversions as a guide.
             </p>
-            <Button variant="text" block icon={<ChevronLeft strokeWidth={1.8} />} onClick={() => setView("semester")}>
-              Back to courses
-            </Button>
             <div className={stickyCls}>
               <Button
                 block

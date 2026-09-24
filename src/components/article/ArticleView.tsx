@@ -370,7 +370,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
       {/* Phone sticky bar: the card's deadline chip docks here (shared element) */}
       <div
         className={cn(
-          "fixed inset-x-0 z-[45] flex items-center gap-3 border-t border-line bg-[color-mix(in_srgb,var(--pv-bg)_92%,transparent)] px-4 pt-3 backdrop-blur-[20px] backdrop-saturate-[1.6] lg:hidden",
+          "fixed inset-x-0 z-[45] flex items-center gap-3 border-t border-line bg-glass px-4 pt-3 lg:hidden",
           mode === "app" ? "bottom-[calc(var(--pv-tabbar-h)+env(safe-area-inset-bottom))] pb-3" : "bottom-0 pb-[max(12px,env(safe-area-inset-bottom))]",
         )}
       >

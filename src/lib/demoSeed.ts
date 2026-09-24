@@ -45,7 +45,6 @@ export function chideraState(keep: Pick<State, "settings" | "cookieConsent" | "a
       fields: ["engineering"],
       cgpa: { value: 4.21, scale: 5 },
       exams: {
-        jamb: { score: "268", year: "2022" },
         waec: {
           year: "2021",
           grades: [

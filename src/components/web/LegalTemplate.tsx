@@ -252,7 +252,7 @@ export function LegalTemplate({ slug }: { slug: string }) {
 
 export function CookieTable() {
   return (
-    <div className="overflow-x-auto rounded-[20px] shadow-1">
+    <div tabIndex={0} role="region" aria-label="Cookies we use (scrolls sideways)" className="overflow-x-auto rounded-[20px] shadow-1">
       <table className="w-full min-w-[640px] border-collapse bg-surface text-left text-[14px]">
         <thead>
           <tr className="bg-surface-2">

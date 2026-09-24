@@ -113,7 +113,7 @@ export function WarningListing({ o, mode }: { o: Opportunity; mode: "public" | "
 
       <div
         className={cn(
-          "fixed inset-x-0 z-[45] border-t border-line bg-[color-mix(in_srgb,var(--pv-bg)_92%,transparent)] px-5 pb-[max(14px,env(safe-area-inset-bottom))] pt-3.5 backdrop-blur-[20px] lg:hidden",
+          "fixed inset-x-0 z-[45] border-t border-line bg-glass px-5 pb-[max(14px,env(safe-area-inset-bottom))] pt-3.5 lg:hidden",
           mode === "app" ? "bottom-[calc(var(--pv-tabbar-h)+env(safe-area-inset-bottom))] pb-3.5" : "bottom-0",
         )}
       >

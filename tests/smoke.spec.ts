@@ -148,23 +148,4 @@ test.describe("admin", () => {
   });
 });
 
-/* ------------------------------------------------------------------------
- * TODO(lead): flows owned by other workstreams — fill in once their labels settle.
- * ------------------------------------------------------------------------ */
-test.describe("flows (TODO)", () => {
-  test.fixme("sign-up with email: /signup → email → code 123456 → checks → onboarding", async () => {
-    // TODO: use labels from src/app/(auth)/signup/**. Demo code is 123456 (DEMO_EMAIL_CODE).
-  });
-  test.fixme("sign-up with Google: /signup → Continue with Google → chooser → onboarding", async () => {
-    // TODO: GooglePath board labels.
-  });
-  test.fixme("onboarding: country-driven questions → /app", async () => {
-    // TODO: src/app/onboarding labels.
-  });
-  test.fixme("opportunity → article: /app/explore card → /app/s/[slug]", async () => {
-    // TODO: discovery workstream labels.
-  });
-  test.fixme("expired /s/* URL shows the 'may have closed' 404 variant", async () => {
-    // TODO: discovery workstream builds this inside the article routes (uses SystemPage).
-  });
-});
+// User journeys (sign-up paths, onboarding, opportunity → article, closed 404) live in tests/flows.spec.ts.

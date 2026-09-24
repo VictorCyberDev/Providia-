@@ -216,12 +216,12 @@ export function HelpBubble({ label, children }: { label: string; children: React
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: calm ? 0.1 : 0.18 }}
-            className="relative z-10 mt-1 rounded-md bg-ink p-4 text-[15px] leading-[21px] text-ink-inverse shadow-2"
+            className="relative z-10 mt-1 rounded-md bg-ink p-4 text-[15px] leading-[21px] text-ink-inverse shadow-2 dark:bg-surface-3 dark:text-ink"
           >
-            <span aria-hidden className="absolute -top-1.5 left-5 size-3 rotate-45 bg-ink" />
+            <span aria-hidden className="absolute -top-1.5 left-5 size-3 rotate-45 bg-ink dark:bg-surface-3" />
             {children}
             <div className="mt-3 flex justify-end">
-              <button type="button" onClick={() => setOpen(false)} className="h-9 rounded-full bg-ink-inverse/15 px-4 text-sm font-semibold">
+              <button type="button" onClick={() => setOpen(false)} className="h-9 rounded-full bg-ink-inverse/15 px-4 text-sm font-semibold dark:bg-surface">
                 Got it
               </button>
             </div>
@@ -331,6 +331,120 @@ export function CgpaStep({ frame, step, initial, defaultScale, onSave }: { frame
           }}
         />
       </Sheet>
+    </AuthPage>
+  );
+}
+
+/* ---------- Course / field (needed for matching) ---------- */
+
+const FIELDS: Array<{ value: string; label: string }> = [
+  { value: "engineering", label: "Engineering" },
+  { value: "science", label: "Science" },
+  { value: "computing", label: "Computing" },
+  { value: "medicine", label: "Medicine & health" },
+  { value: "business", label: "Business" },
+  { value: "law", label: "Law" },
+  { value: "arts", label: "Arts & humanities" },
+];
+
+export function CourseStep({
+  frame,
+  question,
+  help,
+  level,
+  initial,
+  onSave,
+}: {
+  frame: Frame;
+  question: string;
+  help: string;
+  level: Level;
+  initial: Pick<Profile, "course" | "fields" | "yearOfStudy">;
+  onSave: (v: Pick<Profile, "course" | "fields" | "yearOfStudy">) => void;
+}) {
+  const id = useId();
+  const [fields, setFields] = useState<string[]>(initial.fields);
+  const [course, setCourse] = useState(initial.course);
+  const [year, setYear] = useState(initial.yearOfStudy);
+  const [err, setErr] = useState(false);
+  const years = level === "undergraduate" ? ["100 level", "200 level", "300 level", "400 level", "500 level", "600 level"] : level === "postgraduate" ? ["Master’s", "PhD", "Postgraduate diploma"] : [];
+  return (
+    <AuthPage
+      back={frame.back}
+      progress={frame.progress}
+      topRight={frame.later}
+      title={question}
+      subtitle={help}
+      footer={
+        <Button
+          block
+          onClick={() => {
+            if (!fields.length) {
+              setErr(true);
+              haptic("error");
+              return;
+            }
+            onSave({ fields, course: course.trim(), yearOfStudy: year });
+          }}
+          data-testid="step-continue"
+        >
+          Continue
+        </Button>
+      }
+    >
+      <fieldset className="flex flex-col gap-2.5">
+        <legend className="mb-2.5 text-sm font-[560] text-ink-2">Area</legend>
+        <div className="flex flex-wrap gap-2">
+          {FIELDS.map((f) => {
+            const on = fields.includes(f.value);
+            return (
+              <button
+                key={f.value}
+                type="button"
+                aria-pressed={on}
+                onClick={() => {
+                  haptic("select");
+                  setErr(false);
+                  setFields((x) => (on ? x.filter((v) => v !== f.value) : [...x, f.value]));
+                }}
+                className={cn(
+                  "inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-[15px] font-semibold transition-[background-color,color,transform] active:scale-95",
+                  on ? "bg-accent text-accent-ink" : "bg-surface text-ink-2 shadow-[inset_0_0_0_1px_var(--pv-line-strong)]",
+                )}
+              >
+                {on && <Check aria-hidden className="size-4" strokeWidth={2.6} />}
+                {f.label}
+              </button>
+            );
+          })}
+        </div>
+        {err && (
+          <p role="alert" className="text-[13px] text-danger">
+            Pick at least one area so we can match scholarships for it.
+          </p>
+        )}
+      </fieldset>
+      <div className="flex flex-col gap-2">
+        <label htmlFor={id} className="text-sm font-[560] text-ink-2">
+          Course <span className="font-normal text-ink-3">(optional)</span>
+        </label>
+        <input
+          id={id}
+          value={course}
+          onChange={(e) => setCourse(e.target.value)}
+          placeholder={level === "secondary" ? "e.g. Medicine" : "e.g. Electrical & Electronic Engineering"}
+          autoComplete="off"
+          className="h-[54px] rounded-md border-[1.5px] border-line bg-surface px-4 text-[17px] text-ink placeholder:text-ink-3 focus:border-accent focus:shadow-[0_0_0_4px_var(--pv-accent-soft)] focus-visible:outline-none"
+        />
+      </div>
+      {years.length > 0 && (
+        <SelectField label="Year of study" value={year} onChange={(e) => setYear(e.target.value)}>
+          <option value="">Choose</option>
+          {years.map((y) => (
+            <option key={y}>{y}</option>
+          ))}
+        </SelectField>
+      )}
     </AuthPage>
   );
 }

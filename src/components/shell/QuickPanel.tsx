@@ -242,7 +242,7 @@ export function QuickPanel({ open, onClose }: { open: boolean; onClose: () => vo
         dragElastic={{ top: 0, bottom: 0.08 }}
         dragMomentum={false}
         onDragEnd={onDragEnd}
-        className="absolute inset-x-0 top-0 mx-auto flex bg-[color-mix(in_srgb,var(--pv-bg)_93%,transparent)] backdrop-blur-[30px] backdrop-saturate-[1.8] max-h-[min(92dvh,860px)] w-full max-w-[560px] flex-col rounded-b-[32px] shadow-[0_20px_50px_-10px_rgb(0_0_0/0.35)] outline-none"
+        className="absolute inset-x-0 top-0 mx-auto flex bg-[color-mix(in_srgb,var(--pv-bg)_93%,transparent)] max-h-[min(92dvh,860px)] w-full max-w-[560px] flex-col rounded-b-[32px] shadow-[0_20px_50px_-10px_rgb(0_0_0/0.35)] outline-none"
       >
         <div className="flex shrink-0 items-center justify-between px-5 pb-2 pt-[max(16px,calc(env(safe-area-inset-top)+12px))]" onPointerDown={(e) => isOpen && drag.start(e)}>
           <h2 id={titleId} className="text-[22px] font-[720] tracking-[-0.02em] text-ink">

@@ -90,7 +90,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       </aside>
 
       {/* Phone / tablet header */}
-      <header className="sticky top-0 z-30 border-b border-line bg-bg/95 backdrop-blur lg:hidden">
+      <header className="sticky top-0 z-30 border-b border-line bg-bg/95 lg:hidden">
         <div className="flex h-14 items-center justify-between px-4">
           <Link href="/admin" className="inline-flex h-11 items-center gap-2" aria-label="Providia admin overview">
             <Wordmark size={17} markClassName="size-[22px]" className="gap-1.5" />

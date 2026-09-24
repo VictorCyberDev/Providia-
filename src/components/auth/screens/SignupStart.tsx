@@ -1,10 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Mail } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { haptic } from "@/lib/haptics";
+import { getState } from "@/lib/store";
 import { AuthPage, OrDivider } from "../AuthPage";
 import { CountryChip, CountrySheet, useSignupCountry } from "../Country";
 import { GoogleButton, GoogleChooser } from "../Google";
@@ -17,6 +18,12 @@ export function SignupStart() {
   const country = useSignupCountry();
   const [sheet, setSheet] = useState(false);
   const [google, setGoogle] = useState(params.get("chooser") === "1");
+
+  // Already signed in? Nothing to create.
+  useEffect(() => {
+    const s = getState();
+    if (s.user) router.replace(s.profile.onboarded ? "/app" : "/onboarding");
+  }, [router]);
 
   return (
     <AuthPage

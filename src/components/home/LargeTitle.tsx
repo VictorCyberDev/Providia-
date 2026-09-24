@@ -46,7 +46,7 @@ export function LargeTitle({
     <>
       {/* Phone nav bar */}
       <div className={cn("pointer-events-none sticky top-0 z-30 -mx-5 -mt-4 pt-safe sm:-mx-6 lg:hidden", !back && "-mb-[52px]")}>
-        <motion.div aria-hidden style={{ opacity: barBg }} className="hairline-b absolute inset-0 bg-[color-mix(in_srgb,var(--pv-bg)_90%,transparent)] backdrop-blur-[20px] backdrop-saturate-[1.6]" />
+        <motion.div aria-hidden style={{ opacity: barBg }} className="hairline-b absolute inset-0 bg-[color-mix(in_srgb,var(--pv-bg)_90%,transparent)]" />
         <div className="relative flex h-[52px] items-center gap-1 px-2 [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
           <div className="flex w-[88px] shrink-0 items-center">
             {back && (

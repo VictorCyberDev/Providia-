@@ -49,8 +49,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     </>
   );
   if (href && !disabled) {
+    const linkProps = Object.fromEntries(Object.entries(rest).filter(([k]) => k.startsWith("data-") || k.startsWith("aria-") || k === "id" || k === "title"));
     return (
-      <Link href={href} className={cls} onClick={() => haptic("tap")}>
+      <Link href={href} className={cls} onClick={() => haptic("tap")} {...linkProps}>
         {content}
       </Link>
     );

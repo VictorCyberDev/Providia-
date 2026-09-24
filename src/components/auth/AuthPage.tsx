@@ -49,7 +49,7 @@ export function AuthPage({
   const showBack = back !== false;
   return (
     <div className={cn("flex min-h-[calc(100dvh-1.75rem)] flex-col md:min-h-0", className)}>
-      <div className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 bg-bg/90 px-3 backdrop-blur md:static md:bg-transparent md:px-0 md:backdrop-blur-none">
+      <div className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 bg-bg/90 px-3 md:static md:bg-transparent md:px-0">
         {showBack ? (
           typeof back === "string" ? (
             <IconButton label="Back" href={back} className="md:-ml-2.5">

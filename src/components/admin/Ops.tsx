@@ -21,7 +21,7 @@ function TrustQueue() {
       <p className="-mt-2 text-[13px] text-ink-3">
         <span className="tabular font-semibold text-ink-2">{open} open</span> · SLA 24h · scam reports only (typos go to the content queue)
       </p>
-      <div className="-mx-5 overflow-x-auto px-5 sm:-mx-[22px] sm:px-[22px]">
+      <div tabIndex={0} role="region" aria-label="Trust and safety queue (scrolls sideways)" className="-mx-5 overflow-x-auto px-5 sm:-mx-[22px] sm:px-[22px]">
         <table className="w-full min-w-[560px] text-left text-[14px]">
           <thead className="text-[12px] uppercase tracking-[0.04em] text-ink-3">
             <tr className="border-b border-line">
@@ -91,7 +91,7 @@ export function Ops() {
 
       <div className="grid gap-4 2xl:grid-cols-2">
         <Panel title="Top content (30d)">
-          <div className="-mx-5 overflow-x-auto px-5 sm:-mx-[22px] sm:px-[22px]">
+          <div tabIndex={0} role="region" aria-label="Top content (scrolls sideways)" className="-mx-5 overflow-x-auto px-5 sm:-mx-[22px] sm:px-[22px]">
             <table className="w-full min-w-[520px] text-left text-[14px]">
               <thead className="text-[12px] uppercase tracking-[0.04em] text-ink-3">
                 <tr className="border-b border-line">

@@ -69,9 +69,30 @@ export function defaultManualSubjects(step: PlanStep): ReadGrade[] {
   return ["", "", ""].map((s) => ({ subject: s, grade: "", custom: true }));
 }
 
+/** Onboarding step: a matrix step, or the course question matching needs. */
+export type OnbStep = Omit<PlanStep, "kind"> & { kind: PlanStep["kind"] | "course" };
+
+/**
+ * Matches need a course or field (the matrix only covers exams), so ask it right after the level.
+ */
+export function withCourse(plan: PlanStep[], level: string): OnbStep[] {
+  const course: OnbStep = {
+    id: "course",
+    kind: "course",
+    title: level === "secondary" ? "What you want to study" : "Course of study",
+    question: level === "secondary" ? "What would you like to study?" : "What are you studying?",
+    help: "We use it to match scholarships for your field. Pick at least one area.",
+    estimate: "15 sec",
+  };
+  const i = plan.findIndex((s) => s.kind === "level");
+  return i < 0 ? [course, ...plan] : [...plan.slice(0, i + 1), course, ...plan.slice(i + 1)];
+}
+
 /** Is a plan step answered in the profile? */
-export function stepDone(step: PlanStep, p: Profile, hasDoc: (type: string) => boolean): boolean {
+export function stepDone(step: OnbStep, p: Profile, hasDoc: (type: string) => boolean): boolean {
   switch (step.kind) {
+    case "course":
+      return !!(p.course || p.fields.length);
     case "level":
       return !!p.level;
     case "cgpa":
