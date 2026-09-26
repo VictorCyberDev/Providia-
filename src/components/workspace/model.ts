@@ -198,7 +198,7 @@ export function adviceFor(states: ReqState[], days: number | null): string {
 /** First name for friendly copy. */
 export const firstName = (full: string | undefined | null) => (full ?? "").trim().split(/\s+/)[0] || "there";
 
-/** Under-18 without guardian approval: AI drafting and uploads are locked (ConsentMap). */
-export const needsGuardian = (p: Profile) => p.isAdult === false && p.guardian?.status !== "approved";
+/** Everyone gets the same account whatever their age, so nothing is locked behind a guardian step. */
+export const needsGuardian = (_p: Profile) => false;
 
 export const FREE_AI_DRAFTS = 3;

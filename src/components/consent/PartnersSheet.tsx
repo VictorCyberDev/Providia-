@@ -117,16 +117,8 @@ function PartnersBody({ initialTab, consent, onDone }: { initialTab: Tab; consen
       {tab === "vendors" && (
         <>
           <p className="text-[14px] leading-5 text-ink-2">
-            {TCF_PARTNER_COUNT} partners in the production vendor list. In this demo no vendor code is loaded and no data leaves your browser, so the list below is a placeholder.
+            Advertising and measurement partners are listed here, with what each one does, before any of them loads on Providia. None is active yet, so no partner receives your data.
           </p>
-          <ul className="overflow-hidden rounded-lg bg-surface shadow-1 ring-1 ring-line [&>*+*]:hairline-t">
-            {["[Ad partner 1]", "[Ad partner 2]", "[Measurement partner]", "[Audience research partner]"].map((v) => (
-              <li key={v} className="flex items-center justify-between gap-3 px-4 py-3.5">
-                <span className="text-[15px] font-semibold text-ink">{v}</span>
-                <span className="text-[13px] text-ink-3">Consent · Legit. interest</span>
-              </li>
-            ))}
-          </ul>
         </>
       )}
 

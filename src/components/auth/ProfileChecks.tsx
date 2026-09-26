@@ -58,7 +58,7 @@ const OPTIONAL: Array<{ key: keyof OptionalChoices; label: string; desc: string 
   { key: "reminders", label: "Deadline reminders", desc: "In-app and push. Email digest is separate." },
 ];
 
-/** 18+ and Terms (required), then the optional choices — collapsed, all off, never blocking the button (n9). */
+/** Terms (required), then the optional choices — collapsed, all off, never blocking the button (n9). Everyone gets the same account, whatever their age. */
 export function RequiredChecks({
   isAdult,
   onAdult,
@@ -75,9 +75,6 @@ export function RequiredChecks({
   const id = useId();
   return (
     <div className="flex flex-col gap-4">
-      <CheckRow id={`${id}-adult`} checked={isAdult} onChange={onAdult} hint="Under 18? Untick this and we’ll set up a simpler, safer account with a guardian step.">
-        I am 18 or older
-      </CheckRow>
       <CheckRow
         id={`${id}-terms`}
         checked={terms}
@@ -135,7 +132,7 @@ export function OptionalChoicesBox({ value, onChange, isAdult }: { value: Option
             className="[&>*]:hairline-t"
           >
             {OPTIONAL.map((o) => {
-              const locked = o.key === "aiProfile" && !isAdult;
+              const locked = false;
               return (
                 <Switch
                   key={o.key}

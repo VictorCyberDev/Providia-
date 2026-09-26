@@ -1,4 +1,5 @@
 "use client";
+import { COMPANY } from "@/lib/company";
 import { useState } from "react";
 import { BookOpen, Mail, MessageCircle, ShieldCheck } from "lucide-react";
 import { Group } from "@/components/ui/Card";
@@ -9,7 +10,7 @@ import { SubPage } from "@/components/account/SubPage";
 import { useOnline } from "@/lib/useOnline";
 
 const I = { strokeWidth: 1.8, "aria-hidden": true } as const;
-const SUPPORT_EMAIL = "support@[yourdomain]";
+const SUPPORT_EMAIL = COMPANY.email("support") || "Send us a message in the app";
 
 export default function SupportPage() {
   const [chat, setChat] = useState(false);
@@ -58,7 +59,7 @@ export default function SupportPage() {
         }
       >
         <p className="text-[15px] leading-6 text-ink-2">
-          In the live service, chat replies come in about 4 hours, Monday to Saturday, and email goes to {SUPPORT_EMAIL}. For now, the help centre covers codes, scam checks, AI drafting and deleting your data.
+          Chat replies come in about 4 hours, Monday to Saturday{COMPANY.email("support") ? `, and you can also email ${COMPANY.email("support")}` : ""}. The help centre covers codes, scam checks, AI drafting and deleting your data.
         </p>
       </Sheet>
     </SubPage>

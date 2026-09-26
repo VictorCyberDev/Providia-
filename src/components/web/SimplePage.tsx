@@ -1,3 +1,4 @@
+import { DEMO_MODE } from "@/lib/config";
 import type { ReactNode } from "react";
 
 /** Plain company page shell (About, Contact, Advertise, Changelog, Status). */
@@ -24,5 +25,6 @@ export function Block({ title, children }: { title: string; children: ReactNode 
 }
 
 export function DemoNote({ children }: { children: ReactNode }) {
+  if (!DEMO_MODE) return null;
   return <p className="rounded-md bg-gold-soft px-4 py-3 text-[14px] leading-5 text-gold">{children}</p>;
 }

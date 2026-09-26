@@ -1,3 +1,4 @@
+import { COMPANY } from "@/lib/company";
 import { LogoMark } from "@/components/ui/Logo";
 import type { CodePurpose } from "@/services/types";
 
@@ -25,7 +26,7 @@ export function CodeEmailPreview({ code, name, purpose }: { code: string; name: 
           {purpose === "signup" ? `Welcome, ${first}. ` : ""}This code expires in 10 minutes.
         </dd>
         <dt className="text-ink-3">From</dt>
-        <dd className="text-ink-2">Providia &lt;security@[yourdomain]&gt;</dd>
+        <dd className="text-ink-2">Providia{COMPANY.email("security") ? ` <${COMPANY.email("security")}>` : ""}</dd>
       </dl>
       <div className="flex flex-col gap-3 px-5 py-5">
         <span className="inline-flex items-center gap-1.5 text-[15px] font-[720] tracking-[-0.04em] text-ink">
@@ -39,7 +40,7 @@ export function CodeEmailPreview({ code, name, purpose }: { code: string; name: 
         </p>
         <p className="text-[13px] leading-[18px] text-ink-2">Providia will never ask you to share this code, by phone, chat or email.</p>
         <p className="text-[12px] leading-4 text-ink-3">If you didn’t request this, you can ignore this email. No account is created without the code.</p>
-        <p className="hairline-t pt-3 text-[11px] leading-4 text-ink-3">Providia · [Company address] · Privacy · This is a security email, so it can’t be unsubscribed from.</p>
+        <p className="hairline-t pt-3 text-[11px] leading-4 text-ink-3">{COMPANY.legalName}{COMPANY.address ? ` · ${COMPANY.address}` : ""} · Privacy · This is a security email, so it can’t be unsubscribed from.</p>
       </div>
     </figure>
   );

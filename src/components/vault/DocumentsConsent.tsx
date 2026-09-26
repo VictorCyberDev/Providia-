@@ -1,4 +1,5 @@
 "use client";
+import { PROVIDERS } from "@/lib/company";
 import { useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -15,7 +16,7 @@ export function DocumentsConsent({ type, onAgree, onCancel }: { type?: string | 
   const rows: Array<[string, string]> = [
     ["What", what],
     ["Why", "To check scholarship requirements and attach it when you apply"],
-    ["Where", "Encrypted in your Vault, stored in [REGION]"],
+    ["Where", `Encrypted in your Vault, stored in the ${PROVIDERS.database.where}`],
     ["Who sees it", "Only you. Shared only when you attach it to an application"],
     ["How long", "Until you delete it, or 30 days after you close your account"],
     ["How to delete", "Open the document and tap Delete. It’s removed from all drafts immediately"],

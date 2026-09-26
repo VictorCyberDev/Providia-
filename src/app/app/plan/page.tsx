@@ -1,6 +1,7 @@
 "use client";
+import { PLUS, PROVIDERS } from "@/lib/company";
 import { useState } from "react";
-import { Check, CreditCard, Gem, ReceiptText, Repeat, XCircle } from "lucide-react";
+import { Check, CreditCard, Gem, ReceiptText, XCircle } from "lucide-react";
 import { Group } from "@/components/ui/Card";
 import { ListRow } from "@/components/ui/ListRow";
 import { Button } from "@/components/ui/Button";
@@ -31,24 +32,8 @@ function Compare() {
   const plan = useStore(selPlan);
   const country = useStore(selCountry);
   const cur = currencyFor(country);
-  const yearly = plan.cycle === "yearly";
   return (
     <SubPage title="Free finds. Plus helps you win." wide>
-      <div role="radiogroup" aria-label="Billing" className="mb-5 grid grid-cols-2 gap-1 rounded-[14px] bg-surface-2 p-1 sm:max-w-sm">
-        {(["monthly", "yearly"] as const).map((c) => (
-          <button
-            key={c}
-            type="button"
-            role="radio"
-            aria-checked={plan.cycle === c}
-            onClick={() => patchPlan({ cycle: c })}
-            className={cn("h-11 rounded-[10px] text-sm font-semibold transition-colors", plan.cycle === c ? "bg-surface text-ink shadow-1" : "text-ink-3 hover:text-ink-2")}
-          >
-            {c === "monthly" ? "Monthly" : "Yearly · save [X]%"}
-          </button>
-        ))}
-      </div>
-
       <div className="grid gap-3 md:grid-cols-2 md:gap-4">
         <section aria-labelledby="free" className="flex flex-col gap-2.5 rounded-lg bg-surface p-[18px] shadow-1">
           <div className="flex items-baseline justify-between">
@@ -67,7 +52,7 @@ function Compare() {
             </h2>
             <span className="text-xl font-[720] tabular">
               {cur.price}
-              <span className="text-[13px] font-medium opacity-70">/{yearly ? "year" : "month"}</span>
+              <span className="text-[13px] font-medium opacity-70">/month</span>
             </span>
           </div>
           <Features items={PLUS_FEATURES} inverse />
@@ -105,10 +90,9 @@ function ManagePlan() {
   const country = useStore(selCountry);
   const user = useStore(selUser);
   const cur = currencyFor(country);
-  const [sheet, setSheet] = useState<null | "method" | "receipts" | "switch">(null);
+  const [sheet, setSheet] = useState<null | "method" | "receipts">(null);
   const renew = plan.renewsAt ? fmtDate(plan.renewsAt, country) : "—";
   const lastMethod = plan.receipts[0]?.method ?? `Card •••• ${CARD_LAST4}`;
-  const other = plan.cycle === "monthly" ? "yearly" : "monthly";
 
   return (
     <SubPage title="Your plan">
@@ -119,7 +103,7 @@ function ManagePlan() {
               <Gem className="size-[22px]" strokeWidth={1.8} />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-[17px] font-semibold text-ink">Providia Plus · {plan.cycle}</p>
+              <p className="text-[17px] font-semibold text-ink">Providia Plus · {PLUS.label}/month</p>
               <p className="text-sm text-ink-3">
                 {plan.cancelAt ? `Ends ${renew} · you won’t be charged again` : `Renews ${renew} · ${lastMethod}`}
               </p>
@@ -152,16 +136,15 @@ function ManagePlan() {
             subtitle={`${plan.receipts.length} receipt${plan.receipts.length === 1 ? "" : "s"}`}
             onClick={() => setSheet("receipts")}
           />
-          {!plan.cancelAt && <ListRow icon={<Repeat {...I} />} title={`Switch to ${other}`} subtitle={other === "yearly" ? "Save [X]%" : "Pay month by month"} onClick={() => setSheet("switch")} />}
           {!plan.cancelAt && <ListRow icon={<XCircle {...I} />} title="Cancel plan" subtitle="One screen. Nothing is deleted." href="/app/plan/cancel" />}
         </Group>
 
         <p className="px-1 text-[13px] leading-5 text-ink-3">
-          {cur.note} Payments are handled by [PAYMENT PROVIDER]. Providia never sees or stores your card number.
+          {cur.note} Payments are handled by {PROVIDERS.payments.who}. Providia never sees or stores your card number.
         </p>
       </div>
 
-      <Sheet open={sheet === "method"} onClose={() => setSheet(null)} title="Change payment method" description="You’ll confirm the new method with [PAYMENT PROVIDER]. Demo: nothing is collected.">
+      <Sheet open={sheet === "method"} onClose={() => setSheet(null)} title="Change payment method" description={`You’ll confirm the new method with ${PROVIDERS.payments.who}.`}>
         <ul className="space-y-2">
           {PAY_METHODS.map((m) => (
             <li key={m.id}>
@@ -216,30 +199,6 @@ function ManagePlan() {
         )}
       </Sheet>
 
-      <Sheet
-        open={sheet === "switch"}
-        onClose={() => setSheet(null)}
-        size="sm"
-        title={`Switch to ${other}?`}
-        description={`It starts at your next renewal on ${renew}. Until then nothing changes.`}
-        footer={
-          <div className="flex flex-col gap-2.5">
-            <Button
-              block
-              onClick={() => {
-                patchPlan({ cycle: other });
-                toast(`You’ll switch to ${other} on ${renew}`);
-                setSheet(null);
-              }}
-            >
-              Switch to {other} · {cur.price}/{other === "yearly" ? "year" : "month"}
-            </Button>
-            <Button block variant="text" onClick={() => setSheet(null)}>
-              Not now
-            </Button>
-          </div>
-        }
-      />
     </SubPage>
   );
 }

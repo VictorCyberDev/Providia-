@@ -1,4 +1,5 @@
 "use client";
+import { PROVIDERS } from "@/lib/company";
 import { useState } from "react";
 import { Globe2, MessageSquareWarning, Scale } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -96,8 +97,8 @@ export default function ComplaintPage() {
             Where your data goes
           </p>
           <p className="text-sm leading-5 text-ink-2">
-            Your account is stored in [REGION]. Our email and AI providers may process data outside {countryName(country)} under safeguards required by{" "}
-            {ng ? "the Nigeria Data Protection Act 2023" : "your local data protection law"}. In this demo, everything stays in this browser.
+            Your account is stored in the {PROVIDERS.database.where}. Our email and AI providers may process data outside {countryName(country)} under safeguards required by{" "}
+            {ng ? "the Nigeria Data Protection Act 2023" : "your local data protection law"}.
           </p>
         </div>
 
@@ -142,7 +143,7 @@ function Tracker({ c, country }: { c: PrivacyComplaint; country: string }) {
           </li>
         ))}
       </ol>
-      <p className="text-[13px] leading-5 text-ink-3">Owner: our data-protection contact, [DPO NAME]. We reply in the app.</p>
+      <p className="text-[13px] leading-5 text-ink-3">Owner: our data-protection lead. We reply in the app within 30 days.</p>
     </article>
   );
 }

@@ -1,3 +1,4 @@
+import { COMPANY } from "@/lib/company";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Block, DemoNote, SimplePage } from "@/components/web/SimplePage";
@@ -18,7 +19,13 @@ export default function About() {
         </p>
       </Block>
       <Block title="Who we are">
-        <p>[Company legal name and address] · [Founders and team — to be written]</p>
+        <p>
+          Providia is built in {COMPANY.country} for students everywhere: one place to find opportunities you qualify for, avoid scams and put together strong applications.
+        </p>
+        <p>
+          {COMPANY.legalName}
+          {COMPANY.address ? ` · ${COMPANY.address}` : ""} · <Link href="/app/support">Contact us</Link>
+        </p>
       </Block>
     </SimplePage>
   );

@@ -1,4 +1,6 @@
 "use client";
+import { PROVIDERS } from "@/lib/company";
+import { DEMO_MODE } from "@/lib/config";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -189,14 +191,16 @@ export function VaultList({ addType, forApp }: { addType: string | null; forApp:
           </ul>
         )}
 
+        {DEMO_MODE && (
         <details className="group rounded-md px-1 text-[13px] leading-5 text-ink-3">
           <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-medium text-ink-2">
             <Info aria-hidden className="size-4" strokeWidth={1.8} /> About this demo
           </summary>
           <p className="pb-2 pl-6">
-            Demo: files stay in this browser (IndexedDB) and are not encrypted by a server yet. The sample documents have no real file behind them. In the full product, files are encrypted and stored in [REGION].
+            Demo: files stay in this browser (IndexedDB) and are not encrypted by a server yet. The sample documents have no real file behind them. In the full product, files are encrypted and stored in the {PROVIDERS.database.where}.
           </p>
         </details>
+        )}
 
         {!locked && vault.length > 0 && (
           <div className="lg:hidden">

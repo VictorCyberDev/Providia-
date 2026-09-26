@@ -65,7 +65,6 @@ test.describe("journeys", () => {
     await page.getByTestId("details-continue").click();
     await expect(page).toHaveURL(/\/signup\/checks/);
     await page.getByRole("radio", { name: "Undergraduate" }).click();
-    await page.getByLabel(/I am 18 or older/).check();
     await page.getByLabel(/I agree to the/).check();
     await page.getByTestId("create-account").click();
     await expect(page).toHaveURL(/\/verify/);
@@ -90,7 +89,6 @@ test.describe("journeys", () => {
     await expect(page).toHaveURL(/\/signup\/google/, { timeout: 30_000 });
     await page.getByLabel("Phone number").fill("8035550177");
     await page.getByRole("radio", { name: "Undergraduate" }).click();
-    await page.getByLabel(/I am 18 or older/).check();
     await page.getByLabel(/I agree to the/).check();
     await page.getByTestId("google-finish").click();
     await finishOnboarding(page);

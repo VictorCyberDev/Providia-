@@ -1,13 +1,14 @@
 "use client";
 /**
- * Public pricing (Pricing board 14.1, note n28): prices stay [PRICE] placeholders
+ * Public pricing (Pricing board 14.1): Plus is ₦5,500 a month, billed in naira; free stays free
  * until set; the currency comes from the detected country. Payments are simulated.
  */
+import { DEMO_MODE } from "@/lib/config";
+import { PLUS as PLUS_PRICE } from "@/lib/company";
 import { useState } from "react";
 import { Check } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Segmented } from "@/components/ui/Segmented";
 import { countryName } from "@/data";
 import { useHydrated, useStore, type State } from "@/lib/store";
 import { currencyFor, currencySymbol } from "./countries";
@@ -24,25 +25,14 @@ export function PricingView() {
   const user = useStore(selUser);
   const tier = useStore(selPlan);
   const { country, detected } = useViewerCountry();
-  const [cycle, setCycle] = useState<"monthly" | "yearly">("monthly");
   const code = country ?? "NG";
   const currency = currencyFor(code);
   const sym = currencySymbol(currency);
   const signedIn = hydrated && Boolean(user);
-  const per = cycle === "monthly" ? "/month" : "/year";
+  const per = "/month";
 
   return (
     <div className="mx-auto flex max-w-[880px] flex-col gap-6">
-      <Segmented
-        label="Billing period"
-        value={cycle}
-        onChange={setCycle}
-        className="flex w-full max-w-[420px] self-center"
-        options={[
-          { value: "monthly", label: "Monthly" },
-          { value: "yearly", label: "Yearly · save [X]%" },
-        ]}
-      />
       <div className="grid gap-4 md:grid-cols-2">
         <section aria-labelledby="free-h" className="flex flex-col gap-3 rounded-lg bg-surface p-5 shadow-1 sm:p-6">
           <div className="flex items-baseline justify-between">
@@ -67,7 +57,7 @@ export function PricingView() {
               Providia Plus
             </h2>
             <span className="text-[20px] font-[720]">
-              {sym}[PRICE]<span className="text-[13px] font-medium text-ink-3">{per}</span>
+              {PLUS_PRICE.label}<span className="text-[13px] font-medium text-ink-3">{per}</span>
             </span>
           </div>
           <ul className="flex flex-col gap-2.5">
@@ -86,8 +76,7 @@ export function PricingView() {
         </section>
       </div>
       <p className="text-center text-[13px] leading-5 text-ink-3">
-        Prices in {currency} for {countryName(code)}
-        {detected ? "" : " (we couldn’t detect your country)"}. Cancel anytime in two taps. Payments are simulated in this demo.
+        Billed in naira{code !== "NG" && detected ? `; your bank converts it for ${countryName(code)}` : ""}. Cancel anytime in two taps.{DEMO_MODE ? " Payments are simulated in this demo." : ""}
       </p>
       <div className="sticky bottom-0 -mx-5 px-5 pb-[max(16px,env(safe-area-inset-bottom))] pt-3 glass hairline-t sm:static sm:mx-auto sm:w-[320px] sm:bg-transparent sm:p-0 sm:shadow-none sm:[backdrop-filter:none]">
         <Button href={signedIn ? "/app/plan" : "/signup"} block>

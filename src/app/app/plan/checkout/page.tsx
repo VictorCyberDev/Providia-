@@ -1,4 +1,5 @@
 "use client";
+import { PROVIDERS } from "@/lib/company";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Lock, FlaskConical } from "lucide-react";
@@ -49,7 +50,7 @@ export default function CheckoutPage() {
         plan: {
           ...s.plan,
           tier: "plus",
-          renewsAt: now + (s.plan.cycle === "yearly" ? 365 : 30) * DAY,
+          renewsAt: now + 30 * DAY,
           cancelAt: null,
           receipts: [{ id: s.plan.receipts.some((r) => r.id === RECEIPT_ID) ? `PV-2026-${String(Math.floor(100000 + Math.random() * 899999))}` : RECEIPT_ID, at: now, amount: cur.price, method: m.receipt }, ...s.plan.receipts],
         },
@@ -64,7 +65,7 @@ export default function CheckoutPage() {
     <SubPage back="/app/plan" backLabel="Plans" title="Checkout">
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between rounded-[18px] bg-surface p-4 shadow-1">
-          <span className="text-[15px] font-semibold text-ink">Providia Plus · {plan.cycle}</span>
+          <span className="text-[15px] font-semibold text-ink">Providia Plus · monthly</span>
           <b className="text-[17px] text-ink tabular">{cur.price}</b>
         </div>
 
@@ -87,7 +88,7 @@ export default function CheckoutPage() {
           ))}
         </fieldset>
 
-        <Note icon={<Lock />}>Payments are handled by [PAYMENT PROVIDER]. Providia never sees or stores your card number.</Note>
+        <Note icon={<Lock />}>Payments are handled by {PROVIDERS.payments.who}. Providia never sees or stores your card number.</Note>
 
         <div className="rounded-[18px] border-[1.5px] border-dashed border-line-strong">
           <div className="flex items-center gap-2 px-4 pt-3 text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3">
@@ -105,10 +106,10 @@ export default function CheckoutPage() {
 
         <div className="pt-2">
           <Button block loading={busy} disabled={!online} onClick={pay}>
-            {busy ? "Waiting for [PAYMENT PROVIDER]…" : `Pay ${cur.price}`}
+            {busy ? `Waiting for ${PROVIDERS.payments.who}…` : `Pay ${cur.price}`}
           </Button>
           <p className="mt-2.5 text-center text-[13px] text-ink-3">
-            Renews {plan.cycle}. Cancel anytime before your renewal date.
+            Renews every month. Cancel anytime before your renewal date.
           </p>
         </div>
       </div>

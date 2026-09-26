@@ -1,3 +1,4 @@
+import { COMPANY } from "@/lib/company";
 import Link from "next/link";
 import { Wordmark } from "@/components/ui/Logo";
 import { CookieSettingsButton } from "@/components/consent/CookieSettingsButton";
@@ -69,7 +70,10 @@ export function SiteFooter() {
           ))}
         </div>
         <div className="flex flex-col gap-3 pt-5 text-[13px] text-ink-3 hairline-t md:flex-row md:items-center md:justify-between">
-          <span>© 2026 Providia · [Company legal name and address]</span>
+          <span>
+            © {new Date().getFullYear()} {COMPANY.legalName}
+            {COMPANY.address ? ` · ${COMPANY.address}` : ""}
+          </span>
           <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
             {BOTTOM.map((l, i) => (
               <span key={l.href} className="inline-flex items-center gap-1.5">

@@ -1,16 +1,6 @@
-import type { Metadata } from "next";
-import { Suspense } from "react";
-import { ClientGate } from "@/components/auth/ClientGate";
-import { Guardian } from "@/components/auth/screens/Guardian";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Ask a parent or guardian" };
-
+/** Everyone gets the same account whatever their age, so there is no separate age or guardian step. */
 export default function Page() {
-  return (
-    <Suspense>
-      <ClientGate>
-        <Guardian />
-      </ClientGate>
-    </Suspense>
-  );
+  redirect("/onboarding");
 }

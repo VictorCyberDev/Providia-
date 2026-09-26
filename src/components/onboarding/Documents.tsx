@@ -1,4 +1,5 @@
 "use client";
+import { PROVIDERS } from "@/lib/company";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Camera, CheckCircle2, FileText, Image as ImageIcon, Loader2, Lock, Plus, ScanLine, ShieldCheck, Trash2 } from "lucide-react";
 import { AuthPage, CheckRow, DemoHint } from "@/components/auth/AuthPage";
@@ -22,7 +23,7 @@ export interface Frame {
 }
 
 const selDocs = (s: State) => s.consents.documents.on;
-const selMinorLocked = (s: State) => s.profile.isAdult === false && s.profile.guardian?.status !== "approved";
+const selMinorLocked = (_s: State) => false;
 
 /** "Encrypted. Only you can see this. Delete anytime." */
 export function PrivacyFootnote({ className }: { className?: string }) {
@@ -48,7 +49,7 @@ export function ConsentCard({ what, invalid }: { what: string; invalid?: boolean
         <dt className="font-[560] text-ink-3">Why</dt>
         <dd className="text-ink">To check scholarship requirements and attach it when you apply</dd>
         <dt className="font-[560] text-ink-3">Where</dt>
-        <dd className="text-ink">Encrypted in your Vault, stored in [REGION]</dd>
+        <dd className="text-ink">Encrypted in your Vault, stored in the {PROVIDERS.database.where}</dd>
         <dt className="font-[560] text-ink-3">Who sees it</dt>
         <dd className="text-ink">Only you. Shared only when you attach it to an application</dd>
         <dt className="font-[560] text-ink-3">How long</dt>

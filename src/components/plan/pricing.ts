@@ -1,6 +1,6 @@
-import { countryName } from "@/data";
+import { PLUS } from "@/lib/company";
 
-/** Currency per country. Prices stay [PRICE] placeholders until they're set (Pricing n28). */
+/** Currency per country (for display of free-plan zero). Plus is billed in naira everywhere: ₦5,500 a month. */
 const CURRENCY: Record<string, { code: string; symbol: string }> = {
   NG: { code: "NGN", symbol: "₦" },
   GH: { code: "GHS", symbol: "GH₵" },
@@ -37,10 +37,10 @@ export function currencyFor(country: string) {
   const known = Boolean(CURRENCY[country]);
   return {
     ...c,
-    price: `${c.symbol}[PRICE]`,
+    price: PLUS.label,
     zero: `${c.symbol.trim()}0`,
-    /** "Prices in NGN for Nigeria." */
-    note: known ? `Prices in ${c.code} for ${countryName(country)}.` : "Prices in USD. Local pricing arrives for your country later.",
+    /** Plus is billed in naira; outside Nigeria the bank converts it. */
+    note: country === "NG" || !known ? "Prices in naira (NGN)." : `Billed in naira (NGN). Your bank converts it to ${c.code}.`,
   };
 }
 

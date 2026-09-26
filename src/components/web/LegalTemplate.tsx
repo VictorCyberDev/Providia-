@@ -107,10 +107,9 @@ export function LegalTemplate({ slug }: { slug: string }) {
                 Version history
               </a>{" "}
               ·{" "}
-              <button type="button" disabled title="Not available in the demo" className="cursor-not-allowed text-ink-3 underline decoration-dotted underline-offset-[3px]">
-                Download PDF
-              </button>{" "}
-              <span className="text-[13px]">(disabled in demo)</span>
+              <button type="button" onClick={() => window.print()} className="text-accent-soft-ink underline underline-offset-[3px]">
+                Print or save as PDF
+              </button>
             </p>
           </header>
 
@@ -151,7 +150,7 @@ export function LegalTemplate({ slug }: { slug: string }) {
                 );
               })}
             </ul>
-            <p className="text-[13px] leading-[18px] text-ink-3">A plain-language summary. The full text below will govern once it’s written and reviewed.</p>
+            <p className="text-[13px] leading-[18px] text-ink-3">A plain-language summary. If it differs from the full text below, the full text applies.</p>
           </section>
 
           {p.sections.map((s) =>
@@ -161,7 +160,7 @@ export function LegalTemplate({ slug }: { slug: string }) {
                   {s.title}
                 </h2>
                 <p className="text-[15px] leading-[22px] text-ink-3">
-                  What this demo build actually stores on your device · checked 24 Sep 2026. Production will show a live table from our consent platform’s scan.
+                  What Providia stores on your device, by category. Optional items only load after you agree.
                 </p>
                 <CookieTable />
                 <p className="text-[15px] text-ink-2">
@@ -174,7 +173,11 @@ export function LegalTemplate({ slug }: { slug: string }) {
                 <h2 id={`${s.id}-h`} className="text-[24px] font-[720] tracking-[-0.02em] lg:text-[28px]">
                   {s.title}
                 </h2>
-                <p className="text-[17px] leading-[27px] text-ink-2 lg:text-[18px] lg:leading-[29px]">{s.structure}</p>
+                {s.structure.split("\n\n").map((para, i) => (
+                  <p key={i} className="text-[17px] leading-[27px] text-ink-2 lg:text-[18px] lg:leading-[29px]">
+                    {para}
+                  </p>
+                ))}
               </section>
             ),
           )}

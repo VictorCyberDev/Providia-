@@ -1,4 +1,6 @@
 "use client";
+import { PROVIDERS } from "@/lib/company";
+import { DEMO_MODE } from "@/lib/config";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -127,7 +129,7 @@ function ConsentGate({ back, fields, setFields, onWriteMyself }: { back: string;
             <div>
               <dt className="font-semibold text-ink">Who processes it</dt>
               <dd className="text-ink-2">
-                An AI model run by our sub-processor, [AI provider], under contract. In this demo, drafts are canned samples and nothing leaves your browser.
+                An AI model run by our sub-processor, {PROVIDERS.ai.who}, under contract.{DEMO_MODE ? " In this demo, drafts are canned samples and nothing leaves your browser." : ""}
               </dd>
             </div>
           </dl>

@@ -91,15 +91,14 @@ export async function completeSignup(d: SignupDraft) {
       countrySource: d.countrySource,
       phone: d.phone,
       level: d.level,
-      isAdult: d.isAdult,
-      guardian: d.isAdult ? null : { name: "", email: "", status: "none" },
+      isAdult: true,
+      guardian: null,
     },
   });
   setOwner(user.email);
   actions.logConsent({ layer: "account", key: "terms", action: "accepted", version: `${POLICY.terms} · Privacy ${POLICY.privacy}`, variant: "signup" });
   (["personalise", "aiProfile", "anonImprove", "reminders"] as const).forEach((k) => {
-    // Under-18s: AI drafting stays off until a guardian approves.
-    const on = k === "aiProfile" && !d.isAdult ? false : d.optional[k];
+    const on = d.optional[k];
     actions.setAccountConsent(k, on, "signup");
   });
   await services.auth.saveAccount({
@@ -114,5 +113,5 @@ export async function completeSignup(d: SignupDraft) {
   return user;
 }
 
-/** After sign-up: adults go to onboarding; "under 18" goes to the age step first. */
-export const afterSignupHref = (isAdult: boolean) => (isAdult ? "/onboarding" : "/age");
+/** After sign-up everyone goes to onboarding: under-18s and adults get the same account. */
+export const afterSignupHref = (_isAdult?: boolean) => "/onboarding";
