@@ -198,7 +198,7 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
             label="School or scholarship you’re applying to"
             value={d.recipient}
             onChange={(e) => set({ recipient: e.target.value })}
-            placeholder="e.g. Delta Futures Engineering Scholarship"
+            placeholder="e.g. Commonwealth Master’s Scholarships"
           />
           <TextArea
             label="Their address (optional)"

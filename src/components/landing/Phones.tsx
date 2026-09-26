@@ -6,16 +6,14 @@
  */
 import type { ReactNode } from "react";
 import { Bell, Check, CircleAlert, Clock, FileText, Lock, ShieldCheck, Sparkles, TriangleAlert } from "lucide-react";
-import { getOpportunity } from "@/data";
 import { cn } from "@/lib/cn";
 
-const delta = getOpportunity("delta-futures-engineering-2026");
-const crest = getOpportunity("crestfield-state-stem-bursary");
-const DELTA_TITLE = delta?.title ?? "Delta Futures Engineering Scholarship 2026";
-const DELTA_SHORT = delta?.shortTitle ?? "Delta Futures Engineering";
-const DELTA_SUMMARY = delta?.summary ?? "";
-const CREST_TITLE = crest?.title ?? "Crestfield State STEM Bursary";
-const CREST_SUMMARY = crest?.summary ?? "";
+// Illustrations only: generic example listings (no real programme), so no invented numbers attach to a real provider.
+const DELTA_TITLE = "Engineering Master’s Award 2027";
+const DELTA_SHORT = "Engineering Master’s Award";
+const DELTA_SUMMARY = "Full tuition and a living stipend for engineering graduates from Nigeria. Two references and a personal statement.";
+const CREST_TITLE = "STEM Undergraduate Bursary";
+const CREST_SUMMARY = "A yearly bursary for 200–400 level science and engineering students, with a mentoring programme.";
 
 export function Phone({ label, children, className, size = "md" }: { label: string; children: ReactNode; className?: string; size?: "sm" | "md" }) {
   return (
@@ -80,7 +78,7 @@ function Verified() {
 /** Hero back phone: the Home screen (one focus panel, then picks). */
 export function HomeScreen() {
   return (
-    <Phone size="sm" label="Providia home screen: Delta Futures closes in 6 days and you are 80% ready, with two verified picks at 94% and 88%.">
+    <Phone size="sm" label="Providia home screen: an engineering master’s award closes in 6 days and you are 80% ready, with two verified picks at 94% and 88%.">
       <span className="text-[11px] text-ink-3">Thursday, 24 September</span>
       <span className="-mt-2 text-[22px] font-[720] tracking-[-0.03em]">Good morning, Chidera</span>
       <div className="mt-1 flex flex-col gap-2 rounded-lg bg-surface p-3.5 shadow-1">
@@ -116,7 +114,7 @@ function MiniRow({ score, title }: { score: number; title: string }) {
 export function ArticleScreen() {
   return (
     <Phone size="sm" label="Scholarship article: verified by Providia, full tuition and a yearly stipend, with a Providia Insight saying you have 3 of 4 documents." className="rounded-[46px]">
-      <span className="text-[22px] font-[720] tracking-[-0.03em]">Delta Futures</span>
+      <span className="text-[22px] font-[720] tracking-[-0.03em]">Master’s Award</span>
       <div className="flex gap-1.5">
         <MiniBadge icon={<ShieldCheck />}>Verified by Providia</MiniBadge>
       </div>
@@ -227,8 +225,8 @@ export function StatementScreen() {
 /** 04 · GET REMINDED */
 export function TodayScreen() {
   const rows = [
-    { icon: <Clock strokeWidth={1.8} />, tone: "text-warning", title: "Delta Futures closes in 6 days", sub: "You’re 80% ready" },
-    { icon: <Bell strokeWidth={1.8} />, tone: "text-accent-soft-ink", title: "2 new 85%+ matches", sub: "Crestfield State STEM Bursary…" },
+    { icon: <Clock strokeWidth={1.8} />, tone: "text-warning", title: "Master’s Award closes in 6 days", sub: "You’re 80% ready" },
+    { icon: <Bell strokeWidth={1.8} />, tone: "text-accent-soft-ink", title: "2 new 85%+ matches", sub: "STEM Undergraduate Bursary…" },
     { icon: <FileText strokeWidth={1.8} />, tone: "text-accent-soft-ink", title: "Routine ran", sub: "Opened your draft at 7 pm" },
   ];
   return (

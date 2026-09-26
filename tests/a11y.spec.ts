@@ -1,3 +1,4 @@
+import { OPPORTUNITIES } from "../src/data/opportunities";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { seed } from "./helpers";
@@ -17,7 +18,7 @@ async function audit(page: Page, label: string) {
   ).toEqual([]);
 }
 
-const PUBLIC = ["/", "/signup", "/login", "/check", "/s/delta-futures-engineering-2026", "/privacy", "/offline", "/this-page-does-not-exist"];
+const PUBLIC = ["/", "/signup", "/login", "/check", `/s/${OPPORTUNITIES.find((o) => o.article)?.slug}`, "/privacy", "/offline", "/this-page-does-not-exist"];
 const APP = ["/app", "/app/explore", "/app/applications/app_delta", "/app/vault", "/app/me"];
 const ADMIN_SYSTEM = ["/admin", "/admin/ops", "/admin/letterheads", "/forbidden", "/session-expired", "/maintenance", "/too-many-attempts", "/payment-failed"];
 

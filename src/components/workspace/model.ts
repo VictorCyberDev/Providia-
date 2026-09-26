@@ -11,16 +11,13 @@ export interface OppLite {
   deadline: string | null;
   deadlineNote?: string;
   requirements: Requirement[];
-  statementPrompt?: { prompt: string; words: number };
+  statementPrompt?: { prompt: string; words?: number };
   officialUrl: string;
   provider: string;
   missing: boolean;
 }
 
-const FALLBACK_TITLES: Record<string, string> = {
-  "west-africa-women-in-tech-fellowship": "West Africa Women in Tech",
-  "crestfield-state-stem-bursary": "Crestfield State STEM Bursary",
-};
+const FALLBACK_TITLES: Record<string, string> = {};
 
 const humanize = (slug: string) =>
   slug

@@ -54,7 +54,7 @@ for (const f of files) {
   const funding = FUNDING.has(r.funding) ? r.funding : "partial";
   const requirements = (r.requirements ?? [])
     .filter((q) => DOCS.has(q.doc))
-    .map((q) => ({ doc: q.doc, label: q.label, status: q.status === "confirmed" ? "confirmed" : "verify", ...(q.min ? { min: q.min } : {}) }));
+    .map((q) => ({ doc: q.doc, label: q.label, status: q.status === "confirmed" ? "confirmed" : "verify", ...(q.min && typeof q.min === "object" ? { min: q.min } : {}) }));
   const lastVerified = r.lastVerified || r.addedAt || TODAY;
   const addedAt = r.addedAt || TODAY;
   const badges = age(addedAt) <= 7 ? ["new"] : r.updatedAt && r.updatedAt !== addedAt && age(r.updatedAt) <= 7 ? ["updated"] : [];
@@ -80,10 +80,10 @@ for (const f of files) {
     deadline: r.deadline || "",
     ...(r.deadlineNote ? { deadlineNote: r.deadlineNote } : {}),
     badges,
-    ...(r.minCgpa ? { minCgpa: r.minCgpa } : {}),
+    ...(r.minCgpa && r.minCgpa.value && r.minCgpa.scale ? { minCgpa: r.minCgpa } : {}),
     eligibility: { countries: r.eligibleCountries === "any" ? "any" : r.eligibleCountries ?? "any", ...(r.eligibilityNote ? { note: r.eligibilityNote } : {}) },
     requirements,
-    ...(r.statementPrompt ? { statementPrompt: r.statementPrompt } : {}),
+    ...(r.statementPrompt?.prompt ? { statementPrompt: { prompt: r.statementPrompt.prompt, ...(Number(r.statementPrompt.words) > 0 ? { words: Number(r.statementPrompt.words) } : {}) } } : {}),
     officialUrl: r.officialUrl,
     lastVerified,
     scamSignals: [],

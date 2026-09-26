@@ -63,7 +63,7 @@ export interface Opportunity {
   /** Eligibility rules used to explain the match score ("Why 94%"). */
   eligibility: { countries: string[] | "any"; note?: string };
   requirements: Requirement[];
-  statementPrompt?: { prompt: string; words: number };
+  statementPrompt?: { prompt: string; words?: number };
   officialUrl: string; // the official apply/info page
   lastVerified: string; // ISO date
   sponsored?: boolean;

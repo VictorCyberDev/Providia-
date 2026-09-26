@@ -56,7 +56,7 @@ export default function NotificationSettingsPage() {
   };
 
   const testNote = () =>
-    toast("Test: Delta Futures closes in 6 days. You’re 80% ready.", { tone: "info", duration: 5000 });
+    toast("Test: a scholarship you saved closes in 6 days. You’re 80% ready.", { tone: "info", duration: 5000 });
 
   return (
     <SubPage title="Notification settings" subtitle="Three channels and quiet hours. Choose what you’re reminded about in Routines.">

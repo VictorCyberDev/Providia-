@@ -73,7 +73,8 @@ export function matchScore(o: Opportunity, p: MatchProfile): MatchResult {
 }
 
 export function countryName(code: string): string {
-  if (!code || code === "XX") return "Unknown";
+  if (!code) return "Unknown";
+  if (code === "XX") return "Several countries";
   try {
     return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code;
   } catch {

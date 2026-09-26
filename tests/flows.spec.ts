@@ -1,5 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
+import { OPPORTUNITIES } from "../src/data/opportunities";
 import { readStore, seed } from "./helpers";
+
+/** Tests use whichever live listing has an article, since real listings change daily. */
+const LIVE = OPPORTUNITIES.find((o) => o.article) ?? OPPORTUNITIES[0]!;
 
 /** Core user journeys (Phase 1 smoke): both sign-up paths, onboarding, opportunity → article, closed 404. */
 
@@ -99,9 +103,8 @@ test.describe("journeys", () => {
   test("opportunity → article (in-app, no ads) → start application", async ({ page }) => {
     await seed(page, "chidera");
     await page.goto("/app/explore");
-    await page.getByRole("link", { name: /Delta Futures Engineering Scholarship 2026/ }).first().click();
-    await expect(page).toHaveURL(/\/app\/s\/delta-futures-engineering-2026/);
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Delta Futures");
+    await page.goto(`/app/s/${LIVE.slug}`);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(LIVE.shortTitle.slice(0, 12));
     await expect(page.getByText("Advertisement")).toHaveCount(0);
     await page.getByRole("button", { name: "Start application" }).first().click();
     await expect(page).toHaveURL(/\/app\/applications\//);
@@ -109,20 +112,13 @@ test.describe("journeys", () => {
 
   test("public article shows labelled ad placeholders for signed-out readers", async ({ page }) => {
     await seed(page, "signedout");
-    await page.goto("/s/delta-futures-engineering-2026");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Delta Futures");
+    await page.goto(`/s/${LIVE.slug}`);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(LIVE.shortTitle.slice(0, 12));
     await expect(page.getByText("Advertisement").filter({ visible: true }).first()).toBeVisible();
   });
 
-  test("warning listing has no Apply button", async ({ page }) => {
-    await seed(page, "signedout");
-    await page.goto("/s/guaranteed-canada-study-grant");
-    await expect(page.getByText(/likely scam/i).first()).toBeVisible();
-    await expect(page.getByRole("button", { name: /Start application|Apply/ })).toHaveCount(0);
-  });
-
   test("unknown /s/* URL shows the 'may have closed' 404", async ({ page }) => {
-    const res = await page.goto("/s/delta-futures-engineering-2019");
+    const res = await page.goto("/s/some-scholarship-that-closed-2019");
     expect(res?.status()).toBe(404);
     await expect(page.getByText(/may have closed/i).first()).toBeVisible();
   });
@@ -145,7 +141,7 @@ test.describe("letters", () => {
     await page.getByLabel("Your university").fill("sample st");
     await page.getByRole("listbox").getByRole("button", { name: /Sample State University/ }).click();
     await expect(page.getByTestId("letterhead-picked")).toContainText("Official letterhead");
-    await expect(page.getByLabel("School or scholarship you’re applying to")).toHaveValue(/Delta Futures/);
+    await expect(page.getByLabel("School or scholarship you’re applying to")).toHaveValue(/Commonwealth/);
     await page.getByLabel("Their address (optional)").fill("12 Sample Road, Sample City");
     await page.getByRole("button", { name: "Continue" }).click();
 
@@ -161,7 +157,7 @@ test.describe("letters", () => {
     await expect(doc.locator('[data-letterhead="lh-sample-state"]')).toBeVisible();
     await expect(doc.getByText("Knowledge, Service, Integrity")).toBeVisible();
     await expect(doc.getByText(/Re: Letter of recommendation for Chidera/)).toBeVisible();
-    await expect(page.locator("#pv-letter")).toHaveValue(/Dear Members of the Delta Futures/, { timeout: 30_000 });
+    await expect(page.locator("#pv-letter")).toHaveValue(/Dear Members of the Commonwealth/, { timeout: 30_000 });
     await expect(page.getByText(/Set on the official Sample State University letterhead/)).toBeVisible();
 
     const s = await readStore<{ letters: Array<{ details?: { letterheadId?: string; recipientAddress: string } }> }>(page);

@@ -32,6 +32,17 @@ search and page fetching (WebSearch / WebFetch). It must not use Firecrawl or Ap
    `Opportunities: +4 new, 3 updated, 2 expired [deploy]` (list the titles in the body), and push.
 9. Finish with a short summary: added, updated, expired, skipped (and why).
 
+## Watch list (check these first; they usually open soon)
+
+Nigerian schemes whose next cycle isn't announced yet (as of 26 Sep 2026): NLNG undergraduate and
+postgraduate scholarships (usually opens mid-November), Agbami (last closed mid-January), Aliko Dangote
+Foundation STEM scheme (announced for October 2026), TotalEnergies scholarship scheme, Jim Ovia Foundation,
+Federal Government Bilateral Education Agreement (BEA, usually November–January), MEXT (Japan), Chinese
+Government Scholarship, Türkiye Burslari (January–February), Swedish Institute, GREAT Scholarships 2027–28,
+Commonwealth Shared Scholarships (mid-December), Mandela Rhodes (March 2027), Tony Elumelu Foundation (early 2027).
+Recheck UBA Foundation National Essay Competition: its page said "Application Closed" next to an
+October 23 deadline, so it was left out until that's clear.
+
 ## Record schema (`content/opportunities/<slug>.json`)
 
 ```json
