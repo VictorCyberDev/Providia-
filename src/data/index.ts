@@ -5,8 +5,8 @@ export type { Opportunity, Article, Requirement, Trust, ScamSignalId, Level, Fie
 export { SCAM_SIGNALS, SCAM_SIGNAL_ORDER, SCAM_PATTERNS, checkText } from "./scam-signals";
 export { DOC_TYPES, docLabel } from "./doc-types";
 
-/** Demo "today" — the sample data is written relative to this date. */
-export const DEMO_TODAY = "2026-09-24";
+/** Today's date (ISO). Deadlines, "days left" and badges are computed from it. Name kept for existing imports. */
+export const DEMO_TODAY = new Date().toISOString().slice(0, 10);
 
 export const getOpportunities = (): Opportunity[] => OPPORTUNITIES;
 export const getOpportunity = (slug: string): Opportunity | undefined => OPPORTUNITIES.find((o) => o.slug === slug || o.id === slug);

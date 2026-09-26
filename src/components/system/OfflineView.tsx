@@ -3,7 +3,6 @@ import { useMemo } from "react";
 import Link from "next/link";
 import { ChevronRight, FileText, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { SampleTag } from "@/components/ui/Badge";
 import { DeadlineChip } from "@/components/opportunity/DeadlineChip";
 import { SystemPage } from "@/components/system/SystemPage";
 import { getOpportunity } from "@/data";
@@ -63,7 +62,6 @@ export function OfflineView() {
                     <span className="block truncate text-[15px] font-semibold">{o.shortTitle || o.title}</span>
                     <span className="mt-1 flex items-center gap-2">
                       <DeadlineChip deadline={o.deadline} />
-                      <SampleTag />
                     </span>
                   </span>
                   <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-3" strokeWidth={1.8} />

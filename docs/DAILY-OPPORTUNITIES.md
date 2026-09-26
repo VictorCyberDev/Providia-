@@ -1,0 +1,75 @@
+# Daily opportunities run
+
+A scheduled Claude session runs this every morning (about 04:45 WAT). It keeps Providia's listings
+current: adds new opportunities, updates changed ones, and removes closed ones. It uses ordinary web
+search and page fetching (WebSearch / WebFetch). It must not use Firecrawl or Apollo.
+
+## Where things live
+
+- `content/opportunities/<slug>.json` — one record per opportunity (schema below).
+- `scripts/build-opportunities.mjs` — validates records and generates `src/data/opportunities.ts`.
+- Production deploys from the `claude/modest-pascal-y5o1bu` branch when a commit message contains `[deploy]`.
+
+## Steps
+
+1. `git fetch origin claude/modest-pascal-y5o1bu && git checkout claude/modest-pascal-y5o1bu && git pull`, then `npm ci`.
+2. **Expire:** for every record whose `deadline` is before today, set `"status": "expired"` (keep the file).
+3. **Re-check:** re-open the `officialUrl` of up to 15 live records with the oldest `lastVerified`. If details
+   changed (deadline, amount, eligibility, documents), update the record, set `updatedAt` and `lastVerified` to
+   today. If the page now says closed, or it's gone, set `"status": "expired"`. If unchanged, just set `lastVerified`.
+4. **Discover:** run web searches for new opportunities open to Nigerian students (rotate keywords, e.g.
+   "scholarship 2027 Nigerian students", "fully funded masters 2027 Africa", "undergraduate scholarship Nigeria
+   2026", "fellowship Africa 2027 application", "state government scholarship Nigeria 2026", company names).
+   Aim for 3–10 good new records a day. Quality over quantity.
+5. For each candidate: **confirm on the official source with WebFetch** (the provider's own site). Aggregators
+   may be used only to discover. Skip it if the current-cycle deadline isn't on the official page, if it charges
+   applicants a fee, or if anything looks like a scam (asks for payment or bank details, guarantees success).
+6. Write the record in your own words (never copy sentences). New records get `addedAt` = today and
+   `lastVerified` = today. Don't duplicate an existing slug or the same programme under a new slug.
+7. `node scripts/build-opportunities.mjs --strict`, then `npx tsc --noEmit -p .` and `npx eslint . --quiet`.
+   Fix any problem it lists.
+8. Commit only `content/opportunities/` and `src/data/opportunities.ts` with a message like
+   `Opportunities: +4 new, 3 updated, 2 expired [deploy]` (list the titles in the body), and push.
+9. Finish with a short summary: added, updated, expired, skipped (and why).
+
+## Record schema (`content/opportunities/<slug>.json`)
+
+```json
+{
+  "slug": "chevening-scholarships-2027",
+  "status": "live",
+  "title": "Chevening Scholarships 2027/28",
+  "shortTitle": "Chevening Scholarships",
+  "summary": "≤ 180 characters, own words",
+  "provider": "UK Foreign, Commonwealth & Development Office",
+  "hostCountry": "GB",
+  "levels": ["postgraduate"],
+  "fields": ["any"],
+  "funding": "full",
+  "amountText": "Tuition, living allowance, flights and visa",
+  "opens": "2026-08-05",
+  "deadline": "2026-10-06",
+  "deadlineNote": "11:00 UTC",
+  "eligibleCountries": "any",
+  "eligibilityNote": "≤ 120 characters",
+  "minCgpa": null,
+  "requirements": [{ "doc": "transcript", "label": "Degree transcript", "status": "confirmed" }],
+  "statementPrompt": null,
+  "officialUrl": "https://www.chevening.org/scholarship/nigeria/",
+  "sources": ["https://www.chevening.org/scholarship/nigeria/", "https://www.chevening.org/eligibility/"],
+  "addedAt": "2026-09-26",
+  "updatedAt": "2026-09-26",
+  "lastVerified": "2026-09-26",
+  "article": {
+    "dek": "…", "whoFor": ["…"], "whatYouGet": "…", "howToApply": ["…"],
+    "tips": "…", "commonMistake": "…", "typicalTimeline": ""
+  },
+  "notes": "anything uncertain"
+}
+```
+
+Allowed values: `levels` secondary · undergraduate · postgraduate; `fields` engineering · medicine · law ·
+business · science · computing · arts · any; `funding` full · partial · stipend · travel; requirement `doc`
+waec · jamb · cgpa-slip · transcript · student-id · passport · english-test · cv · recommendation · statement ·
+proof-of-funds · admission-letter · research-proposal · state-of-origin; requirement `status` confirmed · verify
+(verify = couldn't confirm on the official page; the app says "check the official page").

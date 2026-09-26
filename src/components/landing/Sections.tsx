@@ -56,7 +56,7 @@ export function OpenNow() {
           <h2 id="open-now" className="text-[28px] font-[720] leading-[33px] tracking-[-0.03em] lg:text-[40px] lg:leading-[44px]">
             Open right now
           </h2>
-          <p className="mt-1.5 text-[15px] text-ink-3">Sample listings from this demo. Every one shows its source and when we last checked it.</p>
+          <p className="mt-1.5 text-[15px] text-ink-3">Every listing links to its official source and shows when we last checked it.</p>
         </div>
         <Link href="/scholarships" className="inline-flex h-11 items-center gap-1.5 text-[15px] font-semibold text-accent-soft-ink hover:underline">
           See all scholarships <ArrowRight aria-hidden className="size-4" />

@@ -201,7 +201,7 @@ export function LeaveSheet({ open, onClose, url, provider }: { open: boolean; on
       }
     >
       <p className="mt-1 break-all rounded-md bg-surface-2 px-3.5 py-3 font-mono text-[14px] text-ink-2">{url}</p>
-      <p className="mt-3 text-[13px] leading-[18px] text-ink-3">Sample link — the demo build uses example.org addresses only.</p>
+      <p className="mt-3 text-[13px] leading-[18px] text-ink-3">Check the address matches the provider before you enter anything.</p>
     </Sheet>
   );
 }

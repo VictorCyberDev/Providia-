@@ -4,7 +4,6 @@ import { useMemo, useState, type CSSProperties } from "react";
 import { ChevronRight, ExternalLink, FileQuestion, Info, Sparkles, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { FillBar } from "@/components/ui/FillBar";
-import { SampleTag } from "@/components/ui/Badge";
 import { Sheet } from "@/components/ui/Sheet";
 import { Skeleton, StateView } from "@/components/ui/States";
 import { toast } from "@/components/ui/Toast";
@@ -115,7 +114,7 @@ export function ApplicationDetail({ id }: { id: string }) {
               </Link>
             )}
             <p className="flex items-center gap-2 px-1 text-[13px] leading-5 text-ink-3">
-              <SampleTag /> From the sample listing. Always confirm on the official page.
+              From the official listing. Always confirm on the official page before you submit.
             </p>
           </section>
         )}
@@ -186,10 +185,9 @@ export function ApplicationDetail({ id }: { id: string }) {
         <div className="space-y-3">
           <div className="flex items-center gap-2 rounded-md bg-surface-2 px-3.5 py-3">
             <span className="min-w-0 flex-1 truncate font-mono text-[14px] text-ink-2">{opp.officialUrl.replace(/^https?:\/\//, "")}</span>
-            <SampleTag />
           </div>
           <Cue tone="info" icon={<Info aria-hidden />}>
-            Demo: this is a fictional example.org address. On the real portal, check the address matches the provider before you enter anything.
+            Check the address in your browser matches the provider before you enter anything. Real scholarships never ask for an application fee.
           </Cue>
         </div>
       </Sheet>

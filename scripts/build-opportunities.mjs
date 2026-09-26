@@ -1,0 +1,128 @@
+// Builds src/data/opportunities.ts from content/opportunities/*.json (one reviewed record per file).
+// Usage: node scripts/build-opportunities.mjs [--today YYYY-MM-DD]
+//
+// Rules (Editorial Policy):
+// - every record needs an official URL and at least two sources, or it is skipped;
+// - listings whose deadline has passed are left out (the file stays, with `status: "expired"` set by the daily run);
+// - "Verified" means checked on an official source within the last 21 days; older checks show as unverified
+//   until the daily run re-checks them.
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const DIR = "content/opportunities";
+const argToday = process.argv.indexOf("--today");
+const TODAY = argToday > 0 ? process.argv[argToday + 1] : new Date().toISOString().slice(0, 10);
+const day = (iso) => Math.floor(new Date(`${iso}T00:00:00Z`).getTime() / 86_400_000);
+const age = (iso) => (iso ? day(TODAY) - day(iso) : Infinity);
+
+const LEVELS = new Set(["secondary", "undergraduate", "postgraduate"]);
+const FIELDS = new Set(["engineering", "medicine", "law", "business", "science", "computing", "arts", "any"]);
+const FUNDING = new Set(["full", "partial", "stipend", "travel"]);
+const DOCS = new Set(["waec", "jamb", "cgpa-slip", "transcript", "student-id", "passport", "english-test", "cv", "recommendation", "statement", "proof-of-funds", "admission-letter", "research-proposal", "state-of-origin"]);
+const AFRICA = "DZ AO BJ BW BF BI CV CM CF TD KM CG CD CI DJ EG GQ ER SZ ET GA GM GH GN GW KE LS LR LY MG MW ML MR MU MA MZ NA NE NG RW ST SN SC SL SO ZA SS SD TZ TG TN UG ZM ZW".split(" ");
+const EUROPE = "AL AD AT BY BE BA BG HR CY CZ DK EE FI FR DE GR HU IS IE IT LV LI LT LU MT MD MC ME NL MK NO PL PT RO RU SM RS SK SI ES SE CH UA GB VA".split(" ");
+const AMERICAS = "AR BS BB BZ BO BR CA CL CO CR CU DM DO EC SV GD GT GY HT HN JM MX NI PA PY PE KN LC VC SR TT US UY VE".split(" ");
+const OCEANIA = "AU FJ KI MH FM NR NZ PW PG WS SB TO TV VU".split(" ");
+const continentOf = (c) =>
+  AFRICA.includes(c) ? "africa" : EUROPE.includes(c) ? "europe" : AMERICAS.includes(c) ? "americas" : OCEANIA.includes(c) ? "oceania" : c && c !== "XX" ? "asia" : "unknown";
+const LEVEL_LABEL = { secondary: "Secondary school", undergraduate: "Undergraduate", postgraduate: "Postgraduate" };
+const REGION = new Intl.DisplayNames(["en"], { type: "region" });
+const place = (c) => (c && c !== "XX" ? REGION.of(c) : "Online");
+
+const problems = [];
+const out = [];
+const files = readdirSync(DIR).filter((f) => f.endsWith(".json"));
+for (const f of files) {
+  let r;
+  try {
+    r = JSON.parse(readFileSync(join(DIR, f), "utf8"));
+  } catch (e) {
+    problems.push(`${f}: invalid JSON (${e.message})`);
+    continue;
+  }
+  const bad = (msg) => problems.push(`${f}: ${msg}`);
+  if (r.status === "expired" || r.status === "rejected") continue;
+  if (!r.slug || !/^[a-z0-9-]+$/.test(r.slug)) { bad("slug missing or not lowercase-hyphen"); continue; }
+  if (!/^https:\/\//.test(r.officialUrl ?? "")) { bad("officialUrl must be https"); continue; }
+  if ((r.sources ?? []).filter((u) => /^https?:\/\//.test(u)).length < 2) { bad("needs 2 sources"); continue; }
+  if (r.deadline && !/^\d{4}-\d{2}-\d{2}$/.test(r.deadline)) { bad("deadline must be YYYY-MM-DD"); continue; }
+  if (r.deadline && r.deadline < TODAY) continue; // closed
+  if (!r.deadline && !r.deadlineUnconfirmed) { bad("no deadline"); continue; }
+  const levels = (r.levels ?? []).filter((l) => LEVELS.has(l));
+  const fields = (r.fields ?? []).filter((x) => FIELDS.has(x));
+  if (!levels.length) { bad("no valid levels"); continue; }
+  const funding = FUNDING.has(r.funding) ? r.funding : "partial";
+  const requirements = (r.requirements ?? [])
+    .filter((q) => DOCS.has(q.doc))
+    .map((q) => ({ doc: q.doc, label: q.label, status: q.status === "confirmed" ? "confirmed" : "verify", ...(q.min ? { min: q.min } : {}) }));
+  const lastVerified = r.lastVerified || r.addedAt || TODAY;
+  const addedAt = r.addedAt || TODAY;
+  const badges = age(addedAt) <= 7 ? ["new"] : r.updatedAt && r.updatedAt !== addedAt && age(r.updatedAt) <= 7 ? ["updated"] : [];
+  const a = r.article ?? {};
+  const words = [a.dek, a.whatYouGet, a.tips, ...(a.whoFor ?? []), ...(a.howToApply ?? [])].join(" ").split(/\s+/).length;
+  const host = (r.hostCountry || "XX").toUpperCase();
+  const lv = levels.map((l) => LEVEL_LABEL[l]).join(" · ");
+  out.push({
+    id: r.slug,
+    slug: r.slug,
+    title: r.title,
+    shortTitle: r.shortTitle || r.title,
+    summary: r.summary,
+    provider: r.provider,
+    trust: age(lastVerified) <= 21 ? "verified" : "unverified",
+    country: host,
+    continent: continentOf(host),
+    levels,
+    fields: fields.length ? fields : ["any"],
+    funding,
+    amountText: r.amountText || "",
+    ...(r.opens ? { opens: r.opens } : {}),
+    deadline: r.deadline || "",
+    ...(r.deadlineNote ? { deadlineNote: r.deadlineNote } : {}),
+    badges,
+    ...(r.minCgpa ? { minCgpa: r.minCgpa } : {}),
+    eligibility: { countries: r.eligibleCountries === "any" ? "any" : r.eligibleCountries ?? "any", ...(r.eligibilityNote ? { note: r.eligibilityNote } : {}) },
+    requirements,
+    ...(r.statementPrompt ? { statementPrompt: r.statementPrompt } : {}),
+    officialUrl: r.officialUrl,
+    lastVerified,
+    scamSignals: [],
+    sources: r.sources,
+    ...(a.dek
+      ? {
+          article: {
+            headline: r.title,
+            dek: a.dek,
+            kicker: `${place(host)} · ${lv}`,
+            editor: "Providia Editorial",
+            editorRole: "Checked against the official source",
+            authorship: "researched-with-ai-reviewed",
+            reviewedOn: lastVerified,
+            readMinutes: Math.max(2, Math.round(words / 200)),
+            whoFor: a.whoFor ?? [],
+            whatYouGet: a.whatYouGet ?? r.amountText ?? "",
+            howToApply: a.howToApply ?? [],
+            tips: a.tips ?? "",
+            insight: { commonMistake: a.commonMistake ?? "", typicalTimeline: a.typicalTimeline ?? "" },
+          },
+        }
+      : {}),
+  });
+}
+
+out.sort((x, y) => (x.deadline || "9999").localeCompare(y.deadline || "9999"));
+const file = `import type { Opportunity } from "./types";
+
+/**
+ * Live opportunities. GENERATED by scripts/build-opportunities.mjs from content/opportunities/*.json.
+ * Do not edit by hand: change the JSON and re-run the script. Built for ${TODAY}.
+ * Every record was checked on its official source (see \`sources\`); closed listings are left out.
+ */
+export const OPPORTUNITIES: Opportunity[] = ${JSON.stringify(out, null, 2)};
+`;
+writeFileSync("src/data/opportunities.ts", file);
+console.log(`built ${out.length} live opportunities from ${files.length} files (today ${TODAY})`);
+if (problems.length) {
+  console.log(`problems:\n  ${problems.join("\n  ")}`);
+  if (process.argv.includes("--strict")) process.exit(1);
+}

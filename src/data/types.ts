@@ -1,9 +1,9 @@
 /**
  * Content model — mirrors the canvas (Opportunities, Article, Scam Shield boards).
  *
- * EVERYTHING in src/data is FICTIONAL sample content for the demo build:
- * organisations, programmes, amounts, people and URLs are invented and must
- * never be attached to real organisations. Every record renders a "Sample" tag.
+ * Opportunities are real listings researched from official sources (content/opportunities/*.json,
+ * built by scripts/build-opportunities.mjs). Details must come from the official page; anything we
+ * couldn't confirm is marked "verify" and never stated as fact.
  */
 
 export type Level = "secondary" | "undergraduate" | "postgraduate";
@@ -46,7 +46,7 @@ export interface Opportunity {
   title: string; // card headline: "Delta Futures Engineering Scholarship 2026"
   shortTitle: string; // "Delta Futures Engineering"
   summary: string; // exactly the 2-line card description
-  provider: string; // fictional provider name
+  provider: string; // who runs it
   trust: Trust;
   country: string; // ISO alpha-2 of the host, or "XX" for unknown/online
   /** For Local/Africa/Global grouping relative to the viewer. */
@@ -64,10 +64,12 @@ export interface Opportunity {
   eligibility: { countries: string[] | "any"; note?: string };
   requirements: Requirement[];
   statementPrompt?: { prompt: string; words: number };
-  officialUrl: string; // fictional, e.g. https://delta-futures.example.org/apply
+  officialUrl: string; // the official apply/info page
   lastVerified: string; // ISO date
   sponsored?: boolean;
   scamSignals: ScamSignalId[]; // non-empty only when trust === "warning"
+  /** Pages the details were checked against (official page first). */
+  sources?: string[];
   /** Present when a full editorial article exists. */
   article?: Article;
 }

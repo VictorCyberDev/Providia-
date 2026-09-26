@@ -68,7 +68,6 @@ export function OpportunityCard({
         </motion.span>
         <span>{place}</span>
         {o.sponsored && <span className="font-semibold text-warning">Sponsored</span>}
-        <span className="ml-auto text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">Sample</span>
       </div>
     </Link>
   );

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { Bookmark, BookmarkCheck, CalendarX2, ChevronLeft, Clock, ExternalLink, Flag, Info, Share2, ShieldAlert, ShieldCheck } from "lucide-react";
-import { Badge, SampleTag } from "@/components/ui/Badge";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { AdSlot } from "@/components/web/AdSlot";
 import { countrySlug } from "@/components/web/countries";
@@ -124,7 +124,6 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
                 </Badge>
               </span>
             )}
-            <SampleTag />
           </div>
 
           {closed && (

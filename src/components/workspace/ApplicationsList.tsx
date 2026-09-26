@@ -2,7 +2,6 @@
 import Link from "next/link";
 import { useMemo, type CSSProperties } from "react";
 import { ChevronRight, Compass, FileSignature, WifiOff } from "lucide-react";
-import { SampleTag } from "@/components/ui/Badge";
 import { FillBar } from "@/components/ui/FillBar";
 import { Button } from "@/components/ui/Button";
 import { Skeleton, StateView } from "@/components/ui/States";
@@ -98,7 +97,7 @@ export function ApplicationsList() {
 
       {rows.length > 0 && (
         <p className="mt-3 flex items-center gap-2 px-1 text-[13px] leading-5 text-ink-3">
-          <SampleTag /> Every scholarship here is fictional sample data.
+          Always confirm details on each official page before you apply.
         </p>
       )}
 
