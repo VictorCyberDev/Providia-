@@ -6,6 +6,7 @@ import {
   Calculator,
   Cookie,
   FlaskConical,
+  Gift,
   Gem,
   Hand,
   LifeBuoy,
@@ -80,6 +81,7 @@ export default function MePage() {
         <div className="flex flex-col gap-8">
           <div {...enter(0)}>
             <Group title="Account">
+              <ListRow icon={<Gift {...I} />} iconBg="text-gold" title="Invite friends" subtitle="Get Providia Plus free" href="/app/invite" />
               <ListRow icon={<Lock {...I} />} title="Privacy & Data" subtitle="Consents, downloads, deletion" href="/app/me/privacy" />
               <ListRow icon={<ShieldCheck {...I} />} title="Security" subtitle="Devices, passkeys, connected accounts" href="/app/me/security" />
               <ListRow icon={<Bell {...I} />} title="Notifications" subtitle={notifSummary} href="/app/me/notifications" />

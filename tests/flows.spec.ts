@@ -208,3 +208,27 @@ test.describe("letters", () => {
     await expect(page.getByTestId("letterhead-picked")).toContainText("Obsidian Hills University");
   });
 });
+
+test.describe("referrals", () => {
+  test("invite link, stage tracker without the goal number, Plus unlocks automatically", async ({ page }) => {
+    await seed(page, "chidera");
+    await page.goto("/app/invite");
+    await expect(page.getByTestId("invite-link")).toContainText("/join/");
+    await expect(page.getByTestId("invite-count")).toHaveText("0 friends joined");
+    await expect(page.getByText("200")).toHaveCount(0);
+    const sim = page.getByRole("button", { name: "Demo: simulate a friend joining" });
+    for (let i = 0; i < 12 && (await sim.isVisible()); i++) await sim.click();
+    await expect(page.getByText("Plus is on.")).toBeVisible();
+    const s = await readStore<{ plan: { tier: string } }>(page);
+    expect(s.plan.tier).toBe("plus");
+  });
+
+  test("/join/<code> remembers the referrer and opens sign-up", async ({ page, context }) => {
+    await seed(page, "signedout");
+    await page.goto("/join/abc123");
+    await expect(page).toHaveURL(/\/signup\?ref=abc123/);
+    const cookies = await context.cookies();
+    expect(cookies.find((c) => c.name === "pv_ref")?.value).toBe("abc123");
+    await expect.poll(async () => (await readStore<{ referral?: { referredBy?: string } }>(page)).referral?.referredBy).toBe("abc123");
+  });
+});

@@ -29,7 +29,9 @@ function setOwner(email: string) {
 
 /** Keep device-level settings, drop the previous person's data. */
 function freshFor(s: State): State {
-  return { ...defaultState, settings: s.settings, cookieConsent: s.cookieConsent, admin: s.admin, seenColdOpen: true };
+  // Keep who invited you (referral programme) across the fresh start.
+  const referral = s.referral?.referredBy ? { code: "", confirmed: 0, referredBy: s.referral.referredBy } : undefined;
+  return { ...defaultState, settings: s.settings, cookieConsent: s.cookieConsent, admin: s.admin, seenColdOpen: true, ...(referral ? { referral } : {}) };
 }
 
 /** Where to go after logging in: a safe same-origin ?next= or the app. */

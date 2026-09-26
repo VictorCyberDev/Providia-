@@ -234,6 +234,8 @@ export interface State {
   dataExport?: { scope: "all" | "profile"; readyAt: number } | null;
   /** Optional (Vault workstream): document events on this device. */
   vaultLog?: VaultLogEntry[];
+  /** Optional (Referrals): your invite code, who invited you, and confirmed sign-ups (demo: counted on this device). */
+  referral?: { code: string; referredBy?: string; confirmed: number };
   /** Optional (Letters): letterheads added by the team in /admin/letterheads (demo: this browser). */
   letterheads?: Letterhead[];
   /** Optional (Letters): universities students asked for that aren't in the library yet. */

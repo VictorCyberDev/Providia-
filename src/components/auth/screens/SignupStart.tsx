@@ -1,4 +1,5 @@
 "use client";
+import { referrerFromCookie, rememberReferrer } from "@/lib/referrals";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -19,11 +20,12 @@ export function SignupStart() {
   const [sheet, setSheet] = useState(false);
   const [google, setGoogle] = useState(params.get("chooser") === "1");
 
-  // Already signed in? Nothing to create.
+  // Already signed in? Nothing to create. Otherwise remember who invited you (referral programme).
   useEffect(() => {
+    rememberReferrer(params.get("ref") ?? referrerFromCookie());
     const s = getState();
     if (s.user) router.replace(s.profile.onboarded ? "/app" : "/onboarding");
-  }, [router]);
+  }, [router, params]);
 
   return (
     <AuthPage

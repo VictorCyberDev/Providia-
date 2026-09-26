@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { PLUS, PROVIDERS } from "@/lib/company";
 import { useState } from "react";
 import { Check, CreditCard, Gem, ReceiptText, XCircle } from "lucide-react";
@@ -60,6 +61,13 @@ function Compare() {
       </div>
 
       <p className="mt-4 text-center text-[13px] text-ink-3 md:text-left">{cur.note} Cancel anytime in two taps.</p>
+      <p className="mt-2 text-center text-[14px] text-ink-2 md:text-left">
+        Or get Plus free:{" "}
+        <Link href="/app/invite" className="font-semibold text-accent-soft-ink underline underline-offset-2">
+          invite friends
+        </Link>
+        .
+      </p>
 
       <div className="mt-6 md:max-w-sm">
         <Button block href="/app/plan/checkout" icon={<Gem />}>
