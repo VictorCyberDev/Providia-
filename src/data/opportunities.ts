@@ -92,6 +92,107 @@ export const OPPORTUNITIES: Opportunity[] = [
     }
   },
   {
+    "id": "gabriel-ezenri-foundation-scholarship-2026",
+    "slug": "gabriel-ezenri-foundation-scholarship-2026",
+    "title": "Gabriel Ezenri Foundation Undergraduate Scholarship 2026",
+    "shortTitle": "Gabriel Ezenri Scholarship",
+    "summary": "Up to N500,000 per session for bright, financially needy students at accredited Nigerian universities and polytechnics. Free to apply.",
+    "provider": "Gabriel Ezenri Foundation",
+    "trust": "verified",
+    "country": "NG",
+    "continent": "africa",
+    "levels": [
+      "undergraduate"
+    ],
+    "fields": [
+      "any"
+    ],
+    "funding": "partial",
+    "amountText": "Up to N500,000 per academic session",
+    "opens": "2026-09-01",
+    "deadline": "2026-09-30",
+    "deadlineNote": "Official page says 30 Sep; some listings say 15 Oct - submit by 30 Sep",
+    "badges": [
+      "new"
+    ],
+    "minCgpa": {
+      "value": 3.5,
+      "scale": 5
+    },
+    "eligibility": {
+      "countries": [
+        "NG"
+      ],
+      "note": "Nigerians at or admitted to accredited Nigerian tertiary institutions, strong grades and genuine financial need."
+    },
+    "requirements": [
+      {
+        "doc": "transcript",
+        "label": "Academic transcript or results",
+        "status": "verify"
+      },
+      {
+        "doc": "admission-letter",
+        "label": "Admission letter or proof of enrolment",
+        "status": "verify"
+      },
+      {
+        "doc": "statement",
+        "label": "Personal statement (about 500-800 words)",
+        "status": "verify"
+      },
+      {
+        "doc": "recommendation",
+        "label": "One reference letter",
+        "status": "verify"
+      },
+      {
+        "doc": "proof-of-funds",
+        "label": "Evidence of financial need",
+        "status": "verify"
+      }
+    ],
+    "statementPrompt": {
+      "prompt": "Your academic background, goals, financial need and how the award would help you finish your studies",
+      "words": 800
+    },
+    "officialUrl": "https://gabrielezenrifoundation.org/apply",
+    "lastVerified": "2026-09-27",
+    "scamSignals": [],
+    "sources": [
+      "https://gabrielezenrifoundation.org/apply",
+      "https://www.icanstudent.com/gabriel-ezenri-foundation-scholarship-2026/"
+    ],
+    "article": {
+      "headline": "Gabriel Ezenri Foundation Undergraduate Scholarship 2026",
+      "dek": "A small Nigerian foundation offering meaningful yearly support to high-achieving students who struggle with fees. Only about ten awards are made, so a sharp application matters.",
+      "kicker": "Nigeria · Undergraduate",
+      "editor": "Providia Editorial",
+      "editorRole": "Checked against the official source",
+      "authorship": "researched-with-ai-reviewed",
+      "reviewedOn": "2026-09-27",
+      "readMinutes": 2,
+      "whoFor": [
+        "Nigerian undergraduates at accredited universities or polytechnics",
+        "Current students with a CGPA of 3.5/5 or more",
+        "New entrants with strong UTME or O'level results",
+        "Students with real financial need"
+      ],
+      "whatYouGet": "Up to N500,000 per academic session toward your studies.",
+      "howToApply": [
+        "Read the Scholarships track details on the foundation's site",
+        "Prepare your results, admission/enrolment proof and a reference",
+        "Write a personal statement on your goals and need",
+        "Submit the online form (one track only) before the deadline"
+      ],
+      "tips": "Be concrete about your finances and how the money will be used. The foundation never charges fees, so ignore anyone asking for payment.",
+      "insight": {
+        "commonMistake": "Applying to more than one track in the same cycle.",
+        "typicalTimeline": "Applicants notified by 30 November 2026."
+      }
+    }
+  },
+  {
     "id": "africalics-phd-visiting-fellowship-2027",
     "slug": "africalics-phd-visiting-fellowship-2027",
     "title": "AfricaLics PhD Visiting Fellowship Programme 2027",
@@ -1810,6 +1911,104 @@ export const OPPORTUNITIES: Opportunity[] = [
     }
   },
   {
+    "id": "kaist-international-undergraduate-scholarship-2027",
+    "slug": "kaist-international-undergraduate-scholarship-2027",
+    "title": "KAIST Scholarship for International Undergraduates (2027 Entry)",
+    "shortTitle": "KAIST Undergraduate Scholarship",
+    "summary": "Korea's top science and tech university gives admitted international students full tuition for 8 semesters, a monthly stipend and health insurance.",
+    "provider": "Korea Advanced Institute of Science and Technology (KAIST)",
+    "trust": "verified",
+    "country": "KR",
+    "continent": "asia",
+    "levels": [
+      "undergraduate"
+    ],
+    "fields": [
+      "engineering",
+      "science",
+      "computing",
+      "business"
+    ],
+    "funding": "full",
+    "amountText": "Full tuition for 8 semesters, KRW 350,000 monthly stipend and medical insurance",
+    "opens": "2026-09-22",
+    "deadline": "2026-10-22",
+    "deadlineNote": "Early admissions 6:00 PM KST; regular round 10 Nov 2026 - 14 Jan 2027",
+    "badges": [
+      "new"
+    ],
+    "eligibility": {
+      "countries": "any",
+      "note": "International (non-Korean) applicants to KAIST's undergraduate programme; tick 'KAIST scholarship' on the form."
+    },
+    "requirements": [
+      {
+        "doc": "transcript",
+        "label": "Secondary school transcripts",
+        "status": "verify"
+      },
+      {
+        "doc": "waec",
+        "label": "Secondary school certificate (e.g. WAEC)",
+        "status": "verify"
+      },
+      {
+        "doc": "recommendation",
+        "label": "Letter(s) of recommendation",
+        "status": "confirmed"
+      },
+      {
+        "doc": "english-test",
+        "label": "English proficiency evidence",
+        "status": "verify"
+      },
+      {
+        "doc": "statement",
+        "label": "Personal statement / study plan",
+        "status": "verify"
+      },
+      {
+        "doc": "passport",
+        "label": "Passport copy",
+        "status": "verify"
+      }
+    ],
+    "officialUrl": "https://admission.kaist.ac.kr/intl-undergraduate/support/scholarships/kaist",
+    "lastVerified": "2026-09-27",
+    "scamSignals": [],
+    "sources": [
+      "https://admission.kaist.ac.kr/intl-undergraduate/application/ApplicationGuide/ApplicationTimeline",
+      "https://admission.kaist.ac.kr/intl-undergraduate/support/scholarships/kaist"
+    ],
+    "article": {
+      "headline": "KAIST Scholarship for International Undergraduates (2027 Entry)",
+      "dek": "KAIST automatically funds admitted international students with full tuition and a stipend, and teaching is largely in English. It suits strong Nigerian science students aiming for engineering or computing.",
+      "kicker": "South Korea · Undergraduate",
+      "editor": "Providia Editorial",
+      "editorRole": "Checked against the official source",
+      "authorship": "researched-with-ai-reviewed",
+      "reviewedOn": "2026-09-27",
+      "readMinutes": 2,
+      "whoFor": [
+        "School leavers strong in maths and sciences",
+        "Non-Korean citizens",
+        "Students ready to study in Korea for four years"
+      ],
+      "whatYouGet": "Full tuition for eight semesters, KRW 350,000 a month and health insurance, kept by holding a GPA above 2.7/4.3.",
+      "howToApply": [
+        "Read the 2027 admissions guide on the KAIST site",
+        "Apply online in the early round (22 Sep - 22 Oct 2026) or regular round (10 Nov 2026 - 14 Jan 2027)",
+        "Tick 'KAIST scholarship' in the financial section",
+        "Arrange recommendation letters and upload documents"
+      ],
+      "tips": "Applying early gives results by 7 January 2027. Highlight maths and science achievements and any olympiad results.",
+      "insight": {
+        "commonMistake": "Forgetting to tick the KAIST scholarship box on the application.",
+        "typicalTimeline": "Early-round results 7 Jan 2027; regular-round results 25 Mar 2027."
+      }
+    }
+  },
+  {
     "id": "osun-indigenes-organization-usa-scholarship-2026",
     "slug": "osun-indigenes-organization-usa-scholarship-2026",
     "title": "Osun Indigenes Organization (USA Chapter) Scholarship 2026/2027",
@@ -1973,6 +2172,79 @@ export const OPPORTUNITIES: Opportunity[] = [
       "insight": {
         "commonMistake": "Applying with only an idea — a working MVP and early traction are required.",
         "typicalTimeline": "Pitch days 7–8 Dec 2026; selected ventures notified 18 Dec 2026; programme starts 9 Feb 2027."
+      }
+    }
+  },
+  {
+    "id": "immerse-education-essay-competition-2026-27",
+    "slug": "immerse-education-essay-competition-2026-27",
+    "title": "Immerse Education Essay Competition 2026-27",
+    "shortTitle": "Immerse Essay Competition",
+    "summary": "Free essay contest for 13-18 year olds worldwide; top 10 win 100% scholarships to an Immerse summer course at places like Oxford or Cambridge, runners-up get 50-75%.",
+    "provider": "Immerse Education",
+    "trust": "verified",
+    "country": "GB",
+    "continent": "europe",
+    "levels": [
+      "secondary"
+    ],
+    "fields": [
+      "any"
+    ],
+    "funding": "partial",
+    "amountText": "Up to 10 full (100%) course scholarships; further 50-75% partial scholarships",
+    "opens": "2026-08-01",
+    "deadline": "2026-10-25",
+    "badges": [
+      "new"
+    ],
+    "eligibility": {
+      "countries": "any",
+      "note": "Students aged 13-18 when programmes begin, from any country. Free to enter."
+    },
+    "requirements": [
+      {
+        "doc": "statement",
+        "label": "One essay of about 500 words (450-550)",
+        "status": "confirmed"
+      }
+    ],
+    "statementPrompt": {
+      "prompt": "Answer one of 20+ subject questions set by Immerse, or propose your own",
+      "words": 500
+    },
+    "officialUrl": "https://www.immerse.education/about/programmes/immerse-essay-competition",
+    "lastVerified": "2026-09-27",
+    "scamSignals": [],
+    "sources": [
+      "https://www.immerse.education/about/programmes/immerse-essay-competition",
+      "https://www.opportunitiescircle.com/immerse-education-essay-competition/"
+    ],
+    "article": {
+      "headline": "Immerse Education Essay Competition 2026-27",
+      "dek": "A short, free essay can win a Nigerian secondary student a place on a paid summer course at a top university city. It also builds a strong line for future university applications.",
+      "kicker": "United Kingdom · Secondary school",
+      "editor": "Providia Editorial",
+      "editorRole": "Checked against the official source",
+      "authorship": "researched-with-ai-reviewed",
+      "reviewedOn": "2026-09-27",
+      "readMinutes": 2,
+      "whoFor": [
+        "Students aged 13-18",
+        "Any nationality, including Nigerians",
+        "Students keen on a subject such as medicine, law, business or engineering"
+      ],
+      "whatYouGet": "Winners get a full scholarship to an Immerse in-person or online course; runners-up receive 50-75% off.",
+      "howToApply": [
+        "Register interest on the Immerse site to get the essay guide",
+        "Choose one of the listed questions or set your own",
+        "Write a 450-550 word essay (references not counted)",
+        "Submit through the online entry form by 25 October 2026"
+      ],
+      "tips": "Pick a question you can argue clearly within 500 words. Plan for travel and visa costs, which a course scholarship may not cover.",
+      "insight": {
+        "commonMistake": "Going far over or under the word limit.",
+        "typicalTimeline": ""
       }
     }
   },
@@ -2599,6 +2871,85 @@ export const OPPORTUNITIES: Opportunity[] = [
       "insight": {
         "commonMistake": "Using AI tools, which leads to disqualification.",
         "typicalTimeline": ""
+      }
+    }
+  },
+  {
+    "id": "minerva-university-need-based-aid-2027",
+    "slug": "minerva-university-need-based-aid-2027",
+    "title": "Minerva University Need-Based Financial Aid (Fall 2027 Entry)",
+    "shortTitle": "Minerva Need-Based Aid",
+    "summary": "Minerva's global four-city undergraduate programme offers need-based scholarships, work-study and loans to students of any nationality. Early Action closes 1 Nov.",
+    "provider": "Minerva University",
+    "trust": "verified",
+    "country": "US",
+    "continent": "americas",
+    "levels": [
+      "undergraduate"
+    ],
+    "fields": [
+      "any"
+    ],
+    "funding": "partial",
+    "amountText": "Need-based scholarships plus work-study (about $5,000/yr) and low-interest loans; no full-ride packages",
+    "deadline": "2026-11-01",
+    "deadlineNote": "Early Action; financial aid docs by 8 Nov. Regular Decision I: 5 Jan 2027 (aid 12 Jan)",
+    "badges": [
+      "new"
+    ],
+    "eligibility": {
+      "countries": "any",
+      "note": "Secondary school leavers of any citizenship; aid is need-aware and requires financial documents with the application."
+    },
+    "requirements": [
+      {
+        "doc": "proof-of-funds",
+        "label": "CSS Profile, Minerva aid questionnaire and family financial documents",
+        "status": "confirmed"
+      },
+      {
+        "doc": "transcript",
+        "label": "Academic background and records",
+        "status": "confirmed"
+      },
+      {
+        "doc": "statement",
+        "label": "Interactive reasoning and communication challenges",
+        "status": "confirmed"
+      }
+    ],
+    "officialUrl": "https://www.minerva.edu/undergraduate/financial-aid/",
+    "lastVerified": "2026-09-27",
+    "scamSignals": [],
+    "sources": [
+      "https://www.minerva.edu/undergraduate-program/admissions/",
+      "https://www.minerva.edu/undergraduate/financial-aid/"
+    ],
+    "article": {
+      "headline": "Minerva University Need-Based Financial Aid (Fall 2027 Entry)",
+      "dek": "Minerva students live and study in several world cities over four years, and aid is open to all nationalities. It does not require SAT scores, which helps Nigerian applicants.",
+      "kicker": "United States · Undergraduate",
+      "editor": "Providia Editorial",
+      "editorRole": "Checked against the official source",
+      "authorship": "researched-with-ai-reviewed",
+      "reviewedOn": "2026-09-27",
+      "readMinutes": 2,
+      "whoFor": [
+        "Curious, self-driven school leavers",
+        "Students of any nationality",
+        "Families who need financial support but can contribute something"
+      ],
+      "whatYouGet": "A package of need-based scholarship, work-study and loans; the family still pays an expected contribution each year.",
+      "howToApply": [
+        "Complete the online application and its reasoning challenges",
+        "Submit the CSS Profile (school code 6033) and Minerva's aid questionnaire",
+        "Upload financial documents with your application",
+        "Apply by 1 November 2026 (Early Action) or 5 January 2027"
+      ],
+      "tips": "If you can only attend with aid, you must apply for aid before your admission decision. Budget realistically for the expected family contribution.",
+      "insight": {
+        "commonMistake": "Assuming Minerva gives full rides - it states it does not.",
+        "typicalTimeline": "Early Action decisions by 18 December; Regular I by 26 February."
       }
     }
   },
@@ -3851,6 +4202,107 @@ export const OPPORTUNITIES: Opportunity[] = [
     }
   },
   {
+    "id": "ubc-international-scholars-2027",
+    "slug": "ubc-international-scholars-2027",
+    "title": "UBC International Scholars Program 2027 (Undergraduate Entry)",
+    "shortTitle": "UBC International Scholars",
+    "summary": "Need- and merit-based awards, up to full cost of study, for top international school leavers starting a first degree at the University of British Columbia in 2027.",
+    "provider": "University of British Columbia",
+    "trust": "verified",
+    "country": "CA",
+    "continent": "americas",
+    "levels": [
+      "undergraduate"
+    ],
+    "fields": [
+      "any"
+    ],
+    "funding": "full",
+    "amountText": "Need-and-merit-based awards; the top awards cover the full cost of study (amount set by assessed need)",
+    "opens": "2026-10-01",
+    "deadline": "2026-11-15",
+    "deadlineNote": "Scholars application by 15 Nov; UBC admission application by 1 Dec; documents by 31 Jan 2027",
+    "badges": [
+      "new"
+    ],
+    "eligibility": {
+      "countries": "any",
+      "note": "International students entering straight from secondary school (graduated no earlier than June 2026), top grades, real financial need."
+    },
+    "requirements": [
+      {
+        "doc": "statement",
+        "label": "Four short essay responses (about 150-250 words each)",
+        "status": "confirmed"
+      },
+      {
+        "doc": "recommendation",
+        "label": "One nominator (counsellor/principal) and one teacher referee",
+        "status": "confirmed"
+      },
+      {
+        "doc": "proof-of-funds",
+        "label": "Family financial documentation (income, assets, dependants)",
+        "status": "confirmed"
+      },
+      {
+        "doc": "transcript",
+        "label": "Secondary school transcripts/certificates (e.g. WAEC)",
+        "status": "confirmed"
+      },
+      {
+        "doc": "english-test",
+        "label": "English proficiency evidence if required",
+        "status": "confirmed"
+      },
+      {
+        "doc": "passport",
+        "label": "Passport details",
+        "status": "verify"
+      }
+    ],
+    "statementPrompt": {
+      "prompt": "Four short essays on leadership, community impact and your goals",
+      "words": 250
+    },
+    "officialUrl": "https://you.ubc.ca/financial-planning/scholarships-awards-international-students/international-scholars/",
+    "lastVerified": "2026-09-27",
+    "scamSignals": [],
+    "sources": [
+      "https://you.ubc.ca/financial-planning/scholarships-awards-international-students/international-scholars/",
+      "https://www.scholars4dev.com/2333/ilot-scholarships-at-university-of-british-columbia/"
+    ],
+    "article": {
+      "headline": "UBC International Scholars Program 2027 (Undergraduate Entry)",
+      "dek": "UBC's flagship awards for international school leavers combine top grades with financial need. For strong Nigerian SS3 students with leadership records, it is one of the most generous undergraduate packages in Canada.",
+      "kicker": "Canada · Undergraduate",
+      "editor": "Providia Editorial",
+      "editorRole": "Checked against the official source",
+      "authorship": "researched-with-ai-reviewed",
+      "reviewedOn": "2026-09-27",
+      "readMinutes": 2,
+      "whoFor": [
+        "Final-year secondary students or recent graduates (from June 2026)",
+        "Straight-A or equivalent performers",
+        "Students who show leadership and community service",
+        "Families who cannot afford full UBC costs"
+      ],
+      "whatYouGet": "An award sized to your assessed financial need, which can reach the full cost of tuition and living for the degree.",
+      "howToApply": [
+        "Get a nominator (principal/counsellor) and a teacher referee",
+        "Start the UBC undergraduate application when it opens in October",
+        "Complete the International Scholars application with four essays and financial details by 15 November",
+        "Submit the UBC admission application by 1 December",
+        "Send transcripts and English results by 31 January; do a video interview if invited"
+      ],
+      "tips": "Ask your nominator early so they know the timeline. Make your essays specific about actions you took and what changed as a result.",
+      "insight": {
+        "commonMistake": "Missing the 15 November scholarship deadline by treating 1 December as the only date.",
+        "typicalTimeline": "Video interviews January-March; award decisions February-April 2027."
+      }
+    }
+  },
+  {
     "id": "ibrahim-leadership-fellowship-2027",
     "slug": "ibrahim-leadership-fellowship-2027",
     "title": "Ibrahim Leadership Fellowships 2027",
@@ -4303,6 +4755,100 @@ export const OPPORTUNITIES: Opportunity[] = [
       "tips": "Complete the financial section carefully with documents; aid decisions depend on it. Places for the Mastercard award are limited each intake, so apply early.",
       "insight": {
         "commonMistake": "Paying an agent: ALU says it charges no application fee and authorises no agents.",
+        "typicalTimeline": ""
+      }
+    }
+  },
+  {
+    "id": "berea-college-international-admission-2027",
+    "slug": "berea-college-international-admission-2027",
+    "title": "Berea College Full-Cost Aid for International Students (Fall 2027)",
+    "shortTitle": "Berea College Aid",
+    "summary": "US liberal arts college that covers 100% of tuition, housing, food and fees for every admitted international student. No application fee; about 40 places a year.",
+    "provider": "Berea College",
+    "trust": "verified",
+    "country": "US",
+    "continent": "americas",
+    "levels": [
+      "undergraduate"
+    ],
+    "fields": [
+      "any"
+    ],
+    "funding": "full",
+    "amountText": "Aid and scholarships covering 100% of tuition, housing, food and fees; a $2,200 enrolment deposit (can be adjusted for need)",
+    "deadline": "2026-11-30",
+    "deadlineNote": "International deadline for Fall 2027",
+    "badges": [
+      "new"
+    ],
+    "eligibility": {
+      "countries": "any",
+      "note": "International school leavers with limited financial means; English test needed. Rarely more than one admit per country."
+    },
+    "requirements": [
+      {
+        "doc": "english-test",
+        "label": "TOEFL 68 / IELTS 6 / Duolingo 95, or SAT 980 / ACT 19",
+        "status": "confirmed"
+      },
+      {
+        "doc": "proof-of-funds",
+        "label": "International Financial Questionnaire (no bank statements needed)",
+        "status": "confirmed"
+      },
+      {
+        "doc": "waec",
+        "label": "Secondary school results (e.g. WAEC)",
+        "status": "verify"
+      },
+      {
+        "doc": "transcript",
+        "label": "School transcripts",
+        "status": "verify"
+      },
+      {
+        "doc": "recommendation",
+        "label": "Recommendation letters",
+        "status": "verify"
+      },
+      {
+        "doc": "statement",
+        "label": "Application essays",
+        "status": "verify"
+      }
+    ],
+    "officialUrl": "https://www.berea.edu/admissions/admission-information/apply/checklist-items/international-faqs",
+    "lastVerified": "2026-09-27",
+    "scamSignals": [],
+    "sources": [
+      "https://www.berea.edu/admissions/admission-information/apply/checklist-items/international-faqs",
+      "https://www.scholars4dev.com/25794/berea-college-scholarships-for-international-students/"
+    ],
+    "article": {
+      "headline": "Berea College Full-Cost Aid for International Students (Fall 2027)",
+      "dek": "Berea is one of very few US colleges where no admitted student pays tuition, and international students get housing and food covered too. Competition is fierce because only about 40 internationals are admitted each year.",
+      "kicker": "United States · Undergraduate",
+      "editor": "Providia Editorial",
+      "editorRole": "Checked against the official source",
+      "authorship": "researched-with-ai-reviewed",
+      "reviewedOn": "2026-09-27",
+      "readMinutes": 2,
+      "whoFor": [
+        "Nigerian school leavers from low-income families",
+        "Students with solid grades and English test scores",
+        "Those drawn to a small, work-college community"
+      ],
+      "whatYouGet": "Full coverage of tuition, housing, food and fees for four years, with on-campus work as part of the programme.",
+      "howToApply": [
+        "Take an accepted English/admissions test (TOEFL, IELTS, Duolingo, SAT or ACT)",
+        "Complete Berea's online application (no fee)",
+        "Submit the International Financial Questionnaire",
+        "Send school records and recommendations by 30 November 2026"
+      ],
+      "tips": "Berea looks for real financial need, so be honest and complete in the financial questionnaire. Apply early; it rarely admits more than one student per country.",
+      "insight": {
+        "commonMistake": "Submitting English test scores older than two years.",
         "typicalTimeline": ""
       }
     }
@@ -5763,6 +6309,76 @@ export const OPPORTUNITIES: Opportunity[] = [
     }
   },
   {
+    "id": "earth-prize-2027",
+    "slug": "earth-prize-2027",
+    "title": "The Earth Prize 2027",
+    "shortTitle": "The Earth Prize",
+    "summary": "Free global sustainability contest for secondary students aged 13-19 in teams of up to five; seven regional winners get $10,000 each to build their project.",
+    "provider": "The Earth Foundation",
+    "trust": "verified",
+    "country": "XX",
+    "continent": "unknown",
+    "levels": [
+      "secondary"
+    ],
+    "fields": [
+      "science",
+      "any"
+    ],
+    "funding": "partial",
+    "amountText": "USD 10,000 per regional winner (seven regions) for project implementation",
+    "deadline": "2027-01-10",
+    "deadlineNote": "Registration closes 10 Jan; submissions close 31 Jan 2027, 12:00 CET",
+    "badges": [
+      "new"
+    ],
+    "eligibility": {
+      "countries": "any",
+      "note": "Secondary students born 2007-2014, from anywhere in the world; teams of up to 5; free to register."
+    },
+    "requirements": [
+      {
+        "doc": "statement",
+        "label": "Team project submission on an environmental problem",
+        "status": "confirmed"
+      }
+    ],
+    "officialUrl": "https://www.theearthprize.org/rules",
+    "lastVerified": "2026-09-27",
+    "scamSignals": [],
+    "sources": [
+      "https://www.theearthprize.org/rules",
+      "https://www.competitionsciences.org/competitions/the-earth-prize/"
+    ],
+    "article": {
+      "headline": "The Earth Prize 2027",
+      "dek": "The world's largest student environmental competition is free and open to Nigerian secondary schools. Teams design a practical fix for a real sustainability problem.",
+      "kicker": "Online · Secondary school",
+      "editor": "Providia Editorial",
+      "editorRole": "Checked against the official source",
+      "authorship": "researched-with-ai-reviewed",
+      "reviewedOn": "2026-09-27",
+      "readMinutes": 2,
+      "whoFor": [
+        "Secondary students born 2007-2014",
+        "Teams of 1-5 students",
+        "Students passionate about climate, waste, water or energy"
+      ],
+      "whatYouGet": "Regional winners receive $10,000 to implement their project, plus visibility and mentorship.",
+      "howToApply": [
+        "Register free on The Earth Prize site by 10 January 2027",
+        "Get a teacher/educator to support your team",
+        "Develop your solution using the provided resources",
+        "Submit your project by 31 January 2027"
+      ],
+      "tips": "Pick a local environmental issue you can measure. Show clearly how the money would be used.",
+      "insight": {
+        "commonMistake": "Registering too late - registration closes three weeks before submissions.",
+        "typicalTimeline": ""
+      }
+    }
+  },
+  {
     "id": "erasmus-mundus-journalism-2027",
     "slug": "erasmus-mundus-journalism-2027",
     "title": "Erasmus Mundus Journalism Master's 2027–2029 Scholarships",
@@ -5854,6 +6470,77 @@ export const OPPORTUNITIES: Opportunity[] = [
       "insight": {
         "commonMistake": "Sending documents in the wrong order or over the 10 MB limit.",
         "typicalTimeline": "Admission results by email on 1 March."
+      }
+    }
+  },
+  {
+    "id": "diamond-challenge-2027",
+    "slug": "diamond-challenge-2027",
+    "title": "Diamond Challenge 2027 for High School Entrepreneurs",
+    "shortTitle": "Diamond Challenge",
+    "summary": "Global business and social innovation contest for teams of 2-4 secondary students aged 14-18; $100K+ in prizes, with Nigeria among participating locations.",
+    "provider": "University of Delaware Horn Entrepreneurship",
+    "trust": "verified",
+    "country": "US",
+    "continent": "americas",
+    "levels": [
+      "secondary"
+    ],
+    "fields": [
+      "business",
+      "any"
+    ],
+    "funding": "partial",
+    "amountText": "Prize pool over $100,000; 1st $12,000, 2nd $8,000, 3rd $4,500 per track plus topical prizes",
+    "opens": "2026-09-16",
+    "deadline": "2027-01-14",
+    "deadlineNote": "5 PM EST",
+    "badges": [
+      "new"
+    ],
+    "eligibility": {
+      "countries": "any",
+      "note": "Teams of 2-4 high school students aged 14-18 at the deadline, with one adult advisor aged 21+."
+    },
+    "requirements": [
+      {
+        "doc": "statement",
+        "label": "Written venture concept and pitch video",
+        "status": "confirmed"
+      }
+    ],
+    "officialUrl": "https://diamondchallenge.org/competition/",
+    "lastVerified": "2026-09-27",
+    "scamSignals": [],
+    "sources": [
+      "https://diamondchallenge.org/competition/",
+      "https://www2.fundsforngos.org/innovation/diamond-challenge-global-entrepreneurship-competition-for-high-school-students/"
+    ],
+    "article": {
+      "headline": "Diamond Challenge 2027 for High School Entrepreneurs",
+      "dek": "A free, global pitch competition that lets secondary school teams turn a business or social idea into a real concept. Nigeria is one of its regional locations.",
+      "kicker": "United States · Secondary school",
+      "editor": "Providia Editorial",
+      "editorRole": "Checked against the official source",
+      "authorship": "researched-with-ai-reviewed",
+      "reviewedOn": "2026-09-27",
+      "readMinutes": 2,
+      "whoFor": [
+        "Secondary students aged 14-18",
+        "Teams of 2-4 with an adult advisor",
+        "Students with a business or social impact idea"
+      ],
+      "whatYouGet": "Cash prizes up to $12,000 per track, free resources, and a chance to pitch at the final summit in April 2027.",
+      "howToApply": [
+        "Form a team and find an adult advisor (teacher or mentor)",
+        "Choose the business or social innovation track",
+        "Prepare a written concept and pitch video",
+        "Submit by 14 January 2027"
+      ],
+      "tips": "Use the free Diamond Challenge learning resources. Show evidence you have tested your idea with real users.",
+      "insight": {
+        "commonMistake": "Submitting an idea with no clear customer or impact evidence.",
+        "typicalTimeline": "Advancing teams notified 10 Feb; finalists 9 Mar; summit 29-30 Apr 2027."
       }
     }
   },
@@ -6084,6 +6771,77 @@ export const OPPORTUNITIES: Opportunity[] = [
       "insight": {
         "commonMistake": "Submitting digital or AI-assisted art, which is not allowed.",
         "typicalTimeline": ""
+      }
+    }
+  },
+  {
+    "id": "technovation-girls-2027",
+    "slug": "technovation-girls-2027",
+    "title": "Technovation Challenge 2027 Season",
+    "shortTitle": "Technovation Challenge",
+    "summary": "Global tech entrepreneurship programme for under-18s: teams build a mobile app or AI project for a community problem, with a girls track and a co-ed track.",
+    "provider": "Technovation",
+    "trust": "verified",
+    "country": "XX",
+    "continent": "unknown",
+    "levels": [
+      "secondary"
+    ],
+    "fields": [
+      "computing",
+      "business"
+    ],
+    "funding": "partial",
+    "amountText": "Awards and educational scholarships for top teams (see award structure)",
+    "opens": "2026-10-12",
+    "deadline": "2027-03-11",
+    "deadlineNote": "Registration deadline 23:59 UTC; project submissions due 5 May 2027, 5pm PDT",
+    "badges": [
+      "new"
+    ],
+    "eligibility": {
+      "countries": "any",
+      "note": "Students under 18; girls track and co-ed track for 2027."
+    },
+    "requirements": [
+      {
+        "doc": "statement",
+        "label": "Team app/AI project, pitch and demo videos",
+        "status": "verify"
+      }
+    ],
+    "officialUrl": "https://technovationchallenge.org/competition/",
+    "lastVerified": "2026-09-27",
+    "scamSignals": [],
+    "sources": [
+      "https://technovationchallenge.org/competition/",
+      "https://o4af.com/opportunity/girls-technovation-challenge/"
+    ],
+    "article": {
+      "headline": "Technovation Challenge 2027 Season",
+      "dek": "Technovation teaches secondary students to code and pitch a real product over a season. Nigeria has long had active teams and regional mentors.",
+      "kicker": "Online · Secondary school",
+      "editor": "Providia Editorial",
+      "editorRole": "Checked against the official source",
+      "authorship": "researched-with-ai-reviewed",
+      "reviewedOn": "2026-09-27",
+      "readMinutes": 2,
+      "whoFor": [
+        "Students under 18",
+        "Girls, plus a new co-ed track",
+        "Beginners welcome - the curriculum starts from basics"
+      ],
+      "whatYouGet": "A free structured curriculum, mentorship and a chance at awards and scholarships at the World Summit.",
+      "howToApply": [
+        "Register as a student between 12 Oct 2026 and 11 Mar 2027",
+        "Form a team and find a mentor",
+        "Work through the curriculum and build your app or AI project",
+        "Submit by 5 May 2027"
+      ],
+      "tips": "Start in October to have time to learn and test. Talk to real users in your community.",
+      "insight": {
+        "commonMistake": "Leaving the build until the last month.",
+        "typicalTimeline": "Judging rounds May-June 2027; finals at the World Summit."
       }
     }
   },

@@ -47,6 +47,10 @@ Foundation STEM scheme (announced for October 2026), TotalEnergies scholarship s
 Federal Government Bilateral Education Agreement (BEA, usually November–January), MEXT (Japan), Chinese
 Government Scholarship, Türkiye Burslari (January–February), Swedish Institute, GREAT Scholarships 2027–28,
 Commonwealth Shared Scholarships (mid-December), Mandela Rhodes (March 2027), Tony Elumelu Foundation (early 2027).
+Strong candidates that couldn't be confirmed yet (official page didn't load): Reach Oxford scholarship,
+University of Melbourne International Undergraduate Scholarship, NITDA National AI Innovation Challenge
+(Nigeria, ~12 Oct 2026), Rise (Schmidt Futures), Clarendon and Weidenfeld-Hoffmann (Oxford), Cambridge Trust,
+Global Korea Scholarship (Nigeria eligibility), Hult Prize and Microsoft Imagine Cup (deadlines not yet published).
 Recheck UBA Foundation National Essay Competition: its page said "Application Closed" next to an
 October 23 deadline, so it was left out until that's clear.
 
