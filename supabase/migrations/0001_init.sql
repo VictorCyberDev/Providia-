@@ -47,10 +47,12 @@ create policy "own consents" on public.consents for select using (auth.uid() = u
 create policy "add own consents" on public.consents for insert with check (auth.uid() = user_id);
 
 -- ───────────────────────── Referrals ─────────────────────────
--- The number of sign-ups needed is private: it lives here, readable only by the service role.
-create table private_settings (key text primary key, value jsonb not null);
-alter table private_settings enable row level security; -- no policies: clients can't read it
-insert into private_settings values ('referral_goal', '200'::jsonb), ('referral_reward_months', '12'::jsonb);
+-- The number of sign-ups needed is private: it lives in private.settings, which the API can't reach.
+create schema if not exists private;
+revoke all on schema private from anon, authenticated;
+create table private.settings (key text primary key, value jsonb not null);
+alter table private.settings enable row level security; -- no policies: clients can't read it
+insert into private.settings values ('referral_goal', '200'::jsonb), ('referral_reward_months', '12'::jsonb);
 
 create table public.referrals (
   id bigint generated always as identity primary key,
@@ -70,8 +72,8 @@ language plpgsql security definer set search_path = public as $$
 declare
   v_referrer uuid;
   v_count int;
-  v_goal int := (select (value)::int from private_settings where key = 'referral_goal');
-  v_months int := (select (value)::int from private_settings where key = 'referral_reward_months');
+  v_goal int := (select (value)::int from private.settings where key = 'referral_goal');
+  v_months int := (select (value)::int from private.settings where key = 'referral_reward_months');
 begin
   update referrals set status = 'confirmed', confirmed_at = now()
     where referred_id = p_referred and status = 'pending'
@@ -92,7 +94,7 @@ create or replace function public.my_referral_progress() returns json
 language plpgsql security definer set search_path = public as $$
 declare
   v_count int;
-  v_goal int := (select (value)::int from private_settings where key = 'referral_goal');
+  v_goal int := (select (value)::int from private.settings where key = 'referral_goal');
   v_stage int;
 begin
   select count(*) into v_count from referrals where referrer_id = auth.uid() and status = 'confirmed';
@@ -105,6 +107,7 @@ begin
     else 0 end;
   return json_build_object('confirmed', v_count, 'stage', v_stage, 'rewarded', v_count >= v_goal);
 end $$;
+revoke all on function public.my_referral_progress() from public, anon;
 grant execute on function public.my_referral_progress() to authenticated;
 
 -- ───────────────────────── Opportunities ─────────────────────────
@@ -175,7 +178,8 @@ create table public.letter_versions (
 );
 alter table public.letter_versions enable row level security;
 create policy "own letter versions" on public.letter_versions for all
-  using (exists (select 1 from public.letters l where l.id = letter_id and l.user_id = auth.uid()));
+  using (exists (select 1 from public.letters l where l.id = letter_id and l.user_id = auth.uid()))
+  with check (exists (select 1 from public.letters l where l.id = letter_id and l.user_id = auth.uid()));
 
 create table public.vault_documents (
   id uuid primary key default gen_random_uuid(),
@@ -245,6 +249,7 @@ begin
   if new.email_confirmed_at is not null then perform confirm_referral(new.id); end if;
   return new;
 end $$;
+revoke all on function public.handle_new_user() from public, anon, authenticated;
 create trigger on_auth_user_created after insert on auth.users for each row execute function public.handle_new_user();
 
 create or replace function public.handle_user_confirmed() returns trigger
@@ -253,4 +258,5 @@ begin
   if old.email_confirmed_at is null and new.email_confirmed_at is not null then perform confirm_referral(new.id); end if;
   return new;
 end $$;
+revoke all on function public.handle_user_confirmed() from public, anon, authenticated;
 create trigger on_auth_user_confirmed after update of email_confirmed_at on auth.users for each row execute function public.handle_user_confirmed();

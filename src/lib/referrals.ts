@@ -5,7 +5,7 @@ import { getState, setState } from "@/lib/store";
 /**
  * Referral programme. Friends who sign up with your link and confirm their email count towards a goal;
  * reaching it unlocks Providia Plus automatically. The goal itself is private: it lives server-side
- * (supabase: private_settings.referral_goal) and the app only ever receives a count and a stage 0–5.
+ * (supabase: private.settings → referral_goal) and the app only ever receives a count and a stage 0–5.
  */
 export const STAGES = [
   { title: "Share your link", body: "Send it to classmates, friends and your study groups." },

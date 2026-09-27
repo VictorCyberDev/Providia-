@@ -1,0 +1,27 @@
+"use client";
+import { createBrowserClient } from "@supabase/ssr";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+/**
+ * Browser Supabase client (publishable key; row-level security protects every table).
+ * Returns null when the project isn't configured, so the app keeps working device-only.
+ */
+let client: SupabaseClient | null | undefined;
+
+export function supabase(): SupabaseClient | null {
+  if (client !== undefined) return client;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  client = url && key ? createBrowserClient(url, key) : null;
+  return client;
+}
+
+/** Referral tracker from the server: confirmed count and stage 0–5. The goal itself never leaves the database. */
+export async function fetchReferralProgress(): Promise<{ confirmed: number; stage: number; rewarded: boolean } | null> {
+  const sb = supabase();
+  if (!sb) return null;
+  const { data: session } = await sb.auth.getSession();
+  if (!session.session) return null;
+  const { data, error } = await sb.rpc("my_referral_progress");
+  return error ? null : (data as { confirmed: number; stage: number; rewarded: boolean });
+}
