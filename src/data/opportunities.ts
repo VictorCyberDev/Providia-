@@ -7,6 +7,87 @@ import type { Opportunity } from "./types";
  */
 export const OPPORTUNITIES: Opportunity[] = [
   {
+    "id": "ekiti-at-30-youth-essay-competition-2026",
+    "slug": "ekiti-at-30-youth-essay-competition-2026",
+    "title": "Ekiti at 30 Youth Essay Competition 2026",
+    "shortTitle": "Ekiti at 30 Essay Competition",
+    "summary": "Ekiti State essay contest for indigenes aged 18–35: share a practical 30-year vision for Ekiti. Top prize ₦1.5m plus a laptop; closes 28 Sept 2026.",
+    "provider": "Ekiti State Government",
+    "trust": "verified",
+    "country": "NG",
+    "continent": "africa",
+    "levels": [
+      "undergraduate",
+      "postgraduate"
+    ],
+    "fields": [
+      "any"
+    ],
+    "funding": "partial",
+    "amountText": "1st ₦1.5m + laptop; 2nd ₦1m + laptop; 3rd ₦700k + laptop; other finalists ₦100k",
+    "opens": "2026-09-11",
+    "deadline": "2026-09-28",
+    "badges": [
+      "new"
+    ],
+    "eligibility": {
+      "countries": [
+        "NG"
+      ],
+      "note": "Young people of Ekiti origin aged 18–35, living anywhere; original work only."
+    },
+    "requirements": [
+      {
+        "doc": "statement",
+        "label": "Essay of 1,000–1,500 words",
+        "status": "confirmed"
+      },
+      {
+        "doc": "state-of-origin",
+        "label": "Ekiti origin (may be verified)",
+        "status": "verify"
+      }
+    ],
+    "statementPrompt": {
+      "prompt": "Ekiti at 30: My Dream and Agenda for the Next Thirty Years",
+      "words": 1500
+    },
+    "officialUrl": "https://www.ekitistate.gov.ng/essay",
+    "lastVerified": "2026-09-27",
+    "scamSignals": [],
+    "sources": [
+      "https://www.ekitistate.gov.ng/essay",
+      "https://www.icanstudent.com/ekiti-state-youth-essay-competition-2026/"
+    ],
+    "article": {
+      "headline": "Ekiti at 30 Youth Essay Competition 2026",
+      "dek": "Part of Ekiti State's 30th anniversary. Young Ekiti people can win cash and laptops by setting out a practical plan for the state's next three decades.",
+      "kicker": "Nigeria · Undergraduate · Postgraduate",
+      "editor": "Providia Editorial",
+      "editorRole": "Checked against the official source",
+      "authorship": "researched-with-ai-reviewed",
+      "reviewedOn": "2026-09-27",
+      "readMinutes": 2,
+      "whoFor": [
+        "Ekiti indigenes aged 18–35",
+        "Students, graduates and young professionals",
+        "Applicants in Ekiti, elsewhere in Nigeria or abroad"
+      ],
+      "whatYouGet": "Cash prizes from ₦100,000 to ₦1.5 million, laptops for the top three, and certificates.",
+      "howToApply": [
+        "Read the topic on the official essay page",
+        "Write 1,000–1,500 original words",
+        "Register and submit via the Google Form linked on the page",
+        "Submit by 28 September 2026"
+      ],
+      "tips": "Be concrete: pick two or three sectors, propose realistic steps and explain how to fund and measure them.",
+      "insight": {
+        "commonMistake": "Writing a general praise piece instead of a forward-looking, solution-driven agenda.",
+        "typicalTimeline": "Winners announced 7 October 2026."
+      }
+    }
+  },
+  {
     "id": "adelaide-university-signature-research-theme-scholarship-2027",
     "slug": "adelaide-university-signature-research-theme-scholarship-2027",
     "title": "Adelaide University Signature Research Theme Scholarships 2027",
@@ -193,6 +274,93 @@ export const OPPORTUNITIES: Opportunity[] = [
     }
   },
   {
+    "id": "indomie-scholarship-program-2026",
+    "slug": "indomie-scholarship-program-2026",
+    "title": "Indomie Scholarship Program 2026",
+    "shortTitle": "Indomie Scholarship",
+    "summary": "Dufil Prima's Indomie pays full tuition for Nigerian students starting at public tertiary institutions in 2026/27, renewable yearly if grades hold. Free to apply.",
+    "provider": "Dufil Prima Foods Plc (Indomie)",
+    "trust": "verified",
+    "country": "NG",
+    "continent": "africa",
+    "levels": [
+      "undergraduate"
+    ],
+    "fields": [
+      "any"
+    ],
+    "funding": "partial",
+    "amountText": "Full tuition for the length of the programme, renewed yearly subject to GPA",
+    "deadline": "2026-09-30",
+    "badges": [
+      "new"
+    ],
+    "eligibility": {
+      "countries": [
+        "NG"
+      ],
+      "note": "Nigerians entering a public/state university, polytechnic or college of education in 2026/27; any course."
+    },
+    "requirements": [
+      {
+        "doc": "passport",
+        "label": "Passport photograph",
+        "status": "confirmed"
+      },
+      {
+        "doc": "jamb",
+        "label": "JAMB result",
+        "status": "confirmed"
+      },
+      {
+        "doc": "waec",
+        "label": "WAEC/NECO result (up to two sittings)",
+        "status": "confirmed"
+      },
+      {
+        "doc": "state-of-origin",
+        "label": "State of origin (entered on form)",
+        "status": "confirmed"
+      }
+    ],
+    "officialUrl": "https://indomie.ng/indomie-scholarship-program/",
+    "lastVerified": "2026-09-27",
+    "scamSignals": [],
+    "sources": [
+      "https://indomie.ng/indomie-scholarship-program/",
+      "https://opportunitydesk.org/2026/09/24/indomie-scholarship-program-2026/"
+    ],
+    "article": {
+      "headline": "Indomie Scholarship Program 2026",
+      "dek": "A full-tuition award for fresh entrants into Nigeria's public tertiary institutions. It covers every year of study as long as you keep the required grades.",
+      "kicker": "Nigeria · Undergraduate",
+      "editor": "Providia Editorial",
+      "editorRole": "Checked against the official source",
+      "authorship": "researched-with-ai-reviewed",
+      "reviewedOn": "2026-09-27",
+      "readMinutes": 2,
+      "whoFor": [
+        "New 2026/2027 entrants",
+        "Public or state-owned universities, polytechnics, colleges of education",
+        "Any course of study",
+        "Nigerian students with JAMB and O'Level results"
+      ],
+      "whatYouGet": "Tuition fees paid by Indomie for your whole programme, renewed each year if you meet the GPA requirement.",
+      "howToApply": [
+        "Open the Indomie scholarship portal",
+        "Enter personal details and upload a passport photo",
+        "Add JAMB and WAEC/NECO results (can be added later, before the deadline)",
+        "Submit by 30 September 2026",
+        "If shortlisted, sit the CBT and attend physical verification"
+      ],
+      "tips": "Register early even if results are pending; you can add them later. Prepare for the CBT like a JAMB-style test.",
+      "insight": {
+        "commonMistake": "Leaving results upload until after 30 September — incomplete applications won't progress.",
+        "typicalTimeline": ""
+      }
+    }
+  },
+  {
     "id": "africalics-phd-visiting-fellowship-2027",
     "slug": "africalics-phd-visiting-fellowship-2027",
     "title": "AfricaLics PhD Visiting Fellowship Programme 2027",
@@ -347,6 +515,99 @@ export const OPPORTUNITIES: Opportunity[] = [
       "insight": {
         "commonMistake": "Applying with a pure natural-science project that has no innovation-policy or development angle.",
         "typicalTimeline": "Interviews 27-30 November 2026; results mid-December 2026 or early January 2027."
+      }
+    }
+  },
+  {
+    "id": "frieslandcampina-global-traineeship-nigeria-2027",
+    "slug": "frieslandcampina-global-traineeship-nigeria-2027",
+    "title": "FrieslandCampina Global Traineeship 2027 (Nigeria intake)",
+    "shortTitle": "FrieslandCampina Global Traineeship",
+    "summary": "3-year paid traineeship for fresh graduates: two 18-month roles in Nigeria, onboarding in the Netherlands and a Malaysia visit. Commercial or functions tracks.",
+    "provider": "FrieslandCampina",
+    "trust": "verified",
+    "country": "NG",
+    "continent": "africa",
+    "levels": [
+      "undergraduate"
+    ],
+    "fields": [
+      "business",
+      "engineering",
+      "science",
+      "computing"
+    ],
+    "funding": "stipend",
+    "amountText": "Salaried trainee role with mentoring and international travel for training",
+    "opens": "2026-09-01",
+    "deadline": "2026-10-04",
+    "badges": [
+      "new"
+    ],
+    "eligibility": {
+      "countries": [
+        "NG",
+        "BE",
+        "DE",
+        "HU",
+        "NL",
+        "RO",
+        "CN",
+        "ID",
+        "MY",
+        "PK",
+        "PH",
+        "VN",
+        "TH"
+      ],
+      "note": "Fresh bachelor's graduates (or finalists) in the country applied for; fluent English; no experience needed."
+    },
+    "requirements": [
+      {
+        "doc": "cv",
+        "label": "CV",
+        "status": "confirmed"
+      },
+      {
+        "doc": "statement",
+        "label": "Motivation letter",
+        "status": "confirmed"
+      }
+    ],
+    "officialUrl": "https://careers.frieslandcampina.com/global/en/page/global-traineeship-frieslandcampina",
+    "lastVerified": "2026-09-27",
+    "scamSignals": [],
+    "sources": [
+      "https://careers.frieslandcampina.com/global/en/page/global-traineeship-frieslandcampina",
+      "https://www.opportunitiesforafricans.com/frieslandcampina-global-traineeship-program-2026-for-young-nigerian-graduates/"
+    ],
+    "article": {
+      "headline": "FrieslandCampina Global Traineeship 2027 (Nigeria intake)",
+      "dek": "A leadership fast-track at the dairy group behind Peak and Three Crowns. Nigerian fresh graduates can apply for home-country rotations with global training.",
+      "kicker": "Nigeria · Undergraduate",
+      "editor": "Providia Editorial",
+      "editorRole": "Checked against the official source",
+      "authorship": "researched-with-ai-reviewed",
+      "reviewedOn": "2026-09-27",
+      "readMinutes": 2,
+      "whoFor": [
+        "Recent bachelor's graduates or final-year students",
+        "Candidates applying in Nigeria (or other listed countries)",
+        "Fluent English speakers",
+        "Interest in sales/marketing, supply chain, IT, HR or finance"
+      ],
+      "whatYouGet": "A 3-year paid programme with two 18-month roles, mentoring, onboarding week in the Netherlands and a trip to Malaysia.",
+      "howToApply": [
+        "Pick the Global Commercial or Global Functions track",
+        "Apply on the careers site with CV and motivation letter",
+        "Complete the online assessment",
+        "Attend an HR interview",
+        "Join the final selection day"
+      ],
+      "tips": "Tailor the motivation letter to one track and give evidence of leadership. Programme starts 1 March 2027.",
+      "insight": {
+        "commonMistake": "Relying on aggregator dates — the official window closes 4 October 2026, not mid-October.",
+        "typicalTimeline": "New cohort starts 1 March 2027."
       }
     }
   },
@@ -4303,6 +4564,97 @@ export const OPPORTUNITIES: Opportunity[] = [
     }
   },
   {
+    "id": "white-avenue-icon-scholarship-2026",
+    "slug": "white-avenue-icon-scholarship-2026",
+    "title": "The ICON Scholarship 2026 (White Avenue Group)",
+    "shortTitle": "ICON Scholarship",
+    "summary": "Free-to-apply scholarship from White Avenue Group for newly admitted undergraduates at Nigerian universities, open to students from all 36 states and the FCT.",
+    "provider": "White Avenue Group",
+    "trust": "verified",
+    "country": "NG",
+    "continent": "africa",
+    "levels": [
+      "undergraduate"
+    ],
+    "fields": [
+      "any"
+    ],
+    "funding": "partial",
+    "amountText": "Scholarship toward university costs (amount not stated on official page)",
+    "deadline": "2026-11-15",
+    "badges": [
+      "new"
+    ],
+    "eligibility": {
+      "countries": [
+        "NG"
+      ],
+      "note": "Nigerians newly admitted into a full-time degree at an accredited Nigerian university."
+    },
+    "requirements": [
+      {
+        "doc": "passport",
+        "label": "Valid means of ID",
+        "status": "confirmed"
+      },
+      {
+        "doc": "admission-letter",
+        "label": "University admission letter",
+        "status": "confirmed"
+      },
+      {
+        "doc": "waec",
+        "label": "WAEC or NECO result",
+        "status": "confirmed"
+      },
+      {
+        "doc": "jamb",
+        "label": "JAMB result slip",
+        "status": "confirmed"
+      },
+      {
+        "doc": "statement",
+        "label": "Cover letter about yourself (plus birth certificate)",
+        "status": "confirmed"
+      }
+    ],
+    "officialUrl": "https://whiteavenuegroup.com/the-icon-scholarship/",
+    "lastVerified": "2026-09-27",
+    "scamSignals": [],
+    "sources": [
+      "https://whiteavenuegroup.com/the-icon-scholarship/",
+      "https://scholarsworld.ng/the-icon-scholarship/"
+    ],
+    "article": {
+      "headline": "The ICON Scholarship 2026 (White Avenue Group)",
+      "dek": "Aimed at fresh university entrants who need help with first-year costs. It is free to apply and open across every state.",
+      "kicker": "Nigeria · Undergraduate",
+      "editor": "Providia Editorial",
+      "editorRole": "Checked against the official source",
+      "authorship": "researched-with-ai-reviewed",
+      "reviewedOn": "2026-09-27",
+      "readMinutes": 2,
+      "whoFor": [
+        "Nigerian citizens",
+        "Newly admitted full-time undergraduates",
+        "Any accredited Nigerian university",
+        "Any course, any state or the FCT"
+      ],
+      "whatYouGet": "A scholarship award toward your studies; aggregators report ₦250,000 a year, but confirm the figure with the organisers.",
+      "howToApply": [
+        "Scan your ID, admission letter, WAEC/NECO, JAMB slip and birth certificate",
+        "Write a short cover letter about yourself",
+        "Open the application form from the official page",
+        "Upload documents and submit before 15 Nov 2026"
+      ],
+      "tips": "Use clear, legible scans and make your cover letter specific: your background, course and why the support matters.",
+      "insight": {
+        "commonMistake": "Uploading blurry phone photos of documents.",
+        "typicalTimeline": ""
+      }
+    }
+  },
+  {
     "id": "ibrahim-leadership-fellowship-2027",
     "slug": "ibrahim-leadership-fellowship-2027",
     "title": "Ibrahim Leadership Fellowships 2027",
@@ -7012,6 +7364,88 @@ export const OPPORTUNITIES: Opportunity[] = [
       "insight": {
         "commonMistake": "Choosing an excluded course such as an MBA or distance-learning programme.",
         "typicalTimeline": "Results by 24 May 2027."
+      }
+    }
+  },
+  {
+    "id": "jack-hirst-scholarship-imperial-chemistry-2027",
+    "slug": "jack-hirst-scholarship-imperial-chemistry-2027",
+    "title": "Jack Hirst Scholarship 2027/28 – Imperial College London (Chemistry)",
+    "shortTitle": "Jack Hirst Scholarship (Imperial)",
+    "summary": "One fully funded Chemistry Master's place at Imperial College London reserved for a Nigerian national now studying or researching chemistry in Nigeria.",
+    "provider": "Imperial College London, Department of Chemistry",
+    "trust": "verified",
+    "country": "GB",
+    "continent": "europe",
+    "levels": [
+      "postgraduate"
+    ],
+    "fields": [
+      "science"
+    ],
+    "funding": "full",
+    "amountText": "Overseas tuition fees plus a stipend at the UKRI rate",
+    "deadline": "2027-05-21",
+    "deadlineNote": "23:59 UK time",
+    "badges": [
+      "new"
+    ],
+    "eligibility": {
+      "countries": [
+        "NG"
+      ],
+      "note": "Nigerian nationals studying/researching chemistry in Nigeria with an offer for an eligible Imperial chemistry Master's."
+    },
+    "requirements": [
+      {
+        "doc": "admission-letter",
+        "label": "Offer for an eligible Imperial Chemistry MRes/MSc",
+        "status": "confirmed"
+      },
+      {
+        "doc": "statement",
+        "label": "Scholarship application form (sent after you email the department)",
+        "status": "verify"
+      },
+      {
+        "doc": "transcript",
+        "label": "Academic records",
+        "status": "verify"
+      }
+    ],
+    "officialUrl": "https://www.imperial.ac.uk/study/fees-and-funding/scholarships-search/jack-hirst-scholarship-20272028.php",
+    "lastVerified": "2026-09-27",
+    "scamSignals": [],
+    "sources": [
+      "https://www.imperial.ac.uk/study/fees-and-funding/scholarships-search/jack-hirst-scholarship-20272028.php",
+      "https://scholarsworld.ng/jack-hirst-scholarship-at-imperial-college-london/"
+    ],
+    "article": {
+      "headline": "Jack Hirst Scholarship 2027/28 – Imperial College London (Chemistry)",
+      "dek": "A rare scholarship ring-fenced for Nigerian chemists: full fees and a UK-level stipend for a Master's at Imperial. There is only one award.",
+      "kicker": "United Kingdom · Postgraduate",
+      "editor": "Providia Editorial",
+      "editorRole": "Checked against the official source",
+      "authorship": "researched-with-ai-reviewed",
+      "reviewedOn": "2026-09-27",
+      "readMinutes": 2,
+      "whoFor": [
+        "Nigerian nationals",
+        "Chemistry students or researchers at a Nigerian institution",
+        "Applicants to Imperial chemistry MRes/MSc programmes (e.g. Green Chemistry, Drug Discovery, Digital Chemistry)",
+        "New entrants, not continuing Imperial students"
+      ],
+      "whatYouGet": "Full overseas tuition plus a yearly stipend matching the UKRI rate.",
+      "howToApply": [
+        "Apply to an eligible Imperial chemistry Master's and secure an offer",
+        "Email chemres@imperial.ac.uk saying you want to be considered",
+        "Complete the application form they send you",
+        "Do all this before 21 May 2027, 23:59 UK time"
+      ],
+      "tips": "Apply for admission early — you need the offer before you can request the scholarship form.",
+      "insight": {
+        "commonMistake": "Waiting for the scholarship before applying for admission; the offer comes first.",
+        "typicalTimeline": ""
       }
     }
   }
