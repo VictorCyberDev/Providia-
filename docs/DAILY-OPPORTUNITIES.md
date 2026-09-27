@@ -17,12 +17,19 @@ search and page fetching (WebSearch / WebFetch). It must not use Firecrawl or Ap
 3. **Re-check:** re-open the `officialUrl` of up to 15 live records with the oldest `lastVerified`. If details
    changed (deadline, amount, eligibility, documents), update the record, set `updatedAt` and `lastVerified` to
    today. If the page now says closed, or it's gone, set `"status": "expired"`. If unchanged, just set `lastVerified`.
-4. **Discover:** run web searches for new opportunities open to Nigerian students (rotate keywords, e.g.
-   "scholarship 2027 Nigerian students", "fully funded masters 2027 Africa", "undergraduate scholarship Nigeria
-   2026", "fellowship Africa 2027 application", "state government scholarship Nigeria 2026", company names).
-   Aim for 3–10 good new records a day. Quality over quantity.
+4. **Discover widely.** Scope: scholarships, fellowships, grants, funded exchanges and leadership programmes,
+   internships and graduate schemes, competitions with prizes, funded conferences and free training with a dated
+   intake, all open to Nigerians. Check where opportunities get posted:
+   - LinkedIn via web search (`site:linkedin.com scholarship 2027 Nigerian`, `site:linkedin.com "fully funded" apply`),
+     including posts by opportunity pages such as iCanStudent;
+   - opportunity sites' latest posts: opportunitiesforafricans.com, opportunitydesk.org, afterschoolafrica.com,
+     scholars4dev.com, myschoolgist.com, scholarsworld.ng, youthopportunities.org, opportunitiescorners.com,
+     worldscholarshipforum.com, scholarshipair.com, scholarshipset.com, fundsforngos.org, icanstudent;
+   - plain keyword searches (rotate: "scholarship 2027 Nigerian students", "fully funded masters 2027 Africa",
+     "undergraduate scholarship Nigeria 2026", "graduate trainee 2026 Nigeria", "essay competition 2026 Nigeria").
+   Aim for 10–20 good new records a day. Put the post where you found it as the second source.
 5. For each candidate: **confirm on the official source with WebFetch** (the provider's own site). Aggregators
-   may be used only to discover. Skip it if the current-cycle deadline isn't on the official page, if it charges
+   and LinkedIn posts may be used only to discover. Skip it if the current-cycle deadline isn't on the official page, if it charges
    applicants a fee, or if anything looks like a scam (asks for payment or bank details, guarantees success).
 6. Write the record in your own words (never copy sentences). New records get `addedAt` = today and
    `lastVerified` = today. Don't duplicate an existing slug or the same programme under a new slug.
