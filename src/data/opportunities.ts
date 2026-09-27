@@ -361,6 +361,87 @@ export const OPPORTUNITIES: Opportunity[] = [
     }
   },
   {
+    "id": "world-bank-young-professionals-program-2027",
+    "slug": "world-bank-young-professionals-program-2027",
+    "title": "World Bank Group Young Professionals Program (YPP) 2027",
+    "shortTitle": "World Bank YPP 2027",
+    "summary": "Two-year salaried leadership programme at the World Bank Group with three rotations, including a country office. For master's holders with 2–6 years' experience.",
+    "provider": "World Bank Group",
+    "trust": "verified",
+    "country": "US",
+    "continent": "americas",
+    "levels": [
+      "postgraduate"
+    ],
+    "fields": [
+      "any"
+    ],
+    "funding": "stipend",
+    "amountText": "Full-time salaried 2-year appointment, leading to a 5-year placement on successful completion",
+    "opens": "2026-09-01",
+    "deadline": "2026-09-30",
+    "deadlineNote": "11:59 PM UTC",
+    "badges": [
+      "new"
+    ],
+    "eligibility": {
+      "countries": "any",
+      "note": "Graduate degree by Sept 2027, 2–6 years' full-time experience by 1 Sept 2026, excellent English; no age limit."
+    },
+    "requirements": [
+      {
+        "doc": "cv",
+        "label": "Online profile with work history",
+        "status": "verify"
+      },
+      {
+        "doc": "transcript",
+        "label": "Proof of graduate degree",
+        "status": "verify"
+      },
+      {
+        "doc": "english-test",
+        "label": "Excellent English (no test specified)",
+        "status": "verify"
+      }
+    ],
+    "officialUrl": "https://www.worldbank.org/en/about/careers/programs-and-internships/young-professionals-program",
+    "lastVerified": "2026-09-27",
+    "scamSignals": [],
+    "sources": [
+      "https://www.worldbank.org/en/about/careers/programs-and-internships/young-professionals-program",
+      "https://www.opportunitiesforafricans.com/the-world-bank-group-wbg-young-professionals-program-ypp-2027/"
+    ],
+    "article": {
+      "headline": "World Bank Group Young Professionals Program (YPP) 2027",
+      "dek": "The World Bank's flagship entry route for early-career development professionals is open for a few more days. Nigerians with a master's and a few years' work experience can apply.",
+      "kicker": "United States · Postgraduate",
+      "editor": "Providia Editorial",
+      "editorRole": "Checked against the official source",
+      "authorship": "researched-with-ai-reviewed",
+      "reviewedOn": "2026-09-27",
+      "readMinutes": 2,
+      "whoFor": [
+        "Holders of a master's degree or higher (or finishing before Sept 2027)",
+        "2–6 years of full-time professional experience",
+        "Strong English; extra languages help",
+        "Any nationality"
+      ],
+      "whatYouGet": "A two-year appointment with three 8-month rotations, one in a country office, and a longer-term placement if you complete it well.",
+      "howToApply": [
+        "Check the eligibility rules on the YPP page",
+        "Complete the online application before 30 Sept, 11:59 PM UTC",
+        "If shortlisted, sit interviews and assessments in Dec 2026–Jan 2027",
+        "Await final decisions in late Jan–early Feb 2027"
+      ],
+      "tips": "Show a clear development focus and quantified results in your past roles. Doctoral research can count toward experience if nearly done.",
+      "insight": {
+        "commonMistake": "Counting internships or part-time work as full-time professional experience.",
+        "typicalTimeline": "Final selection late Jan–early Feb 2027; programme starts September 2027 in Washington, DC."
+      }
+    }
+  },
+  {
     "id": "africalics-phd-visiting-fellowship-2027",
     "slug": "africalics-phd-visiting-fellowship-2027",
     "title": "AfricaLics PhD Visiting Fellowship Programme 2027",
@@ -608,6 +689,86 @@ export const OPPORTUNITIES: Opportunity[] = [
       "insight": {
         "commonMistake": "Relying on aggregator dates — the official window closes 4 October 2026, not mid-October.",
         "typicalTimeline": "New cohort starts 1 March 2027."
+      }
+    }
+  },
+  {
+    "id": "wege-prize-2027",
+    "slug": "wege-prize-2027",
+    "title": "Wege Prize 2027 – Circular Economy Design Competition",
+    "shortTitle": "Wege Prize 2027",
+    "summary": "Global design competition for five-student, cross-discipline university teams building circular-economy solutions. Top prize $30,000; free to enter.",
+    "provider": "Kendall College of Art and Design (Ferris State University) / Wege Foundation",
+    "trust": "verified",
+    "country": "XX",
+    "continent": "unknown",
+    "levels": [
+      "undergraduate",
+      "postgraduate"
+    ],
+    "fields": [
+      "any"
+    ],
+    "funding": "partial",
+    "amountText": "$30,000 / $20,000 / $10,000 for the top three teams, plus two $2,500 finalist awards",
+    "opens": "2026-08-03",
+    "deadline": "2026-10-04",
+    "deadlineNote": "11:59 PM EST",
+    "badges": [
+      "new"
+    ],
+    "eligibility": {
+      "countries": "any",
+      "note": "Teams of exactly 5 enrolled students from 3+ disciplines and 2+ universities, anywhere in the world."
+    },
+    "requirements": [
+      {
+        "doc": "student-id",
+        "label": "Enrolment details for all five members",
+        "status": "confirmed"
+      },
+      {
+        "doc": "statement",
+        "label": "Eight essay answers on problem, solution and plan",
+        "status": "confirmed"
+      }
+    ],
+    "statementPrompt": {
+      "prompt": "Eight prompts: the problem, forces shaping it, intervention point, circular solution, comparison, SDG links, stakeholder plan, implementation",
+      "words": 750
+    },
+    "officialUrl": "https://www.wegeprize.org/apply",
+    "lastVerified": "2026-09-27",
+    "scamSignals": [],
+    "sources": [
+      "https://www.wegeprize.org/apply",
+      "https://opportunitydesk.org/2026/08/19/wege-prize-2027/"
+    ],
+    "article": {
+      "headline": "Wege Prize 2027 – Circular Economy Design Competition",
+      "dek": "Wege Prize asks mixed student teams to redesign a wasteful system using circular-economy thinking. Nigerian students can enter if they team up across disciplines and at least two universities.",
+      "kicker": "Online · Undergraduate · Postgraduate",
+      "editor": "Providia Editorial",
+      "editorRole": "Checked against the official source",
+      "authorship": "researched-with-ai-reviewed",
+      "reviewedOn": "2026-09-27",
+      "readMinutes": 2,
+      "whoFor": [
+        "Undergraduate, master's and PhD students worldwide",
+        "Teams of exactly five",
+        "Members from at least three disciplines and two institutions"
+      ],
+      "whatYouGet": "Guided phases as a global learning lab and cash prizes from $2,500 to $30,000; you keep your intellectual property.",
+      "howToApply": [
+        "Form a five-person team meeting the discipline and institution rules",
+        "Collect each member's details and a headshot",
+        "Answer the eight essay prompts (750–1,000 words each)",
+        "Submit the online form by 4 Oct 2026, 11:59 PM EST"
+      ],
+      "tips": "Recruit a teammate from another Nigerian university early; mixing engineering, business and design strengthens the entry.",
+      "insight": {
+        "commonMistake": "Applying with four people or all from one school, which disqualifies the team.",
+        "typicalTimeline": "90 teams are selected for Phase 1."
       }
     }
   },
@@ -7194,6 +7355,71 @@ export const OPPORTUNITIES: Opportunity[] = [
       "insight": {
         "commonMistake": "Leaving the build until the last month.",
         "typicalTimeline": "Judging rounds May-June 2027; finals at the World Summit."
+      }
+    }
+  },
+  {
+    "id": "itu-robotics-for-good-youth-challenge-2027",
+    "slug": "itu-robotics-for-good-youth-challenge-2027",
+    "title": "ITU Robotics for Good Youth Challenge 2026–2027",
+    "shortTitle": "Robotics for Good Youth Challenge",
+    "summary": "UN ITU robotics contest for school teams on health emergencies. Compete online or via a national event; finalists go to the Geneva Grand Finale.",
+    "provider": "International Telecommunication Union (AI for Good)",
+    "trust": "verified",
+    "country": "XX",
+    "continent": "unknown",
+    "levels": [
+      "secondary"
+    ],
+    "fields": [
+      "engineering",
+      "computing"
+    ],
+    "funding": "partial",
+    "amountText": "Finalists get a Grand Finale ticket to Geneva, AI for Good Summit passes and exhibition space",
+    "opens": "2026-10-01",
+    "deadline": "2027-04-01",
+    "deadlineNote": "Online participation deadline",
+    "badges": [
+      "new"
+    ],
+    "eligibility": {
+      "countries": "any",
+      "note": "School-age teams: Junior (born 2012–2016) and Senior (born 2008–2011); remote entry allowed."
+    },
+    "requirements": [],
+    "officialUrl": "https://aiforgood.itu.int/robotics-for-good-youth-challenge/",
+    "lastVerified": "2026-09-27",
+    "scamSignals": [],
+    "sources": [
+      "https://aiforgood.itu.int/robotics-for-good-youth-challenge/",
+      "https://opportunitydesk.org/2026/08/14/itu-robotics-for-good-youth-challenge-2026-2027/"
+    ],
+    "article": {
+      "headline": "ITU Robotics for Good Youth Challenge 2026–2027",
+      "dek": "The UN's telecom agency runs a robotics challenge for secondary-school teams, this year themed on health emergencies. Nigerian teams can take part remotely even without a local organiser.",
+      "kicker": "Online · Secondary school",
+      "editor": "Providia Editorial",
+      "editorRole": "Checked against the official source",
+      "authorship": "researched-with-ai-reviewed",
+      "reviewedOn": "2026-09-27",
+      "readMinutes": 2,
+      "whoFor": [
+        "Secondary-school students (born 2008–2016)",
+        "Teams with a teacher or coach",
+        "Schools with basic robotics kits"
+      ],
+      "whatYouGet": "A chance to represent Nigeria at the Geneva Grand Finale, with summit passes, exhibition space and media coverage.",
+      "howToApply": [
+        "Register once registration opens on 1 Oct 2026",
+        "Read the rulebook for your age division",
+        "Build and test your robot for the health-emergency missions",
+        "Submit the online application and video results by 1 April 2027"
+      ],
+      "tips": "Start early and record clean runs; remote teams are judged on submitted videos.",
+      "insight": {
+        "commonMistake": "Entering the wrong age division based on birth year.",
+        "typicalTimeline": ""
       }
     }
   },
