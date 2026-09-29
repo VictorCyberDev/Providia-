@@ -1,5 +1,14 @@
 # Daily opportunities run
 
+> **Automatic collector (runs without Claude).** `src/lib/collector/` reads the opportunity-site feeds in
+> `sources.ts`, confirms each lead on its official page with Groq (gpt-oss-20b, then Qwen), and saves
+> listings to Supabase `collected_opportunities`. Supabase pg_cron calls `/api/cron/discover` (every 6 h),
+> `/api/cron/process` (every 20 min) and `/api/cron/daily` (05:30 WAT: expire + rebuild via DEPLOY_HOOK_URL).
+> Every build merges collected rows (`scripts/build-opportunities.mjs`); hand-checked files win on conflicts.
+> Review rejects: `select title, reason from collected_posts where status <> 'queued' order by processed_at desc`.
+> To remove a bad listing: `update collected_opportunities set status = 'rejected' where slug = '…'`.
+> The Claude run below is optional extra curation on top of the collector.
+
 A scheduled Claude session runs this every morning (about 04:45 WAT). It keeps Providia's listings
 current: adds new opportunities, updates changed ones, and removes closed ones. It uses ordinary web
 search and page fetching (WebSearch / WebFetch). It must not use Firecrawl or Apollo.

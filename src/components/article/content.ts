@@ -15,6 +15,8 @@ export interface ArticleContent {
   insight?: { commonMistake: string; typicalTimeline: string };
   editor?: string;
   editorRole?: string;
+  /** Written by the automatic collector from the official page (no human review). */
+  automated?: boolean;
   reviewedOn?: string;
   readMinutes: number;
   toc: Array<{ id: string; label: string }>;
@@ -63,6 +65,7 @@ export function articleContent(o: Opportunity): ArticleContent {
       insight: a.insight,
       editor: a.editor,
       editorRole: a.editorRole,
+      automated: a.authorship === "automated",
       reviewedOn: a.reviewedOn,
       readMinutes: a.readMinutes,
       toc: toc(true, Boolean(a.tips), true),

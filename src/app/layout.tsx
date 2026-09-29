@@ -12,8 +12,14 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "sw
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: { default: "Providia — find scholarships you can actually win", template: "%s · Providia" },
-  description: "Providia helps students find, check and apply for scholarships, fellowships and grants, with every listing checked against its official page.",
+  title: { default: "Providia: scholarships for Nigerian students, checked daily", template: "%s · Providia" },
+  description: "Find open scholarships, fellowships and grants for Nigerian and African students, checked against official pages every day. Track deadlines and get help applying.",
+  openGraph: { siteName: "Providia", locale: "en_NG", type: "website" },
+  // Search Console / Bing Webmaster ownership tags, set from the environment once the owner has the codes.
+  verification: {
+    ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION } : {}),
+    ...(process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION ? { other: { "msvalidate.01": process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION } } : {}),
+  },
   applicationName: "Providia",
   robots: { index: true, follow: true },
   appleWebApp: { capable: true, title: "Providia", statusBarStyle: "default" },

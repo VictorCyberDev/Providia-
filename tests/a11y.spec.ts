@@ -18,7 +18,7 @@ async function audit(page: Page, label: string) {
   ).toEqual([]);
 }
 
-const PUBLIC = ["/", "/signup", "/login", "/check", `/s/${OPPORTUNITIES.find((o) => o.article)?.slug}`, "/privacy", "/offline", "/this-page-does-not-exist"];
+const PUBLIC = ["/", "/signup", "/login", "/check", `/s/${OPPORTUNITIES.find((o) => o.article)?.slug}`, "/privacy", "/scholarships/for/nigerian-students", "/guides", "/guides/how-to-apply-for-scholarships-in-nigeria", "/offline", "/this-page-does-not-exist"];
 const APP = ["/app", "/app/explore", "/app/applications/app_delta", "/app/vault", "/app/me"];
 const ADMIN_SYSTEM = ["/admin", "/admin/letterheads", "/forbidden", "/session-expired", "/maintenance", "/too-many-attempts", "/payment-failed"];
 

@@ -165,7 +165,10 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
                     {c.editor} · {c.editorRole}
                   </span>
                   <span className="text-[13px] leading-[18px] text-ink-3 lg:text-[14px]">
-                    Researched with AI assistance and reviewed by {c.editor} · Reviewed {c.reviewedOn ? dayMonth(c.reviewedOn, true) : ""} · {c.readMinutes} min read
+                    {c.automated
+                      ? `Written with AI from the official page, checked ${c.reviewedOn ? dayMonth(c.reviewedOn, true) : ""}. Confirm every detail there before applying.`
+                      : `Researched with AI assistance and reviewed by ${c.editor} · Reviewed ${c.reviewedOn ? dayMonth(c.reviewedOn, true) : ""}`}{" "}
+                    · {c.readMinutes} min read
                   </span>
                 </>
               ) : (

@@ -14,6 +14,17 @@ const COLUMNS: Array<{ title: string; links: Array<{ label: string; href: string
     ],
   },
   {
+    title: "Find scholarships",
+    links: [
+      { label: "For Nigerian students", href: "/scholarships/for/nigerian-students" },
+      { label: "Undergraduate", href: "/scholarships/for/undergraduate" },
+      { label: "Masters and PhD", href: "/scholarships/for/masters-and-phd" },
+      { label: "Fully funded", href: "/scholarships/for/fully-funded" },
+      { label: "Closing soon", href: "/scholarships/for/closing-soon" },
+      { label: "Guides", href: "/guides" },
+    ],
+  },
+  {
     title: "Company",
     links: [
       { label: "About", href: "/about" },
@@ -48,7 +59,7 @@ export function SiteFooter() {
   return (
     <footer className="bg-surface hairline-t">
       <div className="mx-auto flex max-w-[1440px] flex-col gap-9 px-5 pb-10 pt-12 lg:px-16 lg:pt-14">
-        <div className="grid grid-cols-2 gap-x-6 gap-y-9 md:grid-cols-[1.4fr_1fr_1fr_1fr] md:gap-10">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-9 md:grid-cols-[1.4fr_1fr_1fr_1fr_1fr] md:gap-10">
           <div className="col-span-2 flex flex-col gap-3 md:col-span-1">
             <Link href="/" aria-label="Providia home" className="self-start">
               <Wordmark size={22} markClassName="size-7" />

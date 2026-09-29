@@ -81,7 +81,7 @@ export interface Article {
   editor: string; // placeholder "[Editor name]" until a real person owns it
   editorRole: string; // "Scholarships Editor"
   /** Honest authorship: how the text was produced. */
-  authorship: "researched-with-ai-reviewed" | "human";
+  authorship: "researched-with-ai-reviewed" | "human" | "automated";
   reviewedOn: string; // ISO date
   readMinutes: number;
   whoFor: string[];

@@ -1,5 +1,8 @@
 // Builds src/data/opportunities.ts from content/opportunities/*.json (one reviewed record per file).
-// Usage: node scripts/build-opportunities.mjs [--today YYYY-MM-DD]
+// Usage: node scripts/build-opportunities.mjs [--today YYYY-MM-DD] [--no-db]
+// Also merges listings saved by the automatic collector (Supabase table collected_opportunities) when
+// NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY are set (they are on Vercel, so every
+// deploy picks up new listings). Hand-checked files win over collected rows for the same slug or official page.
 //
 // Rules (Editorial Policy):
 // - every record needs an official URL and at least two sources, or it is skipped;
@@ -32,14 +35,44 @@ const place = (c) => (c && c !== "XX" ? REGION.of(c) : "Online");
 const problems = [];
 const out = [];
 const files = readdirSync(DIR).filter((f) => f.endsWith(".json"));
+const inputs = [];
 for (const f of files) {
-  let r;
   try {
-    r = JSON.parse(readFileSync(join(DIR, f), "utf8"));
+    inputs.push([f, JSON.parse(readFileSync(join(DIR, f), "utf8"))]);
   } catch (e) {
     problems.push(`${f}: invalid JSON (${e.message})`);
-    continue;
   }
+}
+const offKey = (u) => {
+  try {
+    const x = new URL(u);
+    return `${x.hostname.replace(/^www\./, "").toLowerCase()}${x.pathname.replace(/\/+$/, "").toLowerCase()}`;
+  } catch {
+    return String(u).toLowerCase();
+  }
+};
+let collected = 0;
+const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const SB_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+if (SB_URL && SB_KEY && !process.argv.includes("--no-db")) {
+  try {
+    const res = await fetch(`${SB_URL}/rest/v1/collected_opportunities?select=record&status=eq.live&limit=2000`, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` }, signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rows = await res.json();
+    const slugs = new Set(inputs.map(([, r]) => r.slug));
+    const offs = new Set(inputs.map(([, r]) => offKey(r.officialUrl ?? "")));
+    for (const { record } of rows) {
+      if (!record?.slug || slugs.has(record.slug) || offs.has(offKey(record.officialUrl ?? ""))) continue;
+      slugs.add(record.slug);
+      offs.add(offKey(record.officialUrl ?? ""));
+      inputs.push([`db:${record.slug}`, record]);
+      collected++;
+    }
+  } catch (e) {
+    console.log(`collected listings not merged (${e.message}); building from files only`);
+  }
+}
+for (const [f, r] of inputs) {
   const bad = (msg) => problems.push(`${f}: ${msg}`);
   if (r.status === "expired" || r.status === "rejected") continue;
   if (!r.slug || !/^[a-z0-9-]+$/.test(r.slug)) { bad("slug missing or not lowercase-hyphen"); continue; }
@@ -94,9 +127,9 @@ for (const f of files) {
             headline: r.title,
             dek: a.dek,
             kicker: `${place(host)} · ${lv}`,
-            editor: "Providia Editorial",
-            editorRole: "Checked against the official source",
-            authorship: "researched-with-ai-reviewed",
+            editor: r.collected ? "Providia collector" : "Providia Editorial",
+            editorRole: r.collected ? "Checked automatically against the official page" : "Checked against the official source",
+            authorship: r.collected ? "automated" : "researched-with-ai-reviewed",
             reviewedOn: lastVerified,
             readMinutes: Math.max(2, Math.round(words / 200)),
             whoFor: a.whoFor ?? [],
@@ -121,7 +154,7 @@ const file = `import type { Opportunity } from "./types";
 export const OPPORTUNITIES: Opportunity[] = ${JSON.stringify(out, null, 2)};
 `;
 writeFileSync("src/data/opportunities.ts", file);
-console.log(`built ${out.length} live opportunities from ${files.length} files (today ${TODAY})`);
+console.log(`built ${out.length} live opportunities from ${files.length} files + ${collected} collected (today ${TODAY})`);
 if (problems.length) {
   console.log(`problems:\n  ${problems.join("\n  ")}`);
   if (process.argv.includes("--strict")) process.exit(1);

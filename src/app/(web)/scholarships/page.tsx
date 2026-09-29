@@ -9,10 +9,12 @@ import { PublicCard } from "@/components/web/HubList";
 import { BROWSE_COUNTRIES, countrySlug } from "@/components/web/countries";
 import { countryName, getOpportunities, regionFor, type Opportunity } from "@/data";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
+import { TOPICS, cycle } from "@/components/web/topics";
 
 export const metadata: Metadata = {
-  title: "Scholarships",
+  title: `Open scholarships ${cycle()}: Nigeria, Africa and abroad`,
   description: "Every open scholarship on Providia, local first, then Africa, then global. Checked against official pages every day.",
+  alternates: { canonical: "/scholarships" },
 };
 
 const GROUPS = [
@@ -62,6 +64,17 @@ export default async function ScholarshipsHub({ searchParams }: { searchParams: 
             Search
           </Button>
         </form>
+        <nav aria-label="Scholarship lists" className="mt-3">
+          <ul className="flex flex-wrap gap-2">
+            {TOPICS.slice(0, 8).map((t) => (
+              <li key={t.slug}>
+                <Link href={`/scholarships/for/${t.slug}`} className="inline-flex min-h-9 items-center rounded-full bg-surface px-3.5 text-[14px] font-medium text-ink-2 shadow-1 hover:text-ink">
+                  {t.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
       </header>
 
       {open.length === 0 ? (
