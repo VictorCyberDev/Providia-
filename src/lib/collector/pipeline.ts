@@ -1,7 +1,7 @@
 import { OPPORTUNITIES } from "@/data/opportunities";
 import { adminDb } from "./db";
 import { groqJSON, RateLimited } from "./groq";
-import { FEEDS, SKIP_TITLE } from "./sources";
+import { FEEDS, PRIORITY_TITLE, SKIP_TITLE } from "./sources";
 import { feedItems, fetchPage, hostOf, htmlToText, officialKey, outboundLinks, titleKey } from "./web";
 
 /**
@@ -120,8 +120,14 @@ export async function processQueue(budgetMs = 240_000, max = 12): Promise<{ done
   const db = adminDb();
   const done: Record<string, number> = {};
   const count = (k: string) => (done[k] = (done[k] ?? 0) + 1);
-  const { data: queue } = await db.from("collected_posts").select("url, source, title, tries").eq("status", "queued").lt("tries", 3).order("published_at", { ascending: false, nullsFirst: false }).limit(max);
-  if (!queue?.length) return { done };
+  const { data: recent } = await db.from("collected_posts").select("url, source, title, tries").eq("status", "queued").lt("tries", 3).order("published_at", { ascending: false, nullsFirst: false }).limit(80);
+  if (!recent?.length) return { done };
+  // Likely fits first, then the newest; job ads that slipped into the queue are dropped without using AI.
+  const skip = recent.filter((p) => SKIP_TITLE.test(p.title));
+  if (skip.length) await db.from("collected_posts").update({ status: "rejected", reason: "not a student opportunity (title)", processed_at: new Date().toISOString() }).in("url", skip.map((p) => p.url));
+  const rest = recent.filter((p) => !SKIP_TITLE.test(p.title));
+  const queue = [...rest.filter((p) => PRIORITY_TITLE.test(p.title)), ...rest.filter((p) => !PRIORITY_TITLE.test(p.title))].slice(0, max);
+  if (!queue.length) return { done };
   const keys = await existingKeys();
 
   for (const post of queue) {

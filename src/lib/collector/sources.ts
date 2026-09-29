@@ -20,4 +20,7 @@ export const FEEDS: Array<{ source: string; url: string; pages?: number }> = [
 ];
 
 /** Words in a post title that mean it isn't a single opportunity (roundups, news, results, how-tos). */
-export const SKIP_TITLE = /\b(\d+\s+(best|top)|top\s+\d+|list of|how to|tips|result|shortlist|winners?|announced winners|past questions|news|webinar recap|interview questions|sample|essay examples?)\b/i;
+export const SKIP_TITLE = /\b(\d+\s+(best|top)|top\s+\d+|list of|how to|tips|result|shortlist|winners?|announced winners|past questions|news|webinar recap|interview questions|sample|essay examples?|jobs?|vacanc(y|ies)|recruitment|hiring|job openings?|cabin crew|salary)\b/i;
+
+/** Posts whose title mentions these are checked first: they're the most likely to be open to Nigerians. */
+export const PRIORITY_TITLE = /\b(nigeria|nigerians?|africa|africans?|international students?|developing countries|global south|commonwealth|fully funded|undergraduate|masters|phd)\b/i;
