@@ -28,7 +28,7 @@ export const PROVIDERS = {
   hosting: { who: "Vercel Inc.", where: "United States and EU edge locations" },
   database: { who: "Supabase Inc.", where: "European Union (Ireland)" },
   email: { who: "Resend", where: "United States" },
-  ai: { who: "Anthropic PBC (Claude)", where: "United States" },
+  ai: { who: "Groq, Inc. (hosted open models)", where: "United States" },
   payments: { who: "Paystack", where: "Nigeria" },
 };
 

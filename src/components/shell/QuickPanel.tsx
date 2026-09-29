@@ -457,7 +457,7 @@ function Tile({
   );
 }
 
-/** Ask anything: streams a canned sample from services.ai.ask (no model is called in the demo). */
+/** Ask anything: streams an answer from services.ai.ask (Groq, via /api/ai). */
 function AskBox() {
   const [q, setQ] = useState("");
   const [asked, setAsked] = useState<string | null>(null);

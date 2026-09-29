@@ -5,5 +5,5 @@ export const DEMO_EMAIL_CODE = "123456";
 export const APP_NAME = "Providia";
 export const CONSENT_VERSION = "2026-09-demo-1";
 
-/** "Ask" answers questions with an AI model; off until the model key is configured (NEXT_PUBLIC_AI_ENABLED=1). */
+/** AI help (Ask, statement and letter drafts) via Groq on the server; on when NEXT_PUBLIC_AI_ENABLED=1 and GROQ_API_KEY is set. */
 export const AI_ON = process.env.NEXT_PUBLIC_AI_ENABLED === "1";

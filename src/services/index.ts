@@ -4,6 +4,8 @@ import { supabaseAuth } from "./supabase/auth";
 import { demoEmail } from "./demo/email";
 import { demoDb } from "./demo/db";
 import { demoAi } from "./demo/ai";
+import { remoteAi } from "./remote/ai";
+import { AI_ON } from "@/lib/config";
 import { demoStorage } from "./demo/storage";
 import { demoGeo } from "./demo/geo";
 import { demoLetterheads } from "./demo/letterheads";
@@ -19,7 +21,7 @@ export const services: Services = {
   auth: SUPABASE_ON ? supabaseAuth : demoAuth,
   email: demoEmail,
   db: demoDb,
-  ai: demoAi,
+  ai: AI_ON && SUPABASE_ON ? remoteAi : demoAi,
   storage: demoStorage,
   geo: demoGeo,
   letterheads: demoLetterheads,
