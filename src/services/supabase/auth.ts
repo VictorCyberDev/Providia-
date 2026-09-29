@@ -235,7 +235,10 @@ export const supabaseAuth: AuthService = {
 
   async signInWithGoogle() {
     // Redirects to Google; the session is picked up when the browser comes back.
-    await sb().auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${window.location.origin}/onboarding` } });
+    const next = new URL(window.location.href).searchParams.get("next");
+    const back = new URL("/auth/google", window.location.origin);
+    if (next) back.searchParams.set("next", next);
+    await sb().auth.signInWithOAuth({ provider: "google", options: { redirectTo: back.toString() } });
     return new Promise<SessionUser>(() => {});
   },
 
