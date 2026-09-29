@@ -6,8 +6,9 @@ import { supabase } from "@/lib/supabase/client";
 
 /**
  * Real accounts on Supabase Auth.
- * - Email codes: Supabase sends a 6-digit code (the "Magic Link" and "Confirm signup" email templates must
- *   include {{ .Token }}). Codes never go by SMS or WhatsApp.
+ * - Email codes: Supabase sends a 6-digit code once the "Magic Link" and "Confirm signup" templates include
+ *   {{ .Token }} (needs custom SMTP). Until then the email carries a sign-in link back to the same page;
+ *   `watchLinkSignIn` finishes the step when it's tapped. Codes never go by SMS or WhatsApp.
  * - Passwords: the app sends the SHA-256 of the password (the same hash the sign-up flow keeps) and
  *   Supabase stores it with bcrypt. The plain password never leaves the device.
  * - Resend cooldown and wrong-try counts are mirrored locally so the verify screen can show timers;
@@ -97,6 +98,42 @@ const sessionUser = (u: SbUser): SessionUser => {
   return { id: u.id, email: r.email, name: r.fullName, method: r.method };
 };
 
+/** True when this page was opened from the sign-in link in the email (Supabase adds ?code=). */
+export function openedFromEmailLink(): boolean {
+  return !!supabase() && typeof window !== "undefined" && new URL(window.location.href).searchParams.has("code");
+}
+
+/**
+ * Calls `cb` once when `email` becomes signed in through the email link, in this tab (the link opened
+ * here) or another tab of the same browser. Returns an unsubscribe function.
+ */
+export function watchLinkSignIn(email: string, cb: (u: SessionUser) => void): () => void {
+  const c = supabase();
+  if (!c) return () => {};
+  const e = norm(email);
+  let done = false;
+  const fire = (u: SbUser | null | undefined) => {
+    if (done || !u || norm(u.email ?? "") !== e) return;
+    done = true;
+    cb(sessionUser(u));
+  };
+  if (openedFromEmailLink()) {
+    void c.auth.getSession().then(({ data }) => {
+      fire(data.session?.user);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("code");
+      window.history.replaceState(null, "", url.toString());
+    });
+  }
+  const { data } = c.auth.onAuthStateChange((ev, session) => {
+    if (ev === "SIGNED_IN") fire(session?.user);
+  });
+  return () => {
+    done = true;
+    data.subscription.unsubscribe();
+  };
+}
+
 export const supabaseAuth: AuthService = {
   async lookup(email): Promise<AccountMethod> {
     const { data, error } = await sb().rpc("account_method", { p_email: norm(email) });
@@ -141,12 +178,14 @@ export const supabaseAuth: AuthService = {
     }
     const d = getDraft();
     const referral = getState().referral?.referredBy;
+    const here = new URL(window.location.href);
+    here.searchParams.delete("code");
     const { error } = await sb().auth.signInWithOtp({
       email: e,
       options:
         purpose === "signup"
-          ? { shouldCreateUser: true, data: { full_name: d.fullName, ...(referral ? { ref: referral } : {}), country: d.country, level: d.level } }
-          : { shouldCreateUser: false },
+          ? { emailRedirectTo: here.toString(), shouldCreateUser: true, data: { full_name: d.fullName, ...(referral ? { ref: referral } : {}), country: d.country, level: d.level } }
+          : { emailRedirectTo: here.toString(), shouldCreateUser: false },
     });
     if (error) {
       const wait = Number(error.message.match(/after (\d+) seconds/)?.[1] ?? 0);

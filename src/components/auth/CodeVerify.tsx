@@ -9,6 +9,7 @@ import { DEMO_EMAIL_CODE, DEMO_MODE } from "@/lib/config";
 import { haptic } from "@/lib/haptics";
 import { services } from "@/services";
 import { demoAuthTools } from "@/services/demo/auth";
+import { openedFromEmailLink, watchLinkSignIn } from "@/services/supabase/auth";
 import type { CodePurpose, CodeState, SessionUser } from "@/services/types";
 import { AuthPage, DemoHint, OrDivider } from "./AuthPage";
 import { CodeEmailPreview } from "./CodeEmailPreview";
@@ -113,9 +114,31 @@ export function CodeVerify({
     [email, purpose],
   );
 
+  // Tapping the sign-in link in the email finishes this step too (same browser, this tab or another).
+  const verifiedRef = useRef(false);
+  useEffect(() => {
+    if (!email) return;
+    return watchLinkSignIn(email, (u) => {
+      if (verifiedRef.current) return;
+      verifiedRef.current = true;
+      haptic("success");
+      onVerified({ ...u, name: u.name || name });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [email]);
+
   // First visit: reuse a live code for this email instead of burning quota on a reload.
   useEffect(() => {
     if (!email) return;
+    if (openedFromEmailLink()) {
+      // Opened from the email link: the session is being picked up, so don't send another email.
+      const existing = services.auth.codeState(email);
+      const t = setTimeout(() => {
+        if (existing) setSt(existing);
+        setView("entry");
+      }, 0);
+      return () => clearTimeout(t);
+    }
     // Deferred so a StrictMode double-run cancels the first call instead of sending two codes.
     const existing = services.auth.codeState(email);
     const t = setTimeout(() => {
@@ -157,6 +180,8 @@ export function CodeVerify({
     const r = await services.auth.verifyEmailCode(email, v);
     setBusy(false);
     if (r.ok) {
+      if (verifiedRef.current) return;
+      verifiedRef.current = true;
       haptic("success");
       onVerified({ ...r.user, name: r.user.name || name });
       return;
@@ -432,7 +457,7 @@ export function CodeVerify({
       subtitle={
         intro ?? (
           <>
-            We sent a 6-digit code to <b className="text-ink">{masked}</b>.{" "}
+            We sent an email to <b className="text-ink">{masked}</b>. Enter the 6-digit code from it, or tap the link in it on this device.{" "}
             <Link href={editHref} className="font-semibold text-accent-soft-ink underline-offset-2 hover:underline">
               Wrong email? Edit
             </Link>
