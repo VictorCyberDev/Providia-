@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
  *   x-vercel-ip-country header into a first-party cookie. The IP address is
  *   never read, stored or logged. Locally the header is absent and the UI
  *   falls back to a manual country selector.
- * - noindex on every response (demo build uses fictional listings).
+ * - noindex on private areas (the app, admin, sign-up flow and invite links).
  */
 export function proxy(request: NextRequest) {
   const res = NextResponse.next();
@@ -14,7 +14,7 @@ export function proxy(request: NextRequest) {
   if (country && /^[A-Z]{2}$/.test(country) && request.cookies.get("pv_country")?.value !== country) {
     res.cookies.set("pv_country", country, { path: "/", sameSite: "lax", secure: true, maxAge: 60 * 60 * 24 });
   }
-  res.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+  if (/^\/(app|admin|api|join|onboarding|verify|signup|login)(\/|$)/.test(request.nextUrl.pathname)) res.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
   return res;
 }
 

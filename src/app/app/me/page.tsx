@@ -5,7 +5,6 @@ import {
   Bell,
   Calculator,
   Cookie,
-  FlaskConical,
   Gift,
   Gem,
   Hand,
@@ -101,7 +100,6 @@ export default function MePage() {
               <ListRow icon={<LifeBuoy {...I} />} title="Help & support" href="/app/help" />
               <ListRow icon={<Sparkles {...I} />} title="What’s new" subtitle="v1.4 · Check this scholarship" href="/app/whats-new" />
               <ListRow icon={<Cookie {...I} />} title="Cookie settings" subtitle="This device only" onClick={() => openCookieSettings(router.push)} />
-              <ListRow icon={<FlaskConical {...I} />} title="Demo tools" subtitle="Reset or switch the sample data" href="/demo" />
             </Group>
           </div>
         </div>

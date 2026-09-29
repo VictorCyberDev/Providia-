@@ -113,7 +113,7 @@ function ManagePlan() {
             <div className="min-w-0 flex-1">
               <p className="text-[17px] font-semibold text-ink">Providia Plus · {PLUS.label}/month</p>
               <p className="text-sm text-ink-3">
-                {plan.cancelAt ? `Ends ${renew} · you won’t be charged again` : `Renews ${renew} · ${lastMethod}`}
+                {!plan.receipts.length ? `Free through invites · until ${renew}` : plan.cancelAt ? `Ends ${renew} · you won’t be charged again` : `Renews ${renew} · ${lastMethod}`}
               </p>
             </div>
           </div>
@@ -137,14 +137,16 @@ function ManagePlan() {
         </section>
 
         <Group>
-          <ListRow icon={<CreditCard {...I} />} title="Change payment method" subtitle={lastMethod} onClick={() => setSheet("method")} />
-          <ListRow
-            icon={<ReceiptText {...I} />}
-            title="Receipts"
-            subtitle={`${plan.receipts.length} receipt${plan.receipts.length === 1 ? "" : "s"}`}
-            onClick={() => setSheet("receipts")}
-          />
-          {!plan.cancelAt && <ListRow icon={<XCircle {...I} />} title="Cancel plan" subtitle="One screen. Nothing is deleted." href="/app/plan/cancel" />}
+          {plan.receipts.length > 0 && <ListRow icon={<CreditCard {...I} />} title="Change payment method" subtitle={lastMethod} onClick={() => setSheet("method")} />}
+          {plan.receipts.length > 0 && (
+            <ListRow
+              icon={<ReceiptText {...I} />}
+              title="Receipts"
+              subtitle={`${plan.receipts.length} receipt${plan.receipts.length === 1 ? "" : "s"}`}
+              onClick={() => setSheet("receipts")}
+            />
+          )}
+          {!plan.cancelAt && plan.receipts.length > 0 && <ListRow icon={<XCircle {...I} />} title="Cancel plan" subtitle="One screen. Nothing is deleted." href="/app/plan/cancel" />}
         </Group>
 
         <p className="px-1 text-[13px] leading-5 text-ink-3">
@@ -163,7 +165,7 @@ function ManagePlan() {
                     ...s,
                     plan: { ...s.plan, receipts: s.plan.receipts.length ? [{ ...s.plan.receipts[0]!, method: m.receipt }, ...s.plan.receipts.slice(1)] : s.plan.receipts },
                   }));
-                  toast(`Payment method: ${m.receipt} (simulated)`);
+                  toast(`Payment method: ${m.receipt}`);
                   setSheet(null);
                 }}
                 className="flex w-full items-center gap-3 rounded-[18px] border-[1.5px] border-line bg-surface p-4 text-left hover:border-line-strong"

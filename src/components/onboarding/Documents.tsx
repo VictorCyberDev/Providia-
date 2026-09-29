@@ -3,7 +3,6 @@ import { PROVIDERS } from "@/lib/company";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Camera, CheckCircle2, FileText, Image as ImageIcon, Loader2, Lock, Plus, ScanLine, ShieldCheck, Trash2 } from "lucide-react";
 import { AuthPage, CheckRow, DemoHint } from "@/components/auth/AuthPage";
-import { simulateGuardianApproval } from "@/components/auth/screens/Guardian";
 import { GradePickerSheet } from "@/components/cgpa/GradePicker";
 import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toast";
@@ -14,7 +13,7 @@ import { DEMO_MODE } from "@/lib/config";
 import { haptic } from "@/lib/haptics";
 import { actions, setState, uid, useStore, type State } from "@/lib/store";
 import { services } from "@/services";
-import { compressImage, defaultManualSubjects, kb, simulatedRead, type ReadGrade } from "./helpers";
+import { compressImage, defaultManualSubjects, kb, type ReadGrade } from "./helpers";
 
 export interface Frame {
   back: () => void;
@@ -158,13 +157,6 @@ export function MinorLock() {
         <Lock aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.9} />
         Document uploads unlock once your parent or guardian approves your account. You can type your grades now instead.
       </p>
-      {DEMO_MODE && (
-        <DemoHint>
-          <button type="button" onClick={simulateGuardianApproval} className="font-semibold underline underline-offset-2" data-testid="simulate-guardian">
-            Demo: simulate guardian approval
-          </button>
-        </DemoHint>
-      )}
     </div>
   );
 }
@@ -233,7 +225,6 @@ export function GradesStep({ step, frame, onSave, onFinishLater, countryName }: 
             </li>
           ))}
         </ul>
-        <p className="text-[13px] text-ink-3">Simulated read — the demo build doesn’t run text recognition on your file.</p>
         <PrivacyFootnote />
         {picker}
       </AuthPage>
@@ -361,8 +352,9 @@ export function GradesStep({ step, frame, onSave, onFinishLater, countryName }: 
             }}
             onStored={(r) => {
               setPreview({ url: r.url, pdf: r.pdf });
-              setRows(simulatedRead(step));
-              setSub(r.pdf ? "confirm" : "scan");
+              // We don't read grades from the file: the student types them next to their upload.
+              setRows(defaultManualSubjects(step));
+              setSub("manual");
             }}
           />
         </>

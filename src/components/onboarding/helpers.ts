@@ -46,23 +46,7 @@ export interface ReadGrade {
   custom?: boolean;
 }
 
-/** Simulated OCR result (demo build — nothing is actually read from the image). */
-export function simulatedRead(step: PlanStep): ReadGrade[] {
-  const scale = step.gradeScale ?? [];
-  if (step.id === "waec" || step.id === "wassce")
-    return [
-      { subject: "English Language", grade: "B2" },
-      { subject: "Mathematics", grade: "A1" },
-      { subject: "Physics", grade: "A1" },
-      { subject: "Chemistry", grade: "B3", unsure: true },
-      { subject: "Biology", grade: "B2" },
-      { subject: "Further Maths", grade: "A1" },
-    ];
-  const pick = (i: number) => scale[Math.min(i, scale.length - 1)] ?? "";
-  const subjects = step.id === "kcse" ? ["English", "Kiswahili", "Mathematics", "Chemistry", "Physics", "Biology"] : ["Mathematics", "Physics", "Chemistry"];
-  return subjects.map((s, i) => ({ subject: s, grade: pick([0, 2, 1, 3, 1, 0][i] ?? 1), unsure: i === 3 }));
-}
-
+/** Starting rows for typing grades in by hand, after the certificate is uploaded. */
 export function defaultManualSubjects(step: PlanStep): ReadGrade[] {
   if (step.id === "waec" || step.id === "wassce") return ["English Language", "Mathematics", "Physics", "Chemistry", "Biology"].map((s) => ({ subject: s, grade: "" }));
   if (step.id === "kcse") return ["English", "Kiswahili", "Mathematics"].map((s) => ({ subject: s, grade: "" }));

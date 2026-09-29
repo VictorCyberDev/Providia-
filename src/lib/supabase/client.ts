@@ -25,3 +25,11 @@ export async function fetchReferralProgress(): Promise<{ confirmed: number; stag
   const { data, error } = await sb.rpc("my_referral_progress");
   return error ? null : (data as { confirmed: number; stage: number; rewarded: boolean });
 }
+
+/** Send a message to the Providia team (support, privacy complaint, report). Returns false if it couldn't be sent. */
+export async function sendToInbox(kind: "support" | "privacy-complaint" | "scam-report" | "listing-report", body: string, extra: { reference?: string; email?: string } = {}): Promise<boolean> {
+  const sb = supabase();
+  if (!sb) return false;
+  const { error } = await sb.from("inbox").insert({ kind, body: body.slice(0, 5000), reference: extra.reference ?? null, email: extra.email ?? null });
+  return !error;
+}

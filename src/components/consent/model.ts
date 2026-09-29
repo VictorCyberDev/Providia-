@@ -27,7 +27,7 @@ export function choicesOf(c: CookieConsent | null): Choices {
   return { analytics: c.analytics, personalisation: c.personalisation, advertising: c.advertising, marketing: c.marketing };
 }
 
-/* ---------- IAB TCF v2.2 simulation (EEA/UK/CH). No real CMP is loaded. ---------- */
+/* ---------- Partners & purposes (EEA/UK/CH). ---------- */
 
 export const TCF_PARTNER_COUNT = 142;
 

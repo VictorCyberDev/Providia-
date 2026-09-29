@@ -1,4 +1,5 @@
 "use client";
+import { AI_ON } from "@/lib/config";
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { animate, motion, useDragControls, useMotionValue, useTransform, type PanInfo } from "framer-motion";
@@ -286,7 +287,7 @@ function PanelBody({ onNavigate }: { onNavigate: () => void }) {
 
   return (
     <div className="flex flex-col gap-3 pb-1">
-      <AskBox />
+      {AI_ON && <AskBox />}
 
       <div className="grid grid-cols-4 gap-2">
         <Tile href="/app/routines" onNavigate={onNavigate} on={onRoutines.length > 0} icon={<Workflow />} label="Routines" state={onRoutines.length ? `${onRoutines.length} on` : "Off"} />

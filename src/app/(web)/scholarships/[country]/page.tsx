@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: { params: Promise<{ country: 
   if (!code) return { title: "Scholarships" };
   return {
     title: `Scholarships in ${countryInName(code)}`,
-    description: `Open scholarships in ${countryInName(code)}, checked against official sources, and what ${demonym(code)} applicants usually need. Sample data.`,
+    description: `Open scholarships in ${countryInName(code)}, checked against official sources, and what ${demonym(code)} applicants usually need.`,
     alternates: { canonical: `/scholarships/${country}` },
   };
 }
@@ -55,7 +55,7 @@ export default async function CountryHub({ params }: { params: Promise<{ country
         </p>
         <p className="max-w-[680px] text-[17px] leading-[26px] text-ink-2">
           Every listing below links to its official source and shows when we last checked it. Local awards come first; open ones from abroad that accept applicants from{" "}
-          {countryInName(code)} follow. All listings in this demo are fictional samples.
+          {countryInName(code)} follow.
         </p>
       </header>
 

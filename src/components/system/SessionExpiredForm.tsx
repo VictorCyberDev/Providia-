@@ -6,8 +6,7 @@ import { Button, IconButton } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { toast } from "@/components/ui/Toast";
 import { services } from "@/services";
-import { lastAccount, SAMPLE_PASSWORD } from "@/services/demo/auth";
-import { DEMO_MODE } from "@/lib/config";
+import { lastAccount } from "@/services/supabase/auth";
 import { getState, setState, uid } from "@/lib/store";
 
 const FALLBACK = { email: "chidera.nwosu@example.com", name: "Chidera Nwosu" };
@@ -82,7 +81,6 @@ export function SessionExpiredForm({ next }: { next?: string }) {
         value={pw}
         onChange={(e) => setPw(e.target.value)}
         error={error}
-        hint={DEMO_MODE ? `Demo: the sample account’s password is ${SAMPLE_PASSWORD}` : undefined}
         trailing={
           <IconButton label={show ? "Hide password" : "Show password"} onClick={() => setShow((v) => !v)}>
             {show ? <EyeOff className="size-5" strokeWidth={1.8} /> : <Eye className="size-5" strokeWidth={1.8} />}

@@ -24,7 +24,7 @@ export function useSessionOnce(key: string): boolean {
   return first;
 }
 
-/** Shows a skeleton for `ms` the first time a view opens this session (simulated fetch in demo mode). */
+/** Shows a skeleton for `ms` the first time a view opens this session. */
 export function useFirstLoad(key: string, ms = 450): boolean {
   const first = useSessionOnce(`load:${key}`);
   const [loading, setLoading] = useState(first);

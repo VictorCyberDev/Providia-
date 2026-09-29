@@ -48,7 +48,7 @@ function Panel() {
       <PreferenceList value={draft} onChange={setDraft} />
       {region === "tcf" && (
         <button type="button" onClick={() => setPartners(true)} className="text-[15px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">
-          Partners & purposes (IAB TCF, demo simulation)
+          Partners & purposes
         </button>
       )}
       <div className="sticky bottom-0 -mx-5 grid grid-cols-2 gap-2 px-5 pb-[max(16px,env(safe-area-inset-bottom))] pt-3 glass hairline-t sm:static sm:mx-0 sm:bg-transparent sm:px-0 sm:shadow-none sm:[backdrop-filter:none]">

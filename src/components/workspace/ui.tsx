@@ -109,14 +109,14 @@ export function Cue({ tone = "warning", icon, children, className }: { tone?: "w
   );
 }
 
-/** Small "AI suggestion · sample" label required on every AI output in demo mode. */
+/** Small label on every generated draft: it's a starting point the student reviews and edits. */
 export function AiLabel({ className }: { className?: string }) {
   return (
     <span className={cn("inline-flex h-6 items-center gap-1.5 rounded-full bg-info-soft px-2.5 text-[12px] font-semibold text-info", className)}>
       <svg aria-hidden viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
         <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
       </svg>
-      AI suggestion · sample
+      Drafted for you · review it
     </span>
   );
 }

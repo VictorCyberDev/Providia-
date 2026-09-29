@@ -1,4 +1,5 @@
 "use client";
+import { AI_ON } from "@/lib/config";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -112,7 +113,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Ask: compact, right thumb zone. Tucks away while scrolling down (so it never
           covers content or primary buttons), returns on scroll up. Drawer curve, transform only.
           Phones show it on Home and Explore only; elsewhere Ask is one pull-down away (Quick Panel). */}
-      <button
+      {AI_ON && <button
         type="button"
         aria-label="Ask a question"
         onClick={() => {
@@ -125,7 +126,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         <MessageCircleQuestion aria-hidden className="size-[22px] text-accent lg:size-5" strokeWidth={1.9} />
         <span className="hidden lg:inline">Ask</span>
-      </button>
+      </button>}
 
       {/* Mobile tab bar */}
       <nav aria-label="Primary" className="glass fixed inset-x-0 bottom-0 z-40 pb-safe hairline-t lg:hidden">

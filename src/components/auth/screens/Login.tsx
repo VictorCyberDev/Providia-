@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/Button";
 import { haptic } from "@/lib/haptics";
 import { getState, useStore, type State } from "@/lib/store";
 import { services } from "@/services";
-import { lastAccount } from "@/services/demo/auth";
+import { lastAccount } from "@/services/supabase/auth";
 import { AuthPage, OrDivider } from "../AuthPage";
 import { EmailField } from "../Fields";
-import { GoogleButton, GoogleChooser, GoogleG } from "../Google";
+import { GOOGLE_ON, GoogleButton, GoogleChooser, GoogleG } from "../Google";
 import { safeNext, signInAccount } from "../session";
 import { setDraft } from "../signupDraft";
 import { emailSchema, firstName } from "../validation";
@@ -37,7 +37,8 @@ export function Login() {
     if (getState().user) router.replace(safeNext(next));
   }, [next, router]);
 
-  const showPasskey = !usePassword && (params.get("passkey") === "1" || (passkeyOn && !!last));
+  // Passkeys need server-side WebAuthn; until then everyone signs in with their password or an email code.
+  const showPasskey = false && !usePassword && passkeyOn;
 
   async function submit() {
     const p = emailSchema.safeParse(email);
@@ -72,7 +73,7 @@ export function Login() {
   async function unlock() {
     setBusy(true);
     await new Promise((r) => setTimeout(r, 1100));
-    const rec = last ? await services.auth.account(last.email) : await services.auth.account("chidera.nwosu@example.com");
+    const rec = last ? await services.auth.account(last.email) : null;
     if (rec) {
       signInAccount(rec);
       haptic("success");
@@ -107,7 +108,6 @@ export function Login() {
           <div className="space-y-2.5">
             <h1 className="text-[30px] font-[720] leading-[35px] tracking-[-0.03em] text-ink">Welcome back, {name}</h1>
             <p className="text-base leading-[23px] text-ink-3">Unlock with your fingerprint or face.</p>
-            <p className="text-[13px] text-ink-3">Simulated in the demo build. Nothing is read from your device.</p>
           </div>
         </div>
       </AuthPage>
@@ -135,7 +135,7 @@ export function Login() {
           </>
         }
       >
-        <p className="text-[13px] text-ink-3">Simulated Google sign-in — no Google account is contacted in the demo build.</p>
+        <p className="text-[13px] text-ink-3">You’ll continue on Google’s own sign-in page.</p>
       </AuthPage>
     );
 
@@ -155,16 +155,11 @@ export function Login() {
               Create an account
             </Link>
           </p>
-          <p className="text-center text-[13px] leading-[18px]">
-            <Link href="/demo?seed=chidera&go=/app" className="text-ink-3 underline underline-offset-2 hover:text-ink">
-              Demo: explore as Chidera (sample)
-            </Link>
-          </p>
         </>
       }
     >
       <GoogleButton onClick={() => setChooser(true)} />
-      <OrDivider />
+      {GOOGLE_ON && <OrDivider />}
       <form
         noValidate
         className="flex flex-col gap-3"

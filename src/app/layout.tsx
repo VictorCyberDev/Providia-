@@ -3,7 +3,6 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import { ThemeScript } from "@/components/shell/ThemeScript";
 import { PrefsSync } from "@/components/shell/PrefsSync";
-import { DemoRibbon } from "@/components/shell/DemoRibbon";
 import { SWRegister } from "@/components/shell/SWRegister";
 import { Toaster } from "@/components/ui/Toast";
 import { ConsentBanner } from "@/components/consent/ConsentBanner";
@@ -14,10 +13,9 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "sw
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: { default: "Providia — find scholarships you can actually win", template: "%s · Providia" },
-  description: "Providia helps students find, check and apply for scholarships — with scam protection and honest AI help. Demo build with sample data.",
+  description: "Providia helps students find, check and apply for scholarships, fellowships and grants, with every listing checked against its official page.",
   applicationName: "Providia",
-  // Demo build: fictional scholarships must never be indexed.
-  robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
+  robots: { index: true, follow: true },
   appleWebApp: { capable: true, title: "Providia", statusBarStyle: "default" },
   formatDetection: { telephone: false },
   icons: {
@@ -46,7 +44,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <a href="#main" className="sr-only z-[200] rounded-md bg-ink px-4 py-3 text-ink-inverse focus:not-sr-only focus:fixed focus:left-3 focus:top-3">
           Skip to content
         </a>
-        <DemoRibbon />
         {children}
         <ConsentBanner />
         <Toaster />

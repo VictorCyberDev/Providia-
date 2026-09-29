@@ -23,7 +23,7 @@ function buildExport(scope: Scope) {
     format: "providia-export/1",
     exportedAt: new Date().toISOString(),
     scope: scope === "all" ? "everything" : "profile-and-applications",
-    note: "Demo export built from this browser. All records are sample data.",
+    note: "Export of the data Providia keeps for you on this device.",
     account: s.user ? { ...account, passwordSet: Boolean(passwordHash) } : null,
     profile: s.profile,
     savedOpportunities: s.saved,
@@ -179,12 +179,11 @@ export default function DownloadPage() {
             </div>
           ) : (
             <Note icon={<Info />}>
-              We’ll prepare it and notify you in the app. In the live service the link works for 48 hours, and only after you log in. In this demo the file is built from
-              this browser, so nothing is uploaded.
+              We’ll build the file on this device and download it. Nothing is uploaded.
             </Note>
           )}
 
-          {!online && <Note tone="warning">You’re offline. This demo export still works, because your data is already on this device.</Note>}
+          {!online && <Note tone="warning">You’re offline. The export still works, because your data is on this device.</Note>}
 
           <Button block loading={phase === "preparing"} onClick={prepare}>
             {phase === "preparing" ? "Preparing…" : "Prepare download"}

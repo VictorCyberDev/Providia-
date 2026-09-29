@@ -3,11 +3,11 @@ import { cn } from "@/lib/cn";
 import { useHydrated, useStore, type State } from "@/lib/store";
 
 const selUser = (s: State) => s.user;
+const ADS_ON = process.env.NEXT_PUBLIC_ADS_ENABLED === "1";
 
 /**
- * Reserved, labelled ad placeholder (SiteStructure "Ad rules"). NO ad code is ever
- * loaded in the demo build — this only reserves the height so a future slot causes
- * no layout shift (CLS 0).
+ * Labelled ad slot (SiteStructure "Ad rules"). Off until an ad network is connected
+ * (NEXT_PUBLIC_ADS_ENABLED=1); then it reserves the height so the ad causes no layout shift.
  *
  * Rules for callers: public article / hub / category pages only; never in /app,
  * sign-up, consent flows or forms; never next to Warning listings or scam content;
@@ -19,7 +19,8 @@ const selUser = (s: State) => s.user;
 export function AdSlot({ height, label = "Advertisement", className }: { height: number; label?: string; className?: string }) {
   const hydrated = useHydrated();
   const user = useStore(selUser);
-  if (hydrated && user) return null;
+  // No ad network is connected yet, so nothing (not even an empty box) is shown until ads are switched on.
+  if (!ADS_ON || (hydrated && user)) return null;
   return (
     <aside
       aria-label={label}

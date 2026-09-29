@@ -3,14 +3,12 @@
  * Session helpers shared by the sign-up, login and Google paths.
  * Demo mode: one person per browser. Everything stays in localStorage.
  */
-import { chideraState } from "@/lib/demoSeed";
 import { actions, defaultProfile, defaultState, getState, POLICY, replaceState, setState, uid, type State, type User } from "@/lib/store";
 import { services } from "@/services";
 import type { AccountRecord } from "@/services/types";
 import type { SignupDraft } from "./signupDraft";
 
 const OWNER = "pv:auth:owner";
-const SAMPLE_EMAIL = "chidera.nwosu@example.com";
 
 function owner(): string | null {
   try {
@@ -39,7 +37,7 @@ export function safeNext(next: string | null | undefined, fallback = "/app"): st
   return next && next.startsWith("/") && !next.startsWith("//") ? next : fallback;
 }
 
-/** Log in to an existing (demo) account. */
+/** Log in to an existing account on this device. */
 export function signInAccount(rec: AccountRecord, opts: { staySignedIn?: boolean; method?: "email" | "google" } = {}) {
   const s = getState();
   const user: User = {
@@ -54,10 +52,7 @@ export function signInAccount(rec: AccountRecord, opts: { staySignedIn?: boolean
     staySignedIn: opts.staySignedIn ?? true,
   };
   const previousOwner = s.user?.email ?? owner();
-  if (rec.email === SAMPLE_EMAIL && previousOwner !== SAMPLE_EMAIL) {
-    // The sample persona: load her fictional profile, applications and vault.
-    replaceState({ ...chideraState({ settings: s.settings, cookieConsent: s.cookieConsent, admin: s.admin }), user });
-  } else if (previousOwner && previousOwner !== rec.email) {
+  if (previousOwner && previousOwner !== rec.email) {
     replaceState({ ...freshFor(s), user });
   } else {
     setState((x) => ({ ...x, user }));

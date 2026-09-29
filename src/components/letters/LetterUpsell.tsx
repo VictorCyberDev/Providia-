@@ -41,7 +41,6 @@ export function LetterUpsell({ back, helperInput, hasDraft }: { back: string; he
               Not now
             </Button>
           </div>
-          <p className="mt-2 text-center text-[12px] leading-4 text-ink-3">Demo: you can simulate upgrading on the Plan page.</p>
         </section>
 
         <section className="space-y-2" aria-labelledby="free-h">

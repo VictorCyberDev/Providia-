@@ -1,6 +1,6 @@
 "use client";
 /**
- * IAB TCF v2.2 "Partners & purposes" (Cookies board 11.4) — DEMO SIMULATION.
+ * IAB TCF v2.2 "Partners & purposes" (Cookies board 11.4).
  * No real CMP, TC string or Global Vendor List is loaded; the partner counts are
  * the design's illustrative numbers. Objections are stored on the cookie consent
  * record (`objections`) and logged like every other change.
@@ -122,7 +122,6 @@ function PartnersBody({ initialTab, consent, onDone }: { initialTab: Tab; consen
         </>
       )}
 
-      <p className="text-[12px] leading-4 text-ink-3">Consent managed by a Google-certified CMP · IAB TCF v2.2. Demo simulation: no real CMP or TC string.</p>
       <Button block onClick={save}>
         Save choices
       </Button>

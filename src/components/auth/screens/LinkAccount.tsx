@@ -5,8 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { haptic } from "@/lib/haptics";
 import { services } from "@/services";
 import type { AccountRecord } from "@/services/types";
-import { SAMPLE_PASSWORD } from "@/services/demo/auth";
-import { AuthPage, DemoHint } from "../AuthPage";
+import { AuthPage } from "../AuthPage";
 import { PasswordField } from "../Fields";
 import { GoogleChooser } from "../Google";
 import { safeNext, signInAccount } from "../session";
@@ -106,11 +105,6 @@ export function LinkAccount() {
       >
         <PasswordField label="Providia password" autoComplete="current-password" value={pw} onChange={(v) => { setPw(v); setErr(null); }} error={err} />
       </form>
-      {acc.sample && (
-        <DemoHint>
-          Sample account password: <b className="font-semibold">{SAMPLE_PASSWORD}</b>
-        </DemoHint>
-      )}
       <GoogleChooser open={chooser} onClose={() => setChooser(false)} next={next} />
     </AuthPage>
   );

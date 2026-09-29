@@ -369,8 +369,8 @@ function Interview({
             />
             <button
               type="button"
-              aria-label="Hold to talk (not available in this demo)"
-              onPointerDown={() => toast("Voice input isn’t available in this demo. Type your answer instead.", { tone: "info" })}
+              aria-label="Hold to talk (coming soon)"
+              onPointerDown={() => toast("Voice input is coming soon. Type your answer for now.", { tone: "info" })}
               className="grid size-11 shrink-0 place-items-center rounded-full text-ink-2 hover:bg-surface-2"
             >
               <Mic aria-hidden className="size-5" strokeWidth={1.8} />

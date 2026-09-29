@@ -1,7 +1,7 @@
 /**
  * Pure derivations for Home, Explore, Quick Panel and the article page.
  * Everything is computed from the local store: no network, no server.
- * All deadline maths uses the demo "today" (DEMO_TODAY, 24 Sep 2026).
+ * All deadline maths uses today’s date (DEMO_TODAY, set when the page loads).
  */
 import { docLabel, getOpportunities, getOpportunity, isWarning, matchScore, regionFor, type MatchProfile, type Opportunity } from "@/data";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";

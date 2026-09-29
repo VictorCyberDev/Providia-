@@ -120,23 +120,6 @@ export default function SecurityPage() {
         </Group>
 
         <Group title="Sign-in">
-          <SwitchRow
-            icon={<Fingerprint {...I} />}
-            label="Passkeys & biometrics"
-            description={sec.passkey ? "On for this device" : "Log in with your fingerprint or face instead of a password"}
-            checked={sec.passkey}
-            onChange={(v) => {
-              patchSec({ passkey: v });
-              toast(v ? "Passkey saved for this device (simulated)" : "Passkey removed from this device");
-            }}
-          />
-          <SwitchRow
-            icon={<LockKeyhole {...I} />}
-            label="App lock"
-            description="Ask for fingerprint after 5 min away"
-            checked={sec.appLock}
-            onChange={(v) => patchSec({ appLock: v })}
-          />
           <ListRow icon={<Mail {...I} />} title="Change email" subtitle={user?.email} onClick={() => setSheet("email")} />
           <ListRow
             icon={<KeyRound {...I} />}

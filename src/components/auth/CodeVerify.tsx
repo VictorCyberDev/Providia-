@@ -13,7 +13,7 @@ import type { CodePurpose, CodeState, SessionUser } from "@/services/types";
 import { AuthPage, DemoHint, OrDivider } from "./AuthPage";
 import { CodeEmailPreview } from "./CodeEmailPreview";
 import { CodeInput, type CodeInputHandle } from "./CodeInput";
-import { GoogleButton, GoogleChooser } from "./Google";
+import { GOOGLE_ON, GoogleButton, GoogleChooser } from "./Google";
 import { maskEmail } from "./validation";
 
 type View = "sending" | "entry" | "slow" | "queued" | "capped" | "expired" | "paused" | "help" | "error";
@@ -245,7 +245,7 @@ export function CodeVerify({
             )}
             <GoogleButton label="Continue with Google" onClick={() => setGoogle(true)} />
             <GoogleChooser open={google} onClose={() => setGoogle(false)} next={next} />
-            <OrDivider />
+            {GOOGLE_ON && <OrDivider />}
             {notify ? (
               <p role="status" className="flex items-center justify-center gap-2 text-center text-[15px] font-semibold text-accent-soft-ink">
                 <BellRing aria-hidden className="size-4" /> We’ll let you know here.

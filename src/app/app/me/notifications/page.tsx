@@ -91,7 +91,7 @@ export default function NotificationSettingsPage() {
         {n.push && (
           <Note icon={<BellRing />}>
             <p>
-              In this demo, alerts appear inside the app. Real web push delivery to your lock screen arrives in Phase 2. Nothing is sent from here yet.
+              Alerts appear inside the app. Lock-screen notifications are coming soon.
             </p>
             <Button size="sm" variant="secondary" className="mt-2.5" onClick={testNote}>
               Test notification

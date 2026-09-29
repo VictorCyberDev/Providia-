@@ -128,7 +128,7 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
                 value={d.university}
                 onChange={(e) => (set({ university: e.target.value, letterheadId: undefined }), setFocused(true))}
                 onFocus={() => setFocused(true)}
-                placeholder={d.inUniversity ? "Start typing, e.g. Sample State" : "e.g. Sample Secondary School"}
+                placeholder={d.inUniversity ? "Start typing, e.g. University of Lagos or UNILAG" : "e.g. your school or organisation"}
                 autoComplete="off"
                 role="combobox"
                 aria-expanded={focused && matches.length > 0}
@@ -183,7 +183,7 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
               label="Its address (optional)"
               value={d.universityAddress}
               onChange={(e) => set({ universityAddress: e.target.value })}
-              placeholder={"e.g. PMB 1234\nSample City, Sample State"}
+              placeholder={"e.g. P.M.B. 1234\nTown, State"}
               hint="One line per row."
               className="min-h-24"
             />
@@ -204,7 +204,7 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
             label="Their address (optional)"
             value={d.recipientAddress}
             onChange={(e) => set({ recipientAddress: e.target.value })}
-            placeholder={"e.g. 12 Sample Road\nSample City"}
+            placeholder={"e.g. The Selection Committee\nStreet, City"}
             hint="It’s usually on the official scholarship page."
             className="min-h-24"
           />

@@ -1,3 +1,4 @@
+import { OPPORTUNITIES } from "../src/data/opportunities";
 import { expect, test } from "@playwright/test";
 import { readStore, seed } from "./helpers";
 
@@ -31,16 +32,6 @@ test.describe("system pages", () => {
     await expect(page.getByText(/Your \d+ saved scholarships? and drafts are still here/)).toBeVisible();
     await expect(page.getByRole("link", { name: "Open saved scholarships" })).toBeVisible();
     await context.setOffline(false);
-  });
-
-  test("500 page appears when a route throws, and Try again recovers", async ({ page }) => {
-    await page.goto("/demo-500");
-    await page.getByRole("button", { name: "Simulate a server error" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "Something went wrong on our side" })).toBeVisible();
-    await expect(page.getByText("It’s not you. Your work is saved.")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Check status" })).toHaveAttribute("href", "/status");
-    await page.getByRole("button", { name: "Try again" }).click();
-    await expect(page.getByRole("button", { name: "Simulate a server error" })).toBeVisible();
   });
 
   for (const [path, heading] of [
@@ -81,13 +72,17 @@ test.describe("platform", () => {
     for (const i of icons) expect((await request.get(i.src)).ok(), `icon ${i.src}`).toBeTruthy();
   });
 
-  test("robots.txt disallows all and pages carry noindex", async ({ request, page }) => {
+  test("public pages are indexable; the app is not", async ({ request, page }) => {
     const robots = await (await request.get("/robots.txt")).text();
     expect(robots).toMatch(/User-Agent:\s*\*/i);
-    expect(robots).toMatch(/Disallow:\s*\/\s*$/im);
+    expect(robots).toMatch(/Allow:\s*\/\s*$/im);
+    expect(robots).toMatch(/Disallow:\s*\/app/im);
+    expect(robots).toMatch(/Sitemap:/i);
     await page.goto("/");
-    const content = await page.locator('meta[name="robots"]').first().getAttribute("content");
-    expect(content).toMatch(/noindex/);
+    const content = (await page.locator('meta[name="robots"]').first().getAttribute("content")) ?? "";
+    expect(content).not.toMatch(/noindex/);
+    const app = await request.get("/app");
+    expect(app.headers()["x-robots-tag"] ?? "").toMatch(/noindex/);
   });
 
   test("service worker registers and precaches /offline", async ({ page }) => {
@@ -102,49 +97,11 @@ test.describe("platform", () => {
 });
 
 test.describe("admin", () => {
-  test("email-quota demo toggle persists across reloads", async ({ page }) => {
-    await seed(page, "signedout");
-    await page.goto("/admin/ops#demo");
-    const capped = page.getByRole("radio", { name: /Daily cap reached/ });
-    await capped.check();
-    await expect(capped).toBeChecked();
-    expect((await readStore<{ admin: { emailQuota: string } }>(page)).admin.emailQuota).toBe("capped");
-    await page.reload();
-    await expect(page.getByRole("radio", { name: /Daily cap reached/ })).toBeChecked();
-    // Overview reflects it.
+  test("overview shows real listing counts, no sample data", async ({ page }) => {
     await page.goto("/admin");
-    await expect(page.getByText("Daily email cap reached.")).toBeVisible();
-    // Restore.
-    await page.goto("/admin/ops#demo");
-    await page.getByRole("radio", { name: /^Normal/ }).check();
-  });
-
-  test("Publish stays disabled until all 4 gates are done", async ({ page }) => {
-    await page.goto("/admin/ops");
-    const row = page.locator("li", { hasText: "Harbourline Tech Bursary" });
-    const publish = row.getByRole("button", { name: "Publish" });
-    await expect(publish).toBeDisabled();
-    await row.getByRole("checkbox", { name: "Facts checked" }).check();
-    await row.getByRole("checkbox", { name: "Insight added" }).check();
-    await expect(publish).toBeDisabled(); // no editor named yet
-    await row.getByRole("combobox").selectOption("[Editor C]");
-    await expect(publish).toBeEnabled();
-  });
-
-  test("Export CSV downloads sample data", async ({ page }) => {
-    await page.goto("/admin");
-    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export CSV" }).click()]);
-    expect(download.suggestedFilename()).toMatch(/providia-overview-sample-.*\.csv$/);
-  });
-
-  test("maintenance mode redirects the app and can be exited", async ({ page }) => {
-    await seed(page, "chidera");
-    await page.goto("/admin/ops#demo");
-    await page.getByRole("switch", { name: "Maintenance mode" }).click();
-    await page.goto("/app");
-    await expect(page).toHaveURL(/\/maintenance$/);
-    await page.getByRole("button", { name: /Exit maintenance/ }).click();
-    await expect(page).toHaveURL(/\/app$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+    await expect(page.getByTestId("live-count")).toHaveText(String(OPPORTUNITIES.length));
+    await expect(page.getByText(/sample data|fictional/i)).toHaveCount(0);
   });
 });
 

@@ -58,7 +58,6 @@ export default function ReceiptPage() {
           </div>
         ))}
       </dl>
-      <p className="mt-2 px-1 text-[13px] text-ink-3">Sample receipt · demo build. No money was taken.</p>
       <div className="mt-6 flex flex-col gap-2.5">
         <Button href="/app" block>
           Start using Plus

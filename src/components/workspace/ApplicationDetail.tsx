@@ -87,7 +87,7 @@ export function ApplicationDetail({ id }: { id: string }) {
             {submitted
               ? `You confirmed it on ${app.submittedAt ? fmtDay(app.submittedAt) : "the official portal"}. Decisions usually take about 6 weeks.`
               : opp.missing
-                ? "This sample listing’s requirements aren’t in the demo data yet. Check the official page."
+                ? "This listing has closed or was removed. Check the official page for details."
                 : adviceFor(states, days)}
           </p>
         </section>

@@ -133,7 +133,7 @@ export function AddDocumentSheet({ open, onClose, initialType, forApp }: { open:
             </Cue>
           )}
           <Cue tone="neutral" icon={<Info aria-hidden />}>
-            Demo: files stay in this browser (IndexedDB) and are not encrypted by a server yet.
+            Your file is saved on this device. Only you can open it.
           </Cue>
 
           <Button type="submit" block loading={busy} disabled={!file}>

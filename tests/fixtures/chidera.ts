@@ -1,5 +1,5 @@
 "use client";
-import { defaultState, POLICY, type State } from "./store";
+import { defaultState, POLICY, type State } from "../../src/lib/store";
 
 const DAY = 86_400_000;
 /** Demo "now" anchored to the sample data's today (24 Sep 2026, 10:00 WAT). */

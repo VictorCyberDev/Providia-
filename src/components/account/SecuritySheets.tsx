@@ -8,7 +8,9 @@ import { toast } from "@/components/ui/Toast";
 import { PasswordField } from "@/components/auth/Fields";
 import { emailSchema, MIN_STRENGTH, passwordStrength } from "@/components/auth/validation";
 import { services } from "@/services";
-import { DEMO_EMAIL_CODE } from "@/lib/config";
+import { DEMO_EMAIL_CODE, DEMO_MODE } from "@/lib/config";
+import { supabase } from "@/lib/supabase/client";
+import { GOOGLE_ON } from "@/components/auth/Google";
 import { actions, getState, hashPassword, setState } from "@/lib/store";
 import { fmtDay } from "./format";
 import { Note } from "./SubPage";
@@ -92,12 +94,22 @@ function ChangeEmailFlow({ onDone }: { onDone: () => void }) {
     setErrors(next);
     if (Object.keys(next).length) return;
     setBusy(true);
-    // Demo: simulated send that honours the admin email-quota switch. Phase 2: a dedicated change-email code purpose.
-    const [quota] = await Promise.all([services.email.quota(), wait(700)]);
-    setBusy(false);
-    if (quota === "capped") {
-      setErrors({ email: "We can’t send codes for a few minutes. Your email hasn’t changed. Try again shortly." });
-      return;
+    const sb = supabase();
+    if (sb) {
+      // Supabase sends a 6-digit code to the new address (and a notice to the old one).
+      const { error } = await sb.auth.updateUser({ email: email.trim().toLowerCase() });
+      setBusy(false);
+      if (error) {
+        setErrors({ email: /rate|seconds/i.test(error.message) ? "We can’t send another code yet. Try again in a minute." : "We couldn’t start the change. Try again shortly." });
+        return;
+      }
+    } else {
+      const [quota] = await Promise.all([services.email.quota(), wait(700)]);
+      setBusy(false);
+      if (quota === "capped") {
+        setErrors({ email: "We can’t send codes for a few minutes. Your email hasn’t changed. Try again shortly." });
+        return;
+      }
     }
     setStep("code");
   };
@@ -109,7 +121,9 @@ function ChangeEmailFlow({ onDone }: { onDone: () => void }) {
     setBusy(false);
     const tries = attempts + 1;
     setAttempts(tries);
-    if (code.trim() !== DEMO_EMAIL_CODE) {
+    const sb = supabase();
+    const ok = sb ? !(await sb.auth.verifyOtp({ email: email.trim().toLowerCase(), token: code.trim(), type: "email_change" })).error : code.trim() === DEMO_EMAIL_CODE;
+    if (!ok) {
       setErrors({ code: tries >= 5 ? "Too many tries. Ask for a new code in a few minutes." : "That code didn’t match. Check the latest email and try again." });
       return;
     }
@@ -152,7 +166,7 @@ function ChangeEmailFlow({ onDone }: { onDone: () => void }) {
           }}
           error={errors.code}
           className="tabular tracking-[0.3em]"
-          hint={`Demo: the code is ${DEMO_EMAIL_CODE}.`}
+          hint={DEMO_MODE ? `Demo: the code is ${DEMO_EMAIL_CODE}.` : undefined}
           data-autofocus
         />
         <Button type="submit" block loading={busy} disabled={code.length !== 6}>
@@ -184,7 +198,7 @@ function ChangeEmailFlow({ onDone }: { onDone: () => void }) {
         onChange={setPw}
         autoComplete="current-password"
         error={errors.pw}
-        hint={noPassword ? "Demo: the sample account has no password yet, so any password works here." : undefined}
+        hint={noPassword && DEMO_MODE ? "Demo: the sample account has no password yet, so any password works here." : undefined}
       />
       <Button type="submit" block loading={busy}>
         Send code to new email
@@ -282,9 +296,14 @@ function GoogleFlow({ onDone }: { onDone: () => void }) {
         <Button
           block
           onClick={() => {
-            setState((s) => ({ ...s, user: s.user ? { ...s.user, googleLinked: true } : s.user }));
-            toast("Google linked (simulated)");
-            onDone();
+            const sb = supabase();
+            if (!GOOGLE_ON || !sb) {
+              toast("Google sign-in is coming soon. You can keep using your password.", { tone: "info" });
+              onDone();
+              return;
+            }
+            // Hands over to Google, then comes back here with Google linked to this account.
+            void sb.auth.linkIdentity({ provider: "google", options: { redirectTo: `${window.location.origin}/app/me/security` } });
           }}
         >
           Link Google

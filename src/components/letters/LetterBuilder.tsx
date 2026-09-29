@@ -1,9 +1,9 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, ChevronRight, Copy, FileDown, FileQuestion, GraduationCap, History, Landmark, Link2, MessageSquareText, PenLine, Share2, Users, Briefcase } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, Copy, FileDown, FileQuestion, GraduationCap, History, Landmark, MessageSquareText, PenLine, Share2, Users, Briefcase } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { Badge, SampleTag } from "@/components/ui/Badge";
+import { Badge } from "@/components/ui/Badge";
 import { TextArea, TextField } from "@/components/ui/Field";
 import { Sheet } from "@/components/ui/Sheet";
 import { Skeleton, StateView } from "@/components/ui/States";
@@ -16,7 +16,7 @@ import { haptic } from "@/lib/haptics";
 import { actions, useHydrated, useStore, type LetterDraft, type State } from "@/lib/store";
 import { services } from "@/services";
 import { LetterUpsell } from "./LetterUpsell";
-import { createLetter, letterQuestions, newShareToken, normalizeAnswers, refereeShort, shortLink, TEMPLATES, updateLetter, type Template } from "./model";
+import { createLetter, letterQuestions, normalizeAnswers, refereeShort, TEMPLATES, updateLetter, type Template } from "./model";
 import { RefereeHelpers } from "./RefereeHelpers";
 import { DetailsStep, LetterDocument, LetterheadCue } from "./LetterDocument";
 
@@ -270,7 +270,7 @@ function DraftStep({ letter, back, programme, studentName, helperInput }: { lett
     if (saveT.current) clearTimeout(saveT.current);
   }, []);
   useEffect(() => {
-    // Keep in sync when the referee "signs" (simulated) or a version is restored.
+    // Keep in sync when the letter is marked signed or a version is restored.
     setText(letter.text); // eslint-disable-line react-hooks/set-state-in-effect -- external version changes
   }, [letter.text]);
   useEffect(() => {
@@ -313,10 +313,10 @@ function DraftStep({ letter, back, programme, studentName, helperInput }: { lett
     <div className="mx-auto max-w-xl">
       <SubHeader title="Draft letter" subtitle={streaming ? "Writing…" : `Version ${versionNo} · autosaved`} back={back} />
       <div className="flex flex-col gap-4">
-        {status && (
+        {status === "signed" && (
           <div className="flex items-center gap-2">
-            <Badge tone={status === "signed" ? "accent" : "neutral"} icon={status === "signed" ? <Check aria-hidden /> : undefined}>
-              {status === "signed" ? `Signed by ${referee}` : status === "opened" ? `${referee} opened it` : `Shared with ${referee} · not opened yet`}
+            <Badge tone="accent" icon={<Check aria-hidden />}>
+              Signed by {referee}
             </Badge>
           </div>
         )}
@@ -324,7 +324,6 @@ function DraftStep({ letter, back, programme, studentName, helperInput }: { lett
         <div className="pv-paper overflow-hidden rounded-lg shadow-1 focus-within:shadow-[0_0_0_2px_var(--pv-accent)]">
           <div className="flex items-center justify-between gap-2 px-[18px] pt-3.5 sm:px-8">
             <AiLabel />
-            <SampleTag />
           </div>
           <LetterDocument details={letter.details} studentName={studentName} date={letterDate} className="px-[18px] pb-[18px] pt-5 sm:px-8 sm:pb-8">
             {streaming ? (
@@ -381,11 +380,11 @@ function DraftStep({ letter, back, programme, studentName, helperInput }: { lett
       <div id="pv-letter-print" className="hidden print:block">
         <LetterDocument details={letter.details} studentName={studentName} date={letterDate} className="text-[12pt]">
           <div className="whitespace-pre-wrap leading-relaxed">{text}</div>
-          <p className="mt-8 font-sans text-[9pt] text-[#555]">Draft prepared with Providia for the referee to edit and sign. Sample.</p>
+          <p className="mt-8 font-sans text-[9pt] text-[#555]">Draft prepared with Providia for the referee to edit and sign.</p>
         </LetterDocument>
       </div>
 
-      <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} letter={letter} referee={referee} />
+      <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} letter={letter} referee={referee} onPdf={exportPdf} />
       <HistorySheet open={historyOpen} onClose={() => setHistoryOpen(false)} letter={letter} referee={referee} />
       <Sheet open={helpOpen} onClose={() => setHelpOpen(false)} title="Help asking your referee" description="Ask early — most referees need about 5 days.">
         <RefereeHelpers input={helperInput} />
@@ -411,111 +410,46 @@ function RowButton({ icon, title, sub, onClick, border }: { icon: React.ReactNod
   );
 }
 
-function ShareSheet({ open, onClose, letter, referee }: { open: boolean; onClose: () => void; letter: LetterDraft; referee: string }) {
-  const share = letter.share && !letter.share.revoked ? letter.share : null;
-
-  // Create the private link the first time the sheet opens.
-  useEffect(() => {
-    if (!open || share) return;
-    updateLetter(letter.id, (l) => ({
-      ...l,
-      share: { link: `https://providia.app/r/${newShareToken()}`, expiresAt: Date.now() + 14 * 86_400_000, canEdit: true, status: "not-opened", revoked: false },
-    }));
-  }, [open, share, letter.id]);
-
-  const [now] = useState(() => Date.now());
-  const days = share ? Math.max(0, Math.round((share.expiresAt - now) / 86_400_000)) : 14;
-  const simulate = () => {
-    if (!share) return;
-    if (share.status === "not-opened") {
-      updateLetter(letter.id, (l) => ({ ...l, share: l.share && { ...l.share, status: "opened" } }));
-      actions.notify({ kind: "system", title: `${referee} opened your letter`, body: "They can edit and sign it from their private link. (Simulated)", href: `/app/letters/${letter.id}` });
-      toast(`${referee} opened the letter (simulated).`, { tone: "info" });
-    } else if (share.status === "opened") {
-      const signed =
-        letter.text
-          .replace("[Referee adds their own observations here]", `In my own words: ${letter.text.match(/recommend ([A-Z][a-z]+)/)?.[1] ?? "The student"} was consistently among the most prepared students in my class. (Sample referee text)`)
-          .replace("[Referee’s name, title and signature — added by the referee]", `${referee} — signed on the private link (sample)`) || letter.text;
-      updateLetter(letter.id, (l) => ({
-        ...l,
-        text: signed,
-        share: l.share && { ...l.share, status: "signed" },
-        versions: [...l.versions, { at: Date.now(), by: "referee", label: "Signed draft", text: signed }],
-      }));
-      actions.notify({ kind: "system", title: `${referee} signed your letter`, body: "A new version from your referee is in the history. (Simulated)", href: `/app/letters/${letter.id}` });
-      haptic("success");
-      toast(`${referee} signed the letter (simulated).`);
-    }
-  };
-
+function ShareSheet({ open, onClose, letter, referee, onPdf }: { open: boolean; onClose: () => void; letter: LetterDraft; referee: string; onPdf: () => void }) {
+  const signed = letter.share?.status === "signed";
+  const subject = "Recommendation letter draft";
+  const body = `Dear ${referee},\n\nThank you for agreeing to write my recommendation letter. Here is a draft to save you time. Please edit anything, and sign it only if you agree with it.\n\n${letter.text}\n`;
+  const copy = () =>
+    void navigator.clipboard?.writeText(letter.text).then(
+      () => toast("Letter copied."),
+      () => toast("Couldn’t copy in this browser.", { tone: "error" }),
+    );
   return (
-    <Sheet open={open} onClose={onClose} title="Share with referee" description={`Send ${referee} a private link. They can edit, sign and download it. No account needed.`}>
-      {share && (
-        <div className="space-y-4">
-          <div className="flex items-center gap-2 rounded-md bg-surface-2 py-1.5 pl-3.5 pr-1.5">
-            <Link2 aria-hidden className="size-4 shrink-0 text-ink-3" />
-            <span className="min-w-0 flex-1 truncate font-mono text-[14px] text-ink">{shortLink(share.link)}</span>
-            <Button
-              size="sm"
-              variant="secondary"
-              icon={<Copy />}
-              onClick={() =>
-                void navigator.clipboard?.writeText(share.link).then(
-                  () => toast("Link copied. Demo link — it doesn’t open anything."),
-                  () => toast("Couldn’t copy in this browser.", { tone: "error" }),
-                )
-              }
-            >
-              Copy
-            </Button>
-          </div>
-          <p className="-mt-2 px-1 text-[12px] text-ink-3">Demo: this is not a real link.</p>
-          <ul className="overflow-hidden rounded-md bg-surface-2">
-            <li className="flex min-h-14 items-center justify-between gap-3 px-4 py-2.5">
-              <span className="text-[15px] font-medium text-ink">Link expires</span>
-              <span className="text-[15px] text-ink-3">in {days} days</span>
-            </li>
-            <li className="border-t border-line">
-              <Switch
-                checked={share.canEdit}
-                onChange={(v) => updateLetter(letter.id, (l) => ({ ...l, share: l.share && { ...l.share, canEdit: v } }))}
-                label="Can edit and sign"
-                description={share.canEdit ? undefined : "They can read and download only."}
-              />
-            </li>
-            <li className="flex min-h-14 items-center justify-between gap-3 border-t border-line px-4 py-2.5">
-              <span className="text-[15px] font-medium text-ink">Status</span>
-              <span className="text-[15px] text-ink-3" role="status">
-                {share.status === "signed" ? "Signed" : share.status === "opened" ? "Opened · not signed yet" : "Not opened yet"}
-              </span>
-            </li>
-          </ul>
-          <p className="text-[14px] leading-5 text-ink-3">We’ll notify you in the app when they open or sign it.</p>
-          <div className="flex flex-col gap-2">
-            {typeof navigator !== "undefined" && "share" in navigator && (
-              <Button block variant="secondary" icon={<Share2 />} onClick={() => void navigator.share({ title: "Recommendation letter draft", text: `Here’s the draft letter for you to edit and sign: ${share.link}` }).catch(() => {})}>
-                Share via…
-              </Button>
-            )}
-            {share.status !== "signed" && (
-              <Button block variant="quiet" onClick={simulate}>
-                Demo: simulate referee {share.status === "not-opened" ? "opening" : "signing"}
-              </Button>
-            )}
-            <Button
-              block
-              variant="danger"
-              onClick={() => {
-                updateLetter(letter.id, (l) => ({ ...l, share: l.share && { ...l.share, revoked: true } }));
-                toast("Link revoked. It no longer works.", { tone: "info" });
-                onClose();
-              }}
-            >
-              Revoke link
-            </Button>
-          </div>
+    <Sheet open={open} onClose={onClose} title="Send to your referee" description={`Send ${referee} the draft to edit and sign. It’s their letter, so they approve every word.`}>
+      <div className="flex flex-col gap-2.5">
+        <Button block icon={<FileDown />} onClick={onPdf}>
+          Download PDF
+        </Button>
+        {typeof navigator !== "undefined" && "share" in navigator && (
+          <Button block variant="secondary" icon={<Share2 />} onClick={() => void navigator.share({ title: subject, text: body }).catch(() => {})}>
+            Share via…
+          </Button>
+        )}
+        {letter.refereeEmail && (
+          <Button block variant="secondary" icon={<MessageSquareText />} href={`mailto:${encodeURIComponent(letter.refereeEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}>
+            Email the draft
+          </Button>
+        )}
+        <Button block variant="secondary" icon={<Copy />} onClick={copy}>
+          Copy the letter text
+        </Button>
+        <div className="mt-2 overflow-hidden rounded-md bg-surface-2">
+          <Switch
+            checked={signed}
+            onChange={(v) => {
+              updateLetter(letter.id, (l) => ({ ...l, share: { link: "", expiresAt: 0, canEdit: false, revoked: false, ...(l.share ?? {}), status: v ? "signed" : "not-opened" } }));
+              if (v) haptic("success");
+            }}
+            label={`${referee} has signed it`}
+            description="Tick this once your referee returns the signed letter, so your checklist is up to date."
+          />
         </div>
-      )}
+      </div>
     </Sheet>
   );
 }

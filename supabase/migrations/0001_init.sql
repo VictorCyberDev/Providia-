@@ -260,3 +260,32 @@ begin
 end $$;
 revoke all on function public.handle_user_confirmed() from public, anon, authenticated;
 create trigger on_auth_user_confirmed after update of email_confirmed_at on auth.users for each row execute function public.handle_user_confirmed();
+
+-- Which way an email signs in: 'none' (no account), 'email' (password) or 'google'. Used by the sign-in screen.
+create or replace function public.account_method(p_email text) returns text
+language sql stable security definer set search_path = auth, public as $$
+  select coalesce((
+    select case
+      when coalesce(u.encrypted_password, '') <> '' then 'email'
+      when exists (select 1 from auth.identities i where i.user_id = u.id and i.provider = 'google') then 'google'
+      else 'email' end
+    from auth.users u where lower(u.email) = lower(trim(p_email)) limit 1
+  ), 'none');
+$$;
+revoke all on function public.account_method(text) from public;
+grant execute on function public.account_method(text) to anon, authenticated;
+
+-- Messages people send from the app: support chat, privacy complaints, scam/listing reports.
+-- Anyone can send; nobody can read them through the API (staff read them in Supabase).
+create table public.inbox (
+  id bigint generated always as identity primary key,
+  kind text not null check (kind in ('support','privacy-complaint','scam-report','listing-report')),
+  body text not null check (char_length(body) between 1 and 5000),
+  reference text,
+  email text check (email is null or char_length(email) <= 320),
+  user_id uuid references auth.users on delete set null default auth.uid(),
+  created_at timestamptz not null default now()
+);
+alter table public.inbox enable row level security;
+create policy "anyone can send" on public.inbox for insert to anon, authenticated
+  with check (user_id is null or user_id = auth.uid());

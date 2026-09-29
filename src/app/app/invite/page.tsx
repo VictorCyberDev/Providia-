@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toast";
 import { PLUS } from "@/lib/company";
 import { cn } from "@/lib/cn";
-import { DEMO_MODE } from "@/lib/config";
-import { demoFriendJoined, demoStage, ensureReferral, inviteLink, STAGES } from "@/lib/referrals";
+import { demoStage, ensureReferral, inviteLink, STAGES } from "@/lib/referrals";
+import { fetchReferralProgress } from "@/lib/supabase/client";
 import { useHydrated, useStore, type State } from "@/lib/store";
 
 const selReferral = (s: State) => s.referral;
@@ -19,14 +19,17 @@ export default function InvitePage() {
   const referral = useStore(selReferral);
   const tier = useStore(selTier);
   const [link, setLink] = useState("");
+  const [server, setServer] = useState<{ confirmed: number; stage: number; rewarded: boolean } | null>(null);
 
   useEffect(() => {
     if (!hydrated) return;
     setLink(inviteLink(ensureReferral().code)); // eslint-disable-line react-hooks/set-state-in-effect -- needs the browser origin
+    // Signed in with a Providia account: the count and stage come from the server (the goal never leaves it).
+    void fetchReferralProgress().then((p) => p && setServer(p));
   }, [hydrated]);
 
-  const confirmed = referral?.confirmed ?? 0;
-  const stage = demoStage(confirmed);
+  const confirmed = server?.confirmed ?? referral?.confirmed ?? 0;
+  const stage = server?.stage ?? demoStage(confirmed);
   const unlocked = stage === STAGES.length - 1;
 
   const copy = () =>
@@ -105,11 +108,6 @@ export default function InvitePage() {
             <p role="status" className="rounded-md bg-gold-soft px-4 py-3 text-[14px] leading-5 text-gold">
               Plus is on. Enjoy {PLUS.referralRewardMonths} free months.
             </p>
-          )}
-          {DEMO_MODE && !unlocked && (
-            <Button variant="quiet" onClick={demoFriendJoined}>
-              Demo: simulate a friend joining
-            </Button>
           )}
         </section>
 

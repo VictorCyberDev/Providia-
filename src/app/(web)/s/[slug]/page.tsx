@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return { title: o.article?.headline ?? o.title, description: o.article?.dek ?? o.summary };
 }
 
-/** Public article (ad placeholders for signed-out readers only). Sample data; never indexed in the demo build. */
+/** Public article (ads for signed-out readers only, when ads are on). */
 export default async function PublicArticlePage({ params }: Params) {
   const { slug } = await params;
   const o = getOpportunity(slug);

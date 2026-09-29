@@ -1,9 +1,8 @@
 "use client";
 /**
  * Public pricing (Pricing board 14.1): Plus is ₦5,500 a month, billed in naira; free stays free
- * until set; the currency comes from the detected country. Payments are simulated.
+ * until set; the currency comes from the detected country. Payments open soon.
  */
-import { DEMO_MODE } from "@/lib/config";
 import { PLUS as PLUS_PRICE } from "@/lib/company";
 import { useState } from "react";
 import { Check } from "lucide-react";
@@ -76,7 +75,7 @@ export function PricingView() {
         </section>
       </div>
       <p className="text-center text-[13px] leading-5 text-ink-3">
-        Billed in naira{code !== "NG" && detected ? `; your bank converts it for ${countryName(code)}` : ""}. Cancel anytime in two taps.{DEMO_MODE ? " Payments are simulated in this demo." : ""}
+        Billed in naira{code !== "NG" && detected ? `; your bank converts it for ${countryName(code)}` : ""}. Cancel anytime in two taps.
       </p>
       <div className="sticky bottom-0 -mx-5 px-5 pb-[max(16px,env(safe-area-inset-bottom))] pt-3 glass hairline-t sm:static sm:mx-auto sm:w-[320px] sm:bg-transparent sm:p-0 sm:shadow-none sm:[backdrop-filter:none]">
         <Button href={signedIn ? "/app/plan" : "/signup"} block>

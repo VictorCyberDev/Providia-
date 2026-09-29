@@ -39,11 +39,11 @@ export function MaintenanceActions() {
           block
           onClick={() => {
             setState((s) => ({ ...s, admin: { ...s.admin, maintenance: false } }));
-            toast("Maintenance mode is off (demo).");
+            toast("Maintenance mode is off.");
             router.replace("/app");
           }}
         >
-          {hydrated && maintenance ? "Exit maintenance (demo)" : "Back to the app (demo)"}
+          {hydrated && maintenance ? "Exit maintenance" : "Back to the app"}
         </Button>
       )}
     </>

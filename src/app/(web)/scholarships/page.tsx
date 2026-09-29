@@ -12,7 +12,7 @@ import { daysLeft } from "@/components/opportunity/DeadlineChip";
 
 export const metadata: Metadata = {
   title: "Scholarships",
-  description: "Every open sample scholarship on Providia, local first, then Africa, then global.",
+  description: "Every open scholarship on Providia, local first, then Africa, then global. Checked against official pages every day.",
 };
 
 const GROUPS = [
@@ -44,7 +44,7 @@ export default async function ScholarshipsHub({ searchParams }: { searchParams: 
       <header className="mb-8 flex flex-col gap-2.5">
         <h1 className="text-[34px] font-[740] leading-10 tracking-[-0.035em] lg:text-[48px] lg:leading-[52px]">{needle ? `Results for “${q.trim()}”` : "Scholarships"}</h1>
         <p className="text-[15px] text-ink-3">
-          <span className="tabular">{open.length}</span> open · local to {countryName(viewer)} first{cookieCountry ? "" : " (we couldn’t detect your country, so we’re showing Nigeria)"} · sample data
+          <span className="tabular">{open.length}</span> open · local to {countryName(viewer)} first{cookieCountry ? "" : " (we couldn’t detect your country, so we’re showing Nigeria)"}
         </p>
         <form action="/scholarships" role="search" className="mt-2 flex max-w-[560px] gap-2">
           <label htmlFor="hub-q" className="sr-only">

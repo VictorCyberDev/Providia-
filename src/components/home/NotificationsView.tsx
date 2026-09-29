@@ -1,9 +1,9 @@
 "use client";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BellOff, CheckCheck, Clock, GraduationCap, Settings, ShieldAlert, Sparkles, Info } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { DEMO_NOW } from "@/lib/demoSeed";
 import { cn } from "@/lib/cn";
 import { setState, useStore, type Notice, type State } from "@/lib/store";
 import { LargeTitle } from "./LargeTitle";
@@ -27,8 +27,8 @@ export function NotificationsView() {
   const country = useStore(selCountry);
   const tz = tzFor(country) ?? "UTC";
   const dayKey = (ts: number) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(ts);
-  // Anchor to the demo clock so the sample data reads "Today" (fall back to real time for newer notices).
-  const now = Math.max(DEMO_NOW, ...notices.map((n) => n.at));
+  const [openedAt] = useState(() => Date.now());
+  const now = Math.max(openedAt, ...notices.map((n) => n.at));
   const today = dayKey(now);
   const yesterday = dayKey(now - 86_400_000);
   const time = (ts: number) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(ts);

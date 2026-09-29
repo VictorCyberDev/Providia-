@@ -6,8 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Switch";
 import { haptic } from "@/lib/haptics";
 import { services } from "@/services";
-import { SAMPLE_PASSWORD } from "@/services/demo/auth";
-import { AuthPage, DemoHint } from "../AuthPage";
+import { AuthPage } from "../AuthPage";
 import { PasswordField } from "../Fields";
 import { safeNext, signInAccount } from "../session";
 
@@ -134,11 +133,6 @@ export function LoginPassword() {
       <div className="overflow-hidden rounded-lg bg-surface shadow-1 md:shadow-[inset_0_0_0_1px_var(--pv-line)]">
         <Switch label="Stay signed in on this device" description="Fewer codes. Turn off on shared phones." checked={stay} onChange={setStay} />
       </div>
-      {email === "chidera.nwosu@example.com" && (
-        <DemoHint>
-          Sample account password: <b className="font-semibold">{SAMPLE_PASSWORD}</b>
-        </DemoHint>
-      )}
     </AuthPage>
   );
 }

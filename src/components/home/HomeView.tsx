@@ -9,7 +9,6 @@ import { FillBar } from "@/components/ui/FillBar";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { DeadlineText } from "@/components/opportunity/DeadlineChip";
 import { countryName, DEMO_TODAY, regionFor } from "@/data";
-import { DEMO_NOW } from "@/lib/demoSeed";
 import { formatDate } from "@/lib/format";
 import { haptic } from "@/lib/haptics";
 import { useCalmMotion } from "@/lib/motion";
@@ -30,7 +29,7 @@ const selPersonalise = (s: State) => s.consents.personalise.on;
 const selUnread = (s: State) => s.notices.reduce((n, x) => n + (x.read ? 0 : 1), 0);
 
 function greeting(country: string): string {
-  const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: tzFor(country) ?? "UTC" }).format(DEMO_NOW));
+  const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: tzFor(country) ?? "UTC" }).format(new Date()));
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
 

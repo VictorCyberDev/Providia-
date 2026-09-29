@@ -4,7 +4,7 @@
  * Mounted once in the root layout. Renders:
  *   - the first-layer banner (a bottom card, never full screen) while no choice exists;
  *   - the Preference Centre sheet (opened by `openCookieSettings()` from anywhere);
- *   - the IAB TCF "Partners & purposes" sheet for EEA/UK/CH (a demo simulation).
+ *   - the "Partners & purposes" sheet for EEA/UK/CH.
  *
  * Rules: "Reject all" and "Accept all" are identical secondary buttons, side by side,
  * and "Manage choices" has the same weight. Nothing optional runs before a choice —
@@ -141,7 +141,7 @@ export function ConsentBanner() {
           </Button>
           {tcf ? (
             <p className="text-[12px] leading-4 text-ink-3">
-              Consent managed by a Google-certified CMP · IAB TCF v2.2 <span className="whitespace-nowrap">(demo simulation, no real CMP loaded)</span>
+              Reject is as easy as accept. Change your choice anytime in Cookie settings.
             </p>
           ) : (
             <p className="text-[12px] leading-4 text-ink-3">

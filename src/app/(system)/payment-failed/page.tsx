@@ -5,7 +5,7 @@ import { SystemPage } from "@/components/system/SystemPage";
 
 export const metadata: Metadata = { title: "Payment didn’t go through" };
 
-/** 17.9 — payment failed (payments are simulated in the demo). */
+/** 17.9 — payment failed. */
 export default function PaymentFailedPage() {
   return (
     <SystemPage
@@ -23,7 +23,6 @@ export default function PaymentFailedPage() {
           </Button>
         </>
       }
-      footnote="Demo: payments are simulated. No card was contacted."
     />
   );
 }

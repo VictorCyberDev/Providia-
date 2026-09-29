@@ -3,13 +3,14 @@ import { OPPORTUNITIES } from "../src/data/opportunities";
 import { readStore, seed } from "./helpers";
 
 /** Tests use whichever live listing has an article, since real listings change daily. */
-const LIVE = OPPORTUNITIES.find((o) => o.article) ?? OPPORTUNITIES[0]!;
+const SOON = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+const LIVE = OPPORTUNITIES.find((o) => o.article && (!o.deadline || o.deadline > SOON)) ?? OPPORTUNITIES[0]!;
 
 /** Core user journeys (Phase 1 smoke): both sign-up paths, onboarding, opportunity → article, closed 404. */
 
 async function freshSignedOut(page: Page) {
   await seed(page, "signedout");
-  // The demo auth service keeps its own account list and code limits.
+  // Local test runs use the device-only auth adapter (no Supabase keys), which keeps its own account list and code limits.
   await page.evaluate(() => {
     for (const k of Object.keys(localStorage)) if (k.startsWith("pv:auth:") || k === "pv:signup" || k === "pv:login:pending") localStorage.removeItem(k);
     sessionStorage.clear();
@@ -72,32 +73,12 @@ test.describe("journeys", () => {
     await page.getByLabel(/I agree to the/).check();
     await page.getByTestId("create-account").click();
     await expect(page).toHaveURL(/\/verify/);
-    await expect(page.getByText(/123456/).first()).toBeVisible(); // demo hint
     await page.getByLabel("Digit 1").fill("123456");
     await page.getByTestId("setup-profile").click();
     await finishOnboarding(page);
     const s = await readStore<{ user: { email: string; method: string; emailVerified: boolean } }>(page);
     expect(s.user.method).toBe("email");
     expect(s.user.emailVerified).toBe(true);
-  });
-
-  test("sign-up with Google: simulated chooser → finish profile → onboarding", async ({ page }) => {
-    await freshSignedOut(page);
-    await page.goto("/signup");
-    await ensureCountry(page);
-    await page.getByTestId("google-continue").click();
-    await page.getByRole("button", { name: /Use another account/ }).click();
-    await page.getByLabel("Name on the account").fill("Kofi Mensah");
-    await page.getByLabel("Email").last().fill("kofi.mensah@example.com");
-    await page.getByLabel("Email").last().press("Enter");
-    await expect(page).toHaveURL(/\/signup\/google/, { timeout: 30_000 });
-    await page.getByLabel("Phone number").fill("8035550177");
-    await page.getByRole("radio", { name: "Undergraduate" }).click();
-    await page.getByLabel(/I agree to the/).check();
-    await page.getByTestId("google-finish").click();
-    await finishOnboarding(page);
-    const s = await readStore<{ user: { method: string } }>(page);
-    expect(s.user.method).toBe("google");
   });
 
   test("opportunity → article (in-app, no ads) → start application", async ({ page }) => {
@@ -110,11 +91,11 @@ test.describe("journeys", () => {
     await expect(page).toHaveURL(/\/app\/applications\//);
   });
 
-  test("public article shows labelled ad placeholders for signed-out readers", async ({ page }) => {
+  test("public article shows no empty ad boxes while no ad network is connected", async ({ page }) => {
     await seed(page, "signedout");
     await page.goto(`/s/${LIVE.slug}`);
     await expect(page.getByRole("heading", { level: 1 })).toContainText(LIVE.shortTitle.slice(0, 12));
-    await expect(page.getByText("Advertisement").filter({ visible: true }).first()).toBeVisible();
+    await expect(page.locator("[data-ad-slot]")).toHaveCount(0);
   });
 
   test("unknown /s/* URL shows the 'may have closed' 404", async ({ page }) => {
@@ -128,8 +109,7 @@ test.describe("letters", () => {
   test.describe.configure({ timeout: 120_000 });
 
   async function toDetails(page: Page) {
-    await page.goto("/demo?seed=chidera-plus");
-    await page.waitForSelector("[data-ready]", { timeout: 20_000 });
+    await seed(page, "chidera-plus");
     await page.goto("/app/letters/new?app=app_delta");
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByRole("heading", { name: "Put it on official letterhead" })).toBeVisible();
@@ -138,8 +118,8 @@ test.describe("letters", () => {
   test("student picks their university and the letter is set on its official letterhead", async ({ page }) => {
     await toDetails(page);
     await expect(page.getByRole("radio", { name: "At university" })).toHaveAttribute("aria-checked", "true");
-    await page.getByLabel("Your university").fill("sample st");
-    await page.getByRole("listbox").getByRole("button", { name: /Sample State University/ }).click();
+    await page.getByLabel("Your university").fill("unilag");
+    await page.getByRole("listbox").getByRole("button", { name: /University of Lagos/ }).click();
     await expect(page.getByTestId("letterhead-picked")).toContainText("Official letterhead");
     await expect(page.getByLabel("School or scholarship you’re applying to")).toHaveValue(/Commonwealth/);
     await page.getByLabel("Their address (optional)").fill("12 Sample Road, Sample City");
@@ -154,14 +134,14 @@ test.describe("letters", () => {
     }
 
     const doc = page.locator("article.pv-paper").first();
-    await expect(doc.locator('[data-letterhead="lh-sample-state"]')).toBeVisible();
-    await expect(doc.getByText("Knowledge, Service, Integrity")).toBeVisible();
+    await expect(doc.locator('[data-letterhead="ng-unilag"]')).toBeVisible();
+    await expect(doc.getByText("In deed and in truth")).toBeVisible();
     await expect(doc.getByText(/Re: Letter of recommendation for Chidera/)).toBeVisible();
     await expect(page.locator("#pv-letter")).toHaveValue(/Dear Members of the Commonwealth/, { timeout: 30_000 });
-    await expect(page.getByText(/Set on the official Sample State University letterhead/)).toBeVisible();
+    await expect(page.getByText(/Set on the official University of Lagos letterhead/)).toBeVisible();
 
     const s = await readStore<{ letters: Array<{ details?: { letterheadId?: string; recipientAddress: string } }> }>(page);
-    expect(s.letters[0]?.details?.letterheadId).toBe("lh-sample-state");
+    expect(s.letters[0]?.details?.letterheadId).toBe("ng-unilag");
     expect(s.letters[0]?.details?.recipientAddress).toBe("12 Sample Road, Sample City");
   });
 
@@ -206,17 +186,13 @@ test.describe("letters", () => {
 });
 
 test.describe("referrals", () => {
-  test("invite link, stage tracker without the goal number, Plus unlocks automatically", async ({ page }) => {
+  test("invite link and stage tracker, without the goal number", async ({ page }) => {
     await seed(page, "chidera");
     await page.goto("/app/invite");
     await expect(page.getByTestId("invite-link")).toContainText("/join/");
     await expect(page.getByTestId("invite-count")).toHaveText("0 friends joined");
+    await expect(page.getByRole("list", { name: "Progress toward free Plus" })).toBeVisible();
     await expect(page.getByText("200")).toHaveCount(0);
-    const sim = page.getByRole("button", { name: "Demo: simulate a friend joining" });
-    for (let i = 0; i < 12 && (await sim.isVisible()); i++) await sim.click();
-    await expect(page.getByText("Plus is on.")).toBeVisible();
-    const s = await readStore<{ plan: { tier: string } }>(page);
-    expect(s.plan.tier).toBe("plus");
   });
 
   test("/join/<code> remembers the referrer and opens sign-up", async ({ page, context }) => {

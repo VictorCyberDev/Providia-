@@ -6,7 +6,7 @@ import { CountryChips, FinalCta, OpenNow, SafetySection, TrustStrip } from "@/co
 
 export const metadata: Metadata = {
   title: { absolute: "Providia — scholarships that fit you, and help to win them" },
-  description: "Find scholarships you actually qualify for, keep your documents safe, and write applications in your own voice. Demo build with sample data.",
+  description: "Find scholarships you actually qualify for, keep your documents safe, and write applications in your own voice.",
 };
 
 /** Landing (milestone 2): cold open overlay + hero + trust strip + scroll story + safety + countries. */

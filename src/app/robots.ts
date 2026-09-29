@@ -1,6 +1,10 @@
 import type { MetadataRoute } from "next";
+import { SITE_URL } from "@/lib/config";
 
-/** Demo build: disallow all crawling so fictional scholarships are never indexed. */
+/** Public pages (home, scholarships, listings, policies) are indexable; the app, admin and invite links are not. */
 export default function robots(): MetadataRoute.Robots {
-  return { rules: [{ userAgent: "*", disallow: "/" }] };
+  return {
+    rules: [{ userAgent: "*", allow: "/", disallow: ["/app", "/admin", "/api", "/join", "/onboarding", "/verify", "/signup/", "/offline"] }],
+    sitemap: `${SITE_URL}/sitemap.xml`,
+  };
 }

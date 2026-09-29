@@ -1,5 +1,5 @@
 "use client";
-import { DEMO_MODE, SITE_URL } from "@/lib/config";
+import { SITE_URL } from "@/lib/config";
 import { getState, setState } from "@/lib/store";
 
 /**
@@ -16,7 +16,7 @@ export const STAGES = [
   { title: "Plus unlocked", body: "Providia Plus is yours, free. We’ve switched it on." },
 ];
 
-/** Demo only: small stage steps so the tracker can be tried on one device. Production stages come from the server. */
+/** Local fallback when there is no server account yet (count 0). Real stages come from the server. */
 const DEMO_STEPS = [1, 3, 6, 9, 12];
 
 export function demoStage(confirmed: number) {
@@ -50,19 +50,4 @@ export function rememberReferrer(code: string | null | undefined) {
 export function referrerFromCookie() {
   if (typeof document === "undefined") return null;
   return document.cookie.match(/(?:^|; )pv_ref=([a-z0-9]+)/)?.[1] ?? null;
-}
-
-/** Demo: pretend a friend joined and confirmed their email. */
-export function demoFriendJoined() {
-  if (!DEMO_MODE) return;
-  setState((x) => {
-    const r = x.referral ?? { code: newCode(), confirmed: 0 };
-    const confirmed = r.confirmed + 1;
-    const unlocked = demoStage(confirmed) === 5 && x.plan.tier !== "plus";
-    return {
-      ...x,
-      referral: { ...r, confirmed },
-      plan: unlocked ? { ...x.plan, tier: "plus", renewsAt: Date.now() + 365 * 86_400_000, cancelAt: null } : x.plan,
-    };
-  });
 }

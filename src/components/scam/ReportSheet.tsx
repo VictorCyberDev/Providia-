@@ -1,10 +1,10 @@
 "use client";
+import { sendToInbox } from "@/lib/supabase/client";
 import { useId, useState } from "react";
 import { Landmark, PhoneCall, ShieldCheck, Camera, Ban } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
 import { toast } from "@/components/ui/Toast";
-import { services } from "@/services";
 import { cn } from "@/lib/cn";
 import { haptic } from "@/lib/haptics";
 
@@ -33,13 +33,12 @@ export function ReportSheet({ open, onClose, kind = "scam", context }: { open: b
 
   const send = async () => {
     setBusy(true);
-    try {
-      const prev = (await services.db.get<unknown[]>("reports")) ?? [];
-      await services.db.set("reports", [{ at: Date.now(), kind, reason, note: note.slice(0, 500), paid, subject: context.subject }, ...prev].slice(0, 50));
-    } catch {
-      /* demo storage full — the thank-you still shows; nothing leaves the device */
-    }
+    const ok = await sendToInbox(kind === "scam" ? "scam-report" : "listing-report", `${reason}${note.trim() ? ` — ${note.trim().slice(0, 500)}` : ""}${paid ? " (already paid)" : ""}`, { reference: context.subject });
     setBusy(false);
+    if (!ok) {
+      toast("We couldn’t send your report. Check your connection and try again.", { tone: "error" });
+      return;
+    }
     haptic("success");
     if (paid) setSent(true);
     else {
@@ -145,7 +144,7 @@ export function ReportSheet({ open, onClose, kind = "scam", context }: { open: b
           </label>
         </div>
       )}
-      <p className="mt-4 text-[12px] leading-4 text-ink-3">Demo build: reports stay on this device. Don’t include passwords or card numbers.</p>
+      <p className="mt-4 text-[12px] leading-4 text-ink-3">Don’t include passwords or card numbers.</p>
     </Sheet>
   );
 }

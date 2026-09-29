@@ -214,7 +214,7 @@ export function StatementScreen() {
       </div>
       <div className="rounded-md bg-surface p-3.5 text-[14px] leading-[21px] text-ink-2">
         <span className="mb-1 flex items-center gap-1.5 text-[12px] font-semibold text-ink-3">
-          <Sparkles className="size-3.5" strokeWidth={1.8} /> Sample draft
+          <Sparkles className="size-3.5" strokeWidth={1.8} /> Drafted for you
         </span>
         Every evening at 7 pm, our hostel went dark…
       </div>

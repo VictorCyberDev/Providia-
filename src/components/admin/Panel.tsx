@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
-import { SampleTag } from "@/components/ui/Badge";
 import { cn } from "@/lib/cn";
 
-/** Admin card section: title, optional meta/action, "Sample" marker. */
+/** Admin card section: title, optional meta/action. */
 export function Panel({
   id,
   title,
@@ -25,7 +24,6 @@ export function Panel({
         <div className="min-w-0">
           <h2 id={hid} className="flex flex-wrap items-center gap-2 text-[17px] font-bold leading-[22px]">
             {title}
-            <SampleTag />
           </h2>
           {meta && <p className="mt-1 text-[13px] leading-[18px] text-ink-3">{meta}</p>}
         </div>

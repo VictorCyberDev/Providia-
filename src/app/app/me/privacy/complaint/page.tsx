@@ -1,4 +1,5 @@
 "use client";
+import { sendToInbox } from "@/lib/supabase/client";
 import { PROVIDERS } from "@/lib/company";
 import { useState } from "react";
 import { Globe2, MessageSquareWarning, Scale } from "lucide-react";
@@ -9,7 +10,7 @@ import { toast } from "@/components/ui/Toast";
 import { SubPage } from "@/components/account/SubPage";
 import { fmtDay } from "@/components/account/format";
 import { countryName } from "@/data";
-import { actions, setState, useStore, type PrivacyComplaint, type State } from "@/lib/store";
+import { actions, getState, setState, useStore, type PrivacyComplaint, type State } from "@/lib/store";
 import { cn } from "@/lib/cn";
 
 const selComplaints = (s: State) => s.complaints;
@@ -41,15 +42,21 @@ export default function ComplaintPage() {
     }
     setError(null);
     setBusy(true);
-    setTimeout(() => {
+    void (async () => {
       const at = Date.now();
       const c: PrivacyComplaint = { id: `PC-${String(Math.floor(1000 + Math.random() * 9000))}`, at, topic, text: text.trim(), status: "received", dueAt: at + 30 * DAY };
+      const ok = await sendToInbox("privacy-complaint", `[${topic}] ${c.text}`, { reference: c.id, email: getState().user?.email });
+      if (!ok) {
+        setBusy(false);
+        setError("We couldn’t send that. Check your connection and try again.");
+        return;
+      }
       setState((s) => ({ ...s, complaints: [c, ...(s.complaints ?? [])] }));
       actions.notify({ kind: "system", title: `Complaint #${c.id} received`, body: `We’ll respond by ${fmtDay(c.dueAt, country)}.`, href: "/app/me/privacy/complaint" });
       setText("");
       setBusy(false);
       toast(`Complaint #${c.id} received`);
-    }, 600);
+    })();
   };
 
   return (
@@ -88,7 +95,6 @@ export default function ComplaintPage() {
           <Button type="submit" block loading={busy}>
             Send complaint
           </Button>
-          <p className="text-[13px] leading-5 text-ink-3">Demo: complaints are stored in this browser only. Nobody receives them.</p>
         </form>
 
         <div className="space-y-2 rounded-lg bg-surface-2 p-4">

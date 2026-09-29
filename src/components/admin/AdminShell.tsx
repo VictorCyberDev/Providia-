@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
-import { BarChart3, FileText, Landmark, Lock, Mail, ShieldAlert, Sparkles, SlidersHorizontal, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, Landmark, type LucideIcon } from "lucide-react";
 import { Wordmark } from "@/components/ui/Logo";
 import { cn } from "@/lib/cn";
 
@@ -14,16 +14,9 @@ interface AdminNavItem {
 
 export const ADMIN_NAV: AdminNavItem[] = [
   { href: "/admin", label: "Overview", icon: BarChart3 },
-  { href: "/admin#users", label: "Users", icon: Users },
-  { href: "/admin#email", label: "Email & sign-in", icon: Mail },
-  { href: "/admin/ops#content", label: "Content", icon: FileText },
   { href: "/admin/letterheads", label: "Letterheads", icon: Landmark },
-  { href: "/admin/ops#trust", label: "Trust & safety", icon: ShieldAlert },
-  { href: "/admin/ops#privacy", label: "Privacy ops", icon: Lock },
-  { href: "/admin#insights", label: "Insights", icon: Sparkles },
 ];
 
-const DEMO_ITEM: AdminNavItem = { href: "/admin/ops#demo", label: "Demo controls", icon: SlidersHorizontal };
 
 function subHash(cb: () => void) {
   window.addEventListener("hashchange", cb);
@@ -85,8 +78,6 @@ export function AdminShell({ children }: { children: ReactNode }) {
             {ADMIN_NAV.map((i) => link(i))}
           </nav>
           <div className="my-3 h-px bg-line" />
-          {link(DEMO_ITEM)}
-          <p className="mt-4 px-3 text-[12px] leading-[17px] text-ink-3">Demo admin. In Phase 2 this requires staff sign-in with 2FA.</p>
         </div>
       </aside>
 
@@ -102,7 +93,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           </Link>
         </div>
         <nav aria-label="Admin sections" className="no-scrollbar -mt-1 flex gap-1.5 overflow-x-auto px-4 pb-2.5">
-          {[...ADMIN_NAV, DEMO_ITEM].map((i) => link(i, true))}
+          {ADMIN_NAV.map((i) => link(i, true))}
         </nav>
       </header>
 

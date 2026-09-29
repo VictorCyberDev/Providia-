@@ -9,7 +9,7 @@ import { haptic } from "@/lib/haptics";
 import { getState } from "@/lib/store";
 import { AuthPage, OrDivider } from "../AuthPage";
 import { CountryChip, CountrySheet, useSignupCountry } from "../Country";
-import { GoogleButton, GoogleChooser } from "../Google";
+import { GOOGLE_ON, GoogleButton, GoogleChooser } from "../Google";
 import { setDraft } from "../signupDraft";
 
 /** 2.1 / 2.2 / 2.6 — country first, then Google or email with equal weight. */
@@ -36,7 +36,7 @@ export function SignupStart() {
       footer={
         <>
           <GoogleButton onClick={() => setGoogle(true)} />
-          <OrDivider />
+          {GOOGLE_ON && <OrDivider />}
           <Button
             variant="secondary"
             block
@@ -54,11 +54,6 @@ export function SignupStart() {
             Already have an account?{" "}
             <Link href="/login" className="font-semibold text-accent-soft-ink underline-offset-2 hover:underline">
               Log in
-            </Link>
-          </p>
-          <p className="text-center text-[13px] leading-[18px]">
-            <Link href="/demo?seed=chidera&go=/app" className="text-ink-3 underline underline-offset-2 hover:text-ink">
-              Demo: explore as Chidera (sample)
             </Link>
           </p>
         </>
