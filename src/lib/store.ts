@@ -378,6 +378,9 @@ function subscribe(l: () => void) {
   };
 }
 
+/** Listen to every store change outside React (used by the server sync). */
+export const subscribeStore = subscribe;
+
 /**
  * Subscribe to a slice of the store. The selector MUST return a stable
  * reference for unchanged data (select raw slices; derive with useMemo).
@@ -475,8 +478,10 @@ export const actions = {
   logConsent(e: Omit<ConsentLogEntry, "at" | "region">) {
     setState((s) => ({ ...s, consentLog: [{ ...e, at: Date.now(), region: region(s) }, ...s.consentLog].slice(0, 100) }));
   },
+  /** Signs out of this device and ends the server session too. */
   signOut() {
     setState((s) => ({ ...s, user: null }));
+    void import("@/lib/supabase/client").then(({ supabase }) => supabase()?.auth.signOut()).catch(() => {});
   },
   notify(n: Omit<Notice, "id" | "at" | "read">) {
     setState((s) => ({ ...s, notices: [{ ...n, id: uid("n"), at: Date.now(), read: false }, ...s.notices].slice(0, 40) }));

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect } from "react";
+import { reportError } from "@/lib/reportError";
 import { ServerCrash } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { SystemPage } from "@/components/system/SystemPage";
@@ -7,8 +8,7 @@ import { SystemPage } from "@/components/system/SystemPage";
 /** 17.3 — 500. Calm and specific: "It's not you. Your work is saved." (note n8). */
 export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
-    // Phase 2: report to error monitoring. Demo: console only, no personal data.
-    console.error("[providia] route error", error.digest ?? error.message);
+    reportError(error);
   }, [error]);
 
   return (

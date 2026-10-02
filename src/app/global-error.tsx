@@ -1,6 +1,7 @@
 "use client";
 import "./globals.css";
 import { useEffect } from "react";
+import { reportError } from "@/lib/reportError";
 
 /**
  * 17.3 — last-resort 500 when the root layout itself fails. It replaces the
@@ -9,7 +10,7 @@ import { useEffect } from "react";
  */
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
-    console.error("[providia] global error", error.digest ?? error.message);
+    reportError(error);
   }, [error]);
 
   return (

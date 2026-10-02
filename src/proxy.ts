@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { SUPABASE_ON, isAdminEmail, userFromCookies } from "@/lib/supabase/server";
 
 /**
  * Edge proxy (Next 16 "middleware").
@@ -7,9 +8,21 @@ import { NextResponse, type NextRequest } from "next/server";
  *   never read, stored or logged. Locally the header is absent and the UI
  *   falls back to a manual country selector.
  * - noindex on private areas (the app, admin, sign-up flow and invite links).
+ * - /admin only for the accounts in ADMIN_EMAILS (checked against the Supabase session on the server).
+ * - providia.vercel.app redirects to the real domain, so Google sees one site.
  */
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
+  const host = request.headers.get("host") ?? "";
+  if (host === "providia.vercel.app") {
+    const to = new URL(request.nextUrl.pathname + request.nextUrl.search, "https://providia.app");
+    return NextResponse.redirect(to, 308);
+  }
   const res = NextResponse.next();
+  if (SUPABASE_ON && /^\/admin(\/|$)/.test(request.nextUrl.pathname)) {
+    const user = await userFromCookies(request, res);
+    if (!user) return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent(request.nextUrl.pathname)}`, request.url));
+    if (!isAdminEmail(user.email)) return NextResponse.rewrite(new URL("/forbidden", request.url), { status: 403 });
+  }
   const country = request.headers.get("x-vercel-ip-country");
   if (country && /^[A-Z]{2}$/.test(country) && request.cookies.get("pv_country")?.value !== country) {
     res.cookies.set("pv_country", country, { path: "/", sameSite: "lax", secure: true, maxAge: 60 * 60 * 24 });

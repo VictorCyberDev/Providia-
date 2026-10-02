@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { SubPage } from "@/components/account/SubPage";
 import { cancelDeletion } from "@/components/account/DeletionBanner";
+import { supabase } from "@/lib/supabase/client";
+import { toast } from "@/components/ui/Toast";
 import { fmtDay } from "@/components/account/format";
 import { actions, setState, useStore, type State } from "@/lib/store";
 import { haptic } from "@/lib/haptics";
@@ -42,14 +44,26 @@ export default function DeleteAccountPage() {
     );
   }
 
-  const confirm = (e: React.FormEvent) => {
+  const confirm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!ok) return;
     setBusy(true);
     haptic("warning");
     const at = Date.now();
-    setState((s) => ({ ...s, deletion: { requestedAt: at, graceEndsAt: at + GRACE } }));
-    actions.notify({ kind: "security", title: "Account deletion scheduled", body: `Log in anytime before ${fmtDay(at + GRACE, country)} to cancel.`, href: "/app/me/privacy/delete" });
+    let ends = at + GRACE;
+    // Recorded on the server: the account, its data and its documents are deleted when the grace period ends.
+    const sb = supabase();
+    if (sb) {
+      const { data, error } = await sb.rpc("request_account_deletion");
+      if (error) {
+        setBusy(false);
+        toast("We couldn’t schedule the deletion. Check your connection and try again.", { tone: "error" });
+        return;
+      }
+      if (data) ends = Date.parse(data as string);
+    }
+    setState((s) => ({ ...s, deletion: { requestedAt: at, graceEndsAt: ends } }));
+    actions.notify({ kind: "security", title: "Account deletion scheduled", body: `Log in anytime before ${fmtDay(ends, country)} to cancel.`, href: "/app/me/privacy/delete" });
     setTimeout(() => {
       actions.signOut();
       router.push("/login");

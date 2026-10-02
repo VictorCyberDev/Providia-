@@ -5,11 +5,20 @@ import { toast } from "@/components/ui/Toast";
 import { cn } from "@/lib/cn";
 import { setState, useStore, type State } from "@/lib/store";
 import { fmtDay } from "./format";
+import { supabase } from "@/lib/supabase/client";
 
 const selDeletion = (s: State) => s.deletion;
 const selCountry = (s: State) => s.profile.country;
 
-export function cancelDeletion() {
+export async function cancelDeletion() {
+  const sb = supabase();
+  if (sb) {
+    const { error } = await sb.rpc("cancel_account_deletion");
+    if (error) {
+      toast("We couldn’t cancel right now. Check your connection and try again.", { tone: "error" });
+      return;
+    }
+  }
   setState((s) => ({ ...s, deletion: null }));
   toast("Deletion cancelled. Your account stays as it is.");
 }

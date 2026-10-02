@@ -51,7 +51,7 @@ export function ApplicationsList() {
 
       {!online && (
         <p role="status" className="mb-4 flex items-center gap-2 rounded-[14px] bg-surface-2 px-3.5 py-3 text-[14px] leading-5 text-ink-2">
-          <WifiOff aria-hidden className="size-4 shrink-0" /> You’re offline. Everything here is saved on this device.
+          <WifiOff aria-hidden className="size-4 shrink-0" /> You’re offline. Everything here is saved and syncs when you’re back online.
         </p>
       )}
 

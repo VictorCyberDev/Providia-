@@ -44,7 +44,7 @@ export function ApplicationDetail({ id }: { id: string }) {
         <StateView
           icon={<FileQuestion />}
           title="We couldn’t find this application"
-          body="It may have been removed on this device. Your other applications are safe."
+          body="It may have been removed. Your other applications are safe."
           action={<Button href="/app/applications">Back to Applications</Button>}
         />
       </div>
@@ -67,7 +67,7 @@ export function ApplicationDetail({ id }: { id: string }) {
       <div className="flex flex-col gap-8">
         {!online && (
           <p role="status" className="flex items-center gap-2 rounded-[14px] bg-surface-2 px-3.5 py-3 text-[14px] leading-5 text-ink-2">
-            <WifiOff aria-hidden className="size-4 shrink-0" /> You’re offline. Changes save on this device.
+            <WifiOff aria-hidden className="size-4 shrink-0" /> You’re offline. Changes are saved and sync when you’re back online.
           </p>
         )}
 

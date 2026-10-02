@@ -109,9 +109,9 @@ export function LetterheadsAdmin() {
                     variant="ghost"
                     icon={<Trash2 />}
                     aria-label={`Remove ${l.institution}`}
-                    onClick={() => {
-                      removeLetterhead(l.id);
-                      toast(`${l.institution} removed.`, { tone: "info" });
+                    onClick={async () => {
+                      const ok = await removeLetterhead(l.id);
+                      toast(ok ? `${l.institution} removed.` : "Couldn’t remove it. Check your connection and try again.", { tone: ok ? "info" : "error" });
                     }}
                   />
                 )}
@@ -155,10 +155,14 @@ export function LetterheadsAdmin() {
           <div className="grid gap-6 lg:grid-cols-2">
             <form
               className="flex flex-col gap-4"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
                 if (!valid) return;
-                saveLetterhead({ ...withAddr, shortName: withAddr.shortName || withAddr.institution.slice(0, 3).toUpperCase() });
+                const ok = await saveLetterhead({ ...withAddr, shortName: withAddr.shortName || withAddr.institution.slice(0, 3).toUpperCase() });
+                if (!ok) {
+                  toast("Couldn’t save it. Check your connection and try again.", { tone: "error" });
+                  return;
+                }
                 toast(`${withAddr.institution} added to the library.`);
                 setDraft(null);
               }}

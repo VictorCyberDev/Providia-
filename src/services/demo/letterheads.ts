@@ -1,12 +1,10 @@
-import { LETTERHEADS } from "@/data/letterheads";
-import { requestLetterhead } from "@/lib/letterheads";
-import { getState } from "@/lib/store";
+import { currentLetterheads, requestLetterhead } from "@/lib/letterheads";
 import type { LetterheadService } from "../types";
 
-/** Demo letterhead library: the sample set plus admin-added ones stored in this browser. */
+/** Letterhead library: whatever /api/letterheads served this account (Plus only), plus local team edits in development. */
 export const demoLetterheads: LetterheadService = {
   async list() {
-    return [...(getState().letterheads ?? []), ...LETTERHEADS];
+    return currentLetterheads();
   },
   async request(name) {
     requestLetterhead(name);

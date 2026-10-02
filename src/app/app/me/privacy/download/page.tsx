@@ -6,6 +6,7 @@ import { toast } from "@/components/ui/Toast";
 import { Note, SubPage } from "@/components/account/SubPage";
 import { fmtClock, fmtDateTime } from "@/components/account/format";
 import { actions, getState, setState, useStore, type State } from "@/lib/store";
+import { supabase } from "@/lib/supabase/client";
 import { useOnline } from "@/lib/useOnline";
 import { cn } from "@/lib/cn";
 
@@ -23,7 +24,7 @@ function buildExport(scope: Scope) {
     format: "providia-export/1",
     exportedAt: new Date().toISOString(),
     scope: scope === "all" ? "everything" : "profile-and-applications",
-    note: "Export of the data Providia keeps for you on this device.",
+    note: "Export of your Providia data: this device's copy below, and everything held on Providia's servers under serverRecords.",
     account: s.user ? { ...account, passwordSet: Boolean(passwordHash) } : null,
     profile: s.profile,
     savedOpportunities: s.saved,
@@ -41,7 +42,7 @@ function buildExport(scope: Scope) {
       addedAt: new Date(d.addedAt).toISOString(),
       note: d.note ?? null,
       usedIn: d.usedIn,
-      file: "Original file stays in this browser’s Vault (IndexedDB). Open it from Vault to save a copy.",
+      file: "Open it from Vault to save a copy of the file itself.",
     })),
     accountConsents: s.consents,
     cookieConsentOnThisDevice: s.cookieConsent,
@@ -90,9 +91,20 @@ export default function DownloadPage() {
     );
   };
 
-  const download = () => {
+  const download = async () => {
     const sc = existing?.scope ?? scope;
-    const data = buildExport(sc);
+    // Server records (account, plan, consents, referrals, messages, document list) plus this device's copy.
+    let server: unknown = null;
+    const sb = supabase();
+    const { data: sess } = sb ? await sb.auth.getSession() : { data: { session: null } };
+    if (sess.session) {
+      const res = await fetch("/api/account/export", { headers: { Authorization: `Bearer ${sess.session.access_token}` } }).catch(() => null);
+      if (res?.ok) server = await res.json().catch(() => null);
+      else {
+        toast("We couldn’t reach the server, so this file only has what’s on this device. Try again online for everything.", { tone: "info" });
+      }
+    }
+    const data = { ...buildExport(sc), ...(server ? { serverRecords: server } : {}) };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -179,7 +191,7 @@ export default function DownloadPage() {
             </div>
           ) : (
             <Note icon={<Info />}>
-              We’ll build the file on this device and download it. Nothing is uploaded.
+              We’ll gather your data from your account and this device into one file and download it to you.
             </Note>
           )}
 

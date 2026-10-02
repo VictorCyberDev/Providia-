@@ -7,6 +7,7 @@ import { demoAi } from "./demo/ai";
 import { remoteAi } from "./remote/ai";
 import { AI_ON } from "@/lib/config";
 import { demoStorage } from "./demo/storage";
+import { supabaseStorage } from "./supabase/storage";
 import { demoGeo } from "./demo/geo";
 import { demoLetterheads } from "./demo/letterheads";
 
@@ -22,7 +23,7 @@ export const services: Services = {
   email: demoEmail,
   db: demoDb,
   ai: AI_ON && SUPABASE_ON ? remoteAi : demoAi,
-  storage: demoStorage,
+  storage: SUPABASE_ON ? supabaseStorage : demoStorage,
   geo: demoGeo,
   letterheads: demoLetterheads,
 };

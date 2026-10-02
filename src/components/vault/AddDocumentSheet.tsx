@@ -51,8 +51,8 @@ export function AddDocumentSheet({ open, onClose, initialType, forApp }: { open:
       const doc = await addDocument({ file, type, name: name || label, forApp });
       toast(app ? `${doc.name} added and attached to ${oppFor(app.oppId).shortTitle}.` : `${doc.name} added to your Vault.`);
       onClose();
-    } catch {
-      setError("We couldn’t save that file on this device. Check your storage space and try again.");
+    } catch (e) {
+      setError(e instanceof Error && /10 MB/.test(e.message) ? e.message : "We couldn’t save that file. Check your storage space and try again.");
     } finally {
       setBusy(false);
     }
@@ -133,7 +133,7 @@ export function AddDocumentSheet({ open, onClose, initialType, forApp }: { open:
             </Cue>
           )}
           <Cue tone="neutral" icon={<Info aria-hidden />}>
-            Your file is saved on this device. Only you can open it.
+            Your file is stored privately in your account (encrypted) and kept on this device for offline use. Only you can open it.
           </Cue>
 
           <Button type="submit" block loading={busy} disabled={!file}>

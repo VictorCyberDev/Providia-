@@ -87,9 +87,9 @@ export function UploadButtons({ docType, onStored, disabled, onBlocked }: { docT
     const id = uid("doc");
     try {
       await services.storage.put(id, blob);
-    } catch {
+    } catch (e) {
       setBusy(null);
-      toast("We couldn’t save that on this device. Check your storage and try again.", { tone: "error" });
+      toast(e instanceof Error && /10 MB/.test(e.message) ? e.message : "We couldn’t save that on this device. Check your storage and try again.", { tone: "error" });
       return;
     }
     setState((s) => ({

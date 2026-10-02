@@ -3,6 +3,7 @@ import type { AccountMethod, AccountRecord, AuthService, CodePurpose, CodeState,
 import { getDraft } from "@/components/auth/signupDraft";
 import { hashPassword, getState } from "@/lib/store";
 import { supabase } from "@/lib/supabase/client";
+import { getCaptchaToken } from "@/lib/captcha";
 
 /**
  * Real accounts on Supabase Auth.
@@ -153,7 +154,8 @@ export const supabaseAuth: AuthService = {
   async passwordLogin(email, password) {
     const e = norm(email);
     const hash = await hashPassword(password);
-    const { data, error } = await sb().auth.signInWithPassword({ email: e, password: hash });
+    const captchaToken = await getCaptchaToken().catch(() => undefined);
+    const { data, error } = await sb().auth.signInWithPassword({ email: e, password: hash, ...(captchaToken ? { options: { captchaToken } } : {}) });
     if (error || !data.user) {
       const method = await this.lookup(e);
       if (method === "none") return { ok: false, reason: "no-account" };
@@ -178,14 +180,15 @@ export const supabaseAuth: AuthService = {
     }
     const d = getDraft();
     const referral = getState().referral?.referredBy;
+    const captchaToken = await getCaptchaToken().catch(() => undefined);
     const here = new URL(window.location.href);
     here.searchParams.delete("code");
     const { error } = await sb().auth.signInWithOtp({
       email: e,
       options:
         purpose === "signup"
-          ? { emailRedirectTo: here.toString(), shouldCreateUser: true, data: { full_name: d.fullName, ...(referral ? { ref: referral } : {}), country: d.country, level: d.level } }
-          : { emailRedirectTo: here.toString(), shouldCreateUser: false },
+          ? { captchaToken, emailRedirectTo: here.toString(), shouldCreateUser: true, data: { full_name: d.fullName, ...(referral ? { ref: referral } : {}), country: d.country, level: d.level } }
+          : { captchaToken, emailRedirectTo: here.toString(), shouldCreateUser: false },
     });
     if (error) {
       const wait = Number(error.message.match(/after (\d+) seconds/)?.[1] ?? 0);

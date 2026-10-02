@@ -48,7 +48,7 @@ export function StatementFlow({ appId }: { appId: string }) {
     return (
       <div className="mx-auto max-w-2xl">
         <SubHeader title="Personal statement" back="/app/applications" />
-        <StateView icon={<FileQuestion />} title="We couldn’t find this application" body="It may have been removed on this device." action={<Button href="/app/applications">Back to Applications</Button>} />
+        <StateView icon={<FileQuestion />} title="We couldn’t find this application" body="It may have been removed." action={<Button href="/app/applications">Back to Applications</Button>} />
       </div>
     );
 
@@ -314,7 +314,7 @@ function Interview({
             <LimitCard onWriteMyself={onDone} answersSaved />
           ) : !online && !streaming ? (
             <Cue tone="neutral" icon={<WifiOff aria-hidden />}>
-              AI drafting needs a connection. Your answers are saved on this device.{" "}
+              AI drafting needs a connection. Your answers are saved.{" "}
               <button type="button" className="font-semibold text-accent-soft-ink underline" onClick={() => void generate(answers)}>
                 Try again
               </button>
@@ -577,7 +577,7 @@ function DraftEditor({
           <div className="flex items-center justify-between gap-2 px-[18px] pt-3.5">
             {hasAi ? <AiLabel /> : <span className="text-[13px] font-semibold text-ink-3">Written by you</span>}
             <span className="text-[12px] text-ink-3" role="status" aria-live="polite">
-              {saved === "saving" ? "Saving…" : saved === "saved" ? "Saved on this device" : ""}
+              {saved === "saving" ? "Saving…" : saved === "saved" ? "Saved" : ""}
             </span>
           </div>
           <label htmlFor="pv-draft" className="sr-only">

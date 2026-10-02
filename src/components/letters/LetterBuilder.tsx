@@ -72,7 +72,7 @@ export function LetterBuilder({ id, appId }: { id: string; appId: string | null 
     return (
       <div className="mx-auto max-w-xl">
         <SubHeader title="Recommendation letter" back="/app/letters" />
-        <StateView icon={<FileQuestion />} title="We couldn’t find this letter" body="It may have been removed on this device." action={<Button href="/app/letters/new">Start a new letter</Button>} />
+        <StateView icon={<FileQuestion />} title="We couldn’t find this letter" body="It may have been removed." action={<Button href="/app/letters/new">Start a new letter</Button>} />
       </div>
     );
 
