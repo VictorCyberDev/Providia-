@@ -81,6 +81,9 @@ test.describe("platform", () => {
     await page.goto("/");
     const content = (await page.locator('meta[name="robots"]').first().getAttribute("content")) ?? "";
     expect(content).not.toMatch(/noindex/);
+    for (const path of ["/", "/scholarships", "/guides", "/scholarships/for/nigerian-students"]) {
+      expect((await request.get(path)).headers()["x-robots-tag"] ?? "", `${path} must be indexable`).not.toMatch(/noindex/);
+    }
     const app = await request.get("/app");
     expect(app.headers()["x-robots-tag"] ?? "").toMatch(/noindex/);
   });
