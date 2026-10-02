@@ -85,7 +85,7 @@ test.describe("journeys", () => {
     await seed(page, "chidera");
     await page.goto("/app/explore");
     await page.goto(`/app/s/${LIVE.slug}`);
-    await expect(page.getByRole("heading", { level: 1 })).toContainText(LIVE.shortTitle.slice(0, 12));
+    await expect(page.getByRole("heading", { level: 1 })).toContainText((LIVE.article?.headline ?? LIVE.title).slice(0, 12));
     await expect(page.getByText("Advertisement")).toHaveCount(0);
     await page.getByRole("button", { name: "Start application" }).first().click();
     await expect(page).toHaveURL(/\/app\/applications\//);
@@ -94,7 +94,7 @@ test.describe("journeys", () => {
   test("public article shows no empty ad boxes while no ad network is connected", async ({ page }) => {
     await seed(page, "signedout");
     await page.goto(`/s/${LIVE.slug}`);
-    await expect(page.getByRole("heading", { level: 1 })).toContainText(LIVE.shortTitle.slice(0, 12));
+    await expect(page.getByRole("heading", { level: 1 })).toContainText((LIVE.article?.headline ?? LIVE.title).slice(0, 12));
     await expect(page.locator("[data-ad-slot]")).toHaveCount(0);
   });
 
