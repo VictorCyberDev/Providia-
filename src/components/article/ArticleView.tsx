@@ -24,6 +24,7 @@ import { ArticleTopBar } from "./ArticleTopBar";
 import { articleContent, placeOf } from "./content";
 import { Insight, LeaveSheet, Toc, WhyMatch } from "./parts";
 import { shareLink, useSave } from "./useSave";
+import { CurrencySwitch, MoneyText } from "@/components/ui/Money";
 
 export type ArticleMode = "public" | "app";
 
@@ -239,7 +240,13 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
           )}
 
           <Section id="get" title="What you get">
-            <p>{c.whatYouGet}</p>
+            <p>
+              <MoneyText text={c.whatYouGet} />
+            </p>
+            <div className="flex items-center gap-2 text-[13px] text-ink-3">
+              <CurrencySwitch />
+              <span>Converted at today’s rate; the original amount is in brackets.</span>
+            </div>
           </Section>
 
           {c.pullQuote && (

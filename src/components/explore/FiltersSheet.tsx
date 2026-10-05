@@ -3,6 +3,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
 import { Chip } from "@/components/ui/Segmented";
+import { SelectField } from "@/components/ui/Field";
+import { NATIONALITY_OPTS } from "@/data/global";
 import { DEADLINE_OPTS, EMPTY_FILTERS, FIELD_OPTS, FUNDING_OPTS, LEVEL_OPTS, type Filters } from "./filters";
 
 function toggle<T>(list: T[], v: T): T[] {
@@ -19,7 +21,9 @@ export function FiltersSheet({
   countFor,
   onApply,
   onClose,
+  destinations,
 }: {
+  destinations: Array<{ value: string; label: string }>;
   open: boolean;
   initial: Filters;
   countFor: (f: Filters) => number;
@@ -27,7 +31,7 @@ export function FiltersSheet({
   onClose: () => void;
 }) {
   // The sheet is keyed by its opening, so the draft starts from the applied filters each time.
-  const [draft, setDraft] = useState<Filters>(initial);
+  const [draft, setDraft] = useState<Filters>({ ...EMPTY_FILTERS, ...initial });
   const n = countFor(draft);
 
   return (
@@ -71,6 +75,26 @@ export function FiltersSheet({
             </Chip>
           ))}
         </Group>
+        <SelectField label="Your nationality" hint="Shows only awards your passport can apply for." value={draft.nationality} onChange={(e) => setDraft((d) => ({ ...d, nationality: e.target.value }))}>
+          <option value="">Any nationality</option>
+          {NATIONALITY_OPTS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </SelectField>
+        {destinations.length > 0 && (
+          <Group label="Study in">
+            {destinations.slice(0, 16).map((o) => (
+              <Chip key={o.value} active={draft.destinations.includes(o.value)} onClick={() => setDraft((d) => ({ ...d, destinations: toggle(d.destinations, o.value) }))}>
+                {o.label}
+              </Chip>
+            ))}
+            <Chip active={draft.destinations.length === 0} onClick={() => setDraft((d) => ({ ...d, destinations: [] }))}>
+              Anywhere
+            </Chip>
+          </Group>
+        )}
         <Group label="Deadline">
           {DEADLINE_OPTS.map((o) => (
             <Chip key={o.value} active={draft.deadline === o.value} onClick={() => setDraft((d) => ({ ...d, deadline: o.value }))}>

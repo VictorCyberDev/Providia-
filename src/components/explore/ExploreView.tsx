@@ -11,6 +11,7 @@ import { matchProfileOf } from "@/components/home/derive";
 import { useFirstLoad } from "@/components/home/useSessionOnce";
 import { useViewerCountry } from "@/components/web/useViewerCountry";
 import { countryName, getOpportunities, getOpportunity, isWarning, matchScore, type Opportunity } from "@/data";
+import { destinationsOf } from "@/data/global";
 import { cn } from "@/lib/cn";
 import { haptic } from "@/lib/haptics";
 import { spring } from "@/lib/motion";
@@ -106,6 +107,7 @@ export function ExploreView() {
       .map((o) => ({ o, score: matchScore(o, mp).score, region: regionOf(o, viewer) }));
   }, [profile, personalise, hidden, viewer]);
 
+  const destinations = useMemo(() => destinationsOf(scored.map((x) => x.o)), [scored]);
   const inScope = (f: Filters, r: RegionTab = region) => scored.filter((x) => (r === "all" || x.region === r) && matchesQuery(x.o, q) && passesFilters(x.o, f));
   const results = inScope(filters);
   const sortByMatch = (a: (typeof results)[number], b: (typeof results)[number]) => b.score - a.score || daysLeft(a.o.deadline) - daysLeft(b.o.deadline);
@@ -127,6 +129,8 @@ export function ExploreView() {
     ...filters.levels.map((v) => ({ key: `l-${v}`, label: LEVEL_OPTS.find((o) => o.value === v)!.label, remove: () => setFilters({ ...filters, levels: filters.levels.filter((x) => x !== v) }) })),
     ...filters.fields.map((v) => ({ key: `f-${v}`, label: FIELD_OPTS.find((o) => o.value === v)?.label ?? v, remove: () => setFilters({ ...filters, fields: filters.fields.filter((x) => x !== v) }) })),
     ...filters.funding.map((v) => ({ key: `u-${v}`, label: FUNDING_OPTS.find((o) => o.value === v)!.chip, remove: () => setFilters({ ...filters, funding: filters.funding.filter((x) => x !== v) }) })),
+    ...(filters.nationality ? [{ key: "n", label: `Open to ${countryName(filters.nationality)}`, remove: () => setFilters({ ...filters, nationality: "" }) }] : []),
+    ...(filters.destinations ?? []).map((v) => ({ key: `c-${v}`, label: `In ${countryName(v)}`, remove: () => setFilters({ ...filters, destinations: filters.destinations.filter((x) => x !== v) }) })),
     ...(filters.deadline !== "any" ? [{ key: "d", label: DEADLINE_OPTS.find((o) => o.value === filters.deadline)!.chip, remove: () => setFilters({ ...filters, deadline: "any" as const }) }] : []),
   ];
 
@@ -386,6 +390,7 @@ export function ExploreView() {
 
       <FiltersSheet
         key={sheetKey}
+        destinations={destinations}
         open={sheetOpen}
         initial={filters}
         countFor={(f) => inScope(f).filter((x) => !isWarning(x.o)).length}

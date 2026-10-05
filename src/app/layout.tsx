@@ -15,9 +15,9 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "sw
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: { default: "Providia: scholarships for Nigerian students, checked daily", template: "%s · Providia" },
-  description: "Find open scholarships, fellowships and grants for Nigerian and African students, checked against official pages every day. Track deadlines and get help applying.",
-  openGraph: { siteName: "Providia", locale: "en_NG", type: "website" },
+  title: { default: "Providia: scholarships for international students, checked daily", template: "%s · Providia" },
+  description: "Find open, fully funded scholarships for international students in the UK, USA, Canada, Europe, Asia and Africa, plus local awards for Nigerian and African students. Checked against official pages every day.",
+  openGraph: { siteName: "Providia", locale: "en_US", type: "website" },
   // Search Console / Bing Webmaster ownership tags, set from the environment once the owner has the codes.
   verification: {
     ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION } : {}),

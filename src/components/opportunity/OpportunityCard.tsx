@@ -10,6 +10,7 @@ import { useStore, type State } from "@/lib/store";
 import { DeadlineText } from "./DeadlineChip";
 import { TrustMark } from "./TrustBadge";
 import { useMatch } from "./useMatch";
+import { MoneyText } from "@/components/ui/Money";
 
 const selSaved = (s: State) => s.saved;
 const selCountry = (s: State) => s.profile.country;
@@ -61,7 +62,11 @@ export function OpportunityCard({
       <motion.h3 layoutId={calm ? undefined : `opp-title-${o.slug}`} className="text-[17px] font-[650] leading-[22px] tracking-[-0.015em]">
         {o.title}
       </motion.h3>
-      {!compact && <p className="line-clamp-2 text-[15px] leading-[21px] text-ink-3">{o.summary}</p>}
+      {!compact && (
+        <p className="line-clamp-2 text-[15px] leading-[21px] text-ink-3">
+          <MoneyText text={o.summary} />
+        </p>
+      )}
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-3">
         <motion.span layoutId={calm ? undefined : `opp-deadline-${o.slug}`}>
           <DeadlineText deadline={o.deadline} />

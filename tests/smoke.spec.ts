@@ -71,6 +71,22 @@ test.describe("system pages", () => {
 });
 
 test.describe("platform", () => {
+  test("scholarship filters for nationality and destination, with a global SEO title", async ({ page }) => {
+    await page.goto("/scholarships?nationality=IN&study=GB");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("in United Kingdom for India citizens");
+    await expect(page).toHaveTitle(/Scholarships in the United Kingdom for India Students|Scholarships in United Kingdom/);
+    await expect(page.getByLabel("Your nationality")).toHaveValue("IN");
+    await expect(page.getByLabel("Study in")).toHaveValue("GB");
+  });
+
+  test("amounts default to US dollars and switch to naira", async ({ page }) => {
+    await page.goto("/scholarships");
+    const money = page.locator("[data-money]").first();
+    await expect(money).toContainText("$");
+    await page.getByTestId("currency-switch").first().selectOption("NGN");
+    await expect(page.locator("[data-money]").first()).toContainText("₦");
+  });
+
   test("public pages hydrate cleanly on a later day and in another timezone", async ({ browser }) => {
     const ctx = await browser.newContext({ timezoneId: "America/Los_Angeles" });
     const page = await ctx.newPage();

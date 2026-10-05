@@ -8,6 +8,7 @@ import { PublicCard } from "@/components/web/HubList";
 import { getOpportunities } from "@/data";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { SITE_URL } from "@/lib/config";
+import { guideMetadata } from "@/lib/seo";
 
 export function generateStaticParams() {
   return GUIDES.map((g) => ({ slug: g.slug }));
@@ -16,7 +17,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const g = guideBySlug((await params).slug);
   if (!g) return { title: "Guide" };
-  return { title: g.title, description: g.description, alternates: { canonical: `/guides/${g.slug}` }, openGraph: { type: "article", title: g.title, description: g.description } };
+  return guideMetadata(g);
 }
 
 const fmt = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });

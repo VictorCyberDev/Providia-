@@ -11,6 +11,7 @@ import {
   LifeBuoy,
   Lock,
   LogOut,
+  Banknote,
   LayoutDashboard,
   MessageCircleQuestion,
   FileUser,
@@ -33,6 +34,7 @@ import { fmtHHMM, initials } from "@/components/account/format";
 import { openCookieSettings } from "@/components/account/cookieSettings";
 import { actions, setState, useStore, type State, type ThemePref } from "@/lib/store";
 import { authHeader } from "@/lib/supabase/client";
+import { CurrencySwitch } from "@/components/ui/Money";
 
 const selUser = (s: State) => s.user;
 const selProfile = (s: State) => s.profile;
@@ -128,6 +130,9 @@ export default function MePage() {
         <div className="flex flex-col gap-8">
           <div {...enter(2)}>
             <Group title="Display">
+              <ControlRow icon={<Banknote {...I} />} title="Currency" subtitle="Scholarship amounts are converted at today’s rate">
+                <CurrencySwitch />
+              </ControlRow>
               <ControlRow icon={<Moon {...I} />} title="Dark mode">
                 <Segmented<ThemePref>
                   label="Dark mode"

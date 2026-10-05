@@ -8,6 +8,7 @@ import { Wordmark } from "@/components/ui/Logo";
 import { Sheet } from "@/components/ui/Sheet";
 import { cn } from "@/lib/cn";
 import { useHydrated, useStore, type State } from "@/lib/store";
+import { CurrencySwitch } from "@/components/ui/Money";
 
 export const PUBLIC_NAV = [
   { label: "Scholarships", href: "/scholarships" },
@@ -83,6 +84,7 @@ export function SiteHeader() {
               style={{ fontSize: 14 }}
             />
           </form>
+          <CurrencySwitch className="max-[380px]:hidden" />
           {signedIn ? (
             <Button href="/app" size="sm" iconRight={<ArrowRight aria-hidden />} className="max-sm:hidden">
               Open app

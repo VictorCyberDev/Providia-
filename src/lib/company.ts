@@ -27,7 +27,7 @@ export function contactLine(box: Parameters<typeof COMPANY.email>[0]) {
 export const PROVIDERS = {
   hosting: { who: "Vercel Inc.", where: "United States and EU edge locations" },
   database: { who: "Supabase Inc.", where: "European Union (Ireland)" },
-  email: { who: "Resend", where: "United States" },
+  email: { who: "Brevo (Sendinblue SAS)", where: "France (EU)" },
   ai: { who: "Groq, Inc. (hosted open models)", where: "United States" },
   payments: { who: "Paystack", where: "Nigeria" },
 };

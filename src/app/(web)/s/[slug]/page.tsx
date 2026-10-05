@@ -4,6 +4,7 @@ import { ArticleView } from "@/components/article/ArticleView";
 import { countryName, getOpportunities, getOpportunity } from "@/data";
 import { JsonLd } from "@/components/web/JsonLd";
 import { SITE_URL } from "@/lib/config";
+import { scholarshipMetadata } from "@/lib/seo";
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -15,8 +16,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
   const o = getOpportunity(slug);
   if (!o) return { title: "Scholarship not found" };
-  if (o.trust === "warning") return { title: `Warning: likely scam — ${o.shortTitle}`, description: "Scam Shield flagged this listing. Don’t pay or share bank details." };
-  return { title: o.article?.headline ?? o.title, description: o.article?.dek ?? o.summary, alternates: { canonical: `/s/${o.slug}` }, openGraph: { type: "article", title: o.title, description: o.summary } };
+  return scholarshipMetadata(o, `/s/${o.slug}`);
 }
 
 /** Public article (ads for signed-out readers only, when ads are on). */
