@@ -15,6 +15,7 @@ export const PUBLIC_NAV = [
   { label: "How it works", href: "/#how-it-works" },
   { label: "Safety", href: "/#safety" },
   { label: "Pricing", href: "/pricing" },
+  { label: "Get the app", href: "/install" },
 ];
 
 const selUser = (s: State) => s.user;

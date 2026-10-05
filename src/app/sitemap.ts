@@ -8,7 +8,7 @@ import { SITE_URL } from "@/lib/config";
 /** Public pages, hubs, guides and every live opportunity. Rebuilt with each deploy (the collector redeploys daily). */
 export default function sitemap(): MetadataRoute.Sitemap {
   const today = new Date().toISOString().slice(0, 10);
-  const pages = ["", "/scholarships", "/guides", "/check", "/pricing", "/about", "/editorial", "/privacy", "/terms", "/cookies"].map((p) => ({ url: `${SITE_URL}${p}`, lastModified: today, changeFrequency: "daily" as const, priority: p === "" || p === "/scholarships" ? 1 : 0.5 }));
+  const pages = ["", "/scholarships", "/guides", "/install", "/check", "/pricing", "/about", "/editorial", "/privacy", "/terms", "/cookies"].map((p) => ({ url: `${SITE_URL}${p}`, lastModified: today, changeFrequency: "daily" as const, priority: p === "" || p === "/scholarships" ? 1 : 0.5 }));
   const topics = TOPICS.map((t) => ({ url: `${SITE_URL}/scholarships/for/${t.slug}`, lastModified: today, changeFrequency: "daily" as const, priority: 0.9 }));
   const countries = hubCountries().map((c) => ({ url: `${SITE_URL}/scholarships/${countrySlug(c)}`, lastModified: today, changeFrequency: "daily" as const, priority: 0.8 }));
   const guides = GUIDES.map((g) => ({ url: `${SITE_URL}/guides/${g.slug}`, lastModified: g.updated, changeFrequency: "monthly" as const, priority: 0.7 }));

@@ -9,6 +9,7 @@ const COLUMNS: Array<{ title: string; links: Array<{ label: string; href: string
     links: [
       { label: "Scholarships", href: "/scholarships" },
       { label: "Check a scholarship", href: "/check" },
+      { label: "Get the app", href: "/install" },
       { label: "Pricing", href: "/pricing" },
       { label: "What’s new", href: "/changelog" },
     ],
