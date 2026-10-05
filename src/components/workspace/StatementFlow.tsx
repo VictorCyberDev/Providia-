@@ -5,12 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUp, Eye, FileQuestion, Lock, Mic, RefreshCw, ShieldCheck, Sparkles, ThumbsDown, ThumbsUp, UserRoundCheck, WifiOff } from "lucide-react";
+import { ArrowUp, Eye, FileQuestion, Lock, RefreshCw, ShieldCheck, Sparkles, ThumbsDown, ThumbsUp, UserRoundCheck, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
 import { Skeleton, StateView } from "@/components/ui/States";
 import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toast";
+import { VoiceButton, appendSpoken } from "@/components/ui/VoiceButton";
 import { cn } from "@/lib/cn";
 import { haptic } from "@/lib/haptics";
 import { fadeUp, useVariants } from "@/lib/motion";
@@ -364,17 +365,21 @@ function Interview({
                   send();
                 }
               }}
-              placeholder="Type or hold to talk…"
+              placeholder="Type, or tap the mic and talk…"
               className="max-h-40 min-h-11 flex-1 resize-none bg-transparent px-3 py-2.5 text-[16px] leading-6 text-ink placeholder:text-ink-3 focus-visible:outline-none"
             />
-            <button
-              type="button"
-              aria-label="Hold to talk (coming soon)"
-              onPointerDown={() => toast("Voice input is coming soon. Type your answer for now.", { tone: "info" })}
-              className="grid size-11 shrink-0 place-items-center rounded-full text-ink-2 hover:bg-surface-2"
-            >
-              <Mic aria-hidden className="size-5" strokeWidth={1.8} />
-            </button>
+            <VoiceButton
+              onText={(t) => {
+                setInput((v) => appendSpoken(v, t));
+                requestAnimationFrame(() => {
+                  const el = inputRef.current;
+                  if (el) {
+                    el.style.height = "auto";
+                    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+                  }
+                });
+              }}
+            />
             <button
               type="submit"
               aria-label="Send answer"

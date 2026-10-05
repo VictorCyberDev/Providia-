@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, ChevronRight, Copy, FileDown, FileQuestion, GraduationCap, History, Landmark, MessageSquareText, PenLine, Share2, Users, Briefcase } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, Copy, FileDown, FileQuestion, GraduationCap, History, Landmark, MessageSquareText, PenLine, Share2, Sparkles, Users, Briefcase } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { TextArea, TextField } from "@/components/ui/Field";
@@ -9,6 +9,9 @@ import { Sheet } from "@/components/ui/Sheet";
 import { Skeleton, StateView } from "@/components/ui/States";
 import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toast";
+import { VoiceButton, appendSpoken } from "@/components/ui/VoiceButton";
+import { aiAssist } from "@/lib/aiAssist";
+import { AI_ON } from "@/lib/config";
 import { AiLabel, Cue, PillChip, SubHeader } from "@/components/workspace/ui";
 import { fmtIsoDay, oppFor, whenLabel } from "@/components/workspace/model";
 import { cn } from "@/lib/cn";
@@ -138,7 +141,11 @@ function TemplateStep({ letter, back }: { letter: LetterDraft; back: string }) {
   );
 }
 
-/* ---------------- 10B.2 · One guided question at a time ---------------- */
+/* ---------------- 10B.2 · One guided question at a time: voice, tidy, and a smart follow-up ---------------- */
+
+/** Steps where one follow-up question usually makes the letter much stronger. */
+const FOLLOW_UP_STEPS = new Set([2, 3, 5]);
+const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 
 function QuestionsStep({ letter, programme }: { letter: LetterDraft; programme?: string }) {
   const qs = letterQuestions(letter.template, programme);
@@ -147,21 +154,49 @@ function QuestionsStep({ letter, programme }: { letter: LetterDraft; programme?:
   const q = qs[step]!;
   const [value, setValue] = useState(answers[step] || (step === 1 ? (letter.details?.recipient || programme || "") : ""));
   const [email, setEmail] = useState(letter.refereeEmail);
+  const [interim, setInterim] = useState("");
+  const [tidy, setTidy] = useState<string | null>(null);
+  const [busy, setBusy] = useState<"tidy" | "check" | null>(null);
+  const [followup, setFollowup] = useState<string | null>(null);
+  const [extra, setExtra] = useState("");
+  const [extraInterim, setExtraInterim] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const reused = step >= 2 && Boolean(answers[step]) && !letter.text;
   const remaining = qs.slice(step + 1, step + 4).map((x) => x.short);
 
-  const go = (dir: 1 | -1) => {
+  const go = (dir: 1 | -1, finalValue = value) => {
     const next = [...answers];
-    next[step] = value.trim();
+    next[step] = finalValue.trim();
     updateLetter(letter.id, (l) => ({
       ...l,
       answers: next,
-      refereeName: step === 0 ? value.trim() : l.refereeName,
+      refereeName: step === 0 ? finalValue.trim() : l.refereeName,
       refereeEmail: step === 0 ? email.trim() : l.refereeEmail,
       step: dir === 1 ? step + 1 : Math.max(0, step - 1),
       stage: dir === 1 && step === 5 ? "draft" : dir === -1 && step === 0 ? "details" : "questions",
     }));
+  };
+
+  const next = async () => {
+    // One follow-up for the answers that matter most, only if the AI thinks a detail is missing.
+    if (AI_ON && FOLLOW_UP_STEPS.has(step) && !followup && words(value) >= 4 && words(value) < 120) {
+      setBusy("check");
+      const r = await aiAssist("followup", { question: q.q, answer: value, context: "letter" });
+      setBusy(null);
+      if (r?.followup) {
+        setFollowup(r.followup);
+        return;
+      }
+    }
+    go(1);
+  };
+
+  const tidyUp = async () => {
+    setBusy("tidy");
+    const r = await aiAssist("tidy", { question: q.q, answer: value, context: "letter" });
+    setBusy(null);
+    if (r?.text) setTidy(r.text);
+    else toast("Couldn’t tidy it right now. Your answer is fine as it is.", { tone: "info" });
   };
 
   const canNext = step === 4 || value.trim().length > 1;
@@ -188,7 +223,11 @@ function QuestionsStep({ letter, programme }: { letter: LetterDraft; programme?:
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (canNext) go(1);
+          if (followup) {
+            go(1, extra.trim() ? `${value.trim()}\n${extra.trim()}` : value);
+            return;
+          }
+          if (canNext && !busy) void next();
         }}
       >
         <h2 className="text-[28px] font-[720] leading-[33px] tracking-[-0.03em] text-ink">{q.q}</h2>
@@ -198,26 +237,107 @@ function QuestionsStep({ letter, programme }: { letter: LetterDraft; programme?:
             <TextField label="Their email (optional)" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@university.edu" hint="Only used to fill in your request email. We never email them." />
           </>
         ) : (
-          <TextArea ref={inputRef} label={q.q} hideLabel value={value} onChange={(e) => setValue(e.target.value)} hint={q.helper} autoFocus className="min-h-36 text-[17px]" />
+          <div className="flex flex-col gap-1.5">
+            <div className="relative">
+              <TextArea
+                ref={inputRef}
+                label={q.q}
+                hideLabel
+                value={value}
+                onChange={(e) => {
+                  setValue(e.target.value);
+                  setTidy(null);
+                }}
+                placeholder="Type, or tap the mic and talk it through. Rough is fine."
+                autoFocus
+                className="min-h-40 pr-14 text-[17px]"
+              />
+              <div className="absolute bottom-2.5 right-2.5">
+                <VoiceButton
+                  label="Speak your answer"
+                  onText={(t) => {
+                    setValue((v) => appendSpoken(v, t));
+                    setTidy(null);
+                  }}
+                  onInterim={setInterim}
+                />
+              </div>
+            </div>
+            {interim ? <p className="text-[14px] italic text-ink-3" aria-live="polite">{interim}…</p> : <p className="text-[13px] leading-[18px] text-ink-3">{q.helper}</p>}
+          </div>
         )}
-        <div className="flex flex-wrap gap-2" aria-label="Suggestions">
-          {q.chips.map((c) => (
-            <PillChip
-              key={c}
-              onClick={() => {
-                setValue((v) => (step === 0 ? `${c} ${v.replace(/^(Dr\.|Prof\.|Mrs\.|Mr\.)\s*/, "")}` : v ? `${v} ${c}` : step === 1 ? c : `${c}: `));
-                inputRef.current?.focus();
-              }}
-            >
-              {c}
-            </PillChip>
-          ))}
-        </div>
-        {reused && <p className="text-[13px] text-ink-3">Reused from your last letter. Edit anything.</p>}
-        {remaining.length > 0 && <p className="text-[14px] text-ink-3">Next: {remaining.join(", ").replace(/, ([^,]*)$/, " and $1")}.</p>}
-        <Button type="submit" block disabled={!canNext}>
-          {step === 5 ? "Write the draft" : step === 4 && !value.trim() ? "Skip" : "Next"}
-        </Button>
+
+        {!followup && (
+          <div className="flex flex-wrap gap-2" aria-label="Suggestions">
+            {q.chips.map((c) => (
+              <PillChip
+                key={c}
+                onClick={() => {
+                  setValue((v) => (step === 0 ? `${c} ${v.replace(/^(Dr\.|Prof\.|Mrs\.|Mr\.)\s*/, "")}` : v ? `${v} ${c}` : step === 1 ? c : `${c}: `));
+                  inputRef.current?.focus();
+                }}
+              >
+                {c}
+              </PillChip>
+            ))}
+          </div>
+        )}
+
+        {AI_ON && step >= 2 && words(value) >= 25 && !tidy && !followup && (
+          <Button type="button" variant="secondary" size="md" icon={<Sparkles />} loading={busy === "tidy"} onClick={() => void tidyUp()}>
+            Tidy my answer
+          </Button>
+        )}
+        {tidy && (
+          <div className="rounded-lg bg-accent-soft p-4">
+            <p className="mb-1.5 text-[13px] font-semibold uppercase tracking-[0.06em] text-accent-soft-ink">Tidied · same facts, nothing added</p>
+            <p className="whitespace-pre-wrap text-[15px] leading-[23px] text-ink">{tidy}</p>
+            <div className="mt-3 flex gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setValue(tidy);
+                  setTidy(null);
+                }}
+              >
+                Use this
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setTidy(null)}>
+                Keep mine
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {followup && (
+          <div className="flex flex-col gap-2 rounded-lg bg-surface p-4 shadow-1">
+            <p className="flex items-start gap-2 text-[16px] font-[620] leading-6 text-ink">
+              <Sparkles aria-hidden className="mt-1 size-4 shrink-0 text-accent-soft-ink" strokeWidth={1.8} />
+              {followup}
+            </p>
+            <div className="relative">
+              <TextArea label="Your answer to the follow-up" hideLabel value={extra} onChange={(e) => setExtra(e.target.value)} autoFocus className="min-h-24 pr-14 text-[16px]" placeholder="Optional. A number, a result or a specific moment helps most." />
+              <div className="absolute bottom-2.5 right-2.5">
+                <VoiceButton label="Speak your answer" onText={(t) => setExtra((v) => appendSpoken(v, t))} onInterim={setExtraInterim} />
+              </div>
+            </div>
+            {extraInterim && <p className="text-[14px] italic text-ink-3">{extraInterim}…</p>}
+            <div className="flex gap-2">
+              <Button type="submit" size="md" className="flex-1">
+                {extra.trim() ? "Add and continue" : "Skip"}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {reused && !followup && <p className="text-[13px] text-ink-3">Reused from your last letter. Edit anything.</p>}
+        {remaining.length > 0 && !followup && <p className="text-[14px] text-ink-3">Next: {remaining.join(", ").replace(/, ([^,]*)$/, " and $1")}.</p>}
+        {!followup && (
+          <Button type="submit" block disabled={!canNext} loading={busy === "check"}>
+            {step === 5 ? "Write the draft" : step === 4 && !value.trim() ? "Skip" : "Next"}
+          </Button>
+        )}
       </form>
     </div>
   );

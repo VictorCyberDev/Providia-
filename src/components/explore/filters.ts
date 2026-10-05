@@ -2,6 +2,8 @@ import { countryName, isLocalTo, type Field, type Funding, type Level, type Oppo
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 
 export type Region = "local" | "africa" | "global";
+/** What the Explore tabs filter by: "all" shows every open listing. */
+export type RegionTab = Region | "all";
 export type DeadlineWindow = "week" | "month" | "any";
 
 export interface Filters {
@@ -39,8 +41,9 @@ export const DEADLINE_OPTS: Array<{ value: DeadlineWindow; label: string; chip: 
   { value: "any", label: "Any time", chip: "Any deadline" },
 ];
 
-export const REGION_OPTS: Array<{ value: Region; label: string }> = [
-  { value: "local", label: "Local to you" },
+export const REGION_OPTS: Array<{ value: RegionTab; label: string }> = [
+  { value: "all", label: "All" },
+  { value: "local", label: "Local" },
   { value: "africa", label: "Africa" },
   { value: "global", label: "Global" },
 ];
@@ -73,8 +76,8 @@ export function matchesQuery(o: Opportunity, q: string): boolean {
   return terms.every((t) => hay.includes(t));
 }
 
-export function regionHeader(region: Region, n: number, viewer: string): string {
-  const where = region === "local" ? `in ${countryName(viewer)}` : region === "africa" ? "across Africa" : "worldwide";
+export function regionHeader(region: RegionTab, n: number, viewer: string): string {
+  const where = region === "all" ? "for you" : region === "local" ? `in ${countryName(viewer)}` : region === "africa" ? "across Africa" : "worldwide";
   return `${n} open ${where} · sorted by match`;
 }
 

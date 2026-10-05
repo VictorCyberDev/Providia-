@@ -7,7 +7,7 @@ import { buildMessages, isAiTask } from "@/lib/ai/prompts";
  * Nothing sent here is stored by Providia.
  */
 const MODEL = "openai/gpt-oss-120b";
-const AI_DAILY_LIMIT = 20;
+const AI_DAILY_LIMIT = 40;
 const json = (status: number, body: unknown) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 export async function POST(request: Request) {

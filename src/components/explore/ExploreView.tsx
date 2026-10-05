@@ -30,7 +30,7 @@ import {
   regionHeader,
   regionOf,
   type Filters,
-  type Region,
+  type RegionTab,
 } from "./filters";
 import { FiltersSheet } from "./FiltersSheet";
 
@@ -40,9 +40,9 @@ const selHidden = (s: State) => s.hidden;
 const selSaved = (s: State) => s.saved;
 const selRecent = (s: State) => s.recentSearches;
 
-const MEMO_KEY = "pv:explore";
+const MEMO_KEY = "pv:explore:v2"; // v2: "All" became the default tab
 interface Memo {
-  region: Region;
+  region: RegionTab;
   filters: Filters;
   q: string;
 }
@@ -78,8 +78,8 @@ export function ExploreView() {
 
   const [memo] = useState(readMemo);
   const paramRegion = params.get("region");
-  const [region, setRegionState] = useState<Region>(
-    paramRegion === "local" || paramRegion === "africa" || paramRegion === "global" ? paramRegion : (memo.region ?? "local"),
+  const [region, setRegionState] = useState<RegionTab>(
+    paramRegion === "all" || paramRegion === "local" || paramRegion === "africa" || paramRegion === "global" ? paramRegion : (memo.region ?? "all"),
   );
   const [filters, setFiltersState] = useState<Filters>({ ...EMPTY_FILTERS, ...(memo.filters ?? {}) });
   const [q, setQ] = useState(params.get("q") ?? memo.q ?? "");
@@ -89,7 +89,7 @@ export function ExploreView() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const remember = (next: Partial<Memo>) => writeMemo({ region, filters, q, ...next });
-  const setRegion = (r: Region) => {
+  const setRegion = (r: RegionTab) => {
     setRegionState(r);
     remember({ region: r });
   };
@@ -105,7 +105,7 @@ export function ExploreView() {
       .map((o) => ({ o, score: matchScore(o, mp).score, region: regionOf(o, viewer) }));
   }, [profile, personalise, hidden, viewer]);
 
-  const inScope = (f: Filters, r: Region = region) => scored.filter((x) => x.region === r && matchesQuery(x.o, q) && passesFilters(x.o, f));
+  const inScope = (f: Filters, r: RegionTab = region) => scored.filter((x) => (r === "all" || x.region === r) && matchesQuery(x.o, q) && passesFilters(x.o, f));
   const results = inScope(filters);
   const sortByMatch = (a: (typeof results)[number], b: (typeof results)[number]) => b.score - a.score || daysLeft(a.o.deadline) - daysLeft(b.o.deadline);
   const good = results.filter((x) => !isWarning(x.o)).sort(sortByMatch);
@@ -137,7 +137,7 @@ export function ExploreView() {
     if (other) return { label: `Show ${other.value === "local" ? "local" : other.label} scholarships`, run: () => setRegion(other.value) };
     return { label: "Clear filters", run: () => setFilters(EMPTY_FILTERS) };
   })();
-  const regionName = region === "local" ? countryName(viewer) : region === "africa" ? "Africa" : "the rest of the world";
+  const regionName = region === "all" ? "any country" : region === "local" ? countryName(viewer) : region === "africa" ? "Africa" : "the rest of the world";
 
   const savedOpps = saved.map((id) => getOpportunity(id)).filter((o): o is Opportunity => Boolean(o)).sort((a, b) => daysLeft(a.deadline) - daysLeft(b.deadline));
 
@@ -216,7 +216,7 @@ export function ExploreView() {
 
         {online && !savedView && (
           <>
-            <div role="tablist" aria-label="Where" className="grid grid-cols-3 gap-1 rounded-[14px] bg-surface-2 p-1">
+            <div role="tablist" aria-label="Where" className="grid grid-cols-4 gap-1 rounded-[14px] bg-surface-2 p-1">
               {REGION_OPTS.map((r) => {
                 const active = r.value === region;
                 return (
