@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { adminDb } from "@/lib/collector/db";
 import { SITE_URL } from "@/lib/config";
+import { sendEmail } from "@/lib/notify";
 import { getOpportunities, getOpportunity, matchScore, type Opportunity } from "@/data";
 import type { State } from "@/lib/store";
 
@@ -73,23 +74,8 @@ function row(o: Opportunity, line: string): string {
 const fmtDate = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
 const inDays = (n: number) => (n === 0 ? "closes today" : n === 1 ? "closes tomorrow" : `closes in ${n} days`);
 
-async function send(to: string, subject: string, html: string, uid: string, kind: EmailKind): Promise<boolean> {
-  const key = process.env.RESEND_API_KEY;
-  if (!key) return false;
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from: FROM,
-      to: [to],
-      subject,
-      html,
-      headers: { "List-Unsubscribe": `<${unsubscribeUrl(uid, kind).replace("/unsubscribe?", "/api/unsubscribe?")}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
-    }),
-    signal: AbortSignal.timeout(10_000),
-  }).catch(() => null);
-  return !!res?.ok;
-}
+const send = (to: string, subject: string, html: string, uid: string, kind: EmailKind) =>
+  sendEmail({ from: FROM, to, subject, html, headers: { "List-Unsubscribe": `<${unsubscribeUrl(uid, kind).replace("/unsubscribe?", "/api/unsubscribe?")}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } });
 
 interface Person {
   uid: string;

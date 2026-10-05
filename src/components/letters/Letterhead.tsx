@@ -2,25 +2,38 @@
 import { useState, type CSSProperties } from "react";
 import type { CrestSpec, Letterhead } from "@/data/letterheads";
 import { cn } from "@/lib/cn";
+import { LOCAL_CRESTS } from "@/data/crests-local";
 
-/** The institution's crest: an uploaded image, or a drawn shield / seal / book mark with its monogram. */
+/** The institution's crest: an uploaded image (sized by height so wide logos stay legible), or a drawn shield / seal / book mark with its monogram. */
 export function Crest({ crest, primary, accent, size = 56, className, fallback }: { crest: CrestSpec; primary: string; accent: string; size?: number; className?: string; fallback?: string }) {
   const [broken, setBroken] = useState(false);
-  if (crest.kind === "image" && !broken)
-    return (
-      // eslint-disable-next-line @next/next/no-img-element -- official crest from the institution's site or an upload; not optimisable
+  if (crest.kind === "image" && !broken) {
+    // Prefer our trimmed copy of the official logo (scripts/crests.mjs); fall back to the institution's own URL.
+    const local = LOCAL_CRESTS[crest.src];
+    // Wide wordmarks already carry the name, so they sit a little lower than square crests.
+    const h = local && local.w / local.h > 2.2 ? Math.round(size * 0.72) : size;
+    const img = (
+      // eslint-disable-next-line @next/next/no-img-element -- official crest; not optimisable
       <img
-        src={crest.src}
+        src={local?.src ?? crest.src}
         alt=""
-        width={size}
-        height={size}
+        height={h}
         referrerPolicy="no-referrer"
-        loading="lazy"
         onError={() => setBroken(true)}
-        className={cn("shrink-0 object-contain", className)}
-        style={{ width: size, height: size }}
+        className={cn("shrink-0 object-contain", !local?.onDark && className)}
+        // Logos are often wide (e.g. 300×121): size by height and let the width follow, up to a sensible cap.
+        style={{ height: h, width: "auto", maxWidth: Math.round(size * 2.6) }}
       />
     );
+    // Logos drawn for dark backgrounds (white artwork) go on the institution's colour so they stay visible on paper.
+    return local?.onDark ? (
+      <span className={cn("inline-flex shrink-0 rounded-[10px]", className)} style={{ background: primary, padding: Math.round(size * 0.1), printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}>
+        {img}
+      </span>
+    ) : (
+      img
+    );
+  }
   const m = (crest.kind === "image" ? (fallback ?? "") : crest.monogram).slice(0, 4);
   const kind = crest.kind === "image" ? "shield" : crest.kind;
   const fs = m.length > 3 ? 13 : m.length > 2 ? 16 : 20;
@@ -75,7 +88,7 @@ export function OfficialLetterhead({ lh, department }: { lh: Letterhead; departm
     return (
       <header className="mb-8" style={printExact} data-letterhead={lh.id}>
         <div className="-mx-[18px] flex items-center gap-4 px-[18px] py-4 sm:-mx-8 sm:px-8" style={{ background: primary }}>
-          <Crest crest={lh.crest} fallback={lh.shortName} primary={primary} accent="#ffffff" size={52} className="rounded-[10px] ring-1 ring-white/40" />
+          <Crest crest={lh.crest} fallback={lh.shortName} primary={primary} accent="#ffffff" size={76} className="rounded-[12px] ring-1 ring-white/40" />
           <div className="min-w-0">
             <p className="text-[18px] font-bold uppercase leading-6 tracking-[0.08em] text-white sm:text-[20px]">{lh.institution}</p>
             {lh.motto && <p className="mt-0.5 text-[12px] italic leading-4 text-white/80">{lh.motto}</p>}
@@ -93,9 +106,9 @@ export function OfficialLetterhead({ lh, department }: { lh: Letterhead; departm
   if (lh.layout === "left")
     return (
       <header className="mb-8 border-b-2 pb-4" style={{ ...printExact, borderColor: primary }} data-letterhead={lh.id}>
-        <div className="flex items-start gap-4">
-          <Crest crest={lh.crest} fallback={lh.shortName} primary={primary} accent={accent} size={60} />
-          <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+          <Crest crest={lh.crest} fallback={lh.shortName} primary={primary} accent={accent} size={76} />
+          <div className="min-w-[180px] flex-1 self-center">
             <p className="text-[18px] font-bold uppercase leading-[23px] tracking-[0.05em] sm:text-[20px]" style={{ color: primary }}>
               {lh.institution}
             </p>
@@ -118,8 +131,8 @@ export function OfficialLetterhead({ lh, department }: { lh: Letterhead; departm
 
   return (
     <header className="mb-8 flex flex-col items-center text-center" style={printExact} data-letterhead={lh.id}>
-      <Crest crest={lh.crest} fallback={lh.shortName} primary={primary} accent={accent} size={60} />
-      <p className="mt-2.5 text-[19px] font-bold uppercase leading-6 tracking-[0.07em] sm:text-[21px]" style={{ color: primary }}>
+      <Crest crest={lh.crest} fallback={lh.shortName} primary={primary} accent={accent} size={100} />
+      <p className="mt-3 text-[19px] font-bold uppercase leading-6 tracking-[0.07em] sm:text-[21px]" style={{ color: primary }}>
         {lh.institution}
       </p>
       {lh.motto && (
