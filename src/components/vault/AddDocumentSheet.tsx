@@ -11,14 +11,20 @@ import { DOC_TYPES } from "@/data";
 import { useStore, type State } from "@/lib/store";
 import { addDocument, formatSize, MAX_BYTES } from "./actions";
 import { DocumentsConsent } from "./DocumentsConsent";
+import { CoachUpsell } from "@/components/coach/shared";
 
 const selDocConsent = (s: State) => s.consents.documents;
 const selApps = (s: State) => s.applications;
+const selVaultFull = (s: State) => s.plan.tier !== "plus" && s.vault.length >= FREE_VAULT_DOCS;
+
+/** Free accounts keep up to 10 documents; Plus is unlimited. */
+export const FREE_VAULT_DOCS = 10;
 const VAULT_TYPES = Object.entries(DOC_TYPES).filter(([, v]) => v.vault);
 
 export function AddDocumentSheet({ open, onClose, initialType, forApp }: { open: boolean; onClose: () => void; initialType?: string | null; forApp?: string | null }) {
   const consent = useStore(selDocConsent);
   const apps = useStore(selApps);
+  const full = useStore(selVaultFull);
   const [type, setType] = useState(initialType && DOC_TYPES[initialType]?.vault ? initialType : "waec");
   const [name, setName] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -67,6 +73,8 @@ export function AddDocumentSheet({ open, onClose, initialType, forApp }: { open:
     >
       {!consent.on ? (
         <DocumentsConsent type={initialType} onAgree={() => undefined} onCancel={onClose} />
+      ) : full ? (
+        <CoachUpsell title={`Your Vault is full (${FREE_VAULT_DOCS} documents)`} body="Free accounts keep up to 10 documents. Delete one you no longer need, or get Plus for an unlimited Vault." />
       ) : (
         <form
           className="space-y-4"

@@ -2,7 +2,7 @@
 import { cn } from "@/lib/cn";
 import { useHydrated, useStore, type State } from "@/lib/store";
 
-const selUser = (s: State) => s.user;
+const selPlus = (s: State) => s.plan.tier === "plus";
 const ADS_ON = process.env.NEXT_PUBLIC_ADS_ENABLED === "1";
 
 /**
@@ -14,13 +14,13 @@ const ADS_ON = process.env.NEXT_PUBLIC_ADS_ENABLED === "1";
  * none above the H1. Sizes: hubs 90, mobile in-article 250, desktop in-article 280,
  * desktop sidebar 600.
  *
- * Never rendered for signed-in users (they read ad-free).
+ * Never rendered for Plus members (they read ad-free).
  */
 export function AdSlot({ height, label = "Advertisement", className }: { height: number; label?: string; className?: string }) {
   const hydrated = useHydrated();
-  const user = useStore(selUser);
+  const plus = useStore(selPlus);
   // No ad network is connected yet, so nothing (not even an empty box) is shown until ads are switched on.
-  if (!ADS_ON || (hydrated && user)) return null;
+  if (!ADS_ON || (hydrated && plus)) return null;
   return (
     <aside
       aria-label={label}
