@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
-import { BarChart3, Landmark, type LucideIcon } from "lucide-react";
+import { Activity, BarChart3, Landmark, Users, type LucideIcon } from "lucide-react";
 import { Wordmark } from "@/components/ui/Logo";
 import { cn } from "@/lib/cn";
 
@@ -14,7 +14,9 @@ interface AdminNavItem {
 
 export const ADMIN_NAV: AdminNavItem[] = [
   { href: "/admin", label: "Overview", icon: BarChart3 },
+  { href: "/admin/users", label: "People", icon: Users },
   { href: "/admin/letterheads", label: "Letterheads", icon: Landmark },
+  { href: "/admin/system", label: "System", icon: Activity },
 ];
 
 
