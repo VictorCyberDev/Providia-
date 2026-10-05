@@ -9,6 +9,7 @@ import { COACH_ERRORS, statementCheck, type StatementCheck as Check } from "@/li
 import { cn } from "@/lib/cn";
 import { useStore, type State } from "@/lib/store";
 import { CoachUpsell, scholarshipCtx, usePlus } from "./shared";
+import { track } from "@/lib/analytics";
 
 const selApps = (s: State) => s.applications;
 const MIN_WORDS = 80;
@@ -30,6 +31,7 @@ export function StatementCheck({ appId, text, prompt, words }: { appId: string; 
     const r = await statementCheck(`st_${appId}`, scholarshipCtx(oppId), text, prompt, words);
     setBusy(false);
     if (!r.ok) return r.reason === "free-feature" ? setUpsell(true) : toast(COACH_ERRORS[r.reason] ?? COACH_ERRORS.busy!, { tone: "error" });
+    track("statement_check");
     setResult({ check: r.data, for: text });
   };
 

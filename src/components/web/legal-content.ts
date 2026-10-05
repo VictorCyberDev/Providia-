@@ -73,6 +73,7 @@ export const POLICIES: Policy[] = [
           "Referral data: the referral link you signed up with, and the people who sign up with yours.",
           "Payment data: when you buy Providia Plus, our payment provider handles your card or bank details. We receive only the payment status, amount, date and the last four digits of a card.",
           "Usage and device data: the pages and features you use, your device type and browser, and your approximate country, which we work out from your network so we can show local scholarships. We don’t store your IP address for this.",
+          "Anonymous visit counts: to see how many people visit, which pages and features are used, for how long and where visitors come from, we count visits without cookies or anything stored on your device. Each visit gets a code made from a key that changes every day, so a visit can’t be linked to you or to your visits on other days, and your IP address is never stored. We use these totals to improve Providia and plan our marketing (legitimate interests).",
         ),
       },
       {
@@ -81,7 +82,7 @@ export const POLICIES: Policy[] = [
         structure: P(
           "To run your account and give you the service you signed up for (contract): matching you to opportunities, keeping your applications, Vault and drafts, sending sign-in codes and reminders you asked for, and handling Plus payments and referral rewards.",
           "With your consent: reading your profile or selected documents to draft text with AI, personalised recommendations, analytics, personalised advertising on public pages and marketing messages. You can withdraw consent at any time in Me › Privacy or Cookie settings; this doesn’t affect what we did before.",
-          "For our legitimate interests, balanced against your rights: keeping Providia secure, detecting fraud and scams (including referral abuse), fixing bugs and improving features.",
+          "For our legitimate interests, balanced against your rights: keeping Providia secure, detecting fraud and scams (including referral abuse), fixing bugs, improving features and counting visits anonymously (without cookies) to plan our marketing.",
           "To meet legal obligations: keeping payment records, answering lawful requests from authorities and handling data-protection requests.",
         ),
       },
@@ -182,7 +183,7 @@ export const POLICIES: Policy[] = [
         title: "Categories",
         structure: P(
           "Strictly necessary: keep you signed in, remember your cookie choice and your country, and keep the app secure. These can’t be switched off because Providia wouldn’t work without them.",
-          "Analytics: help us understand which features are used so we can improve them. Only with your consent.",
+          "Analytics: help us understand which features are used so we can improve them. Only with your consent. (Our own anonymous visit counts use no cookies or device storage, so they don’t need this setting.)",
           "Personalisation: remember preferences that tailor what you see. Only with your consent.",
           "Advertising: used by advertising partners on our public articles and hubs, never inside your account. Without consent, any ads shown are not personalised.",
           "Marketing messages: push notifications about new features and offers. Only with your consent. We never use SMS or WhatsApp.",

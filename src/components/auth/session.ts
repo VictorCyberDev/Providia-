@@ -7,6 +7,7 @@ import { actions, defaultProfile, defaultState, getState, POLICY, replaceState, 
 import { services } from "@/services";
 import type { AccountRecord } from "@/services/types";
 import type { SignupDraft } from "./signupDraft";
+import { track } from "@/lib/analytics";
 
 const OWNER = "pv:auth:owner";
 
@@ -66,6 +67,7 @@ export function signInAccount(rec: AccountRecord, opts: { staySignedIn?: boolean
  * Records the Terms acceptance and each optional choice in the consent log.
  */
 export async function completeSignup(d: SignupDraft) {
+  track(d.method === "google" ? "signup_google" : "signup_email");
   const s = getState();
   const now = Date.now();
   const user: User = {

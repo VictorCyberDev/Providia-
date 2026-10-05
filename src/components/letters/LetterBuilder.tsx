@@ -23,6 +23,7 @@ import { createLetter, FREE_LETTERS_PER_MONTH, lettersThisMonth, letterQuestions
 import { RefereeHelpers } from "./RefereeHelpers";
 import { DetailsStep, LetterDocument, LetterheadCue } from "./LetterDocument";
 import { createShare, fetchShare, revokeShare, shareLinksOn, type RemoteShare } from "@/lib/letterShare";
+import { track } from "@/lib/analytics";
 
 const selLetters = (s: State) => s.letters;
 const selApps = (s: State) => s.applications;
@@ -51,6 +52,7 @@ export function LetterBuilder({ id, appId }: { id: string; appId: string | null 
     if (!hydrated || id !== "new" || !canCreate || created.current) return;
     created.current = true;
     const nid = createLetter(appId);
+    track("letter_start");
     router.replace(`/app/letters/${nid}${appId ? `?app=${appId}` : ""}`);
   }, [hydrated, id, canCreate, appId, router]);
 
@@ -378,6 +380,7 @@ function DraftStep({ letter, back, programme, studentName, helperInput }: { lett
       .letter({ letterId: l0.id, template: l0.template, studentName: name, refereeName: l0.refereeName, programme: answers[1] || prog, answers, recipient: l0.details?.recipient }, { signal: ctl.signal, onToken: (t) => ((out += t), setStream(out)) })
       .then(() => {
         if (ctl.signal.aborted) return;
+        track("letter_ai_draft");
         setStreaming(false);
         setText(out);
         updateLetter(l0.id, (l) => ({ ...l, text: out, versions: [...l.versions, { at: Date.now(), by: "ai", label: "AI draft", text: out }] }));
@@ -588,6 +591,7 @@ function ReviewLink({ letter, referee, studentName, date, text }: { letter: Lett
     setBusy(null);
     const share = r.ok ? r.share : r.share;
     if (share) applyRemoteShare(letter.id, share);
+    if (r.ok) track(withEmail ? "referee_link_email" : "referee_link");
     if (!r.ok) return toast(SHARE_ERRORS[r.reason] ?? "Couldn’t create the link. Try again.", { tone: "error" });
     if (withEmail) toast(`Sent to ${email.trim()}.`);
     else

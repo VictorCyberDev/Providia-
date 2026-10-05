@@ -11,6 +11,7 @@
  */
 import { useCallback, useSyncExternalStore } from "react";
 import type { Letterhead } from "@/data/letterheads";
+import { track } from "@/lib/analytics";
 
 export type ThemePref = "system" | "light" | "dark";
 export type MotionPref = "system" | "reduce";
@@ -446,6 +447,7 @@ function region(s: State): string {
 
 export const actions = {
   toggleSaved(oppId: string) {
+    if (!getState().saved.includes(oppId)) track("save_scholarship");
     setState((s) => ({
       ...s,
       saved: s.saved.includes(oppId) ? s.saved.filter((x) => x !== oppId) : [oppId, ...s.saved],
@@ -456,6 +458,7 @@ export const actions = {
     if (existing) return existing.id;
     const id = uid("app");
     const now = Date.now();
+    track("start_application");
     setState((s) => ({
       ...s,
       saved: s.saved.includes(oppId) ? s.saved : [oppId, ...s.saved],

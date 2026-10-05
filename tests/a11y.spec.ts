@@ -20,7 +20,7 @@ async function audit(page: Page, label: string) {
 
 const PUBLIC = ["/", "/signup", "/login", "/check", `/s/${OPPORTUNITIES.find((o) => o.article)?.slug}`, "/privacy", "/install", "/scholarships/for/nigerian-students", "/guides", "/guides/how-to-apply-for-scholarships-in-nigeria", "/offline", "/this-page-does-not-exist"];
 const APP = ["/app", "/app/explore", "/app/applications/app_delta", "/app/vault", "/app/me"];
-const ADMIN_SYSTEM = ["/admin", "/admin/users", "/admin/system", "/admin/letterheads", "/forbidden", "/session-expired", "/maintenance", "/too-many-attempts", "/payment-failed"];
+const ADMIN_SYSTEM = ["/admin", "/admin/insights", "/admin/users", "/admin/system", "/admin/letterheads", "/forbidden", "/session-expired", "/maintenance", "/too-many-attempts", "/payment-failed"];
 
 test.describe("a11y: public", () => {
   for (const path of PUBLIC) {

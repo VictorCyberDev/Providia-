@@ -4,6 +4,7 @@ import { Download, Smartphone, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toast";
 import { useInstallPrompt } from "@/lib/useInstallPrompt";
+import { track } from "@/lib/analytics";
 
 type Platform = "android" | "ios" | "inapp" | "desktop";
 
@@ -48,7 +49,9 @@ export function InstallButton({ label = "Install the app", block = false }: { la
         icon={<Download />}
         onClick={async () => {
           if (canPrompt) {
+            track("install_prompt");
             const r = await prompt();
+            if (r === "accepted") track("install_app");
             if (r === "accepted") toast("Installing… Providia will appear on your home screen.");
             return;
           }

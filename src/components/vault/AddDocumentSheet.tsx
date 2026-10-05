@@ -12,6 +12,7 @@ import { useStore, type State } from "@/lib/store";
 import { addDocument, formatSize, MAX_BYTES } from "./actions";
 import { DocumentsConsent } from "./DocumentsConsent";
 import { CoachUpsell } from "@/components/coach/shared";
+import { track } from "@/lib/analytics";
 
 const selDocConsent = (s: State) => s.consents.documents;
 const selApps = (s: State) => s.applications;
@@ -54,6 +55,7 @@ export function AddDocumentSheet({ open, onClose, initialType, forApp }: { open:
     setBusy(true);
     setError(null);
     try {
+      track("vault_add");
       const doc = await addDocument({ file, type, name: name || label, forApp });
       toast(app ? `${doc.name} added and attached to ${oppFor(app.oppId).shortTitle}.` : `${doc.name} added to your Vault.`);
       onClose();

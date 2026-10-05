@@ -5,6 +5,7 @@ import { ThemeScript } from "@/components/shell/ThemeScript";
 import { PrefsSync } from "@/components/shell/PrefsSync";
 import { SWRegister } from "@/components/shell/SWRegister";
 import { SyncBoot } from "@/components/shell/SyncBoot";
+import { Tracker } from "@/components/shell/Tracker";
 import { Toaster } from "@/components/ui/Toast";
 import { ConsentBanner } from "@/components/consent/ConsentBanner";
 import { SITE_URL } from "@/lib/config";
@@ -63,6 +64,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <PrefsSync />
         <SWRegister />
         <SyncBoot />
+        <Tracker />
       </body>
     </html>
   );

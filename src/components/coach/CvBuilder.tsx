@@ -11,6 +11,7 @@ import { AI_ON } from "@/lib/config";
 import { COACH_ERRORS, cvPolish } from "@/lib/aiCoach";
 import { setState, useHydrated, useStore, type CvDoc, type CvRole, type State } from "@/lib/store";
 import { CoachUpsell, usePlus } from "./shared";
+import { track } from "@/lib/analytics";
 
 const selCv = (s: State) => s.cv;
 const selUser = (s: State) => s.user;
@@ -51,6 +52,7 @@ export function CvBuilder() {
   const set = <K extends keyof CvDoc>(k: K, v: CvDoc[K]) => patchCv((c) => ({ ...c, [k]: v }));
 
   const exportPdf = () => {
+    track("cv_download");
     document.body.classList.add("pv-print-letter");
     const done = () => {
       document.body.classList.remove("pv-print-letter");
@@ -140,6 +142,7 @@ function RoleCard({ role, onChange, onRemove, onUpsell }: { role: CvRole; onChan
     const r = await cvPolish(`cv_${role.id}`, role.role, role.org, role.notes);
     setBusy(false);
     if (!r.ok) return r.reason === "free-feature" ? onUpsell() : toast(COACH_ERRORS[r.reason] ?? COACH_ERRORS.busy!, { tone: "error" });
+    track("cv_polish");
     if (r.data.bullets.length) onChange({ ...role, bullets: r.data.bullets });
   };
   return (

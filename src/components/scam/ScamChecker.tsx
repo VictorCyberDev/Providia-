@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import { haptic } from "@/lib/haptics";
 import { useCalmMotion } from "@/lib/motion";
 import { ReportSheet } from "./ReportSheet";
+import { track } from "@/lib/analytics";
 
 const EXAMPLE =
   "Good news!! You are shortlisted for the Global Excellence Scholarship 2026. Pay ₦25,000 registration within 24 HOURS to secure your slot. Send to acct 0123456789. Enquiries: awards@globalexcellence.org";
@@ -39,6 +40,7 @@ export function ScamChecker({ mode }: { mode: "public" | "app" }) {
   const run = () => {
     if (!text.trim()) return;
     const r = checkText(text);
+    track("scam_check");
     setResult(r);
     haptic(r.verdict === "scam" ? "warning" : r.verdict === "clear" ? "success" : "select");
     window.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" });

@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import {
   Bell,
@@ -11,6 +11,7 @@ import {
   LifeBuoy,
   Lock,
   LogOut,
+  LayoutDashboard,
   MessageCircleQuestion,
   FileUser,
   Moon,
@@ -31,6 +32,7 @@ import { ControlRow, SwitchRow } from "@/components/account/Rows";
 import { fmtHHMM, initials } from "@/components/account/format";
 import { openCookieSettings } from "@/components/account/cookieSettings";
 import { actions, setState, useStore, type State, type ThemePref } from "@/lib/store";
+import { authHeader } from "@/lib/supabase/client";
 
 const selUser = (s: State) => s.user;
 const selProfile = (s: State) => s.profile;
@@ -48,6 +50,20 @@ export default function MePage() {
   const settings = useStore(selSettings);
   const plan = useStore(selPlan);
   const [edit, setEdit] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    let off = false;
+    void authHeader().then((h) => {
+      if (!h.Authorization) return;
+      void fetch("/api/admin/me", { headers: h, cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((b: { admin?: boolean } | null) => !off && setIsAdmin(!!b?.admin))
+        .catch(() => undefined);
+    });
+    return () => {
+      off = true;
+    };
+  }, []);
   const [signOut, setSignOut] = useState(false);
 
   const notifSummary = useMemo(() => {
@@ -98,6 +114,7 @@ export default function MePage() {
 
           <div {...enter(1)}>
             <Group title="Tools and help">
+              {isAdmin && <ListRow icon={<LayoutDashboard {...I} />} title="Admin dashboard" subtitle="Insights, people, messages and system" href="/admin" />}
               <ListRow icon={<MessageCircleQuestion {...I} />} title="Interview practice" subtitle="Answer out loud, get feedback" href="/app/tools/interview" />
               <ListRow icon={<FileUser {...I} />} title="CV builder" subtitle="One page, AI-polished bullet points" href="/app/tools/cv" />
               <ListRow icon={<Calculator {...I} />} title="CGPA calculator" subtitle="Units, grades and 4.0 or 5.0 scales" href="/app/tools/cgpa" />

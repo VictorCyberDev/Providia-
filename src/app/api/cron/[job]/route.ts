@@ -1,6 +1,7 @@
 import { discover, expire, processQueue, publish } from "@/lib/collector/pipeline";
 import { purgeDeletedAccounts } from "@/lib/accounts";
 import { sendReminderEmails } from "@/lib/reminders";
+import { purgeOldAnalytics } from "@/lib/analytics-server";
 
 /**
  * Collector jobs, called on a schedule by Supabase (pg_cron) with the CRON_SECRET bearer token.
@@ -36,6 +37,7 @@ async function run(request: Request, { params }: { params: Promise<{ job: string
         publish: await publish(),
         accountsDeleted: await purgeDeletedAccounts(),
         emails: await sendReminderEmails().catch((e: unknown) => ({ error: String(e) })),
+        analyticsPurged: await purgeOldAnalytics().catch(() => false),
       };
       break;
     case "emails":

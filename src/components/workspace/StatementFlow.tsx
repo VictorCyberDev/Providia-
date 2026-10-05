@@ -24,6 +24,7 @@ import { aiCharsFor, aiShare, trackEdit } from "./authorship";
 import { FREE_AI_DRAFTS, firstName, needsGuardian, oppFor, wordCount, wordLimitFor } from "./model";
 import { AiLabel, Cue, PillChip, SectionLabel, SubHeader } from "./ui";
 import { StatementCheck } from "@/components/coach/StatementCheck";
+import { track } from "@/lib/analytics";
 
 const selApps = (s: State) => s.applications;
 const selUser = (s: State) => s.user;
@@ -229,6 +230,7 @@ function Interview({
       setStreaming(true);
       setStream("");
       let text = "";
+      track("statement_ai_draft");
       await services.ai.statement({ ...ctx, answers: all }, { signal: ctl.signal, onToken: (t) => ((text += t), setStream(text)) });
       if (ctl.signal.aborted) return;
       ws.useAiDraft();

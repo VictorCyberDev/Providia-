@@ -14,6 +14,7 @@ import { COACH_ERRORS, interviewFeedback, interviewQuestions, type InterviewFeed
 import { cn } from "@/lib/cn";
 import { useStore, type State } from "@/lib/store";
 import { CoachUpsell, scholarshipCtx, usePlus } from "./shared";
+import { track } from "@/lib/analytics";
 
 const selApps = (s: State) => s.applications;
 const selSaved = (s: State) => s.saved;
@@ -72,6 +73,7 @@ export function InterviewPractice() {
       setStage({ kind: "setup" });
       return toast(COACH_ERRORS.busy!, { tone: "error" });
     }
+    track("interview_start");
     setStage({ kind: "practice", ref, i: 0, turns: r.data.questions.map((q) => ({ q, answer: "", feedback: null })) });
   };
 
@@ -132,6 +134,7 @@ function PracticeTurn({ stage, oppId, onChange, onUpsell }: { stage: Extract<Sta
     const r = await interviewFeedback(stage.ref, scholarshipCtx(oppId), turn.q, answer);
     setBusy(false);
     if (!r.ok) return r.reason === "free-feature" ? onUpsell() : toast(COACH_ERRORS[r.reason] ?? COACH_ERRORS.busy!, { tone: "error" });
+    track("interview_answer");
     setFb(r.data);
     onChange(save({ feedback: r.data }), stage.i);
   };

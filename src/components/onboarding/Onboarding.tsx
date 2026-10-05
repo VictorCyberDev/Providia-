@@ -19,6 +19,7 @@ import { getState, setState, useStore, type Level, type Profile, type State } fr
 import { GradesStep, UploadStep, type Frame } from "./Documents";
 import { matchCount, stepDone, withCourse, type OnbStep } from "./helpers";
 import { CgpaStep, ClassStep, CourseStep, LevelStep, PercentStep, ScoreStep } from "./Steps";
+import { track } from "@/lib/analytics";
 
 const selUser = (s: State) => s.user;
 const selProfile = (s: State) => s.profile;
@@ -65,6 +66,7 @@ export function Onboarding() {
   };
   const finish = (href = "/app") => {
     patchProfile({ onboarded: true });
+    track("onboarding_done");
     haptic("success");
     router.push(href);
   };
