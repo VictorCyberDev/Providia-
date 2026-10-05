@@ -4,12 +4,8 @@ import { useRouter } from "next/navigation";
 import { Loader2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { StateView } from "@/components/ui/States";
-import { completeSignup, safeNext, signInAccount } from "@/components/auth/session";
-import { clearDraft, emptyDraft, getDraft } from "@/components/auth/signupDraft";
-import { getState } from "@/lib/store";
 import { supabase } from "@/lib/supabase/client";
-import { services } from "@/services";
-import { rememberAccount } from "@/services/supabase/auth";
+import { finishGoogleSignIn } from "@/components/auth/finishGoogle";
 
 /**
  * Where Google sends people back. Supabase swaps the ?code= for a session; then a new account is created on
@@ -30,31 +26,13 @@ export default function GoogleReturnPage() {
         setFailed(true);
         return;
       }
-      const email = u.email.toLowerCase();
-      const googleName = String(u.user_metadata?.full_name ?? u.user_metadata?.name ?? "");
-      const next = new URL(window.location.href).searchParams.get("next");
-      // Supabase sets last_sign_in_at when it creates the account, so a new account has both a moment apart.
-      const created = Date.parse(u.created_at);
-      const isNew = !!u.last_sign_in_at && Math.abs(Date.parse(u.last_sign_in_at) - created) < 60_000 && Date.now() - created < 60 * 60_000;
-
-      if (isNew) {
-        const d = getDraft();
-        await completeSignup({ ...emptyDraft, ...d, method: "google", email, fullName: d.fullName || googleName, terms: true, googleVerified: true, passwordHash: null });
-        clearDraft();
-        const ref = getState().referral?.referredBy;
-        if (ref) await sb.rpc("claim_referral", { p_code: ref });
-        rememberAccount(email, d.fullName || googleName);
-        router.replace("/onboarding");
-        return;
-      }
-      const rec = await services.auth.account(email);
+      const to = await finishGoogleSignIn(u, new URL(window.location.href).searchParams.get("next"));
       if (cancelled) return;
-      if (!rec) {
+      if (!to) {
         setFailed(true);
         return;
       }
-      signInAccount({ ...rec, fullName: rec.fullName || googleName, googleLinked: true }, { method: "google" });
-      router.replace(safeNext(next));
+      router.replace(to);
     })();
     return () => {
       cancelled = true;
