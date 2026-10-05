@@ -1,4 +1,5 @@
 "use client";
+import { FREE_LETTERS_PER_MONTH } from "./model";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Check, FileSignature } from "lucide-react";
@@ -17,7 +18,7 @@ const CHECKLIST = [
 ];
 
 /** 14.6 — Locked feature, calm upsell. The free alternative (a checklist) is always offered (n28). */
-export function LetterUpsell({ back, helperInput, hasDraft }: { back: string; helperInput: Record<string, string>; hasDraft: boolean }) {
+export function LetterUpsell({ back, helperInput, hasDraft, limitReached = false }: { back: string; helperInput: Record<string, string>; hasDraft: boolean; limitReached?: boolean }) {
   const router = useRouter();
   const [done, setDone] = useState<number[]>([]);
   return (
@@ -29,9 +30,13 @@ export function LetterUpsell({ back, helperInput, hasDraft }: { back: string; he
             <FileSignature aria-hidden className="size-6" strokeWidth={1.8} />
           </span>
           <h2 id="plus-h" className="text-[22px] font-bold leading-7 tracking-[-0.02em] text-ink">
-            Letters are part of Plus
+            {limitReached ? `You’ve used this month’s ${FREE_LETTERS_PER_MONTH} free letters` : "Letters are part of Plus"}
           </h2>
-          <p className="mt-2 text-[15px] leading-[21px] text-ink-3">Build a draft your referee can edit and sign, with version history and a private share link.</p>
+          <p className="mt-2 text-[15px] leading-[21px] text-ink-3">
+            {limitReached
+              ? "Your free letters come back on the 1st of next month. Plus gives you unlimited letters on your university’s official letterhead."
+              : "Build a draft your referee can edit and sign, with version history and a private share link."}
+          </p>
           {hasDraft && <p className="mt-2 text-[14px] leading-5 text-ink-2">Your saved draft is kept. It opens again on Plus.</p>}
           <div className="mt-5 flex flex-col gap-2">
             <Button block href="/app/plan">

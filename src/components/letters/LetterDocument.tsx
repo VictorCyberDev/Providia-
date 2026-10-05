@@ -12,7 +12,10 @@ import { countryName } from "@/data";
 import { cn } from "@/lib/cn";
 import { haptic } from "@/lib/haptics";
 import { requestLetterhead, useLetterheads } from "@/lib/letterheads";
-import type { LetterDetails, LetterDraft } from "@/lib/store";
+import Link from "next/link";
+import { useStore, type LetterDetails, type LetterDraft, type State } from "@/lib/store";
+
+const selTierLd = (s: State) => s.plan.tier;
 import { Crest, OfficialLetterhead } from "./Letterhead";
 import { defaultDetails, splitLines, updateLetter } from "./model";
 
@@ -20,6 +23,7 @@ import { defaultDetails, splitLines, updateLetter } from "./model";
 
 export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: { provider: string; title: string } | null; back: string }) {
   const library = useLetterheads();
+  const isPlus = useStore(selTierLd) === "plus";
   const [d, setD] = useState<LetterDetails>(() => {
     const init = defaultDetails(letter, opp);
     const hit = init.letterheadId ? library.find((l) => l.id === init.letterheadId) : findLetterhead(library, init.university);
@@ -153,7 +157,16 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
                   ))}
                 </ul>
               )}
-              {notFound && (
+              {!isPlus && d.inUniversity && d.university.trim().length >= 3 && (
+                <p className="mt-2 rounded-md bg-surface-2 px-3.5 py-2.5 text-[13px] leading-[18px] text-ink-2">
+                  Free letters use a typed heading.{" "}
+                  <Link href="/app/plan" className="font-semibold text-accent-soft-ink underline underline-offset-[3px]">
+                    Plus
+                  </Link>{" "}
+                  sets your letter on your university’s official letterhead, with its crest and address.
+                </p>
+              )}
+              {isPlus && notFound && (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md bg-surface-2 px-3.5 py-2.5 text-[13px] leading-[18px] text-ink-2">
                   <span>We don’t have this letterhead yet. We’ll use a typed heading for now.</span>
                   <Button
@@ -299,7 +312,14 @@ export function LetterDocument({
 
 export function LetterheadCue({ details }: { details?: LetterDetails }) {
   const library = useLetterheads();
+  const isPlus = useStore(selTierLd) === "plus";
   const lh = details?.letterheadId ? library.find((l) => l.id === details.letterheadId) : undefined;
+  if (!isPlus && !lh)
+    return (
+      <Cue tone="neutral" icon={<Stamp aria-hidden />}>
+        The heading is typed on the Free plan. Plus sets the letter on your university’s official letterhead.
+      </Cue>
+    );
   return (
     <Cue tone={lh ? "accent" : "neutral"} icon={lh ? <BadgeCheck aria-hidden /> : <Stamp aria-hidden />}>
       {lh

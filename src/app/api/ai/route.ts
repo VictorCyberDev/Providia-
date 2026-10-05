@@ -34,10 +34,10 @@ export async function POST(request: Request) {
   const t = take as { ok: boolean; reason?: string; used?: number; limit?: number };
   if (!t.ok) return json(t.reason === "limit" ? 429 : 401, { reason: t.reason, limit: t.limit });
 
-  // Plus is checked here, on the server: letters need Plus; Free gets 3 statement drafts a month.
+  // Plans are checked here, on the server: Free gets 5 letters and 3 statement drafts a month; Plus is unlimited.
   if (body.task === "letter") {
-    const { data: plan } = await sb.rpc("my_plan");
-    if (!(plan as { plus?: boolean } | null)?.plus) return json(402, { reason: "plus-only" });
+    const { data: d } = await sb.rpc("ai_take_letter", { p_letter_id: body.ctx.letterId ?? "", p_free_limit: 5 });
+    if (!(d as { ok?: boolean } | null)?.ok) return json(402, { reason: "free-letters" });
   }
   if (body.task === "statement" || (body.task === "refine" && body.mode === "regenerate")) {
     const { data: d } = await sb.rpc("ai_take_draft", { p_free_limit: 3 });

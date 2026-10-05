@@ -13,7 +13,7 @@ const fmt = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en
 /** Admin overview: live figures only (listings from the daily run, the letterhead library). */
 export function Overview() {
   const hydrated = useHydrated();
-  const library = useLetterheads();
+  const library = useLetterheads({ admin: true });
   const requests = useLetterheadRequests();
   const [today] = useState(() => Math.floor(Date.now() / 86_400_000));
   const closing = OPPORTUNITIES.filter((o) => o.deadline && day(o.deadline) - today <= 7 && day(o.deadline) >= today);

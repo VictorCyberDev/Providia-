@@ -115,6 +115,17 @@ test.describe("letters", () => {
     await expect(page.getByRole("heading", { name: "Put it on official letterhead" })).toBeVisible();
   }
 
+  test("Free plan: 5 letters a month, typed heading instead of the official letterhead", async ({ page }) => {
+    await seed(page, "chidera");
+    await page.goto("/app/letters");
+    await expect(page.getByText(/Free plan: \d of 5 letters left this month/)).toBeVisible();
+    await page.goto("/app/letters/new?app=app_delta");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByLabel("Your university").fill("University of Lagos");
+    await expect(page.getByText("Free letters use a typed heading.")).toBeVisible();
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+  });
+
   test("student picks their university and the letter is set on its official letterhead", async ({ page }) => {
     await toDetails(page);
     await expect(page.getByRole("radio", { name: "At university" })).toHaveAttribute("aria-checked", "true");

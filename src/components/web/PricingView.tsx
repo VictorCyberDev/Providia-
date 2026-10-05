@@ -16,8 +16,8 @@ import { useViewerCountry } from "./useViewerCountry";
 const selUser = (s: State) => s.user;
 const selPlan = (s: State) => s.plan.tier;
 
-const FREE = ["All matches and articles", "Vault up to 10 documents", "3 AI drafts a month", "Scam Shield"];
-const PLUS = ["Unlimited AI drafts and refinements", "Recommendation letter builder", "Unlimited Vault", "Priority deadline Routines"];
+const FREE = ["All matches and articles", "Vault up to 10 documents", "3 AI statement drafts a month", "5 recommendation letters a month", "Scam Shield"];
+const PLUS = ["Unlimited AI drafts and refinements", "Unlimited letters on your university’s official letterhead", "Unlimited Vault", "Priority deadline Routines"];
 
 export function PricingView() {
   const hydrated = useHydrated();

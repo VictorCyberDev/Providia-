@@ -55,5 +55,5 @@ export const PAY_METHODS: Array<{ id: PayMethod; title: string; sub: string; rec
   { id: "ussd", title: "USSD", sub: "Dial a code from any phone", receipt: "USSD" },
 ];
 
-export const FREE_FEATURES = ["All matches and articles", "Vault up to 10 documents", "3 AI drafts a month", "Scam Shield"];
-export const PLUS_FEATURES = ["Unlimited AI drafts and refinements", "Recommendation letter builder", "Unlimited Vault", "Priority deadline Routines"];
+export const FREE_FEATURES = ["All matches and articles", "Vault up to 10 documents", "3 AI statement drafts a month", "5 recommendation letters a month", "Scam Shield"];
+export const PLUS_FEATURES = ["Unlimited AI drafts and refinements", "Unlimited letters on your university’s official letterhead", "Unlimited Vault", "Priority deadline Routines"];

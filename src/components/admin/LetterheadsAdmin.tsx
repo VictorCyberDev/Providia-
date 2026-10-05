@@ -40,7 +40,7 @@ const LAYOUTS: Array<{ id: LetterheadLayout; label: string }> = [
 /** Admin › Letterheads: the official letterhead library students' letters are set on. */
 export function LetterheadsAdmin() {
   const hydrated = useHydrated();
-  const library = useLetterheads();
+  const library = useLetterheads({ admin: true });
   const requests = useLetterheadRequests();
   const [draft, setDraft] = useState<Letterhead | null>(null);
   const [address, setAddress] = useState("");

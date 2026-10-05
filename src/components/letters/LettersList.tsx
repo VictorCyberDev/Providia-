@@ -6,10 +6,27 @@ import { Skeleton, StateView } from "@/components/ui/States";
 import { oppFor, whenLabel } from "@/components/workspace/model";
 import { SubHeader } from "@/components/workspace/ui";
 import { useHydrated, useStore, type LetterDraft, type State } from "@/lib/store";
-import { refereeShort, TEMPLATES } from "./model";
+import { FREE_LETTERS_PER_MONTH, lettersThisMonth, refereeShort, TEMPLATES } from "./model";
 
 const selLetters = (s: State) => s.letters;
 const selApps = (s: State) => s.applications;
+const selTier = (s: State) => s.plan.tier;
+
+/** Free plan: how many letters are left this month (nothing shown on Plus). */
+function FreeLeft({ letters }: { letters: LetterDraft[] }) {
+  const tier = useStore(selTier);
+  if (tier === "plus") return null;
+  const left = Math.max(0, FREE_LETTERS_PER_MONTH - lettersThisMonth(letters));
+  return (
+    <p className="text-center text-[13px] leading-[18px] text-ink-3">
+      Free plan: {left} of {FREE_LETTERS_PER_MONTH} letters left this month.{" "}
+      <Link href="/app/plan" className="font-semibold text-accent-soft-ink underline underline-offset-[3px]">
+        Plus
+      </Link>{" "}
+      adds unlimited letters on your university’s official letterhead.
+    </p>
+  );
+}
 
 const statusOf = (l: LetterDraft) =>
   l.share && !l.share.revoked ? (l.share.status === "signed" ? "Signed" : l.share.status === "opened" ? "Opened by referee" : "Shared · not opened yet") : l.text ? "Draft · not shared yet" : "Not finished";
@@ -36,6 +53,9 @@ export function LettersList() {
             body="Build a draft your referee can edit and sign. It saves them time, and you get a stronger letter."
             action={<Button href="/app/letters/new">Start a letter</Button>}
           />
+          <div className="px-5 pb-5">
+            <FreeLeft letters={letters} />
+          </div>
         </div>
       ) : (
         <div className="flex flex-col gap-4">
@@ -67,6 +87,7 @@ export function LettersList() {
           <Button block variant="secondary" icon={<Plus />} href="/app/letters/new">
             Start a new letter
           </Button>
+          <FreeLeft letters={letters} />
         </div>
       )}
     </div>

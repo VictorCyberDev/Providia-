@@ -60,6 +60,19 @@ export function updateLetter(id: string, patch: (l: LetterDraft) => LetterDraft)
 }
 
 /** Creates a letter; answers about you are reused from your last letter (n23). */
+/** Free plan: this many new letters each calendar month (Plus: unlimited, plus official letterheads). */
+export const FREE_LETTERS_PER_MONTH = 5;
+
+/** Letters started this calendar month (counts toward the Free allowance). */
+export function lettersThisMonth(letters: LetterDraft[], now = new Date()): number {
+  const m = now.getMonth();
+  const y = now.getFullYear();
+  return letters.filter((l) => {
+    const at = new Date(l.createdAt ?? l.updatedAt ?? 0);
+    return at.getMonth() === m && at.getFullYear() === y;
+  }).length;
+}
+
 export function createLetter(appId: string | null): string {
   const s = getState();
   const last = s.letters[0];

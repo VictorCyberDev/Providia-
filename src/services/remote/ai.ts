@@ -8,7 +8,7 @@ import { demoAi } from "../demo/ai";
  * AI drafting through /api/ai (Groq on the server). If AI can't answer (signed out, daily limit, busy),
  * drafts fall back to the built-in templates that only rearrange the person's own words, and a toast says why.
  */
-type Outcome = "ok" | "signed-out" | "limit" | "busy" | "aborted" | "plus-only" | "free-limit";
+type Outcome = "ok" | "signed-out" | "limit" | "busy" | "aborted" | "plus-only" | "free-limit" | "free-letters";
 
 async function run(body: object, opts: AiStreamOptions): Promise<Outcome> {
   const { data } = (await supabase()?.auth.getSession()) ?? { data: { session: null } };
@@ -21,7 +21,10 @@ async function run(body: object, opts: AiStreamOptions): Promise<Outcome> {
     return opts.signal?.aborted ? "aborted" : "busy";
   }
   if (res.status === 429) return "limit";
-  if (res.status === 402) return ((await res.json().catch(() => ({}))) as { reason?: string }).reason === "plus-only" ? "plus-only" : "free-limit";
+  if (res.status === 402) {
+    const reason = ((await res.json().catch(() => ({}))) as { reason?: string }).reason;
+    return reason === "plus-only" ? "plus-only" : reason === "free-letters" ? "free-letters" : "free-limit";
+  }
   if (res.status === 401) return "signed-out";
   if (!res.ok || !res.body) return "busy";
   const reader = res.body.getReader();
@@ -49,6 +52,7 @@ const WHY: Record<Exclude<Outcome, "ok" | "aborted">, string> = {
   busy: "AI help is busy right now. Try again in a minute.",
   "plus-only": "AI letter drafts are part of Plus.",
   "free-limit": "You’ve used this month’s 3 free AI drafts. Plus has unlimited drafts.",
+  "free-letters": "You’ve used this month’s 5 free letters. Plus has unlimited letters.",
 };
 
 /** Runs the AI request; if it fails before any text arrived, tells the person why and uses the fallback. */

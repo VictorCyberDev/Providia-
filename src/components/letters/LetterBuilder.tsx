@@ -19,7 +19,7 @@ import { haptic } from "@/lib/haptics";
 import { actions, useHydrated, useStore, type LetterDraft, type State } from "@/lib/store";
 import { services } from "@/services";
 import { LetterUpsell } from "./LetterUpsell";
-import { createLetter, letterQuestions, normalizeAnswers, refereeShort, TEMPLATES, updateLetter, type Template } from "./model";
+import { createLetter, FREE_LETTERS_PER_MONTH, lettersThisMonth, letterQuestions, normalizeAnswers, refereeShort, TEMPLATES, updateLetter, type Template } from "./model";
 import { RefereeHelpers } from "./RefereeHelpers";
 import { DetailsStep, LetterDocument, LetterheadCue } from "./LetterDocument";
 
@@ -41,14 +41,17 @@ export function LetterBuilder({ id, appId }: { id: string; appId: string | null 
   const opp = useMemo(() => (app ? oppFor(app.oppId) : null), [app]);
   const back = app ? `/app/applications/${app.id}` : "/app/letters";
   const created = useRef(false);
+  // Plus: unlimited. Free: FREE_LETTERS_PER_MONTH new letters a month (existing letters always open).
+  const usedThisMonth = lettersThisMonth(letters);
+  const canCreate = tier === "plus" || usedThisMonth < FREE_LETTERS_PER_MONTH;
 
-  // "new" on Plus: create once, then move to the real URL.
+  // "new": create once (if allowed), then move to the real URL.
   useEffect(() => {
-    if (!hydrated || id !== "new" || tier !== "plus" || created.current) return;
+    if (!hydrated || id !== "new" || !canCreate || created.current) return;
     created.current = true;
     const nid = createLetter(appId);
     router.replace(`/app/letters/${nid}${appId ? `?app=${appId}` : ""}`);
-  }, [hydrated, id, tier, appId, router]);
+  }, [hydrated, id, canCreate, appId, router]);
 
   const helperInput = useMemo(
     () => ({
@@ -60,7 +63,7 @@ export function LetterBuilder({ id, appId }: { id: string; appId: string | null 
     [opp, letter, user],
   );
 
-  if (!hydrated || (id === "new" && tier === "plus"))
+  if (!hydrated || (id === "new" && canCreate))
     return (
       <div className="mx-auto max-w-xl space-y-4" aria-busy="true" aria-label="Loading letter">
         <Skeleton className="h-[60px] w-full rounded-none lg:rounded-md" />
@@ -69,7 +72,7 @@ export function LetterBuilder({ id, appId }: { id: string; appId: string | null 
       </div>
     );
 
-  if (tier !== "plus") return <LetterUpsell back={back} helperInput={helperInput} hasDraft={Boolean(letter?.text)} />;
+  if (id === "new" && !canCreate) return <LetterUpsell back={back} helperInput={helperInput} hasDraft={false} limitReached />;
 
   if (!letter)
     return (
@@ -371,7 +374,7 @@ function DraftStep({ letter, back, programme, studentName, helperInput }: { lett
     let out = "";
     const answers = normalizeAnswers(l0);
     void services.ai
-      .letter({ template: l0.template, studentName: name, refereeName: l0.refereeName, programme: answers[1] || prog, answers, recipient: l0.details?.recipient }, { signal: ctl.signal, onToken: (t) => ((out += t), setStream(out)) })
+      .letter({ letterId: l0.id, template: l0.template, studentName: name, refereeName: l0.refereeName, programme: answers[1] || prog, answers, recipient: l0.details?.recipient }, { signal: ctl.signal, onToken: (t) => ((out += t), setStream(out)) })
       .then(() => {
         if (ctl.signal.aborted) return;
         setStreaming(false);

@@ -48,14 +48,23 @@ function load(key: string) {
 const selTier = (s: State) => s.plan.tier;
 const selEmail = (s: State) => s.user?.email ?? "";
 
-/** The letterhead library (empty until loaded, or when the account isn't Plus). */
-export function useLetterheads(): Letterhead[] {
+const EMPTY: Letterhead[] = [];
+
+/**
+ * The letterhead library: loaded only for Plus members (and on the admin pages, `{ admin: true }`,
+ * where the server checks the admin list). Empty otherwise.
+ */
+export function useLetterheads(opts: { admin?: boolean } = {}): Letterhead[] {
   const tier = useStore(selTier);
   const email = useStore(selEmail);
   const custom = useStore(selCustom);
-  useEffect(() => load(`${email}|${tier}`), [email, tier]);
-  const lib = useSyncExternalStore(subscribe, () => library, () => library);
-  return useMemo(() => (supabase() ? lib : [...(custom ?? []), ...lib.filter((l) => !(custom ?? []).some((c) => c.id === l.id))]), [lib, custom]);
+  const allowed = tier === "plus" || Boolean(opts.admin);
+  useEffect(() => {
+    if (allowed) load(`${email}|${tier}`);
+  }, [email, tier, allowed]);
+  const loadedLib = useSyncExternalStore(subscribe, () => library, () => library);
+  const lib = allowed ? loadedLib : EMPTY;
+  return useMemo(() => (!allowed ? EMPTY : supabase() ? lib : [...(custom ?? []), ...lib.filter((l) => !(custom ?? []).some((c) => c.id === l.id))]), [lib, custom, allowed]);
 }
 
 export function letterheadById(id: string | undefined): Letterhead | undefined {

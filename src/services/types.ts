@@ -116,6 +116,8 @@ export interface LetterContext {
   answers: string[];
   /** Optional: the school or scholarship the letter is addressed to. */
   recipient?: string;
+  /** Which letter this is (Free: 5 different letters a month; redrafting one is free). */
+  letterId?: string;
 }
 
 export interface AiService {
