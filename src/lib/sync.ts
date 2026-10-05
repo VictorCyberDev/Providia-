@@ -9,7 +9,7 @@ import { supabase } from "@/lib/supabase/client";
  * - Device-only things (theme, cookie choice, the cached document files) stay on the device.
  * - The plan (Free/Plus) always comes from the server and is never uploaded from the device.
  */
-const SYNCED = ["profile", "consents", "consentLog", "saved", "hidden", "applications", "letters", "vault", "vaultLog", "notices", "routines", "notifications", "recentSearches", "complaints", "feedback", "deletion"] as const;
+const SYNCED = ["profile", "consents", "consentLog", "saved", "hidden", "applications", "letters", "vault", "vaultLog", "notices", "routines", "notifications", "recentSearches", "complaints", "feedback", "deletion", "cv"] as const;
 type Synced = Pick<State, (typeof SYNCED)[number]>;
 
 const pick = (s: State): Synced => Object.fromEntries(SYNCED.map((k) => [k, s[k]])) as Synced;

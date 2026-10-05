@@ -205,6 +205,29 @@ export interface PrivacyComplaint {
   dueAt: number;
 }
 
+/** CV builder (Tools › CV). One CV per person, synced. */
+export interface CvRole {
+  id: string;
+  role: string;
+  org: string;
+  dates: string;
+  notes: string;
+  bullets: string[];
+}
+export interface CvDoc {
+  name: string;
+  email: string;
+  phone: string;
+  location: string;
+  summary: string;
+  education: Array<{ id: string; school: string; course: string; dates: string; detail: string }>;
+  roles: CvRole[];
+  awards: string;
+  skills: string;
+  languages: string;
+  updatedAt: number;
+}
+
 export interface State {
   v: 2;
   user: User | null;
@@ -242,6 +265,8 @@ export interface State {
   letterheads?: Letterhead[];
   /** Optional (Letters): universities students asked for that aren't in the library yet. */
   letterheadRequests?: Array<{ id: string; name: string; at: number; count: number }>;
+  /** Optional (Tools): the CV builder. */
+  cv?: CvDoc;
 }
 
 const emptyConsent = (version: string): AccountConsent => ({ on: false, since: null, version });

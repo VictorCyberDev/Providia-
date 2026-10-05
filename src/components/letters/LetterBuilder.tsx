@@ -238,7 +238,7 @@ function QuestionsStep({ letter, programme }: { letter: LetterDraft; programme?:
         {step === 0 ? (
           <>
             <TextField label={q.q} hideLabel value={value} onChange={(e) => setValue(e.target.value)} placeholder="e.g. Dr. Okeke" hint={q.helper} autoFocus className="text-[17px]" />
-            <TextField label="Their email (optional)" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@university.edu" hint="Only used to fill in your request email. We never email them." />
+            <TextField label="Their email (optional)" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@university.edu" hint="Used for your request email, and if you choose, to email them a review link." />
           </>
         ) : (
           <div className="flex flex-col gap-1.5">

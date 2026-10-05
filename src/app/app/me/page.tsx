@@ -11,6 +11,8 @@ import {
   LifeBuoy,
   Lock,
   LogOut,
+  MessageCircleQuestion,
+  FileUser,
   Moon,
   Pencil,
   ShieldCheck,
@@ -96,6 +98,8 @@ export default function MePage() {
 
           <div {...enter(1)}>
             <Group title="Tools and help">
+              <ListRow icon={<MessageCircleQuestion {...I} />} title="Interview practice" subtitle="Answer out loud, get feedback" href="/app/tools/interview" />
+              <ListRow icon={<FileUser {...I} />} title="CV builder" subtitle="One page, AI-polished bullet points" href="/app/tools/cv" />
               <ListRow icon={<Calculator {...I} />} title="CGPA calculator" subtitle="Units, grades and 4.0 or 5.0 scales" href="/app/tools/cgpa" />
               <ListRow icon={<LifeBuoy {...I} />} title="Help & support" href="/app/help" />
               <ListRow icon={<Sparkles {...I} />} title="What’s new" subtitle="v1.4 · Check this scholarship" href="/app/whats-new" />

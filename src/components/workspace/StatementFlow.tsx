@@ -23,6 +23,7 @@ import { ws } from "./actions";
 import { aiCharsFor, aiShare, trackEdit } from "./authorship";
 import { FREE_AI_DRAFTS, firstName, needsGuardian, oppFor, wordCount, wordLimitFor } from "./model";
 import { AiLabel, Cue, PillChip, SectionLabel, SubHeader } from "./ui";
+import { StatementCheck } from "@/components/coach/StatementCheck";
 
 const selApps = (s: State) => s.applications;
 const selUser = (s: State) => s.user;
@@ -599,6 +600,8 @@ function DraftEditor({
         </div>
 
         <AuthorshipMeter share={share} hasText={text.trim().length > 0} />
+
+        <StatementCheck appId={appId} text={text} prompt={ctx.prompt ?? ""} words={limit} />
 
         {aiOn && text.trim() && (
           <section className="space-y-2" aria-labelledby="refine-h">

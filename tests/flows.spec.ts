@@ -239,6 +239,33 @@ test.describe("letters", () => {
   });
 });
 
+test.describe("prep tools", () => {
+  test("CV builder starts from the profile, keeps roles and saves to the account data", async ({ page }) => {
+    await seed(page, "chidera");
+    await page.goto("/app/applications");
+    await page.getByRole("link", { name: /CV builder/ }).click();
+    await expect(page).toHaveURL(/\/app\/tools\/cv/);
+    await expect(page.getByLabel("Full name")).not.toHaveValue("");
+    await page.getByRole("button", { name: "Add a role" }).click();
+    await page.getByLabel("Role", { exact: true }).fill("President");
+    await page.getByLabel("Organisation").fill("Physics Students’ Association");
+    await page.getByLabel("Bullet points (one per line)").fill("Led 12 volunteers\nRan a weekly tutoring club for 40 students");
+    await expect(page.getByRole("button", { name: "Download PDF" })).toBeEnabled();
+    await expect(page.locator("#pv-letter-print")).toContainText("Ran a weekly tutoring club for 40 students");
+    await expect
+      .poll(async () => (await readStore<{ cv?: { roles: Array<{ role: string; bullets: string[] }> } }>(page)).cv?.roles[0]?.bullets.length)
+      .toBe(2);
+  });
+
+  test("interview practice is reachable from Applications", async ({ page }) => {
+    await seed(page, "chidera");
+    await page.goto("/app/applications");
+    await page.getByRole("link", { name: /Interview practice/ }).click();
+    await expect(page).toHaveURL(/\/app\/tools\/interview/);
+    await expect(page.getByRole("heading", { name: "Interview practice" }).first()).toBeVisible();
+  });
+});
+
 test.describe("referrals", () => {
   test("invite link and stage tracker, without the goal number", async ({ page }) => {
     await seed(page, "chidera");

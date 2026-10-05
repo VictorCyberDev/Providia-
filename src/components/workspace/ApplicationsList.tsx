@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useMemo, type CSSProperties } from "react";
-import { ChevronRight, Compass, FileSignature, WifiOff } from "lucide-react";
+import { ChevronRight, Compass, FileSignature, FileUser, MessageCircleQuestion, WifiOff } from "lucide-react";
 import { FillBar } from "@/components/ui/FillBar";
 import { Button } from "@/components/ui/Button";
 import { Skeleton, StateView } from "@/components/ui/States";
@@ -113,6 +113,27 @@ export function ApplicationsList() {
           </span>
           <ChevronRight aria-hidden className="size-[18px] shrink-0 text-ink-3" />
         </Link>
+      </section>
+
+      <section className="mt-8 space-y-3" aria-labelledby="prep-h">
+        <SectionLabel id="prep-h">Get ready</SectionLabel>
+        <div className="flex flex-col divide-y divide-line overflow-hidden rounded-xl bg-surface shadow-1">
+          {[
+            { href: "/app/tools/interview", icon: MessageCircleQuestion, title: "Interview practice", sub: "The panel’s likely questions, answered out loud" },
+            { href: "/app/tools/cv", icon: FileUser, title: "CV builder", sub: "A one-page CV from your profile" },
+          ].map((t) => (
+            <Link key={t.href} href={t.href} className="flex min-h-[60px] items-center gap-3 px-5 py-3 transition-colors duration-150 hover:bg-surface-2">
+              <span className="grid size-9 shrink-0 place-items-center text-ink-3">
+                <t.icon aria-hidden className="size-[18px]" strokeWidth={1.8} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[16px] font-[560] text-ink">{t.title}</span>
+                <span className="block text-[13px] leading-[18px] text-ink-3">{t.sub}</span>
+              </span>
+              <ChevronRight aria-hidden className="size-[18px] shrink-0 text-ink-3" />
+            </Link>
+          ))}
+        </div>
       </section>
     </div>
   );
