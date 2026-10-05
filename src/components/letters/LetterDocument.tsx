@@ -11,7 +11,7 @@ import { findLetterhead, searchLetterheads, type Letterhead } from "@/data/lette
 import { countryName } from "@/data";
 import { cn } from "@/lib/cn";
 import { haptic } from "@/lib/haptics";
-import { requestLetterhead, useLetterheads } from "@/lib/letterheads";
+import { claimLetterhead, requestLetterhead, resolveLetterhead, setLetterheadQuota, useLetterheadQuota, useLetterheads } from "@/lib/letterheads";
 import Link from "next/link";
 import { useStore, type LetterDetails, type LetterDraft, type State } from "@/lib/store";
 
@@ -24,22 +24,47 @@ import { defaultDetails, splitLines, updateLetter } from "./model";
 export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: { provider: string; title: string } | null; back: string }) {
   const library = useLetterheads();
   const isPlus = useStore(selTierLd) === "plus";
+  const quota = useLetterheadQuota();
   const [d, setD] = useState<LetterDetails>(() => {
     const init = defaultDetails(letter, opp);
-    const hit = init.letterheadId ? library.find((l) => l.id === init.letterheadId) : findLetterhead(library, init.university);
-    return hit ? { ...init, letterheadId: hit.id, university: hit.institution } : init;
+    // Plus: pre-select the university's letterhead when we already know it.
+    const hit = isPlus && !init.letterheadId ? findLetterhead(library, init.university) : undefined;
+    return hit && !hit.partial ? { ...init, letterheadId: hit.id, letterhead: hit, university: hit.institution } : init;
   });
   const [focused, setFocused] = useState(false);
+  const [claiming, setClaiming] = useState<string | null>(null);
+  const [outOfFree, setOutOfFree] = useState(false);
   const set = (patch: Partial<LetterDetails>) => setD((x) => ({ ...x, ...patch }));
-  const lh = d.letterheadId ? library.find((l) => l.id === d.letterheadId) : undefined;
+  const lh = resolveLetterhead(d, library);
   const matches = useMemo(() => (lh ? [] : searchLetterheads(library, d.university)), [library, d.university, lh]);
   const notFound = !lh && d.university.trim().length >= 3 && matches.length === 0;
   const canNext = d.recipient.trim().length > 1 && (!d.inUniversity || d.university.trim().length > 1);
+  const freeLeft = quota ? Math.max(0, quota.limit - quota.used) : null;
 
-  const pick = (l: Letterhead) => {
-    haptic("select");
-    set({ letterheadId: l.id, university: l.institution, universityAddress: l.addressLines.join("\n"), blankLetterhead: false });
+  const apply = (l: Letterhead) => {
+    set({ letterheadId: l.id, letterhead: l, university: l.institution, universityAddress: l.addressLines.join("\n"), blankLetterhead: false });
     setFocused(false);
+  };
+
+  const pick = async (l: Letterhead) => {
+    haptic("select");
+    if (isPlus && !l.partial) return apply(l);
+    // Free: the server counts it (3 letters a month) and sends the full letterhead.
+    setClaiming(l.id);
+    const r = await claimLetterhead(l.id, letter.id);
+    setClaiming(null);
+    if (r.ok) {
+      apply(r.letterhead);
+      if (typeof r.used === "number") setLetterheadQuota(r.used, r.limit ?? 3);
+      return;
+    }
+    if (r.reason === "free-letterheads") {
+      setOutOfFree(true);
+      if (typeof r.used === "number") setLetterheadQuota(r.used, r.limit ?? 3);
+      setFocused(false);
+      return;
+    }
+    toast(r.reason === "offline" ? "You’re offline. Try again when you’re connected." : "Couldn’t add the letterhead. Try again.", { tone: "error" });
   };
 
   const save = (stage: LetterDraft["stage"]) =>
@@ -120,7 +145,7 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
                     {lh.sample && <SampleTag className="ml-1" />}
                   </span>
                 </span>
-                <Button variant="ghost" size="sm" onClick={() => set({ letterheadId: undefined, university: "", universityAddress: "" })}>
+                <Button variant="ghost" size="sm" onClick={() => set({ letterheadId: undefined, letterhead: undefined, university: "", universityAddress: "" })}>
                   Change
                 </Button>
               </div>
@@ -130,7 +155,7 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
               <TextField
                 label={d.inUniversity ? "Your university" : "Your referee’s school or organisation (optional)"}
                 value={d.university}
-                onChange={(e) => (set({ university: e.target.value, letterheadId: undefined }), setFocused(true))}
+                onChange={(e) => (set({ university: e.target.value, letterheadId: undefined, letterhead: undefined }), setFocused(true), setOutOfFree(false))}
                 onFocus={() => setFocused(true)}
                 placeholder={d.inUniversity ? "Start typing, e.g. University of Lagos or UNILAG" : "e.g. your school or organisation"}
                 autoComplete="off"
@@ -143,7 +168,7 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
                 <ul id="lh-options" role="listbox" aria-label="Universities with official letterheads" className="mt-2 overflow-hidden rounded-md bg-surface shadow-2">
                   {matches.map((m, i) => (
                     <li key={m.id} role="option" aria-selected={false} className={cn(i > 0 && "border-t border-line")}>
-                      <button type="button" onClick={() => pick(m)} className="flex min-h-14 w-full items-center gap-3 px-3.5 py-2 text-left transition-colors duration-150 hover:bg-surface-2">
+                      <button type="button" disabled={claiming !== null} onClick={() => void pick(m)} className="flex min-h-14 w-full items-center gap-3 px-3.5 py-2 text-left transition-colors duration-150 hover:bg-surface-2">
                         <Crest crest={m.crest} fallback={m.shortName} primary={m.colors.primary} accent={m.colors.accent} size={32} />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[15px] font-medium text-ink">{m.institution}</span>
@@ -157,16 +182,27 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
                   ))}
                 </ul>
               )}
-              {!isPlus && d.inUniversity && d.university.trim().length >= 3 && (
-                <p className="mt-2 rounded-md bg-surface-2 px-3.5 py-2.5 text-[13px] leading-[18px] text-ink-2">
-                  Free letters use a typed heading.{" "}
-                  <Link href="/app/plan" className="font-semibold text-accent-soft-ink underline underline-offset-[3px]">
-                    Plus
-                  </Link>{" "}
-                  sets your letter on your university’s official letterhead, with its crest and address.
-                </p>
+              {outOfFree ? (
+                <div className="mt-2 rounded-md bg-gold-soft px-3.5 py-3 text-[14px] leading-5 text-ink">
+                  <p className="font-semibold">You’ve used this month’s 3 free official letterheads.</p>
+                  <p className="mt-0.5 text-ink-2">This letter will use a typed heading. Plus puts every letter on your university’s official letterhead.</p>
+                  <Button href="/app/plan" size="sm" className="mt-2.5">
+                    Upgrade to Plus
+                  </Button>
+                </div>
+              ) : (
+                !isPlus &&
+                freeLeft !== null && (
+                  <p className="mt-2 text-[13px] leading-[18px] text-ink-3">
+                    Free plan: {freeLeft} of 3 official letterheads left this month.{" "}
+                    <Link href="/app/plan" className="font-semibold text-accent-soft-ink underline underline-offset-[3px]">
+                      Plus
+                    </Link>{" "}
+                    is unlimited.
+                  </p>
+                )
               )}
-              {isPlus && notFound && (
+              {notFound && (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md bg-surface-2 px-3.5 py-2.5 text-[13px] leading-[18px] text-ink-2">
                   <span>We don’t have this letterhead yet. We’ll use a typed heading for now.</span>
                   <Button
@@ -262,7 +298,7 @@ export function LetterDocument({
 }) {
   const library = useLetterheads();
   const d = details;
-  const lh = d?.letterheadId ? library.find((l) => l.id === d.letterheadId) : undefined;
+  const lh = resolveLetterhead(d, library);
   const addr = d ? splitLines(d.universityAddress) : [];
   const toAddr = d ? splitLines(d.recipientAddress) : [];
   const hasHead = d && !d.blankLetterhead && (d.university || d.department || addr.length > 0);
@@ -313,11 +349,11 @@ export function LetterDocument({
 export function LetterheadCue({ details }: { details?: LetterDetails }) {
   const library = useLetterheads();
   const isPlus = useStore(selTierLd) === "plus";
-  const lh = details?.letterheadId ? library.find((l) => l.id === details.letterheadId) : undefined;
+  const lh = resolveLetterhead(details, library);
   if (!isPlus && !lh)
     return (
       <Cue tone="neutral" icon={<Stamp aria-hidden />}>
-        The heading is typed on the Free plan. Plus sets the letter on your university’s official letterhead.
+        The heading is typed. Free accounts get 3 official letterheads a month; Plus puts every letter on your university’s official letterhead.
       </Cue>
     );
   return (

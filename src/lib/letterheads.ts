@@ -58,7 +58,8 @@ export function useLetterheads(opts: { admin?: boolean } = {}): Letterhead[] {
   const tier = useStore(selTier);
   const email = useStore(selEmail);
   const custom = useStore(selCustom);
-  const allowed = tier === "plus" || Boolean(opts.admin);
+  // Plus gets the full library; Free gets the index (names and crests) and claims letterheads one at a time.
+  const allowed = Boolean(email) || Boolean(opts.admin);
   useEffect(() => {
     if (allowed) load(`${email}|${tier}`);
   }, [email, tier, allowed]);
@@ -138,6 +139,48 @@ export async function removeLetterhead(id: string): Promise<boolean> {
   library = library.filter((l) => l.id !== id);
   emit();
   return true;
+}
+
+/** The letterhead to show on a letter: the copy saved with it, else a full library entry. */
+export function resolveLetterhead(details: { letterheadId?: string; letterhead?: Letterhead } | undefined, list: Letterhead[]): Letterhead | undefined {
+  if (!details?.letterheadId) return undefined;
+  if (details.letterhead && details.letterhead.id === details.letterheadId) return details.letterhead;
+  const hit = list.find((l) => l.id === details.letterheadId);
+  return hit && !hit.partial ? hit : undefined;
+}
+
+export type ClaimResult = { ok: true; letterhead: Letterhead; used?: number; limit?: number } | { ok: false; reason: string; used?: number; limit?: number };
+
+/** Use an official letterhead on a letter (Free: counted, 3 letters a month). */
+export async function claimLetterhead(id: string, letterId: string): Promise<ClaimResult> {
+  const res = await fetch("/api/letterheads/claim", { method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) }, body: JSON.stringify({ id, letterId }) }).catch(() => null);
+  if (!res) return { ok: false, reason: "offline" };
+  const b = (await res.json().catch(() => ({}))) as { letterhead?: Letterhead; reason?: string; used?: number; limit?: number };
+  if (res.ok && b.letterhead) return { ok: true, letterhead: b.letterhead, used: b.used, limit: b.limit };
+  return { ok: false, reason: b.reason ?? "error", used: b.used, limit: b.limit };
+}
+
+/** Free letterheads used this month (server count), refreshed after each claim. */
+let quota: { used: number; limit: number } | null = null;
+export function useLetterheadQuota(): { used: number; limit: number } | null {
+  const q = useSyncExternalStore(subscribe, () => quota, () => quota);
+  useEffect(() => {
+    if (quota) return;
+    const sb = supabase();
+    if (!sb) return;
+    void sb.rpc("my_letterhead_quota").then(({ data }) => {
+      const d = data as { used?: number; limit?: number } | null;
+      if (d) {
+        quota = { used: Number(d.used ?? 0), limit: Number(d.limit ?? 3) };
+        emit();
+      }
+    });
+  }, []);
+  return q;
+}
+export function setLetterheadQuota(used: number, limit = 3) {
+  quota = { used, limit };
+  emit();
 }
 
 /** For code outside React that needs the current list. */

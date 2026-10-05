@@ -107,6 +107,8 @@ export interface Draft {
   blankLetterhead: boolean;
   /** The official letterhead from the library (src/data/letterheads.ts or admin-added). */
   letterheadId?: string;
+  /** The full letterhead as it was applied (kept with the letter so it renders offline and on any device). */
+  letterhead?: Letterhead;
 }
 
 export interface LetterDraft {

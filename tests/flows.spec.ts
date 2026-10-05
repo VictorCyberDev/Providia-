@@ -115,15 +115,15 @@ test.describe("letters", () => {
     await expect(page.getByRole("heading", { name: "Put it on official letterhead" })).toBeVisible();
   }
 
-  test("Free plan: 5 letters a month, typed heading instead of the official letterhead", async ({ page }) => {
+  test("Free plan: 5 letters a month, and free accounts can still pick an official letterhead", async ({ page }) => {
     await seed(page, "chidera");
     await page.goto("/app/letters");
     await expect(page.getByText(/Free plan: \d of 5 letters left this month/)).toBeVisible();
     await page.goto("/app/letters/new?app=app_delta");
     await page.getByRole("button", { name: "Continue" }).click();
-    await page.getByLabel("Your university").fill("University of Lagos");
-    await expect(page.getByText("Free letters use a typed heading.")).toBeVisible();
-    await expect(page.getByRole("listbox")).toHaveCount(0);
+    await page.getByLabel("Your university").fill("unilag");
+    await page.getByRole("listbox").getByRole("button", { name: /University of Lagos/ }).click();
+    await expect(page.getByTestId("letterhead-picked")).toContainText("Official letterhead");
   });
 
   test("student picks their university and the letter is set on its official letterhead", async ({ page }) => {

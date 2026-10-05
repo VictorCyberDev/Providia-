@@ -40,6 +40,8 @@ export interface Letterhead {
   region?: string;
   updatedAt: string; // ISO date
   sample: boolean;
+  /** Index entry only (name, crest, colours): Free accounts get the full letterhead when they use one. */
+  partial?: boolean;
 }
 
 

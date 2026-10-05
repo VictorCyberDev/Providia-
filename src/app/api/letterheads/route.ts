@@ -1,6 +1,7 @@
 import { NG_LETTERHEADS } from "@/data/letterheads-ng";
 import type { Letterhead } from "@/data/letterheads";
 import { adminDb } from "@/lib/collector/db";
+import { all } from "@/lib/letterheads-server";
 import { planFromRequest } from "@/lib/plan-server";
 import { SUPABASE_ON } from "@/lib/supabase/server";
 
@@ -12,20 +13,32 @@ import { SUPABASE_ON } from "@/lib/supabase/server";
 export const dynamic = "force-dynamic";
 const json = (status: number, body: unknown) => Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 
-async function custom(): Promise<Letterhead[]> {
-  if (!process.env.SUPABASE_SECRET_KEY) return [];
-  const { data } = await adminDb().from("letterheads_custom").select("record").order("updated_at", { ascending: false });
-  return (data ?? []).map((r) => r.record as Letterhead);
-}
+
+/** What Free accounts can browse: names, crests and colours only. The rest comes with a claim. */
+const indexEntry = (l: Letterhead): Letterhead => ({
+  id: l.id,
+  institution: l.institution,
+  shortName: l.shortName,
+  country: l.country,
+  region: l.region,
+  kind: l.kind,
+  crest: l.crest,
+  colors: l.colors,
+  addressLines: [],
+  layout: "centered",
+  source: "",
+  updatedAt: l.updatedAt,
+  sample: false,
+  partial: true,
+});
 
 export async function GET(request: Request) {
   if (!SUPABASE_ON) return json(200, { letterheads: NG_LETTERHEADS });
   const who = await planFromRequest(request);
   if (!who.signedIn) return json(401, { reason: "signed-out" });
-  if (!who.plus && !who.admin) return json(403, { reason: "plus-only" });
-  const extra = await custom();
-  const ids = new Set(extra.map((l) => l.id));
-  return json(200, { letterheads: [...extra, ...NG_LETTERHEADS.filter((l) => !ids.has(l.id))] });
+  const list = await all();
+  if (who.plus || who.admin) return json(200, { letterheads: list, plus: true });
+  return json(200, { letterheads: list.map(indexEntry), plus: false });
 }
 
 export async function POST(request: Request) {
