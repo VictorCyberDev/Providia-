@@ -16,6 +16,12 @@ export function supabase(): SupabaseClient | null {
   return client;
 }
 
+/** Bearer header for our own API routes, or {} when signed out. */
+export async function authHeader(): Promise<Record<string, string>> {
+  const { data } = (await supabase()?.auth.getSession()) ?? { data: { session: null } };
+  return data.session ? { Authorization: `Bearer ${data.session.access_token}` } : {};
+}
+
 /** Referral tracker from the server: confirmed count and stage 0–5. The goal itself never leaves the database. */
 export async function fetchReferralProgress(): Promise<{ confirmed: number; stage: number; rewarded: boolean } | null> {
   const sb = supabase();

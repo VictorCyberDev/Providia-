@@ -27,7 +27,7 @@ export async function proxy(request: NextRequest) {
   if (country && /^[A-Z]{2}$/.test(country) && request.cookies.get("pv_country")?.value !== country) {
     res.cookies.set("pv_country", country, { path: "/", sameSite: "lax", secure: true, maxAge: 60 * 60 * 24 });
   }
-  if (/^\/(app|admin|api|auth|join|onboarding|verify|signup|login)(\/|$)/.test(request.nextUrl.pathname)) res.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+  if (/^\/(app|admin|api|auth|join|onboarding|verify|signup|login|r|unsubscribe)(\/|$)/.test(request.nextUrl.pathname)) res.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
   return res;
 }
 

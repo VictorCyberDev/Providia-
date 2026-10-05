@@ -119,7 +119,7 @@ export interface LetterDraft {
   answers: string[]; // 6 guided questions
   text: string;
   versions: Array<{ at: number; by: "you" | "referee" | "ai"; label: string; text: string }>;
-  share: { link: string; expiresAt: number; canEdit: boolean; status: "not-opened" | "opened" | "signed"; revoked: boolean } | null;
+  share: { link: string; expiresAt: number; canEdit: boolean; status: "not-opened" | "opened" | "changes" | "signed"; revoked: boolean; note?: string | null; emailedAt?: number | null } | null;
   /** Optional (Workspace): the application this letter is for. */
   appId?: string;
   createdAt?: number;

@@ -29,7 +29,7 @@ function FreeLeft({ letters }: { letters: LetterDraft[] }) {
 }
 
 const statusOf = (l: LetterDraft) =>
-  l.share && !l.share.revoked ? (l.share.status === "signed" ? "Signed" : l.share.status === "opened" ? "Opened by referee" : "Shared · not opened yet") : l.text ? "Draft · not shared yet" : "Not finished";
+  l.share && !l.share.revoked ? (l.share.status === "signed" ? "Signed" : l.share.status === "changes" ? "Referee asked for changes" : l.share.status === "opened" ? "Opened by referee" : "Shared · not opened yet") : l.text ? "Draft · not shared yet" : "Not finished";
 
 export function LettersList() {
   const hydrated = useHydrated();

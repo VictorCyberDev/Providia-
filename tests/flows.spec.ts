@@ -115,6 +115,49 @@ test.describe("letters", () => {
     await expect(page.getByRole("heading", { name: "Put it on official letterhead" })).toBeVisible();
   }
 
+  test("referee link: the referee edits, approves and can download the letter", async ({ page }) => {
+    const posts: Array<{ action: string; text: string; confirm?: boolean }> = [];
+    await page.route("**/api/r/tok_review_link_123456789", async (route) => {
+      if (route.request().method() === "POST") {
+        const b = route.request().postDataJSON() as { action: string; text: string; confirm?: boolean };
+        posts.push(b);
+        return route.fulfill({ json: { status: b.action === "sign" ? "signed" : b.action === "changes" ? "changes" : "opened" } });
+      }
+      return route.fulfill({
+        json: {
+          studentName: "Chidera Obi",
+          refereeName: "Dr. Ada Okeke",
+          details: { inUniversity: true, university: "University of Lagos", department: "Department of Physics", universityAddress: "Akoka, Lagos", recipient: "Commonwealth Scholarship Commission", recipientAddress: "", blankLetterhead: false },
+          date: Date.UTC(2026, 9, 1),
+          text: "I have taught Chidera for two years and [describe a moment]. She is among the most able students I have supervised.",
+          status: "opened",
+          note: null,
+          signedAt: null,
+        },
+      });
+    });
+    await page.goto("/r/tok_review_link_123456789");
+    await expect(page.getByRole("heading", { level: 1, name: "Review Chidera’s letter" })).toBeVisible();
+    await expect(page.locator("article.pv-paper").first().getByText(/Re: Letter of recommendation for Chidera Obi/)).toBeVisible();
+    const box = page.getByLabel("Letter text");
+    await box.fill("I have taught Chidera for two years and she led our lab's solar project. She is among the most able students I have supervised.");
+    const approve = page.getByRole("button", { name: "Approve letter" });
+    await expect(approve).toBeDisabled();
+    await page.getByLabel(/it reflects my own view/).check();
+    await approve.click();
+    await expect(page.getByRole("heading", { level: 1, name: "You approved this letter" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Download PDF" })).toBeVisible();
+    const sign = posts.find((p) => p.action === "sign");
+    expect(sign?.confirm).toBe(true);
+    expect(sign?.text).toContain("solar project");
+  });
+
+  test("a referee link that was turned off says so", async ({ page }) => {
+    await page.route("**/api/r/tok_turned_off_link_1234567", (route) => route.fulfill({ status: 410, json: { reason: "revoked" } }));
+    await page.goto("/r/tok_turned_off_link_1234567");
+    await expect(page.getByText("The student turned this link off")).toBeVisible();
+  });
+
   test("Free plan: 5 letters a month, and free accounts can still pick an official letterhead", async ({ page }) => {
     await seed(page, "chidera");
     await page.goto("/app/letters");

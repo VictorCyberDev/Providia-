@@ -6,7 +6,7 @@ import { getState, setState, uid, useStore, type State } from "@/lib/store";
 /** Without Supabase (local development and tests), team edits live in this browser's store. */
 const localCustom = (): Letterhead[] => (supabase() ? [] : (getState().letterheads ?? []));
 const selCustom = (s: State) => s.letterheads;
-import { supabase } from "@/lib/supabase/client";
+import { authHeader, supabase } from "@/lib/supabase/client";
 
 /**
  * The letterhead library comes from /api/letterheads, which serves it to Plus members (and admins) only,
@@ -24,10 +24,6 @@ const subscribe = (l: () => void) => {
   return () => void listeners.delete(l);
 };
 
-async function authHeader(): Promise<Record<string, string>> {
-  const { data } = (await supabase()?.auth.getSession()) ?? { data: { session: null } };
-  return data.session ? { Authorization: `Bearer ${data.session.access_token}` } : {};
-}
 
 function load(key: string) {
   if (loadedFor === key || loading) return;

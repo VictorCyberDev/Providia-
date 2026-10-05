@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, ChevronRight, Copy, FileDown, FileQuestion, GraduationCap, History, Landmark, MessageSquareText, PenLine, Share2, Sparkles, Users, Briefcase } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, Copy, Link2, Link2Off, Mail, FileDown, FileQuestion, GraduationCap, History, Landmark, MessageSquareText, PenLine, Share2, Sparkles, Users, Briefcase } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { TextArea, TextField } from "@/components/ui/Field";
@@ -22,6 +22,7 @@ import { LetterUpsell } from "./LetterUpsell";
 import { createLetter, FREE_LETTERS_PER_MONTH, lettersThisMonth, letterQuestions, normalizeAnswers, refereeShort, TEMPLATES, updateLetter, type Template } from "./model";
 import { RefereeHelpers } from "./RefereeHelpers";
 import { DetailsStep, LetterDocument, LetterheadCue } from "./LetterDocument";
+import { createShare, fetchShare, revokeShare, shareLinksOn, type RemoteShare } from "@/lib/letterShare";
 
 const selLetters = (s: State) => s.letters;
 const selApps = (s: State) => s.applications;
@@ -392,6 +393,18 @@ function DraftStep({ letter, back, programme, studentName, helperInput }: { lett
   useEffect(() => () => {
     if (saveT.current) clearTimeout(saveT.current);
   }, []);
+  // Pull back what the referee did on their link (status, edits, note).
+  useEffect(() => {
+    if (!letter.share?.link || letter.share.revoked || !shareLinksOn()) return;
+    let off = false;
+    void fetchShare(letter.id).then((r) => {
+      if (!off && r.ok) applyRemoteShare(letter.id, r.share);
+    });
+    return () => {
+      off = true;
+    };
+  }, [letter.id, letter.share?.link, letter.share?.revoked]);
+
   useEffect(() => {
     // Keep in sync when the letter is marked signed or a version is restored.
     setText(letter.text); // eslint-disable-line react-hooks/set-state-in-effect -- external version changes
@@ -443,6 +456,13 @@ function DraftStep({ letter, back, programme, studentName, helperInput }: { lett
             </Badge>
           </div>
         )}
+        {status === "changes" && (
+          <Cue tone="warning" icon={<MessageSquareText aria-hidden />}>
+            <b>{referee} asked for changes.</b>
+            {letter.share?.note ? ` “${letter.share.note}”` : ""} Edit the draft, then send them the latest version from “Share with referee”.
+          </Cue>
+        )}
+        {status === "opened" && <p className="px-1 text-[13px] leading-5 text-ink-3">{referee} has opened your review link.</p>}
 
         <div className="pv-paper overflow-hidden rounded-lg shadow-1 focus-within:shadow-[0_0_0_2px_var(--pv-accent)]">
           <div className="flex items-center justify-between gap-2 px-[18px] pt-3.5 sm:px-8">
@@ -507,7 +527,7 @@ function DraftStep({ letter, back, programme, studentName, helperInput }: { lett
         </LetterDocument>
       </div>
 
-      <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} letter={letter} referee={referee} onPdf={exportPdf} />
+      <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} letter={letter} referee={referee} onPdf={exportPdf} studentName={studentName} date={letterDate} text={text} />
       <HistorySheet open={historyOpen} onClose={() => setHistoryOpen(false)} letter={letter} referee={referee} />
       <Sheet open={helpOpen} onClose={() => setHelpOpen(false)} title="Help asking your referee" description="Ask early — most referees need about 5 days.">
         <RefereeHelpers input={helperInput} />
@@ -533,7 +553,90 @@ function RowButton({ icon, title, sub, onClick, border }: { icon: React.ReactNod
   );
 }
 
-function ShareSheet({ open, onClose, letter, referee, onPdf }: { open: boolean; onClose: () => void; letter: LetterDraft; referee: string; onPdf: () => void }) {
+/** Save what came back from the referee link onto the letter (their edits become a new version). */
+function applyRemoteShare(letterId: string, r: RemoteShare) {
+  updateLetter(letterId, (l) => {
+    const edits = r.refereeText && r.refereeText !== l.text && (r.status === "signed" || r.status === "changes");
+    const lastRef = [...l.versions].reverse().find((v) => v.by === "referee");
+    const fresh = edits && lastRef?.text !== r.refereeText;
+    return {
+      ...l,
+      ...(fresh ? { text: r.refereeText!, versions: [...l.versions, { at: r.updatedAt, by: "referee" as const, label: r.status === "signed" ? "Approved" : "Edits", text: r.refereeText! }] } : {}),
+      share: { link: r.link, expiresAt: r.expiresAt, canEdit: true, status: r.status, revoked: r.revoked, note: r.note, emailedAt: r.emailedAt },
+    };
+  });
+}
+
+const SHARE_ERRORS: Record<string, string> = {
+  "signed-out": "Log in to create a review link.",
+  "too-many": "You’ve made a lot of links today. Try again tomorrow.",
+  "recently-emailed": "We emailed them recently. Copy the link and send it yourself instead.",
+  "bad-email": "That email address doesn’t look right.",
+  "email-failed": "Couldn’t send the email. Copy the link and send it yourself.",
+  "bad-request": "Finish the draft first.",
+};
+
+function ReviewLink({ letter, referee, studentName, date, text }: { letter: LetterDraft; referee: string; studentName: string; date: number; text: string }) {
+  const [busy, setBusy] = useState<null | "link" | "email" | "off">(null);
+  const [email, setEmail] = useState(letter.refereeEmail);
+  const live = letter.share?.link && !letter.share.revoked ? letter.share : null;
+
+  const send = async (withEmail: boolean) => {
+    setBusy(withEmail ? "email" : "link");
+    if (withEmail && email !== letter.refereeEmail) updateLetter(letter.id, (l) => ({ ...l, refereeEmail: email.trim() }));
+    const r = await createShare({ letterId: letter.id, text, studentName, refereeName: letter.refereeName, refereeEmail: withEmail ? email.trim() : letter.refereeEmail || undefined, details: letter.details, date, email: withEmail });
+    setBusy(null);
+    const share = r.ok ? r.share : r.share;
+    if (share) applyRemoteShare(letter.id, share);
+    if (!r.ok) return toast(SHARE_ERRORS[r.reason] ?? "Couldn’t create the link. Try again.", { tone: "error" });
+    if (withEmail) toast(`Sent to ${email.trim()}.`);
+    else
+      void navigator.clipboard?.writeText(r.share.link).then(
+        () => toast("Review link copied. Send it to your referee."),
+        () => toast("Link ready."),
+      );
+  };
+
+  return (
+    <div className="flex flex-col gap-2.5 rounded-md bg-surface-2 p-3.5">
+      <p className="text-[15px] font-semibold text-ink">Review link</p>
+      <p className="-mt-1.5 text-[13px] leading-5 text-ink-3">
+        {referee} opens it without an account, edits the letter, asks for changes or approves it, and downloads the PDF. You see what they did here.
+      </p>
+      {live && (
+        <p className="break-all rounded-md bg-surface px-3 py-2 font-mono text-[13px] text-ink-2" data-testid="review-link">
+          {live.link}
+        </p>
+      )}
+      <Button block icon={<Link2 />} loading={busy === "link"} onClick={() => void send(false)}>
+        {live ? "Update with my latest draft and copy" : "Create and copy link"}
+      </Button>
+      <TextField label={`${referee}’s email`} type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@university.edu" />
+      <Button block variant="secondary" icon={<Mail />} loading={busy === "email"} disabled={!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())} onClick={() => void send(true)}>
+        Email them the link
+      </Button>
+      {live && (
+        <Button
+          block
+          variant="text"
+          icon={<Link2Off />}
+          loading={busy === "off"}
+          onClick={async () => {
+            setBusy("off");
+            await revokeShare(letter.id);
+            setBusy(null);
+            updateLetter(letter.id, (l) => ({ ...l, share: l.share ? { ...l.share, revoked: true } : null }));
+            toast("Link turned off.");
+          }}
+        >
+          Turn the link off
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function ShareSheet({ open, onClose, letter, referee, onPdf, studentName, date, text }: { open: boolean; onClose: () => void; letter: LetterDraft; referee: string; onPdf: () => void; studentName: string; date: number; text: string }) {
   const signed = letter.share?.status === "signed";
   const subject = "Recommendation letter draft";
   const body = `Dear ${referee},\n\nThank you for agreeing to write my recommendation letter. Here is a draft to save you time. Please edit anything, and sign it only if you agree with it.\n\n${letter.text}\n`;
@@ -545,7 +648,8 @@ function ShareSheet({ open, onClose, letter, referee, onPdf }: { open: boolean; 
   return (
     <Sheet open={open} onClose={onClose} title="Send to your referee" description={`Send ${referee} the draft to edit and sign. It’s their letter, so they approve every word.`}>
       <div className="flex flex-col gap-2.5">
-        <Button block icon={<FileDown />} onClick={onPdf}>
+        {shareLinksOn() && <ReviewLink letter={letter} referee={referee} studentName={studentName} date={date} text={text} />}
+        <Button block variant={shareLinksOn() ? "secondary" : "primary"} icon={<FileDown />} onClick={onPdf}>
           Download PDF
         </Button>
         {typeof navigator !== "undefined" && "share" in navigator && (
