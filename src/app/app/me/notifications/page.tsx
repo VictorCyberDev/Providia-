@@ -1,6 +1,6 @@
 "use client";
 import { useState, useSyncExternalStore } from "react";
-import { BellRing, Inbox, Mail, Moon, Smartphone, Workflow } from "lucide-react";
+import { BellRing, CalendarClock, Inbox, Mail, Moon, Smartphone, Workflow } from "lucide-react";
 import { Group } from "@/components/ui/Card";
 import { ListRow } from "@/components/ui/ListRow";
 import { Button } from "@/components/ui/Button";
@@ -13,6 +13,7 @@ import { fmtHHMM } from "@/components/account/format";
 import { setState, useStore, type State } from "@/lib/store";
 
 const selNotif = (s: State) => s.notifications;
+const selReminders = (s: State) => s.consents.reminders.on;
 const I = { strokeWidth: 1.8, "aria-hidden": true } as const;
 const TIMES = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
 
@@ -24,6 +25,7 @@ const patch = (p: Partial<State["notifications"]>) => setState((s) => ({ ...s, n
 
 export default function NotificationSettingsPage() {
   const n = useStore(selNotif);
+  const reminders = useStore(selReminders);
   const initialPerm = useSyncExternalStore(noop, readPerm, () => "default" as Perm);
   const [permOverride, setPermOverride] = useState<Perm | null>(null);
   const perm = permOverride ?? initialPerm;
@@ -77,9 +79,19 @@ export default function NotificationSettingsPage() {
             onChange={setPush}
           />
           <SwitchRow
+            icon={<CalendarClock {...I} />}
+            label="Deadline reminder emails"
+            description="7 and 2 days before deadlines you saved (Plus: also 14 days and 1 day)"
+            checked={reminders}
+            onChange={(v) => {
+              applyConsent("reminders", v, "notification-settings");
+              toast(v ? "Deadline emails on" : "Deadline emails off");
+            }}
+          />
+          <SwitchRow
             icon={<Mail {...I} />}
             label="Weekly email digest"
-            description="Optional · max 1 per week"
+            description="New scholarships that fit you · max 1 per week"
             checked={n.digest}
             onChange={(v) => {
               applyConsent("digest", v, "notification-settings");

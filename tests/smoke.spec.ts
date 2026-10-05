@@ -47,6 +47,20 @@ test.describe("system pages", () => {
     });
   }
 
+  test("a bad unsubscribe link explains itself and points to email settings", async ({ page, request }) => {
+    await page.goto("/unsubscribe?u=00000000-0000-0000-0000-000000000000&k=digest&t=nope");
+    await expect(page.getByRole("heading", { level: 1, name: "This unsubscribe link didn’t work" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Email settings" })).toHaveAttribute("href", "/app/me/notifications");
+    expect((await request.post("/api/unsubscribe?u=x&k=digest&t=y")).status()).toBe(400);
+  });
+
+  test("notification settings has deadline reminder emails and the digest", async ({ page }) => {
+    await seed(page, "chidera");
+    await page.goto("/app/me/notifications");
+    await expect(page.getByText("Deadline reminder emails")).toBeVisible();
+    await expect(page.getByText("Weekly email digest")).toBeVisible();
+  });
+
   test("too-many-attempts counts down live", async ({ page }) => {
     await page.goto("/too-many-attempts");
     const clock = page.locator("time");

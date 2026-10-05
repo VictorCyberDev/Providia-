@@ -55,7 +55,7 @@ const OPTIONAL: Array<{ key: keyof OptionalChoices; label: string; desc: string 
   { key: "personalise", label: "Personalise my matches", desc: "Use my level, course and results to rank opportunities." },
   { key: "aiProfile", label: "Let AI read my profile to draft applications", desc: "Only when you start a draft, and only the fields you pick." },
   { key: "anonImprove", label: "Help improve Providia with anonymised data", desc: "No names, no documents." },
-  { key: "reminders", label: "Deadline reminders", desc: "In-app and push. Email digest is separate." },
+  { key: "reminders", label: "Deadline reminders", desc: "Email 7 and 2 days before deadlines you save. The weekly digest is separate." },
 ];
 
 /** Terms (required), then the optional choices — collapsed, all off, never blocking the button (n9). Everyone gets the same account, whatever their age. */

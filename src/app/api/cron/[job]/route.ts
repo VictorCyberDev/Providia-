@@ -1,16 +1,19 @@
 import { discover, expire, processQueue, publish } from "@/lib/collector/pipeline";
 import { purgeDeletedAccounts } from "@/lib/accounts";
+import { sendReminderEmails } from "@/lib/reminders";
 
 /**
  * Collector jobs, called on a schedule by Supabase (pg_cron) with the CRON_SECRET bearer token.
  *   discover: queue new posts from opportunity feeds and one web search
  *   process:  confirm queued posts on their official pages and save listings (about 6-10 per call)
- *   daily:    retire closed listings, rebuild the site if anything changed, delete accounts past their grace period
+ *   daily:    retire closed listings, rebuild the site if anything changed, delete accounts past their grace period,
+ *             send deadline reminder emails (and the weekly digest on Mondays)
+ *   emails:   reminder emails only; ?digest=1 sends the digest too (for testing)
  */
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
-const JOBS = ["discover", "process", "daily", "publish"] as const;
+const JOBS = ["discover", "process", "daily", "publish", "emails"] as const;
 type Job = (typeof JOBS)[number];
 
 async function run(request: Request, { params }: { params: Promise<{ job: string }> }) {
@@ -28,7 +31,15 @@ async function run(request: Request, { params }: { params: Promise<{ job: string
       result = await processQueue(240_000);
       break;
     case "daily":
-      result = { expired: await expire(), publish: await publish(), accountsDeleted: await purgeDeletedAccounts() };
+      result = {
+        expired: await expire(),
+        publish: await publish(),
+        accountsDeleted: await purgeDeletedAccounts(),
+        emails: await sendReminderEmails().catch((e: unknown) => ({ error: String(e) })),
+      };
+      break;
+    case "emails":
+      result = await sendReminderEmails({ forceDigest: new URL(request.url).searchParams.get("digest") === "1", deadlineMs: 240_000 });
       break;
     case "publish":
       result = { publish: await publish(true) };
