@@ -42,7 +42,7 @@ export const emptyDraft: SignupDraft = {
   level: "",
   isAdult: true,
   terms: false,
-  optional: { personalise: false, aiProfile: false, anonImprove: false, reminders: false },
+  optional: { personalise: false, aiProfile: false, anonImprove: false, reminders: true },
 };
 
 const KEY = "pv:signup";

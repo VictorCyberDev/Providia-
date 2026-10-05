@@ -58,7 +58,7 @@ const OPTIONAL: Array<{ key: keyof OptionalChoices; label: string; desc: string 
   { key: "reminders", label: "Deadline reminders", desc: "Email 7 and 2 days before deadlines you save. The weekly digest is separate." },
 ];
 
-/** Terms (required), then the optional choices — collapsed, all off, never blocking the button (n9). Everyone gets the same account, whatever their age. */
+/** Terms (required), then the optional choices — collapsed, never blocking the button (n9). Only deadline reminders start on (a service for scholarships you save). Everyone gets the same account, whatever their age. */
 export function RequiredChecks({
   isAdult,
   onAdult,

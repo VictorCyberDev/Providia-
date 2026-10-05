@@ -56,11 +56,22 @@ export async function refreshPlan() {
   if (!sb || !session) return;
   const { data, error } = await sb.rpc("my_plan");
   if (error || !data) return;
-  const p = data as { plus: boolean; plusUntil: string | null; source: string | null };
+  const p = data as { plus: boolean; plusUntil: string | null; source: string | null; trialUsed?: boolean };
   setState((s) => ({
     ...s,
-    plan: { ...s.plan, tier: p.plus ? "plus" : "free", renewsAt: p.plus && p.plusUntil ? Date.parse(p.plusUntil) : null, cancelAt: p.plus && p.source === "referral" && p.plusUntil ? Date.parse(p.plusUntil) : s.plan.cancelAt },
+    plan: { ...s.plan, source: p.plus ? p.source : null, trialUsed: Boolean(p.trialUsed), tier: p.plus ? "plus" : "free", renewsAt: p.plus && p.plusUntil ? Date.parse(p.plusUntil) : null, cancelAt: p.plus && p.source === "referral" && p.plusUntil ? Date.parse(p.plusUntil) : s.plan.cancelAt },
   }));
+}
+
+/** Starts the one-time 7-day Plus trial (the server checks it hasn't been used). */
+export async function startPlusTrial(): Promise<{ ok: boolean; reason?: string }> {
+  const sb = supabase();
+  if (!sb || !session) return { ok: false, reason: "signed-out" };
+  const { data, error } = await sb.rpc("start_plus_trial");
+  if (error || !data) return { ok: false, reason: "error" };
+  const r = data as { ok: boolean; reason?: string };
+  if (r.ok) await refreshPlan();
+  return r;
 }
 
 async function begin(uid: string) {

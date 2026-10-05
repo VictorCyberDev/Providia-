@@ -4,6 +4,7 @@ import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { haptic } from "@/lib/haptics";
+import { track } from "@/lib/analytics";
 
 export type ButtonVariant = "primary" | "secondary" | "soft" | "text" | "ghost" | "danger" | "quiet";
 export type ButtonSize = "sm" | "md" | "lg";
@@ -94,7 +95,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
   );
   if (href) {
     return (
-      <Link href={href} aria-label={label} title={label} className={cls}>
+      <Link href={href} aria-label={label} title={label} className={cls} onClick={href.startsWith("/app/plan") ? () => track("upgrade_click") : undefined}>
         {children}
       </Link>
     );

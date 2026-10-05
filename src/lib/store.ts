@@ -246,7 +246,7 @@ export interface State {
   notifications: { push: boolean; digest: boolean; quietHours: { on: boolean; from: string; to: string } };
   security: { devices: Device[]; passkey: boolean; appLock: boolean; alerts: Array<{ id: string; at: number; kind: "login" | "blocked"; where: string; resolved: boolean }> };
   settings: { theme: ThemePref; motion: MotionPref; haptics: boolean; dataSaver: boolean; textScale: 1 | 1.1 | 1.2 };
-  plan: { tier: Plan; cycle: "monthly" | "yearly"; renewsAt: number | null; cancelAt: number | null; receipts: Array<{ id: string; at: number; amount: string; method: string }>; aiDraftsUsed: number };
+  plan: { tier: Plan; cycle: "monthly" | "yearly"; renewsAt: number | null; cancelAt: number | null; receipts: Array<{ id: string; at: number; amount: string; method: string }>; aiDraftsUsed: number; source?: string | null; trialUsed?: boolean };
   deletion: { requestedAt: number; graceEndsAt: number } | null;
   feedback: { npsAskedAt: number | null; npsScore?: number | null };
   /** Demo controls (Admin): simulate email-quota states and maintenance. */

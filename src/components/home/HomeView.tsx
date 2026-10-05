@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { InstallCard } from "@/components/shell/InstallApp";
+import { TrialCard } from "@/components/plan/TrialOffer";
 import { useRouter } from "next/navigation";
 import { useMemo, type CSSProperties, type ReactNode } from "react";
 import { motion } from "framer-motion";
@@ -105,6 +106,7 @@ export function HomeView() {
       <div className="mt-2 grid grid-cols-1 gap-10 lg:mt-4 lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-14">
         <div className="flex min-w-0 flex-col gap-10">
           <InstallCard />
+          <TrialCard />
           {/* 1 · Focus */}
           <section aria-labelledby="h-focus" style={enter(0).style} className="pv-enter rounded-xl bg-surface p-5 shadow-1 sm:p-6">
             {blockers.length ? (

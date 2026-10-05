@@ -71,6 +71,20 @@ test.describe("system pages", () => {
 });
 
 test.describe("platform", () => {
+  test("public pages hydrate cleanly on a later day and in another timezone", async ({ browser }) => {
+    const ctx = await browser.newContext({ timezoneId: "America/Los_Angeles" });
+    const page = await ctx.newPage();
+    await page.clock.install({ time: new Date(Date.now() + 2 * 86_400_000) });
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    for (const path of ["/", "/scholarships", "/scholarships/for/fully-funded"]) {
+      await page.goto(path, { waitUntil: "load" });
+      await page.waitForTimeout(1500);
+    }
+    expect(errors.filter((e) => /418|hydrat/i.test(e))).toEqual([]);
+    await ctx.close();
+  });
+
   test("manifest is valid", async ({ request }) => {
     const res = await request.get("/manifest.webmanifest");
     expect(res.ok()).toBeTruthy();

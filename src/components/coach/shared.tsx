@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { getOpportunity } from "@/data";
 import type { ScholarshipCtx } from "@/lib/aiCoach";
 import { useStore, type State } from "@/lib/store";
+import { useStartTrial, useTrialAvailable } from "@/components/plan/TrialOffer";
 
 const selPlus = (s: State) => s.plan.tier === "plus";
 export const usePlus = () => useStore(selPlus);
@@ -21,6 +22,25 @@ export function scholarshipCtx(oppId: string | null | undefined): ScholarshipCtx
   };
 }
 
+function TrialOrUpgrade() {
+  const trial = useTrialAvailable();
+  const { busy, start } = useStartTrial();
+  return trial ? (
+    <div className="flex flex-col gap-2">
+      <Button block loading={busy} onClick={() => void start()}>
+        Try Plus free for 7 days
+      </Button>
+      <Button href="/app/plan" variant="text" block>
+        See Plus
+      </Button>
+    </div>
+  ) : (
+    <Button href="/app/plan" block>
+      Upgrade to Plus
+    </Button>
+  );
+}
+
 /** Shown when a Free account has used this month's allowance for a feature. */
 export function CoachUpsell({ title, body }: { title: string; body: string }) {
   return (
@@ -29,9 +49,7 @@ export function CoachUpsell({ title, body }: { title: string; body: string }) {
         <Gem aria-hidden className="size-[18px]" strokeWidth={1.8} /> {title}
       </p>
       <p className="text-[15px] leading-[22px] text-ink-2">{body}</p>
-      <Button href="/app/plan" block>
-        Upgrade to Plus
-      </Button>
+      <TrialOrUpgrade />
     </div>
   );
 }

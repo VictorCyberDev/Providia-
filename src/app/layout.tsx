@@ -9,6 +9,7 @@ import { Tracker } from "@/components/shell/Tracker";
 import { Toaster } from "@/components/ui/Toast";
 import { ConsentBanner } from "@/components/consent/ConsentBanner";
 import { SITE_URL } from "@/lib/config";
+import { DEMO_TODAY } from "@/data";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
@@ -53,6 +54,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={inter.variable} suppressHydrationWarning>
       <head>
         <ThemeScript />
+        <script dangerouslySetInnerHTML={{ __html: `window.__PV_TODAY=${JSON.stringify(DEMO_TODAY)}` }} />
       </head>
       <body className="min-h-dvh">
         <a href="#main" className="sr-only z-[200] rounded-md bg-ink px-4 py-3 text-ink-inverse focus:not-sr-only focus:fixed focus:left-3 focus:top-3">

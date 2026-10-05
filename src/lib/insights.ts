@@ -62,4 +62,6 @@ export const FEATURE_NAMES: Record<string, string> = {
   scam_check: "Scam check",
   install_prompt: "Install button tapped",
   install_app: "App installed",
+  upgrade_click: "Tapped an upgrade button",
+  trial_start: "Started the free Plus trial",
 };

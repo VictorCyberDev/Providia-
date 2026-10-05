@@ -1,12 +1,25 @@
 import { OPPORTUNITIES } from "./opportunities";
+import { COUNTRY_NAMES } from "./countries";
 import type { Level, Opportunity } from "./types";
 
 export type { Opportunity, Article, Requirement, Trust, ScamSignalId, Level, Field, Funding } from "./types";
 export { SCAM_SIGNALS, SCAM_SIGNAL_ORDER, SCAM_PATTERNS, checkText } from "./scam-signals";
 export { DOC_TYPES, docLabel } from "./doc-types";
 
-/** Today's date (ISO). Deadlines, "days left" and badges are computed from it. Name kept for existing imports. */
-export const DEMO_TODAY = new Date().toISOString().slice(0, 10);
+declare global {
+  interface Window {
+    /** The date the server used to render this page (set in the root layout before any script runs). */
+    __PV_TODAY?: string;
+  }
+}
+
+/**
+ * Today's date (ISO). Deadlines, "days left" and badges are computed from it. Name kept for existing imports.
+ * In the browser it is the date the page was rendered with, so pre-built pages hydrate without mismatches
+ * (public pages are re-rendered at least hourly, so it is never more than an hour old).
+ */
+const rendered = typeof window !== "undefined" ? window.__PV_TODAY : undefined;
+export const DEMO_TODAY = rendered && /^\d{4}-\d{2}-\d{2}$/.test(rendered) ? rendered : new Date().toISOString().slice(0, 10);
 
 export const getOpportunities = (): Opportunity[] => OPPORTUNITIES;
 export const getOpportunity = (slug: string): Opportunity | undefined => OPPORTUNITIES.find((o) => o.slug === slug || o.id === slug);
@@ -87,7 +100,7 @@ export function countryName(code: string): string {
   if (!code) return "Unknown";
   if (code === "XX") return "Several countries";
   try {
-    return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code;
+    return COUNTRY_NAMES[code] ?? new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code;
   } catch {
     return code;
   }

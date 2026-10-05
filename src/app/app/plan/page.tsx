@@ -13,6 +13,7 @@ import { SubPage } from "@/components/account/SubPage";
 import { fmtDate, fmtDay } from "@/components/account/format";
 import { CARD_LAST4, currencyFor, FREE_FEATURES, PAY_METHODS, PLUS_FEATURES } from "@/components/plan/pricing";
 import { downloadReceipt } from "@/components/plan/receipt";
+import { useStartTrial, useTrialAvailable } from "@/components/plan/TrialOffer";
 import { setState, useStore, type State } from "@/lib/store";
 import { cn } from "@/lib/cn";
 
@@ -33,6 +34,7 @@ function Compare() {
   const plan = useStore(selPlan);
   const country = useStore(selCountry);
   const cur = currencyFor(country);
+  const trial = useTrialAvailable();
   return (
     <SubPage title="Free finds. Plus helps you win." wide>
       <div className="grid gap-3 md:grid-cols-2 md:gap-4">
@@ -69,12 +71,24 @@ function Compare() {
         .
       </p>
 
-      <div className="mt-6 md:max-w-sm">
-        <Button block href="/app/plan/checkout" icon={<Gem />}>
-          Try Plus
+      <div className="mt-6 flex flex-col gap-2 md:max-w-sm">
+        <FreeWeekButton />
+        <Button block variant={trial ? "secondary" : "primary"} href="/app/plan/checkout" icon={<Gem />}>
+          {trial ? "Buy Plus" : "Try Plus"}
         </Button>
       </div>
     </SubPage>
+  );
+}
+
+function FreeWeekButton() {
+  const trial = useTrialAvailable();
+  const { busy, start } = useStartTrial();
+  if (!trial) return null;
+  return (
+    <Button block loading={busy} onClick={() => void start()}>
+      Try Plus free for 7 days
+    </Button>
   );
 }
 

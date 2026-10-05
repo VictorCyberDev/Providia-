@@ -285,6 +285,148 @@ export const GUIDES: Guide[] = [
     ],
     faqs: [{ q: "How long does it take to get a transcript?", a: "It varies by university, from a few days to several weeks. Request it as soon as you decide to apply." }],
   },
+  {
+    slug: "fully-funded-scholarships-abroad-for-nigerian-students",
+    title: "Fully funded scholarships abroad for Nigerian students: how to find and win one",
+    description: "The main kinds of fully funded scholarships open to Nigerians, what “fully funded” really covers, how to plan a year ahead and what makes an application stand out.",
+    updated: "2026-10-05",
+    readMinutes: 8,
+    topics: ["fully-funded", "study-abroad", "masters-and-phd", "nigerian-students"],
+    sections: [
+      {
+        heading: "What “fully funded” usually means",
+        paras: [
+          "A fully funded scholarship pays your tuition and gives you money to live on (a stipend) for the length of the course. Many also pay a return flight, visa fees and health insurance, but not all do, so read the “what you get” section of each award carefully.",
+          "Partial awards (tuition only, or a fixed amount) are far more common. They can still work if you combine two awards or have support from family or an employer, but plan the numbers before you accept an offer: living costs abroad are high and most visas require proof that you can cover them.",
+        ],
+      },
+      {
+        heading: "The main kinds open to Nigerians",
+        list: [
+          "Government scholarships from the country you'd study in, such as the UK's Chevening and Commonwealth scholarships, Germany's DAAD awards, Hungary's Stipendium Hungaricum, Japan's MEXT, Türkiye Burslari, and the EU's Erasmus Mundus joint master's degrees",
+          "University scholarships offered by the university itself, often automatically considered when you apply for admission, sometimes with a separate form",
+          "Foundation and company awards, for example the Mastercard Foundation Scholars Program at partner universities, and awards for specific fields such as health, energy or engineering",
+          "Research funding for PhDs: a funded PhD place usually comes from a supervisor's grant, a research council or a doctoral school, and you apply by contacting supervisors and applying for the place",
+        ],
+        paras: [
+          "Each programme sets its own rules and dates every year, so use the live lists on Providia, which link to each official page and drop closed awards automatically, rather than dates copied into blog posts. The main groups are:",
+        ],
+      },
+      {
+        heading: "Plan about a year ahead",
+        steps: [
+          "12 months before: choose 5 to 10 courses and the scholarships attached to them. Note each one's eligibility (degree class, work experience, age, field) and deadline.",
+          "10 months before: book an English test if needed (IELTS, TOEFL or Duolingo, depending on what the university accepts) and order transcripts. Some Nigerian universities take weeks to send them.",
+          "9 months before: ask two or three referees early, and give them your CV and what you want them to highlight.",
+          "8 months before: write your statement of purpose. Draft, get feedback, rewrite. Tailor it to each award's own criteria.",
+          "6 to 8 months before: submit university applications first if the scholarship needs an admission offer, then the scholarship forms.",
+          "After submitting: prepare for interviews. Many government awards interview shortlisted candidates.",
+        ],
+      },
+      {
+        heading: "What makes an application stand out",
+        paras: [
+          "Selection panels for competitive awards look for three things: strong academic results, evidence that you've already made a difference (leadership, community work, research, or results at work), and a clear plan for how the degree will help you contribute when you return or in your field.",
+          "Be specific. “I led a team of 12 volunteers that tutored 40 secondary school students; 31 passed WAEC mathematics” is far stronger than “I am passionate about education”. Show the result, then link it to the course and your plan.",
+          "Read the award's own wording. If it asks about leadership and networking, give one clear example of each. Panels score against their criteria, so answer the question they actually asked.",
+        ],
+      },
+      {
+        heading: "Common reasons good applicants are rejected",
+        list: [
+          "Missing one eligibility rule, such as the required work experience or degree class",
+          "A generic statement reused for every award",
+          "Late or weak recommendation letters",
+          "No admission offer when the award requires one",
+          "Applying to very few awards: most successful applicants apply to several",
+        ],
+      },
+      {
+        heading: "Watch out for scams",
+        paras: [
+          "Real scholarships never ask you to pay to apply, to “secure” your award, or for a visa “processing” fee to an agent. If a message promises guaranteed admission or funding, check it with Providia's Scam Shield and only trust the provider's official website.",
+        ],
+      },
+    ],
+    faqs: [
+      { q: "Can I get a fully funded scholarship with a second class lower?", a: "Some awards ask for a 2:1 or higher, but others look at work experience and impact as well as grades. Read each award's minimum and apply where you meet it; strong experience can make up for a lower class on awards that weigh it." },
+      { q: "Do I need IELTS to study abroad from Nigeria?", a: "Not always. Some universities accept a letter confirming your degree was taught in English, and others accept tests like Duolingo. Check each university's English requirement before booking a test." },
+      { q: "When should I start applying?", a: "Start about a year before the course begins. Many government scholarships close 8 to 11 months before the start date." },
+    ],
+  },
+  {
+    slug: "scholarship-interview-questions",
+    title: "Scholarship interview questions and how to answer them",
+    description: "The questions scholarship panels ask most, what they're really testing, and how to structure answers that are specific and memorable, with practice tips.",
+    updated: "2026-10-05",
+    readMinutes: 7,
+    topics: ["fully-funded", "undergraduate", "masters-and-phd"],
+    sections: [
+      {
+        heading: "What the panel is really looking for",
+        paras: [
+          "By the interview stage the panel already believes you're academically able. They want to know who you are, whether your plans are real, and whether you'll represent the award well. Calm, specific, honest answers beat memorised speeches.",
+        ],
+      },
+      {
+        heading: "The questions asked most often",
+        list: [
+          "Tell us about yourself.",
+          "Why do you want this scholarship, and why now?",
+          "Why this course and this university?",
+          "Tell us about a time you led others or solved a problem.",
+          "What is your biggest achievement so far?",
+          "Describe a failure and what you learned from it.",
+          "How will you contribute to your community or field after the course?",
+          "Where do you see yourself in five or ten years?",
+          "Why should we choose you over other candidates?",
+          "Do you have any questions for us?",
+        ],
+      },
+      {
+        heading: "A simple structure for every answer",
+        steps: [
+          "Situation: one sentence on the context (where, when, what the problem was).",
+          "Action: what you personally did. Use “I”, not only “we”.",
+          "Result: what changed, with a number if you have one.",
+          "Link: one sentence connecting it to the award, the course or your plans.",
+        ],
+        paras: [
+          "Aim for about one minute per answer; if the panel wants more, they'll ask a follow-up, which is a good sign. Build each answer like this:",
+        ],
+      },
+      {
+        heading: "How to prepare in a week",
+        list: [
+          "Re-read your application and statement: panels often ask about something you wrote",
+          "Prepare five stories you can adapt: leadership, a problem solved, a failure, teamwork, and impact on others",
+          "Know the award: its purpose, who funds it and what it expects from scholars",
+          "Practise out loud, ideally recorded, and listen back for filler words and vague claims",
+          "For online interviews, test your camera, light and connection, and have a backup data plan",
+        ],
+      },
+      {
+        heading: "Practise with feedback",
+        paras: [
+          "Providia's Interview practice asks the questions a panel is likely to ask for the scholarship you choose, lets you answer out loud, and gives feedback on each answer. Free accounts get one practice session a month.",
+        ],
+      },
+      {
+        heading: "On the day",
+        list: [
+          "Join or arrive 10 minutes early",
+          "It's fine to pause and think before answering",
+          "If you don't know something, say so and explain how you would find out",
+          "Close with one or two real questions about the programme or the scholar community",
+        ],
+      },
+    ],
+    faqs: [
+      { q: "How long is a scholarship interview?", a: "Usually 15 to 45 minutes, with one to five panel members. Some awards use a group interview or a short presentation as well." },
+      { q: "What should I wear to a scholarship interview?", a: "Smart, comfortable clothes, as you would for a professional job interview. For online interviews, dress the same way and choose a plain background." },
+      { q: "Should I memorise my answers?", a: "Memorise your stories, not your sentences. Knowing the key points lets you answer naturally and adapt to follow-up questions." },
+    ],
+  },
 ];
 
 export const guideBySlug = (slug: string) => GUIDES.find((g) => g.slug === slug);
