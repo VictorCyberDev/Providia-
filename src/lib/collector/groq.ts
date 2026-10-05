@@ -59,3 +59,35 @@ export async function groqJSON<T>(system: string, user: string, opts: { maxToken
   }
   throw new RateLimited("all collector models are out of tokens for today");
 }
+
+/**
+ * A Groq web search (gpt-oss-20b with browser_search). Uses a lot of tokens, so the collector calls it
+ * only twice a day. Returns parsed JSON or null; never throws for quota problems.
+ */
+export async function groqSearchJSON<T>(prompt: string): Promise<T | null> {
+  const key = process.env.GROQ_API_KEY;
+  if (!key) return null;
+  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "openai/gpt-oss-20b",
+      reasoning_effort: "low",
+      max_completion_tokens: 2500,
+      tools: [{ type: "browser_search" }],
+      messages: [
+        { role: "system", content: "You find opportunity announcements on the web. Reply with JSON only, no prose." },
+        { role: "user", content: prompt },
+      ],
+    }),
+    signal: AbortSignal.timeout(120_000),
+  }).catch(() => null);
+  if (!res?.ok) return null;
+  const data = (await res.json().catch(() => null)) as { choices?: Array<{ message?: { content?: string } }> } | null;
+  const json = data?.choices?.[0]?.message?.content?.match(/[[{][\s\S]*[\]}]/)?.[0];
+  try {
+    return json ? (JSON.parse(json) as T) : null;
+  } catch {
+    return null;
+  }
+}

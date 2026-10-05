@@ -14,9 +14,20 @@ export const isWarning = (o: Opportunity) => o.trust === "warning";
 
 const AFRICA = new Set(["NG", "GH", "KE", "ZA", "EG", "ET", "TZ", "UG", "RW", "SN", "CI", "CM", "ZM", "ZW", "MA", "TN", "BW", "NA", "MW", "BJ", "TG", "SL", "LR", "GM"]);
 
-/** Local = same country, Africa = same continent (for African viewers), Global = everything else. */
+/**
+ * Local = in the viewer's own country, or only open to a handful of countries that include theirs
+ * (e.g. "for Nigerians" programmes hosted abroad). Africa = same continent (for African viewers).
+ * Global = everything else. Works for any country the viewer is in.
+ */
+export function isLocalTo(o: Opportunity, viewerCountry: string): boolean {
+  if (!viewerCountry) return false;
+  if (o.country === viewerCountry) return true;
+  const c = o.eligibility.countries;
+  return Array.isArray(c) && c.length > 0 && c.length <= 3 && c.includes(viewerCountry);
+}
+
 export function regionFor(o: Opportunity, viewerCountry: string): "local" | "africa" | "global" {
-  if (viewerCountry && o.country === viewerCountry) return "local";
+  if (isLocalTo(o, viewerCountry)) return "local";
   if (AFRICA.has(viewerCountry) && o.continent === "africa") return "africa";
   return "global";
 }

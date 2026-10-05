@@ -9,6 +9,7 @@ import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { LargeTitle } from "@/components/home/LargeTitle";
 import { matchProfileOf } from "@/components/home/derive";
 import { useFirstLoad } from "@/components/home/useSessionOnce";
+import { useViewerCountry } from "@/components/web/useViewerCountry";
 import { countryName, getOpportunities, getOpportunity, isWarning, matchScore, type Opportunity } from "@/data";
 import { cn } from "@/lib/cn";
 import { haptic } from "@/lib/haptics";
@@ -72,7 +73,8 @@ export function ExploreView() {
   const recent = useStore(selRecent);
   const online = useOnline();
   const loading = useFirstLoad("explore");
-  const viewer = profile.country;
+  // The country the person is in: their profile, or detected from the network when it isn't set yet.
+  const viewer = useViewerCountry().country ?? "";
 
   const [memo] = useState(readMemo);
   const paramRegion = params.get("region");

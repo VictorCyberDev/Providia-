@@ -1,7 +1,7 @@
 import { OPPORTUNITIES } from "@/data/opportunities";
 import { adminDb } from "./db";
-import { groqJSON, RateLimited } from "./groq";
-import { FEEDS, PRIORITY_TITLE, SKIP_TITLE } from "./sources";
+import { groqJSON, groqSearchJSON, RateLimited } from "./groq";
+import { FEEDS, PRIORITY_TITLE, SEARCHES, SKIP_TITLE } from "./sources";
 import { feedItems, fetchPage, hostOf, htmlToText, officialKey, outboundLinks, titleKey } from "./web";
 
 /**
@@ -30,7 +30,7 @@ const isAggregator = (url: string) => {
 export async function discover(): Promise<{ queued: number; seen: number; errors: string[] }> {
   const db = adminDb();
   const errors: string[] = [];
-  const found: Array<{ url: string; source: string; title: string; published_at: string | null }> = [];
+  const found: Array<{ url: string; source: string; title: string; published_at: string | null; official_hint?: string | null }> = [];
   for (const f of FEEDS) {
     for (let p = 1; p <= (f.pages ?? 1); p++) {
       const page = await fetchPage(p === 1 ? f.url : `${f.url}${f.url.includes("?") ? "&" : "?"}paged=${p}`, { timeoutMs: 12_000 });
@@ -41,6 +41,19 @@ export async function discover(): Promise<{ queued: number; seen: number; errors
       const items = feedItems(page.html);
       if (!items.length) break;
       for (const it of items) if (!SKIP_TITLE.test(it.title)) found.push({ url: it.url.split("#")[0]!, source: f.source, title: it.title.slice(0, 300), published_at: it.published });
+    }
+  }
+  // Twice a day (the 00:07 and 12:07 UTC runs), one Groq web search for sites without feeds.
+  const hour = new Date().getUTCHours();
+  if (hour % 12 < 6) {
+    const q = SEARCHES[Math.floor(Date.now() / (12 * 3_600_000)) % SEARCHES.length]!;
+    const hits = await groqSearchJSON<{ results?: Array<{ title?: string; url?: string; officialUrl?: string }> }>(
+      `Search the web: ${q}. Return {"results":[{"title":"...","url":"page announcing it","officialUrl":"the provider's own application or information page, or null"}]} with up to 15 separate opportunities (not lists or category pages). Only ones with a deadline after ${today()} that Nigerians can apply for.`,
+    );
+    for (const h of hits?.results ?? []) {
+      if (!h.url || !/^https?:\/\//.test(h.url) || !h.title || SKIP_TITLE.test(h.title)) continue;
+      const hint = h.officialUrl && /^https?:\/\//.test(h.officialUrl) && !isAggregator(h.officialUrl) ? h.officialUrl : null;
+      found.push({ url: h.url.split("#")[0]!, source: `search:${hostOf(h.url)}`, title: h.title.slice(0, 300), published_at: new Date().toISOString(), official_hint: hint });
     }
   }
   const unique = [...new Map(found.map((x) => [x.url, x])).values()];
@@ -120,7 +133,7 @@ export async function processQueue(budgetMs = 240_000, max = 12): Promise<{ done
   const db = adminDb();
   const done: Record<string, number> = {};
   const count = (k: string) => (done[k] = (done[k] ?? 0) + 1);
-  const { data: recent } = await db.from("collected_posts").select("url, source, title, tries").eq("status", "queued").lt("tries", 3).order("published_at", { ascending: false, nullsFirst: false }).limit(80);
+  const { data: recent } = await db.from("collected_posts").select("url, source, title, tries, official_hint").eq("status", "queued").lt("tries", 3).order("published_at", { ascending: false, nullsFirst: false }).limit(80);
   if (!recent?.length) return { done };
   // Likely fits first, then the newest; job ads that slipped into the queue are dropped without using AI.
   const skip = recent.filter((p) => SKIP_TITLE.test(p.title));
@@ -147,7 +160,7 @@ export async function processQueue(budgetMs = 240_000, max = 12): Promise<{ done
   return { done };
 }
 
-async function handle(post: { url: string; source: string; title: string }, keys: Awaited<ReturnType<typeof existingKeys>>): Promise<{ status: "added" | "rejected" | "duplicate"; reason?: string; slug?: string }> {
+async function handle(post: { url: string; source: string; title: string; official_hint?: string | null }, keys: Awaited<ReturnType<typeof existingKeys>>): Promise<{ status: "added" | "rejected" | "duplicate"; reason?: string; slug?: string }> {
   const db = adminDb();
   if (keys.titles.has(titleKey(post.title))) return { status: "duplicate", reason: "same title" };
 
@@ -168,7 +181,8 @@ async function handle(post: { url: string; source: string; title: string }, keys
   if (lead.title && keys.titles.has(titleKey(lead.title))) return { status: "duplicate", reason: "same programme" };
 
   // 2. The official page must be linked from the post (Groq web search costs most of a day's free tokens).
-  const officialUrl = lead.officialUrl && !isAggregator(lead.officialUrl) ? lead.officialUrl : null;
+  // From the post's own links; otherwise the official page the web search found (still checked below).
+  const officialUrl = lead.officialUrl && !isAggregator(lead.officialUrl) ? lead.officialUrl : (post.official_hint ?? null);
   if (!officialUrl || !/^https?:\/\//.test(officialUrl)) return { status: "rejected", reason: "no official page found" };
   if (keys.official.has(officialKey(officialUrl))) return { status: "duplicate", reason: "same official page" };
 

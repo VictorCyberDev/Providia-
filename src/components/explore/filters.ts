@@ -1,4 +1,4 @@
-import { countryName, type Field, type Funding, type Level, type Opportunity } from "@/data";
+import { countryName, isLocalTo, type Field, type Funding, type Level, type Opportunity } from "@/data";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 
 export type Region = "local" | "africa" | "global";
@@ -47,7 +47,7 @@ export const REGION_OPTS: Array<{ value: Region; label: string }> = [
 
 /** Local = viewer's country; Africa = the rest of Africa; Global = everywhere else (incl. unknown/online). */
 export function regionOf(o: Opportunity, viewer: string): Region {
-  if (viewer && o.country === viewer) return "local";
+  if (isLocalTo(o, viewer)) return "local";
   if (o.continent === "africa") return "africa";
   return "global";
 }

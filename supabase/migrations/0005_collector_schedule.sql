@@ -18,5 +18,5 @@ $$;
 revoke all on function private.call_collector(text) from public, anon, authenticated;
 
 select cron.schedule('collector-discover', '7 */6 * * *', $$select private.call_collector('discover')$$);
-select cron.schedule('collector-process', '*/20 * * * *', $$select private.call_collector('process')$$);
+select cron.schedule('collector-process', '*/10 * * * *', $$select private.call_collector('process')$$);
 select cron.schedule('collector-daily', '30 4 * * *', $$select private.call_collector('daily')$$);
