@@ -8,8 +8,8 @@ export async function POST(request: Request) {
   if (!PAYSTACK_ON()) return Response.json({ reason: "off" }, { status: 503 });
   const who = await userFromRequest(request);
   if (!who?.user.email) return Response.json({ reason: "signed-out" }, { status: 401 });
-  const b = (await request.json().catch(() => ({}))) as { months?: number };
-  const months = b.months === 3 || b.months === 12 ? b.months : 1;
-  const r = await startCheckout({ id: who.user.id, email: who.user.email }, months);
+  const b = (await request.json().catch(() => ({}))) as { months?: unknown };
+  // Only the number of months comes from the browser; the price is computed on the server (checkoutAmountKobo).
+  const r = await startCheckout({ id: who.user.id, email: who.user.email }, b.months);
   return r ? Response.json(r, { headers: { "Cache-Control": "no-store" } }) : Response.json({ reason: "busy" }, { status: 502 });
 }

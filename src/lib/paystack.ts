@@ -13,6 +13,16 @@ const API = "https://api.paystack.co";
 const key = () => process.env.PAYSTACK_SECRET_KEY ?? "";
 export const PAYSTACK_ON = () => key().startsWith("sk_");
 export const DAYS_PER_MONTH = 30;
+export const MONTH_OPTIONS = [1, 3, 12] as const;
+export type Months = (typeof MONTH_OPTIONS)[number];
+
+/** The only place a Plus price is computed: the server's fixed monthly price × an allowed number of months. */
+export function checkoutAmountKobo(months: unknown): { months: Months; kobo: number } {
+  const m: Months = (MONTH_OPTIONS as readonly unknown[]).includes(months) ? (months as Months) : 1;
+  return { months: m, kobo: PLUS.priceNgn * m * 100 };
+}
+
+export const validReference = (r: string) => /^pv_[a-z0-9_]{6,40}$/.test(r);
 
 async function call<T>(path: string, init?: RequestInit): Promise<T | null> {
   const res = await fetch(`${API}${path}`, { ...init, headers: { Authorization: `Bearer ${key()}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
@@ -20,9 +30,9 @@ async function call<T>(path: string, init?: RequestInit): Promise<T | null> {
   return (await res.json().catch(() => null)) as T | null;
 }
 
-export async function startCheckout(user: { id: string; email: string }, months: 1 | 3 | 12): Promise<{ url: string; reference: string } | null> {
+export async function startCheckout(user: { id: string; email: string }, requested: unknown): Promise<{ url: string; reference: string } | null> {
   const reference = `pv_${Date.now().toString(36)}_${randomBytes(5).toString("hex")}`;
-  const amount = PLUS.priceNgn * months * 100; // kobo
+  const { months, kobo: amount } = checkoutAmountKobo(requested);
   const { error } = await adminDb().from("payments").insert({ user_id: user.id, provider: "paystack", reference, amount_kobo: amount, status: "pending", months, currency: "NGN" });
   if (error) return null;
   const r = await call<{ status: boolean; data?: { authorization_url: string } }>("/transaction/initialize", {
@@ -43,9 +53,10 @@ export async function startCheckout(user: { id: string; email: string }, months:
   return { url: r.data.authorization_url, reference };
 }
 
-export function validSignature(raw: string, signature: string | null): boolean {
-  if (!signature || !PAYSTACK_ON()) return false;
-  const want = Buffer.from(createHmac("sha512", key()).update(raw).digest("hex"));
+/** Paystack signs each webhook body with HMAC-SHA512 using the secret key (header x-paystack-signature). */
+export function validSignature(raw: string, signature: string | null, secret = key()): boolean {
+  if (!signature || !secret.startsWith("sk_")) return false;
+  const want = Buffer.from(createHmac("sha512", secret).update(raw).digest("hex"));
   const got = Buffer.from(signature);
   return want.length === got.length && timingSafeEqual(want, got);
 }
@@ -57,15 +68,20 @@ type Txn = { status: string; reference: string; amount: number; currency: string
  * Returns the outcome for the caller (webhook or the return page).
  */
 export async function confirmPayment(reference: string, expectUser?: string): Promise<{ ok: boolean; reason?: string; plusUntil?: string | null }> {
-  if (!/^pv_[a-z0-9_]{6,40}$/.test(reference)) return { ok: false, reason: "bad-reference" };
+  if (!validReference(reference)) return { ok: false, reason: "bad-reference" };
   const db = adminDb();
-  const { data: row } = await db.from("payments").select("user_id, amount_kobo, months, status, applied_at").eq("reference", reference).maybeSingle();
+  const { data: row } = await db.from("payments").select("user_id, amount_kobo, months, status, applied_at, refunded_at").eq("reference", reference).maybeSingle();
   if (!row) return { ok: false, reason: "unknown" };
   if (expectUser && row.user_id !== expectUser) return { ok: false, reason: "not-yours" };
+  if (row.refunded_at) return { ok: false, reason: "refunded" };
   if (row.applied_at) return { ok: true };
   const v = await call<{ status: boolean; data?: Txn }>(`/transaction/verify/${encodeURIComponent(reference)}`);
   const t = v?.data;
   if (!v?.status || !t) return { ok: false, reason: "unverified" };
+  if (t.status === "reversed") {
+    await refundPayment(reference);
+    return { ok: false, reason: "reversed" };
+  }
   if (t.status !== "success") {
     await db.from("payments").update({ status: t.status }).eq("reference", reference).is("applied_at", null);
     return { ok: false, reason: t.status };
@@ -105,4 +121,24 @@ export async function confirmPayment(reference: string, expectUser?: string): Pr
     }).catch(() => false);
   await emailOwner("New Plus payment", [["Amount", naira], ["Months", String(row.months)], ["Reference", reference], ["Channel", t.channel ?? ""]]).catch(() => false);
   return { ok: true, plusUntil: (until as string) ?? null };
+}
+
+/**
+ * Refund or reversal (signed webhook "refund.processed" / reversed transaction): marks the payment refunded once and
+ * takes back the Plus days it added. Never touches Plus that has no end date.
+ */
+export async function refundPayment(reference: string): Promise<{ ok: boolean; reason?: string }> {
+  if (!validReference(reference)) return { ok: false, reason: "bad-reference" };
+  const db = adminDb();
+  const { data: rows } = await db
+    .from("payments")
+    .update({ status: "refunded", refunded_at: new Date().toISOString() })
+    .eq("reference", reference)
+    .is("refunded_at", null)
+    .select("user_id, months, applied_at, amount_kobo");
+  const row = rows?.[0];
+  if (!row) return { ok: true }; // unknown or already handled
+  if (row.applied_at) await db.rpc("revoke_paid_plus", { p_user: row.user_id, p_days: DAYS_PER_MONTH * (row.months as number) });
+  await emailOwner("Plus payment refunded", [["Reference", reference], ["Amount", `₦${(row.amount_kobo / 100).toLocaleString("en-NG")}`], ["Plus days removed", row.applied_at ? String(DAYS_PER_MONTH * row.months) : "none (not applied)"]]).catch(() => false);
+  return { ok: true };
 }
