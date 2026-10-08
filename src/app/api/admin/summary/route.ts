@@ -25,7 +25,7 @@ export async function GET(request: Request) {
   };
 
   const [plus, aiToday, letters, drafts, features, shares, signed, emails7, inbox7, errors24, posts, queued, live, inboxRecent, errorsRecent, state, referrals] = await Promise.all([
-    count("profiles", ["plan", "eq", "plus"]),
+    db.from("profiles").select("*", { count: "exact", head: true }).or(`plan.eq.plus,paid_until.gt.${new Date().toISOString()}`).then(({ count: n }) => n ?? 0),
     db.from("ai_usage").select("used").eq("day", today).then(({ data }) => (data ?? []).reduce((n, r) => n + (r.used as number), 0)),
     count("ai_letters", ["month", "eq", today.slice(0, 7)]),
     db.from("ai_drafts").select("used").eq("month", today.slice(0, 7)).then(({ data }) => (data ?? []).reduce((n, r) => n + (r.used as number), 0)),

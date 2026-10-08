@@ -134,7 +134,7 @@ async function people(): Promise<Person[]> {
   }
   const [{ data: states }, { data: profiles }, { data: logs }, { data: optouts }, { data: deleting }] = await Promise.all([
     db.from("user_state").select("user_id, state"),
-    db.from("profiles").select("id, full_name, plan, plus_until"),
+    db.from("profiles").select("id, full_name, plan, plus_until, paid_until"),
     db.from("email_log").select("user_id, key").gt("sent_at", new Date(Date.now() - 400 * DAY).toISOString()),
     db.from("email_optouts").select("user_id, kind, at"),
     db.from("account_deletions").select("user_id"),
@@ -145,7 +145,7 @@ async function people(): Promise<Person[]> {
     const who = emails.get(uid);
     if (!who?.confirmed || gone.has(uid)) continue;
     const prof = (profiles ?? []).find((x) => x.id === uid);
-    const plus = prof?.plan === "plus" && (!prof.plus_until || Date.parse(prof.plus_until) > Date.now());
+    const plus = (prof?.plan === "plus" && (!prof.plus_until || Date.parse(prof.plus_until) > Date.now())) || Boolean(prof?.paid_until && Date.parse(prof.paid_until) > Date.now());
     out.push({
       uid,
       email: who.email,

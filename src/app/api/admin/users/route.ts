@@ -18,12 +18,14 @@ export async function GET(request: Request) {
     users.push(...(data?.users ?? []));
     if ((data?.users.length ?? 0) < 1000) break;
   }
-  const { data: profiles } = await g.db.from("profiles").select("id, full_name, country, level, institution, plan, plus_until, plus_source");
+  const { data: profiles } = await g.db.from("profiles").select("id, full_name, country, level, institution, plan, plus_until, plus_source, paid_until");
   const byId = new Map((profiles ?? []).map((p) => [p.id as string, p]));
   const rows = users
     .map((u) => {
       const p = byId.get(u.id);
-      const plus = p?.plan === "plus" && (!p.plus_until || Date.parse(p.plus_until as string) > Date.now());
+      // Same rule as is_plus(): trial/referral/admin Plus, or paid (Paystack) time still running.
+      const paid = Boolean(p?.paid_until && Date.parse(p.paid_until as string) > Date.now());
+      const plus = (p?.plan === "plus" && (!p.plus_until || Date.parse(p.plus_until as string) > Date.now())) || paid;
       return {
         id: u.id,
         email: u.email ?? "",
@@ -35,8 +37,8 @@ export async function GET(request: Request) {
         createdAt: u.created_at,
         lastSignIn: u.last_sign_in_at ?? null,
         plus,
-        plusUntil: (p?.plus_until as string) ?? null,
-        plusSource: (p?.plus_source as string) ?? null,
+        plusUntil: p?.plan === "plus" && !p.plus_until ? null : (([p?.plus_until, p?.paid_until].filter(Boolean) as string[]).sort().at(-1) ?? null),
+        plusSource: paid && !(p?.plan === "plus" && !p.plus_until) ? "paystack" : ((p?.plus_source as string) ?? null),
         admin: isAdminEmail(u.email),
       };
     })

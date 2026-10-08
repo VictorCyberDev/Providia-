@@ -12,7 +12,6 @@ import { emailOwner, emailHtml, escapeHtml, sendEmail } from "@/lib/notify";
 const API = "https://api.paystack.co";
 const key = () => process.env.PAYSTACK_SECRET_KEY ?? "";
 export const PAYSTACK_ON = () => key().startsWith("sk_");
-export const DAYS_PER_MONTH = 30;
 export const MONTH_OPTIONS = [1, 3, 12] as const;
 export type Months = (typeof MONTH_OPTIONS)[number];
 
@@ -61,53 +60,71 @@ export function validSignature(raw: string, signature: string | null, secret = k
   return want.length === got.length && timingSafeEqual(want, got);
 }
 
-type Txn = { status: string; reference: string; amount: number; currency: string; channel?: string; paid_at?: string; customer?: { email?: string } };
+export type Txn = { status: string; reference: string; amount: number; currency: string; channel?: string; paid_at?: string; customer?: { email?: string } };
 
 /**
  * Confirms a payment with Paystack and, if it succeeded and matches what we asked for, extends Plus once.
  * Returns the outcome for the caller (webhook or the return page).
  */
+/**
+ * What to do with Paystack's answer for one of our payments. Pure, so every outcome is unit-tested.
+ * Only "apply" can grant Plus: success + exact amount (kobo) + NGN + the same reference.
+ */
+export type Verdict =
+  | { kind: "apply" }
+  | { kind: "refund" }
+  | { kind: "record"; status: string }
+  | { kind: "mismatch"; reason: "amount-mismatch" | "currency-mismatch" }
+  | { kind: "unverified" };
+
+export function verdict(expected: { reference: string; amountKobo: number; currency: string }, txn: Txn | null | undefined): Verdict {
+  if (!txn || txn.reference !== expected.reference) return { kind: "unverified" };
+  if (txn.status === "reversed") return { kind: "refund" };
+  if (txn.status !== "success") return { kind: "record", status: String(txn.status).slice(0, 20) };
+  if (txn.currency !== "NGN" || txn.currency !== expected.currency) return { kind: "mismatch", reason: "currency-mismatch" };
+  if (txn.amount !== expected.amountKobo) return { kind: "mismatch", reason: "amount-mismatch" };
+  return { kind: "apply" };
+}
+
 export async function confirmPayment(reference: string, expectUser?: string): Promise<{ ok: boolean; reason?: string; plusUntil?: string | null }> {
   if (!validReference(reference)) return { ok: false, reason: "bad-reference" };
   const db = adminDb();
-  const { data: row } = await db.from("payments").select("user_id, amount_kobo, months, status, applied_at, refunded_at").eq("reference", reference).maybeSingle();
+  const { data: row } = await db.from("payments").select("user_id, amount_kobo, months, currency, applied_at, refunded_at").eq("reference", reference).maybeSingle();
   if (!row) return { ok: false, reason: "unknown" };
   if (expectUser && row.user_id !== expectUser) return { ok: false, reason: "not-yours" };
   if (row.refunded_at) return { ok: false, reason: "refunded" };
   if (row.applied_at) return { ok: true };
+
+  // Independent check with Paystack. Returning from checkout, or a webhook body, is never enough on its own.
   const v = await call<{ status: boolean; data?: Txn }>(`/transaction/verify/${encodeURIComponent(reference)}`);
-  const t = v?.data;
-  if (!v?.status || !t) return { ok: false, reason: "unverified" };
-  if (t.status === "reversed") {
+  const t = v?.status ? v.data : null;
+  const d = verdict({ reference, amountKobo: row.amount_kobo as number, currency: row.currency as string }, t);
+  if (d.kind === "unverified" || !t) return { ok: false, reason: "unverified" };
+  if (d.kind === "refund") {
     await refundPayment(reference);
     return { ok: false, reason: "reversed" };
   }
-  if (t.status !== "success") {
-    await db.from("payments").update({ status: t.status }).eq("reference", reference).is("applied_at", null);
-    return { ok: false, reason: t.status };
+  if (d.kind === "record") {
+    // failed / abandoned / pending / ongoing etc.: recorded, nothing granted.
+    await db.from("payments").update({ status: d.status }).eq("reference", reference).is("applied_at", null).is("refunded_at", null);
+    return { ok: false, reason: d.status };
   }
-  if (t.amount !== row.amount_kobo || t.currency !== "NGN") {
-    await db.from("payments").update({ status: "mismatch" }).eq("reference", reference);
-    await emailOwner("Paystack amount mismatch", [["Reference", reference], ["Expected (kobo)", String(row.amount_kobo)], ["Paid", `${t.amount} ${t.currency}`]]);
-    return { ok: false, reason: "mismatch" };
+  if (d.kind === "mismatch") {
+    await db.from("payments").update({ status: "mismatch" }).eq("reference", reference).is("applied_at", null);
+    await emailOwner(`Paystack ${d.reason.replace("-", " ")}`, [["Reference", reference], ["Expected", `${row.amount_kobo} kobo ${row.currency}`], ["Paystack says", `${t.amount} kobo ${t.currency}`]]).catch(() => false);
+    return { ok: false, reason: d.reason };
   }
-  // Claim the payment exactly once.
-  const { data: claimed } = await db
-    .from("payments")
-    .update({ status: "success", paid_at: t.paid_at ?? new Date().toISOString(), channel: t.channel ?? null, applied_at: new Date().toISOString() })
-    .eq("reference", reference)
-    .is("applied_at", null)
-    .select("user_id, months");
-  if (!claimed?.length) return { ok: true };
-  const { data: until, error: grantError } = await db.rpc("grant_paid_plus", { p_user: row.user_id, p_days: DAYS_PER_MONTH * (row.months as number) });
-  if (grantError) {
-    // Release the claim so the next webhook or verify retries, and tell the owner.
-    await db.from("payments").update({ applied_at: null }).eq("reference", reference);
-    await emailOwner("Plus payment received but not applied", [["Reference", reference], ["Error", grantError.message]]).catch(() => false);
+
+  // Apply once, atomically, in the database (records this payment's own Plus window; see 0016_paystack.sql).
+  const { data: until, error } = await db.rpc("apply_paystack_payment", { p_reference: reference, p_paid_at: t.paid_at ?? null, p_channel: t.channel ?? null });
+  if (error) {
+    await emailOwner("Plus payment verified but not applied", [["Reference", reference], ["Error", error.message.slice(0, 200)]]).catch(() => false);
     return { ok: false, reason: "apply-failed" };
   }
+  if (!until) return { ok: true }; // already applied by the webhook or the return page
+
   const naira = `₦${(row.amount_kobo / 100).toLocaleString("en-NG")}`;
-  const end = until ? new Date(until as string).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
+  const end = new Date(until as string).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
   if (t.customer?.email)
     await sendEmail({
       from: "Providia <billing@providia.app>",
@@ -115,30 +132,23 @@ export async function confirmPayment(reference: string, expectUser?: string): Pr
       subject: "Your Providia Plus receipt",
       html: emailHtml(
         "Thank you, Plus is on",
-        `<p style="margin:0 0 12px">We received ${escapeHtml(naira)} for ${row.months} month${row.months === 1 ? "" : "s"} of Providia Plus.${end ? ` Plus is active until <b>${escapeHtml(end)}</b>.` : ""}</p><p style="margin:0 0 12px;color:#4b5563">Reference: ${escapeHtml(reference)}</p><p style="margin:0"><a href="${SITE_URL}/app/plan" style="color:#0b5d3b">Manage your plan</a></p>`,
-        "Paid securely through Paystack. Plus doesn’t renew automatically; you’ll get a reminder before it ends.",
+        `<p style="margin:0 0 12px">We received ${escapeHtml(naira)} for ${row.months} month${row.months === 1 ? "" : "s"} of Providia Plus. Your paid Plus runs until <b>${escapeHtml(end)}</b>.</p><p style="margin:0 0 12px;color:#4b5563">Reference: ${escapeHtml(reference)}</p><p style="margin:0"><a href="${SITE_URL}/app/plan" style="color:#0b5d3b">Manage your plan</a></p>`,
+        "Paid securely through Paystack. Plus doesn’t renew automatically.",
       ),
     }).catch(() => false);
   await emailOwner("New Plus payment", [["Amount", naira], ["Months", String(row.months)], ["Reference", reference], ["Channel", t.channel ?? ""]]).catch(() => false);
-  return { ok: true, plusUntil: (until as string) ?? null };
+  return { ok: true, plusUntil: until as string };
 }
 
 /**
- * Refund or reversal (signed webhook "refund.processed" / reversed transaction): marks the payment refunded once and
- * takes back the Plus days it added. Never touches Plus that has no end date.
+ * Refund or reversal: removes this payment's own Plus window, once (0016_paystack.sql recomputes the person's other
+ * payments). Trial, referral and admin Plus are never touched.
  */
 export async function refundPayment(reference: string): Promise<{ ok: boolean; reason?: string }> {
   if (!validReference(reference)) return { ok: false, reason: "bad-reference" };
   const db = adminDb();
-  const { data: rows } = await db
-    .from("payments")
-    .update({ status: "refunded", refunded_at: new Date().toISOString() })
-    .eq("reference", reference)
-    .is("refunded_at", null)
-    .select("user_id, months, applied_at, amount_kobo");
-  const row = rows?.[0];
-  if (!row) return { ok: true }; // unknown or already handled
-  if (row.applied_at) await db.rpc("revoke_paid_plus", { p_user: row.user_id, p_days: DAYS_PER_MONTH * (row.months as number) });
-  await emailOwner("Plus payment refunded", [["Reference", reference], ["Amount", `₦${(row.amount_kobo / 100).toLocaleString("en-NG")}`], ["Plus days removed", row.applied_at ? String(DAYS_PER_MONTH * row.months) : "none (not applied)"]]).catch(() => false);
+  const { data: first, error } = await db.rpc("refund_paystack_payment", { p_reference: reference });
+  if (error) return { ok: false, reason: "refund-failed" };
+  if (first) await emailOwner("Plus payment refunded", [["Reference", reference], ["Effect", "This payment’s Plus time was removed; other payments are unchanged"]]).catch(() => false);
   return { ok: true };
 }

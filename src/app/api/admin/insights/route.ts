@@ -25,7 +25,7 @@ async function build(sb: SupabaseClient, days: number): Promise<Insights> {
   }
   const fresh = new Set(users.filter((u) => Date.parse(u.created_at) > since).map((u) => u.id));
   const { data: states } = await sb.from("user_state").select("user_id, state");
-  const { count: plus } = await sb.from("profiles").select("id", { count: "exact", head: true }).eq("plan", "plus");
+  const { count: plus } = await sb.from("profiles").select("id", { count: "exact", head: true }).or(`plan.eq.plus,paid_until.gt.${new Date().toISOString()}`);
   const mine = (states ?? []).filter((s) => fresh.has(s.user_id as string)).map((s) => s.state as { profile?: { onboarded?: boolean }; saved?: string[]; applications?: unknown[] });
   const funnel: Funnel = {
     visitors: report.visitors,
