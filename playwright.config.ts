@@ -55,8 +55,11 @@ export default defineConfig({
     serviceWorkers: "allow",
   },
   projects: [
+    // Pure unit tests (no browser, no server): scoring and readiness logic in src/lib/intel.
+    { name: "unit", testDir: "tests/unit", fullyParallel: true },
     {
       name: "mobile-chromium",
+      testIgnore: /unit\//,
       use: {
         ...devices["Pixel 7"],
         browserName: "chromium",
@@ -69,6 +72,7 @@ export default defineConfig({
     },
     {
       name: "desktop",
+      testIgnore: /unit\//,
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1440, height: 900 },

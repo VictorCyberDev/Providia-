@@ -3,9 +3,10 @@
  * Everything is computed from the local store: no network, no server.
  * All deadline maths uses today’s date (DEMO_TODAY, set when the page loads).
  */
-import { docLabel, getOpportunities, getOpportunity, isWarning, matchScore, regionFor, type MatchProfile, type Opportunity } from "@/data";
+import { getOpportunities, getOpportunity, isWarning, matchScore, regionFor, type MatchProfile, type Opportunity } from "@/data";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
-import type { Application, LetterDraft, Profile, State, VaultDoc } from "@/lib/store";
+import type { Application, CvDoc, LetterDraft, Profile, State, VaultDoc } from "@/lib/store";
+import { assessReadiness } from "@/lib/intel/readiness";
 
 /* ---------- Match profile (mirrors useMatch's consent rule) ---------- */
 
@@ -63,11 +64,6 @@ export function matchBlockers(p: Profile): string[] {
 
 /* ---------- Application readiness ---------- */
 
-const SHORT: Record<string, string> = {
-  recommendation: "1 recommendation letter",
-  statement: "Personal statement",
-};
-
 export interface Readiness {
   pct: number;
   have: number;
@@ -76,19 +72,16 @@ export interface Readiness {
   statementDrafted: boolean;
 }
 
-export function requirementMet(doc: string, app: Application | undefined, vault: VaultDoc[], letters: LetterDraft[]): boolean {
-  if (app?.checklist[doc]) return true;
-  if (doc === "statement") return Boolean(app?.statement?.text);
-  if (doc === "recommendation") return Boolean(app && letters.some((l) => app.letterIds.includes(l.id) && l.share?.status === "signed"));
-  return vault.some((d) => d.type === doc);
-}
-
-export function readiness(app: Application, o: Opportunity, vault: VaultDoc[], letters: LetterDraft[]): Readiness {
-  const reqs = o.requirements;
-  const missing = reqs.filter((r) => !requirementMet(r.doc, app, vault, letters)).map((r) => ({ doc: r.doc, label: SHORT[r.doc] ?? docLabel(r.doc) }));
-  const total = reqs.length || 1;
-  const have = reqs.length - missing.length;
-  return { pct: Math.round((have / total) * 100), have, total: reqs.length, missing, statementDrafted: Boolean(app.statement?.text) };
+/** Home's view of readiness, from the canonical function in src/lib/intel/readiness.ts. */
+export function readiness(app: Application, o: Opportunity, vault: VaultDoc[], letters: LetterDraft[], cv?: CvDoc): Readiness {
+  const r = assessReadiness({ requirements: o.requirements, app, vault, letters, cv });
+  return {
+    pct: r.pct ?? 0,
+    have: r.covered,
+    total: r.total,
+    missing: r.items.filter((i) => i.status !== "covered").map((i) => ({ doc: i.doc, label: i.label })),
+    statementDrafted: Boolean(app.statement?.text),
+  };
 }
 
 export function readinessLine(r: Readiness): string {

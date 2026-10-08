@@ -15,6 +15,7 @@ const selApps = (s: State) => s.applications;
 const selVault = (s: State) => s.vault;
 const selLetters = (s: State) => s.letters;
 const selProfile = (s: State) => s.profile;
+const selCv = (s: State) => s.cv;
 
 export function ApplicationsList() {
   const hydrated = useHydrated();
@@ -22,18 +23,19 @@ export function ApplicationsList() {
   const vault = useStore(selVault);
   const letters = useStore(selLetters);
   const profile = useStore(selProfile);
+  const cv = useStore(selCv);
   const online = useOnline();
 
   const rows = useMemo(() => {
     const list = apps.map((a) => {
       const opp = oppFor(a.oppId);
-      const states = requirementStates(a, opp, vault, letters, profile);
+      const states = requirementStates(a, opp, vault, letters, profile, cv);
       const r = readiness(states);
       const submitted = a.status === "submitted" || a.status === "decision";
       return { app: a, opp, pct: submitted ? 1 : opp.missing ? null : r.pct, days: daysLeftOf(opp.deadline), submitted };
     });
     return list.sort((x, y) => Number(x.submitted) - Number(y.submitted) || (x.days ?? 999) - (y.days ?? 999));
-  }, [apps, vault, letters, profile]);
+  }, [apps, vault, letters, profile, cv]);
 
   const inProgress = rows.filter((r) => !r.submitted).length;
   const submitted = rows.length - inProgress;

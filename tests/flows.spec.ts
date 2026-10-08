@@ -293,6 +293,43 @@ test.describe("prep tools", () => {
   });
 });
 
+test.describe("intelligence profile and payments", () => {
+  test("goals and preferences are optional and saved to the profile", async ({ page }) => {
+    await seed(page, "chidera");
+    await page.goto("/app/me");
+    await page.getByRole("link", { name: /Goals and preferences/ }).click();
+    await expect(page).toHaveURL(/\/app\/me\/goals/);
+    await page.getByRole("button", { name: "Fellowships" }).click();
+    await page.getByRole("button", { name: "Scholarships" }).click();
+    await page.getByRole("switch", { name: /Full funding only/ }).click();
+    await expect
+      .poll(async () => {
+        const s = await readStore<{ profile: { goals?: string[]; constraints?: { fullFundingOnly?: boolean } } }>(page);
+        return `${(s.profile.goals ?? []).sort().join(",")}|${s.profile.constraints?.fullFundingOnly}`;
+      })
+      .toBe("fellowship,scholarship|true");
+  });
+
+  test("Plus checkout opens Paystack and the return page confirms on the server", async ({ page }) => {
+    await page.route("**/api/pay/start", (r) => r.fulfill({ json: { url: "/app/plan/return?reference=pv_test_123456" } }));
+    await page.route("**/api/pay/verify**", (r) => r.fulfill({ json: { ok: true } }));
+    await seed(page, "chidera");
+    await page.goto("/app/plan/checkout");
+    await page.getByRole("radio", { name: /3 months/ }).check();
+    await expect(page.getByRole("button", { name: /Pay ₦16,500 with Paystack/ })).toBeVisible();
+    await page.getByRole("button", { name: /Pay ₦16,500 with Paystack/ }).click();
+    await expect(page).toHaveURL(/\/app\/plan\/return/);
+    await expect(page.getByRole("heading", { name: "Plus is on" })).toBeVisible();
+  });
+
+  test("a failed payment says so and offers to try again", async ({ page }) => {
+    await page.route("**/api/pay/verify**", (r) => r.fulfill({ status: 402, json: { ok: false, reason: "failed" } }));
+    await seed(page, "chidera");
+    await page.goto("/app/plan/return?reference=pv_test_123456");
+    await expect(page.getByRole("heading", { name: "The payment didn’t go through" })).toBeVisible();
+  });
+});
+
 test.describe("referrals", () => {
   test("invite link and stage tracker, without the goal number", async ({ page }) => {
     await seed(page, "chidera");

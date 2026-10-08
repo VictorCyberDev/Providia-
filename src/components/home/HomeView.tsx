@@ -23,6 +23,7 @@ import { bestMatches, dayMonth, matchBlockers, nextBestAction, profileStrength, 
 const selUser = (s: State) => s.user;
 const selProfile = (s: State) => s.profile;
 const selVault = (s: State) => s.vault;
+const selCv = (s: State) => s.cv;
 const selApps = (s: State) => s.applications;
 const selLetters = (s: State) => s.letters;
 const selSaved = (s: State) => s.saved;
@@ -48,6 +49,7 @@ export function HomeView() {
   const user = useStore(selUser);
   const profile = useStore(selProfile);
   const vault = useStore(selVault);
+  const cv = useStore(selCv);
   const applications = useStore(selApps);
   const letters = useStore(selLetters);
   const saved = useStore(selSaved);
@@ -70,8 +72,8 @@ export function HomeView() {
   const focus = useMemo(() => {
     const u = upcoming.find((x) => x.app && x.app.status === "in-progress") ?? upcoming[0];
     if (!u) return null;
-    return { ...u, r: u.app ? readiness(u.app, u.o, vault, letters) : null };
-  }, [upcoming, vault, letters]);
+    return { ...u, r: u.app ? readiness(u.app, u.o, vault, letters, cv) : null };
+  }, [upcoming, vault, letters, cv]);
 
   if (loading) return <HomeSkeleton />;
 

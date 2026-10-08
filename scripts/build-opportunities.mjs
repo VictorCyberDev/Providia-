@@ -32,6 +32,45 @@ const LEVEL_LABEL = { secondary: "Secondary school", undergraduate: "Undergradua
 const REGION = new Intl.DisplayNames(["en"], { type: "region" });
 const place = (c) => (c && c !== "XX" ? REGION.of(c) : "Online");
 
+// Opportunity type: from the record when the source states it, otherwise read from the official title (never guessed
+// beyond the words in it). "other" when the title doesn't say.
+const TYPES = new Set(["scholarship", "fellowship", "internship", "competition", "research", "graduate_program", "grant", "other"]);
+function typeOf(r) {
+  if (TYPES.has(r.type)) return { type: r.type, typeSource: "official" };
+  const t = `${r.title ?? ""} ${r.shortTitle ?? ""}`.toLowerCase();
+  const pick = (type) => ({ type, typeSource: "title" });
+  if (/\bfellow(ship)?s?\b/.test(t)) return pick("fellowship");
+  if (/\bintern(ship)?s?\b/.test(t)) return pick("internship");
+  if (/\b(prize|competition|challenge|contest|hackathon|olympiad|awards? for)\b/.test(t)) return pick("competition");
+  if (/\b(photography|science|scientists?|innovation|essay|writing|art|arts) awards?\b/.test(t)) return pick("competition");
+  if (/\b(scholarships?|scholars program(me)?|bursar(y|ies)|studentships?|tuition waiver|financial aid|full-cost aid)\b/.test(t)) return pick("scholarship");
+  if (/\b(grants?|funding|fund)\b/.test(t)) return pick("grant");
+  if (/\b(doctoral|phd|master'?s|graduate) (programme|program|school|training|degree|in)\b/.test(t)) return pick("graduate_program");
+  if (/\bresearch\b/.test(t)) return pick("research");
+  return pick("other");
+}
+
+// Per-field verification trail. Each field is "confirmed" only when the record holds that value from the official
+// page (editorial review or the collector's extraction), dated by its last check. A later re-check (r.verification)
+// replaces the matching fields. The application portal isn't checked separately yet, so it stays "unchecked".
+function verificationOf(r, lastVerified) {
+  const method = r.collected ? "collector" : "editorial";
+  const evidence = r.collected ? "Read from the official page by Providia’s collector" : "Recorded from the official page during editorial review";
+  const ok = (cond, why) => (cond ? { status: "confirmed", checkedAt: lastVerified, source: r.officialUrl, method, evidence } : { status: "unconfirmed", checkedAt: lastVerified, source: r.officialUrl, method, evidence: why });
+  const amountUnstated = !r.amountText || /not stated|not specified|no cash stated|check the official/i.test(r.amountText);
+  const base = {
+    officialSource: ok(/^https:\/\//.test(r.officialUrl ?? "") && (r.sources ?? []).length >= 2, "No official page recorded"),
+    applicationPortal: { status: "unchecked" },
+    deadline: ok(Boolean(r.deadline) && !r.deadlineUnconfirmed, "The deadline isn’t confirmed on the official page"),
+    funding: ok(!amountUnstated, "The official page doesn’t state the amount"),
+    eligibility: ok(Boolean(r.eligibleCountries) && (r.levels ?? []).length > 0, "Eligibility isn’t fully stated on the official page"),
+    provider: ok(Boolean(r.provider), "The provider isn’t named on the official page"),
+  };
+  const later = r.verification && typeof r.verification === "object" ? r.verification : {};
+  for (const k of Object.keys(base)) if (later[k]?.status) base[k] = later[k];
+  return base;
+}
+
 const problems = [];
 const out = [];
 const files = readdirSync(DIR).filter((f) => f.endsWith(".json"));
@@ -119,6 +158,8 @@ for (const [f, r] of inputs) {
     ...(r.statementPrompt?.prompt ? { statementPrompt: { prompt: r.statementPrompt.prompt, ...(Number(r.statementPrompt.words) > 0 ? { words: Number(r.statementPrompt.words) } : {}) } } : {}),
     officialUrl: r.officialUrl,
     lastVerified,
+    ...typeOf(r),
+    verification: verificationOf(r, lastVerified),
     scamSignals: [],
     sources: r.sources,
     ...(a.dek

@@ -1,7 +1,8 @@
 "use client";
+import { assessReadiness } from "@/lib/intel/readiness";
 import { DEMO_TODAY, DOC_TYPES, getOpportunity, type Requirement } from "@/data";
 import { daysUntil } from "@/lib/format";
-import type { Application, LetterDraft, Profile, VaultDoc } from "@/lib/store";
+import type { Application, CvDoc, LetterDraft, Profile, VaultDoc } from "@/lib/store";
 
 /** Light view of an opportunity. Falls back gracefully when a seeded listing isn't in the data yet. */
 export interface OppLite {
@@ -97,8 +98,13 @@ export interface ReqState {
   letter?: LetterDraft;
 }
 
-export function requirementStates(app: Application, opp: OppLite, vault: VaultDoc[], letters: LetterDraft[], profile: Profile): ReqState[] {
-  return opp.requirements.map((req) => {
+/**
+ * Display state for each requirement on an application (tone, subtitle, attached document). Whether an item is
+ * DONE comes from the canonical readiness function (src/lib/intel/readiness.ts), so every screen agrees.
+ */
+export function requirementStates(app: Application, opp: OppLite, vault: VaultDoc[], letters: LetterDraft[], profile: Profile, cv?: CvDoc): ReqState[] {
+  const canonical = assessReadiness({ requirements: opp.requirements, app, vault, letters, cv }).items;
+  return opp.requirements.map((req, idx) => {
     const verify = req.status === "verify";
     const verified = Boolean(app.checklist[`verify:${req.doc}`]);
     const meta = DOC_TYPES[req.doc];
@@ -166,12 +172,19 @@ export function requirementStates(app: Application, opp: OppLite, vault: VaultDo
       tone = app.checklist[req.doc] ? "done" : "todo";
     }
 
+    const c = canonical[idx];
+    if (c?.status === "covered" && tone === "todo") {
+      // Covered without being attached (e.g. in the Vault, or from the CV builder): ready, attach when submitting.
+      tone = "done";
+      if (c.via === "cv-builder") subtitle = "From your CV builder · download it as a PDF";
+    }
     if (verify && !verified) subtitle = `${subtitle} · Check the official page`;
-    const done = tone === "done" && (!verify || verified);
+    const done = c?.status === "covered";
     return { req, label, tone, done, subtitle, verify, verified, vaultDoc, kind, letter };
   });
 }
 
+/** Counts over requirementStates (whose `done` comes from the canonical readiness function). */
 export function readiness(states: ReqState[]): { done: number; total: number; pct: number } {
   const total = states.length;
   const done = states.filter((s) => s.done).length;

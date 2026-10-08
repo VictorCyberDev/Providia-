@@ -64,4 +64,7 @@ export const FEATURE_NAMES: Record<string, string> = {
   install_app: "App installed",
   upgrade_click: "Tapped an upgrade button",
   trial_start: "Started the free Plus trial",
+  checkout_start: "Opened Paystack checkout",
+  checkout_success: "Paid for Plus",
+  goal_added: "Added a goal",
 };

@@ -42,6 +42,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://gatesinstitute.org/demographics-planetary-health-story-prize/",
     "lastVerified": "2026-09-27",
+    "type": "competition",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://gatesinstitute.org/demographics-planetary-health-story-prize/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://gatesinstitute.org/demographics-planetary-health-story-prize/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://gatesinstitute.org/demographics-planetary-health-story-prize/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://gatesinstitute.org/demographics-planetary-health-story-prize/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://gatesinstitute.org/demographics-planetary-health-story-prize/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://gatesinstitute.org/demographics-planetary-health-story-prize/",
@@ -111,6 +153,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://naijafeministsmedia.org.ng/call-for-applications-naija-feminists-media-2026-editorial-fellowship-on-reproductive-health/",
     "lastVerified": "2026-09-27",
+    "type": "fellowship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://naijafeministsmedia.org.ng/call-for-applications-naija-feminists-media-2026-editorial-fellowship-on-reproductive-health/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://naijafeministsmedia.org.ng/call-for-applications-naija-feminists-media-2026-editorial-fellowship-on-reproductive-health/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "unconfirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://naijafeministsmedia.org.ng/call-for-applications-naija-feminists-media-2026-editorial-fellowship-on-reproductive-health/",
+        "method": "editorial",
+        "evidence": "The official page doesn’t state the amount"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://naijafeministsmedia.org.ng/call-for-applications-naija-feminists-media-2026-editorial-fellowship-on-reproductive-health/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://naijafeministsmedia.org.ng/call-for-applications-naija-feminists-media-2026-editorial-fellowship-on-reproductive-health/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://naijafeministsmedia.org.ng/call-for-applications-naija-feminists-media-2026-editorial-fellowship-on-reproductive-health/",
@@ -180,6 +264,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.mtn.ng/mtnf-ict/",
     "lastVerified": "2026-09-27",
+    "type": "other",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.mtn.ng/mtnf-ict/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.mtn.ng/mtnf-ict/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.mtn.ng/mtnf-ict/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.mtn.ng/mtnf-ict/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.mtn.ng/mtnf-ict/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.mtn.ng/mtnf-ict/",
@@ -259,6 +385,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.embl.org/about/info/embl-international-phd-programme/application/",
     "lastVerified": "2026-09-27",
+    "type": "graduate_program",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.embl.org/about/info/embl-international-phd-programme/application/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.embl.org/about/info/embl-international-phd-programme/application/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.embl.org/about/info/embl-international-phd-programme/application/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.embl.org/about/info/embl-international-phd-programme/application/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.embl.org/about/info/embl-international-phd-programme/application/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.embl.org/about/info/embl-international-phd-programme/application/",
@@ -392,6 +560,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.mandelawashingtonfellowship.org/apply/",
     "lastVerified": "2026-09-26",
+    "type": "fellowship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.mandelawashingtonfellowship.org/apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.mandelawashingtonfellowship.org/apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "unconfirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.mandelawashingtonfellowship.org/apply/",
+        "method": "editorial",
+        "evidence": "The official page doesn’t state the amount"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.mandelawashingtonfellowship.org/apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.mandelawashingtonfellowship.org/apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.mandelawashingtonfellowship.org/apply/",
@@ -471,6 +681,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://tutu.org.za/news/call-for-nominations-leading-for-humanity-2027-cohort",
     "lastVerified": "2026-09-27",
+    "type": "other",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://tutu.org.za/news/call-for-nominations-leading-for-humanity-2027-cohort",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://tutu.org.za/news/call-for-nominations-leading-for-humanity-2027-cohort",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://tutu.org.za/news/call-for-nominations-leading-for-humanity-2027-cohort",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://tutu.org.za/news/call-for-nominations-leading-for-humanity-2027-cohort",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://tutu.org.za/news/call-for-nominations-leading-for-humanity-2027-cohort",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://tutu.org.za/news/call-for-nominations-leading-for-humanity-2027-cohort",
@@ -560,6 +812,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://acdi.uct.ac.za/africaclimatecollaborative/phd-fellowships-climate-and-development",
     "lastVerified": "2026-09-27",
+    "type": "fellowship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://acdi.uct.ac.za/africaclimatecollaborative/phd-fellowships-climate-and-development",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://acdi.uct.ac.za/africaclimatecollaborative/phd-fellowships-climate-and-development",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "unconfirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://acdi.uct.ac.za/africaclimatecollaborative/phd-fellowships-climate-and-development",
+        "method": "editorial",
+        "evidence": "The official page doesn’t state the amount"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://acdi.uct.ac.za/africaclimatecollaborative/phd-fellowships-climate-and-development",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://acdi.uct.ac.za/africaclimatecollaborative/phd-fellowships-climate-and-development",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://acdi.uct.ac.za/africaclimatecollaborative/phd-fellowships-climate-and-development",
@@ -644,6 +938,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.africanleadershipacademy.org/apply/",
     "lastVerified": "2026-09-26",
+    "type": "other",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.africanleadershipacademy.org/apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.africanleadershipacademy.org/apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.africanleadershipacademy.org/apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.africanleadershipacademy.org/apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.africanleadershipacademy.org/apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.africanleadershipacademy.org/2026/07/21/apply-2027-cohort/",
@@ -737,6 +1073,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.meg.uni-freiburg.de/admissions/Scholarships/daad%20scholarship",
     "lastVerified": "2026-09-26",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.meg.uni-freiburg.de/admissions/Scholarships/daad%20scholarship",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.meg.uni-freiburg.de/admissions/Scholarships/daad%20scholarship",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.meg.uni-freiburg.de/admissions/Scholarships/daad%20scholarship",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.meg.uni-freiburg.de/admissions/Scholarships/daad%20scholarship",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.meg.uni-freiburg.de/admissions/Scholarships/daad%20scholarship",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.meg.uni-freiburg.de/admissions/Scholarships/daad%20scholarship",
@@ -807,6 +1185,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://hipa.ae/competitions/water-our-shared-story-2026",
     "lastVerified": "2026-09-27",
+    "type": "competition",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://hipa.ae/competitions/water-our-shared-story-2026",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://hipa.ae/competitions/water-our-shared-story-2026",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://hipa.ae/competitions/water-our-shared-story-2026",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://hipa.ae/competitions/water-our-shared-story-2026",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://hipa.ae/competitions/water-our-shared-story-2026",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://hipa.ae/competitions/water-our-shared-story-2026",
@@ -889,6 +1309,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://agnes-h.org/2026-agnes-bayer-science-foundation-research-grant/",
     "lastVerified": "2026-09-27",
+    "type": "grant",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://agnes-h.org/2026-agnes-bayer-science-foundation-research-grant/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://agnes-h.org/2026-agnes-bayer-science-foundation-research-grant/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://agnes-h.org/2026-agnes-bayer-science-foundation-research-grant/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://agnes-h.org/2026-agnes-bayer-science-foundation-research-grant/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://agnes-h.org/2026-agnes-bayer-science-foundation-research-grant/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://agnes-h.org/2026-agnes-bayer-science-foundation-research-grant/",
@@ -977,6 +1439,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://agnes-h.org/2026-agnes-intra-africa-mobility-grants-for-junior-researchers/",
     "lastVerified": "2026-09-27",
+    "type": "grant",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://agnes-h.org/2026-agnes-intra-africa-mobility-grants-for-junior-researchers/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://agnes-h.org/2026-agnes-intra-africa-mobility-grants-for-junior-researchers/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://agnes-h.org/2026-agnes-intra-africa-mobility-grants-for-junior-researchers/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://agnes-h.org/2026-agnes-intra-africa-mobility-grants-for-junior-researchers/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://agnes-h.org/2026-agnes-intra-africa-mobility-grants-for-junior-researchers/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://agnes-h.org/2026-agnes-intra-africa-mobility-grants-for-junior-researchers/",
@@ -1046,6 +1550,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.aspireleaders.org/program/aspire-leaders-program/",
     "lastVerified": "2026-09-26",
+    "type": "other",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.aspireleaders.org/program/aspire-leaders-program/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.aspireleaders.org/program/aspire-leaders-program/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.aspireleaders.org/program/aspire-leaders-program/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.aspireleaders.org/program/aspire-leaders-program/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.aspireleaders.org/program/aspire-leaders-program/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.aspireleaders.org/",
@@ -1136,6 +1682,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://cscuk.fcdo.gov.uk/scholarships/commonwealth-masters-scholarships/",
     "lastVerified": "2026-09-26",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://cscuk.fcdo.gov.uk/scholarships/commonwealth-masters-scholarships/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://cscuk.fcdo.gov.uk/scholarships/commonwealth-masters-scholarships/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://cscuk.fcdo.gov.uk/scholarships/commonwealth-masters-scholarships/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://cscuk.fcdo.gov.uk/scholarships/commonwealth-masters-scholarships/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://cscuk.fcdo.gov.uk/scholarships/commonwealth-masters-scholarships/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://cscuk.fcdo.gov.uk/scholarships/commonwealth-masters-scholarships/",
@@ -1222,6 +1810,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://cscuk.fcdo.gov.uk/scholarships/commonwealth-phd-scholarships/",
     "lastVerified": "2026-09-26",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://cscuk.fcdo.gov.uk/scholarships/commonwealth-phd-scholarships/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://cscuk.fcdo.gov.uk/scholarships/commonwealth-phd-scholarships/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://cscuk.fcdo.gov.uk/scholarships/commonwealth-phd-scholarships/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://cscuk.fcdo.gov.uk/scholarships/commonwealth-phd-scholarships/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://cscuk.fcdo.gov.uk/scholarships/commonwealth-phd-scholarships/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://cscuk.fcdo.gov.uk/scholarships/commonwealth-phd-scholarships/",
@@ -1294,6 +1924,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://africanscholars.yale.edu/overview",
     "lastVerified": "2026-09-27",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://africanscholars.yale.edu/overview",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://africanscholars.yale.edu/overview",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://africanscholars.yale.edu/overview",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://africanscholars.yale.edu/overview",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://africanscholars.yale.edu/overview",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://africanscholars.yale.edu/admissions/application-timeline-deadlines",
@@ -1391,6 +2063,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://admission.kaist.ac.kr/intl-undergraduate/support/scholarships/kaist",
     "lastVerified": "2026-09-27",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://admission.kaist.ac.kr/intl-undergraduate/support/scholarships/kaist",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://admission.kaist.ac.kr/intl-undergraduate/support/scholarships/kaist",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://admission.kaist.ac.kr/intl-undergraduate/support/scholarships/kaist",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://admission.kaist.ac.kr/intl-undergraduate/support/scholarships/kaist",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://admission.kaist.ac.kr/intl-undergraduate/support/scholarships/kaist",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://admission.kaist.ac.kr/intl-undergraduate/application/ApplicationGuide/ApplicationTimeline",
@@ -1482,6 +2196,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     },
     "officialUrl": "https://osunindigenes.net/wp-content/uploads/2026/09/SCHOLARSHIP_FORM_YEAR-2026-27.pdf",
     "lastVerified": "2026-09-26",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://osunindigenes.net/wp-content/uploads/2026/09/SCHOLARSHIP_FORM_YEAR-2026-27.pdf",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://osunindigenes.net/wp-content/uploads/2026/09/SCHOLARSHIP_FORM_YEAR-2026-27.pdf",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "unconfirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://osunindigenes.net/wp-content/uploads/2026/09/SCHOLARSHIP_FORM_YEAR-2026-27.pdf",
+        "method": "editorial",
+        "evidence": "The official page doesn’t state the amount"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://osunindigenes.net/wp-content/uploads/2026/09/SCHOLARSHIP_FORM_YEAR-2026-27.pdf",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://osunindigenes.net/wp-content/uploads/2026/09/SCHOLARSHIP_FORM_YEAR-2026-27.pdf",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://osunindigenes.net/wp-content/uploads/2026/09/SCHOLARSHIP_FORM_YEAR-2026-27.pdf",
@@ -1553,6 +2309,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://halcyonaccelerator.org/africa-innovation-in-ag-2027/",
     "lastVerified": "2026-09-27",
+    "type": "other",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://halcyonaccelerator.org/africa-innovation-in-ag-2027/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://halcyonaccelerator.org/africa-innovation-in-ag-2027/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://halcyonaccelerator.org/africa-innovation-in-ag-2027/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://halcyonaccelerator.org/africa-innovation-in-ag-2027/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://halcyonaccelerator.org/africa-innovation-in-ag-2027/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://halcyonaccelerator.org/africa-innovation-in-ag-2027/",
@@ -1625,6 +2423,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     },
     "officialUrl": "https://www.immerse.education/about/programmes/immerse-essay-competition",
     "lastVerified": "2026-09-27",
+    "type": "competition",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.immerse.education/about/programmes/immerse-essay-competition",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.immerse.education/about/programmes/immerse-essay-competition",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.immerse.education/about/programmes/immerse-essay-competition",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.immerse.education/about/programmes/immerse-essay-competition",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.immerse.education/about/programmes/immerse-essay-competition",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.immerse.education/about/programmes/immerse-essay-competition",
@@ -1702,6 +2542,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.girlchildart.org/art-mentorship-mentees/",
     "lastVerified": "2026-09-27",
+    "type": "other",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.girlchildart.org/art-mentorship-mentees/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.girlchildart.org/art-mentorship-mentees/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "unconfirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.girlchildart.org/art-mentorship-mentees/",
+        "method": "editorial",
+        "evidence": "The official page doesn’t state the amount"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.girlchildart.org/art-mentorship-mentees/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.girlchildart.org/art-mentorship-mentees/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.girlchildart.org/art-mentorship-mentees/",
@@ -1781,6 +2663,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://ifra-nigeria.org/opportunities/calls-grants/806-ifra-nigeria-research-grants-2027",
     "lastVerified": "2026-09-27",
+    "type": "grant",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://ifra-nigeria.org/opportunities/calls-grants/806-ifra-nigeria-research-grants-2027",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://ifra-nigeria.org/opportunities/calls-grants/806-ifra-nigeria-research-grants-2027",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://ifra-nigeria.org/opportunities/calls-grants/806-ifra-nigeria-research-grants-2027",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://ifra-nigeria.org/opportunities/calls-grants/806-ifra-nigeria-research-grants-2027",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://ifra-nigeria.org/opportunities/calls-grants/806-ifra-nigeria-research-grants-2027",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://ifra-nigeria.org/opportunities/calls-grants/806-ifra-nigeria-research-grants-2027",
@@ -1861,6 +2785,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.scholarships.unsw.edu.au/scholarships/id/1988",
     "lastVerified": "2026-09-27",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.scholarships.unsw.edu.au/scholarships/id/1988",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.scholarships.unsw.edu.au/scholarships/id/1988",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.scholarships.unsw.edu.au/scholarships/id/1988",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.scholarships.unsw.edu.au/scholarships/id/1988",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.scholarships.unsw.edu.au/scholarships/id/1988",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.scholarships.unsw.edu.au/scholarships/id/1988",
@@ -1940,6 +2906,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.theopennotebook.com/early-career-fellowship-program/",
     "lastVerified": "2026-09-27",
+    "type": "fellowship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.theopennotebook.com/early-career-fellowship-program/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.theopennotebook.com/early-career-fellowship-program/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.theopennotebook.com/early-career-fellowship-program/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.theopennotebook.com/early-career-fellowship-program/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.theopennotebook.com/early-career-fellowship-program/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.theopennotebook.com/early-career-fellowship-program/",
@@ -2078,6 +3086,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.uct.ac.za/mastercardfdn/apply-mastercard-foundation-scholars-program",
     "lastVerified": "2026-09-26",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.uct.ac.za/mastercardfdn/apply-mastercard-foundation-scholars-program",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.uct.ac.za/mastercardfdn/apply-mastercard-foundation-scholars-program",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.uct.ac.za/mastercardfdn/apply-mastercard-foundation-scholars-program",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.uct.ac.za/mastercardfdn/apply-mastercard-foundation-scholars-program",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.uct.ac.za/mastercardfdn/apply-mastercard-foundation-scholars-program",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.uct.ac.za/mastercardfdn/apply-mastercard-foundation-scholars-program",
@@ -2163,6 +3213,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.wehi.edu.au/education/phd/international-phd-scholar-initiative/",
     "lastVerified": "2026-09-27",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.wehi.edu.au/education/phd/international-phd-scholar-initiative/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.wehi.edu.au/education/phd/international-phd-scholar-initiative/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.wehi.edu.au/education/phd/international-phd-scholar-initiative/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.wehi.edu.au/education/phd/international-phd-scholar-initiative/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.wehi.edu.au/education/phd/international-phd-scholar-initiative/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.wehi.edu.au/education/phd/international-phd-scholar-initiative/",
@@ -2237,6 +3329,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.bennington.edu/events/bennington-young-creators-awards/bennington-young-scientists-awards",
     "lastVerified": "2026-09-27",
+    "type": "competition",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.bennington.edu/events/bennington-young-creators-awards/bennington-young-scientists-awards",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.bennington.edu/events/bennington-young-creators-awards/bennington-young-scientists-awards",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.bennington.edu/events/bennington-young-creators-awards/bennington-young-scientists-awards",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.bennington.edu/events/bennington-young-creators-awards/bennington-young-scientists-awards",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.bennington.edu/events/bennington-young-creators-awards/bennington-young-scientists-awards",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.bennington.edu/events/bennington-young-creators-awards/bennington-young-scientists-awards",
@@ -2314,6 +3448,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.minerva.edu/undergraduate/financial-aid/",
     "lastVerified": "2026-09-27",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.minerva.edu/undergraduate/financial-aid/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.minerva.edu/undergraduate/financial-aid/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.minerva.edu/undergraduate/financial-aid/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.minerva.edu/undergraduate/financial-aid/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.minerva.edu/undergraduate/financial-aid/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.minerva.edu/undergraduate-program/admissions/",
@@ -2406,6 +3582,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.auckland.ac.nz/en/study/scholarships-and-awards/scholarship-types/scholarships-for-international-students/doctoral-scholarships-for-international-students.html",
     "lastVerified": "2026-09-26",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.auckland.ac.nz/en/study/scholarships-and-awards/scholarship-types/scholarships-for-international-students/doctoral-scholarships-for-international-students.html",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.auckland.ac.nz/en/study/scholarships-and-awards/scholarship-types/scholarships-for-international-students/doctoral-scholarships-for-international-students.html",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.auckland.ac.nz/en/study/scholarships-and-awards/scholarship-types/scholarships-for-international-students/doctoral-scholarships-for-international-students.html",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.auckland.ac.nz/en/study/scholarships-and-awards/scholarship-types/scholarships-for-international-students/doctoral-scholarships-for-international-students.html",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.auckland.ac.nz/en/study/scholarships-and-awards/scholarship-types/scholarships-for-international-students/doctoral-scholarships-for-international-students.html",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.auckland.ac.nz/en/study/scholarships-and-awards/scholarship-types/scholarships-for-international-students/doctoral-scholarships-for-international-students.html",
@@ -2495,6 +3713,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.wgtn.ac.nz/scholarships/current/wellington-doctoral-scholarships",
     "lastVerified": "2026-09-26",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.wgtn.ac.nz/scholarships/current/wellington-doctoral-scholarships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.wgtn.ac.nz/scholarships/current/wellington-doctoral-scholarships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.wgtn.ac.nz/scholarships/current/wellington-doctoral-scholarships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.wgtn.ac.nz/scholarships/current/wellington-doctoral-scholarships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.wgtn.ac.nz/scholarships/current/wellington-doctoral-scholarships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.wgtn.ac.nz/scholarships/current/wellington-doctoral-scholarships",
@@ -2588,6 +3848,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.imperial.ac.uk/study/fees-and-funding/postgraduate-doctoral/grants-scholarships/presidents-phd/",
     "lastVerified": "2026-09-27",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.imperial.ac.uk/study/fees-and-funding/postgraduate-doctoral/grants-scholarships/presidents-phd/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.imperial.ac.uk/study/fees-and-funding/postgraduate-doctoral/grants-scholarships/presidents-phd/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.imperial.ac.uk/study/fees-and-funding/postgraduate-doctoral/grants-scholarships/presidents-phd/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.imperial.ac.uk/study/fees-and-funding/postgraduate-doctoral/grants-scholarships/presidents-phd/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.imperial.ac.uk/study/fees-and-funding/postgraduate-doctoral/grants-scholarships/presidents-phd/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.imperial.ac.uk/study/fees-and-funding/postgraduate-doctoral/grants-scholarships/presidents-phd/",
@@ -2667,6 +3969,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.auckland.ac.nz/en/study/scholarships-and-awards/find-a-scholarship/university-of-auckland-international-student-excellence-scholarship-844-all.html",
     "lastVerified": "2026-09-27",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.auckland.ac.nz/en/study/scholarships-and-awards/find-a-scholarship/university-of-auckland-international-student-excellence-scholarship-844-all.html",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.auckland.ac.nz/en/study/scholarships-and-awards/find-a-scholarship/university-of-auckland-international-student-excellence-scholarship-844-all.html",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.auckland.ac.nz/en/study/scholarships-and-awards/find-a-scholarship/university-of-auckland-international-student-excellence-scholarship-844-all.html",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.auckland.ac.nz/en/study/scholarships-and-awards/find-a-scholarship/university-of-auckland-international-student-excellence-scholarship-844-all.html",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.auckland.ac.nz/en/study/scholarships-and-awards/find-a-scholarship/university-of-auckland-international-student-excellence-scholarship-844-all.html",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.auckland.ac.nz/en/study/scholarships-and-awards/find-a-scholarship/university-of-auckland-international-student-excellence-scholarship-844-all.html",
@@ -2741,6 +4085,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://awardfellowships.org/news/award-opens-call-for-second-cohort-of-women-in-agriculture-leadership-program-fellowship/",
     "lastVerified": "2026-09-27",
+    "type": "fellowship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://awardfellowships.org/news/award-opens-call-for-second-cohort-of-women-in-agriculture-leadership-program-fellowship/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://awardfellowships.org/news/award-opens-call-for-second-cohort-of-women-in-agriculture-leadership-program-fellowship/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://awardfellowships.org/news/award-opens-call-for-second-cohort-of-women-in-agriculture-leadership-program-fellowship/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://awardfellowships.org/news/award-opens-call-for-second-cohort-of-women-in-agriculture-leadership-program-fellowship/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://awardfellowships.org/news/award-opens-call-for-second-cohort-of-women-in-agriculture-leadership-program-fellowship/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://awardfellowships.org/news/award-opens-call-for-second-cohort-of-women-in-agriculture-leadership-program-fellowship/",
@@ -2826,6 +4212,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.cloneshousefoundation.org/cloneshouse-internship-programme/",
     "lastVerified": "2026-09-27",
+    "type": "internship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.cloneshousefoundation.org/cloneshouse-internship-programme/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.cloneshousefoundation.org/cloneshouse-internship-programme/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.cloneshousefoundation.org/cloneshouse-internship-programme/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.cloneshousefoundation.org/cloneshouse-internship-programme/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.cloneshousefoundation.org/cloneshouse-internship-programme/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.cloneshousefoundation.org/cloneshouse-internship-programme/",
@@ -2914,6 +4342,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://future.utoronto.ca/pearson-scholarships",
     "lastVerified": "2026-09-26",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://future.utoronto.ca/pearson-scholarships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://future.utoronto.ca/pearson-scholarships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://future.utoronto.ca/pearson-scholarships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://future.utoronto.ca/pearson-scholarships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://future.utoronto.ca/pearson-scholarships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://future.utoronto.ca/pearson-scholarships",
@@ -3001,6 +4471,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.fftf.slb.com/",
     "lastVerified": "2026-09-26",
+    "type": "fellowship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.fftf.slb.com/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.fftf.slb.com/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.fftf.slb.com/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.fftf.slb.com/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.fftf.slb.com/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.fftf.slb.com/",
@@ -3072,6 +4584,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://anzisha.org/apply/",
     "lastVerified": "2026-09-27",
+    "type": "competition",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://anzisha.org/apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://anzisha.org/apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://anzisha.org/apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://anzisha.org/apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://anzisha.org/apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://anzisha.org/apply/",
@@ -3212,6 +4766,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www2.daad.de/deutschland/stipendium/datenbank/en/21148-scholarship-database/?detail=10000486",
     "lastVerified": "2026-09-26",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www2.daad.de/deutschland/stipendium/datenbank/en/21148-scholarship-database/?detail=10000486",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www2.daad.de/deutschland/stipendium/datenbank/en/21148-scholarship-database/?detail=10000486",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www2.daad.de/deutschland/stipendium/datenbank/en/21148-scholarship-database/?detail=10000486",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www2.daad.de/deutschland/stipendium/datenbank/en/21148-scholarship-database/?detail=10000486",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www2.daad.de/deutschland/stipendium/datenbank/en/21148-scholarship-database/?detail=10000486",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www2.daad.de/deutschland/stipendium/datenbank/en/21148-scholarship-database/?detail=10000486",
@@ -3290,6 +4886,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://zonta.org/AEFellowship",
     "lastVerified": "2026-09-27",
+    "type": "fellowship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://zonta.org/AEFellowship",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://zonta.org/AEFellowship",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://zonta.org/AEFellowship",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://zonta.org/AEFellowship",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://zonta.org/AEFellowship",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://zonta.org/AEFellowship",
@@ -3365,6 +5003,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://d-prize.org/",
     "lastVerified": "2026-09-27",
+    "type": "competition",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://d-prize.org/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://d-prize.org/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://d-prize.org/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://d-prize.org/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://d-prize.org/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://d-prize.org/",
@@ -3434,6 +5114,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://kectil.com/apply",
     "lastVerified": "2026-09-27",
+    "type": "other",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://kectil.com/apply",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://kectil.com/apply",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://kectil.com/apply",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://kectil.com/apply",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://kectil.com/apply",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://kectil.com/apply",
@@ -3531,6 +5253,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://mcfscholarsprogram.berkeley.edu/graduate-application-process",
     "lastVerified": "2026-09-26",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://mcfscholarsprogram.berkeley.edu/graduate-application-process",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://mcfscholarsprogram.berkeley.edu/graduate-application-process",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://mcfscholarsprogram.berkeley.edu/graduate-application-process",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://mcfscholarsprogram.berkeley.edu/graduate-application-process",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://mcfscholarsprogram.berkeley.edu/graduate-application-process",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://mcfscholarsprogram.berkeley.edu/graduate-application-process",
@@ -3631,6 +5395,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     },
     "officialUrl": "https://you.ubc.ca/financial-planning/scholarships-awards-international-students/international-scholars/",
     "lastVerified": "2026-09-27",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://you.ubc.ca/financial-planning/scholarships-awards-international-students/international-scholars/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://you.ubc.ca/financial-planning/scholarships-awards-international-students/international-scholars/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://you.ubc.ca/financial-planning/scholarships-awards-international-students/international-scholars/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://you.ubc.ca/financial-planning/scholarships-awards-international-students/international-scholars/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://you.ubc.ca/financial-planning/scholarships-awards-international-students/international-scholars/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://you.ubc.ca/financial-planning/scholarships-awards-international-students/international-scholars/",
@@ -3721,6 +5527,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://whiteavenuegroup.com/the-icon-scholarship/",
     "lastVerified": "2026-09-27",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://whiteavenuegroup.com/the-icon-scholarship/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://whiteavenuegroup.com/the-icon-scholarship/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "unconfirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://whiteavenuegroup.com/the-icon-scholarship/",
+        "method": "editorial",
+        "evidence": "The official page doesn’t state the amount"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://whiteavenuegroup.com/the-icon-scholarship/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://whiteavenuegroup.com/the-icon-scholarship/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://whiteavenuegroup.com/the-icon-scholarship/",
@@ -3859,6 +5707,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://mo.ibrahim.foundation/fellowships",
     "lastVerified": "2026-09-26",
+    "type": "fellowship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://mo.ibrahim.foundation/fellowships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://mo.ibrahim.foundation/fellowships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://mo.ibrahim.foundation/fellowships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://mo.ibrahim.foundation/fellowships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://mo.ibrahim.foundation/fellowships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://mo.ibrahim.foundation/fellowships",
@@ -3941,6 +5831,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.internetsociety.org/fellowship/",
     "lastVerified": "2026-09-27",
+    "type": "fellowship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.internetsociety.org/fellowship/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.internetsociety.org/fellowship/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.internetsociety.org/fellowship/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.internetsociety.org/fellowship/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.internetsociety.org/fellowship/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.internetsociety.org/fellowship/",
@@ -4031,6 +5963,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.sbfi.admin.ch/en/swiss-government-excellence-scholarships",
     "lastVerified": "2026-09-26",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.sbfi.admin.ch/en/swiss-government-excellence-scholarships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.sbfi.admin.ch/en/swiss-government-excellence-scholarships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.sbfi.admin.ch/en/swiss-government-excellence-scholarships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.sbfi.admin.ch/en/swiss-government-excellence-scholarships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.sbfi.admin.ch/en/swiss-government-excellence-scholarships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.sbfi.admin.ch/en/swiss-government-excellence-scholarships-at-a-glance",
@@ -4169,6 +6143,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.alueducation.com/apply-now/",
     "lastVerified": "2026-09-26",
+    "type": "other",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.alueducation.com/apply-now/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.alueducation.com/apply-now/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.alueducation.com/apply-now/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.alueducation.com/apply-now/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.alueducation.com/apply-now/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.alueducation.com/apply-now/",
@@ -4263,6 +6279,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.berea.edu/admissions/admission-information/apply/checklist-items/international-faqs",
     "lastVerified": "2026-09-27",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.berea.edu/admissions/admission-information/apply/checklist-items/international-faqs",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.berea.edu/admissions/admission-information/apply/checklist-items/international-faqs",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.berea.edu/admissions/admission-information/apply/checklist-items/international-faqs",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.berea.edu/admissions/admission-information/apply/checklist-items/international-faqs",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.berea.edu/admissions/admission-information/apply/checklist-items/international-faqs",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.berea.edu/admissions/admission-information/apply/checklist-items/international-faqs",
@@ -4354,6 +6412,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://ethz.ch/en/studies/financial/scholarships/excellencescholarship.html",
     "lastVerified": "2026-09-27",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://ethz.ch/en/studies/financial/scholarships/excellencescholarship.html",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://ethz.ch/en/studies/financial/scholarships/excellencescholarship.html",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://ethz.ch/en/studies/financial/scholarships/excellencescholarship.html",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://ethz.ch/en/studies/financial/scholarships/excellencescholarship.html",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://ethz.ch/en/studies/financial/scholarships/excellencescholarship.html",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://ethz.ch/en/studies/financial/scholarships/excellencescholarship.html",
@@ -4456,6 +6556,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     },
     "officialUrl": "https://yenchingacademy.pku.edu.cn/ADMISSIONS.htm",
     "lastVerified": "2026-09-26",
+    "type": "graduate_program",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://yenchingacademy.pku.edu.cn/ADMISSIONS.htm",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://yenchingacademy.pku.edu.cn/ADMISSIONS.htm",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://yenchingacademy.pku.edu.cn/ADMISSIONS.htm",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://yenchingacademy.pku.edu.cn/ADMISSIONS.htm",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://yenchingacademy.pku.edu.cn/ADMISSIONS.htm",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://yenchingacademy.pku.edu.cn/ADMISSIONS.htm",
@@ -4550,6 +6692,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     },
     "officialUrl": "https://www.mundusmapp.org/how-to-apply/",
     "lastVerified": "2026-09-26",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.mundusmapp.org/how-to-apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.mundusmapp.org/how-to-apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.mundusmapp.org/how-to-apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.mundusmapp.org/how-to-apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.mundusmapp.org/how-to-apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.mundusmapp.org/admissions-calendar/",
@@ -4636,6 +6820,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.rug.nl/education/international-students/financial-matters/ericbleumink",
     "lastVerified": "2026-09-27",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.rug.nl/education/international-students/financial-matters/ericbleumink",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.rug.nl/education/international-students/financial-matters/ericbleumink",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.rug.nl/education/international-students/financial-matters/ericbleumink",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.rug.nl/education/international-students/financial-matters/ericbleumink",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.rug.nl/education/international-students/financial-matters/ericbleumink",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.rug.nl/education/international-students/financial-matters/ericbleumink",
@@ -4724,6 +6950,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://gradsch.hku.hk/prospective_students/fees_scholarships_and_financial_support/hku_presidential_phd_scholar_programme",
     "lastVerified": "2026-09-27",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://gradsch.hku.hk/prospective_students/fees_scholarships_and_financial_support/hku_presidential_phd_scholar_programme",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://gradsch.hku.hk/prospective_students/fees_scholarships_and_financial_support/hku_presidential_phd_scholar_programme",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://gradsch.hku.hk/prospective_students/fees_scholarships_and_financial_support/hku_presidential_phd_scholar_programme",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://gradsch.hku.hk/prospective_students/fees_scholarships_and_financial_support/hku_presidential_phd_scholar_programme",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://gradsch.hku.hk/prospective_students/fees_scholarships_and_financial_support/hku_presidential_phd_scholar_programme",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://gradsch.hku.hk/prospective_students/fees_scholarships_and_financial_support/hku_presidential_phd_scholar_programme",
@@ -4817,6 +7085,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.ugc.edu.hk/eng/rgc/funding_opport/hkpfs/",
     "lastVerified": "2026-09-26",
+    "type": "fellowship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.ugc.edu.hk/eng/rgc/funding_opport/hkpfs/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.ugc.edu.hk/eng/rgc/funding_opport/hkpfs/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.ugc.edu.hk/eng/rgc/funding_opport/hkpfs/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.ugc.edu.hk/eng/rgc/funding_opport/hkpfs/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.ugc.edu.hk/eng/rgc/funding_opport/hkpfs/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.ugc.edu.hk/eng/rgc/funding_opport/hkpfs/",
@@ -4889,6 +7199,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.queensu.ca/innovationcentre/programs/jim-leech-mastercard-foundation-fellowship-entrepreneurship",
     "lastVerified": "2026-09-27",
+    "type": "fellowship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.queensu.ca/innovationcentre/programs/jim-leech-mastercard-foundation-fellowship-entrepreneurship",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.queensu.ca/innovationcentre/programs/jim-leech-mastercard-foundation-fellowship-entrepreneurship",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.queensu.ca/innovationcentre/programs/jim-leech-mastercard-foundation-fellowship-entrepreneurship",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.queensu.ca/innovationcentre/programs/jim-leech-mastercard-foundation-fellowship-entrepreneurship",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.queensu.ca/innovationcentre/programs/jim-leech-mastercard-foundation-fellowship-entrepreneurship",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.queensu.ca/innovationcentre/programs/jim-leech-mastercard-foundation-fellowship-entrepreneurship",
@@ -4972,6 +7324,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.universiteitleiden.nl/en/scholarships/sea/leiden-university-excellence-scholarship-lexs",
     "lastVerified": "2026-09-27",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.universiteitleiden.nl/en/scholarships/sea/leiden-university-excellence-scholarship-lexs",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.universiteitleiden.nl/en/scholarships/sea/leiden-university-excellence-scholarship-lexs",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.universiteitleiden.nl/en/scholarships/sea/leiden-university-excellence-scholarship-lexs",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.universiteitleiden.nl/en/scholarships/sea/leiden-university-excellence-scholarship-lexs",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.universiteitleiden.nl/en/scholarships/sea/leiden-university-excellence-scholarship-lexs",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.universiteitleiden.nl/en/scholarships/sea/leiden-university-excellence-scholarship-lexs",
@@ -5061,6 +7455,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.tudelft.nl/en/education/study-programme-orientation/practical-matters/scholarships",
     "lastVerified": "2026-09-27",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.tudelft.nl/en/education/study-programme-orientation/practical-matters/scholarships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.tudelft.nl/en/education/study-programme-orientation/practical-matters/scholarships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.tudelft.nl/en/education/study-programme-orientation/practical-matters/scholarships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.tudelft.nl/en/education/study-programme-orientation/practical-matters/scholarships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.tudelft.nl/en/education/study-programme-orientation/practical-matters/scholarships",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.tudelft.nl/en/education/study-programme-orientation/practical-matters/scholarships",
@@ -5153,6 +7589,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     },
     "officialUrl": "https://www.gatescambridge.org/apply/how-to-apply/",
     "lastVerified": "2026-09-26",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.gatescambridge.org/apply/how-to-apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.gatescambridge.org/apply/how-to-apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.gatescambridge.org/apply/how-to-apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.gatescambridge.org/apply/how-to-apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.gatescambridge.org/apply/how-to-apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.gatescambridge.org/apply/timeline/",
@@ -5249,6 +7727,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     },
     "officialUrl": "https://www.mastercardfoundation.fund.cam.ac.uk/apply/how-apply",
     "lastVerified": "2026-09-26",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.mastercardfoundation.fund.cam.ac.uk/apply/how-apply",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.mastercardfoundation.fund.cam.ac.uk/apply/how-apply",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.mastercardfoundation.fund.cam.ac.uk/apply/how-apply",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.mastercardfoundation.fund.cam.ac.uk/apply/how-apply",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://www.mastercardfoundation.fund.cam.ac.uk/apply/how-apply",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.mastercardfoundation.fund.cam.ac.uk/news/2027-applications-now-open",
@@ -5336,6 +7856,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://warwick.ac.uk/services/dc/schols_fund/applicants/competitions/",
     "lastVerified": "2026-09-27",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://warwick.ac.uk/services/dc/schols_fund/applicants/competitions/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://warwick.ac.uk/services/dc/schols_fund/applicants/competitions/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://warwick.ac.uk/services/dc/schols_fund/applicants/competitions/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://warwick.ac.uk/services/dc/schols_fund/applicants/competitions/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://warwick.ac.uk/services/dc/schols_fund/applicants/competitions/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://warwick.ac.uk/services/dc/schols_fund/applicants/competitions/",
@@ -5420,6 +7982,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.epfl.ch/education/master/master-excellence-fellowships/how-to-apply/",
     "lastVerified": "2026-09-27",
+    "type": "fellowship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.epfl.ch/education/master/master-excellence-fellowships/how-to-apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.epfl.ch/education/master/master-excellence-fellowships/how-to-apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.epfl.ch/education/master/master-excellence-fellowships/how-to-apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.epfl.ch/education/master/master-excellence-fellowships/how-to-apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.epfl.ch/education/master/master-excellence-fellowships/how-to-apply/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.epfl.ch/education/master/master-excellence-fellowships/how-to-apply/",
@@ -5502,6 +8106,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.sydney.edu.au/scholarships/australian-government-research-training-program/rtp-international.html",
     "lastVerified": "2026-09-27",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.sydney.edu.au/scholarships/australian-government-research-training-program/rtp-international.html",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.sydney.edu.au/scholarships/australian-government-research-training-program/rtp-international.html",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.sydney.edu.au/scholarships/australian-government-research-training-program/rtp-international.html",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.sydney.edu.au/scholarships/australian-government-research-training-program/rtp-international.html",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.sydney.edu.au/scholarships/australian-government-research-training-program/rtp-international.html",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.sydney.edu.au/scholarships/australian-government-research-training-program/rtp-international.html",
@@ -5597,6 +8243,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://admissions.kaust.edu.sa/how-to-apply/admission-timelines",
     "lastVerified": "2026-09-26",
+    "type": "fellowship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://admissions.kaust.edu.sa/how-to-apply/admission-timelines",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://admissions.kaust.edu.sa/how-to-apply/admission-timelines",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://admissions.kaust.edu.sa/how-to-apply/admission-timelines",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://admissions.kaust.edu.sa/how-to-apply/admission-timelines",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://admissions.kaust.edu.sa/how-to-apply/admission-timelines",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://admissions.kaust.edu.sa/how-to-apply/admission-timelines",
@@ -5685,6 +8373,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://phd.pages.ista.ac.at/phd-application-admission/",
     "lastVerified": "2026-09-27",
+    "type": "graduate_program",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://phd.pages.ista.ac.at/phd-application-admission/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://phd.pages.ista.ac.at/phd-application-admission/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "unconfirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://phd.pages.ista.ac.at/phd-application-admission/",
+        "method": "editorial",
+        "evidence": "The official page doesn’t state the amount"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://phd.pages.ista.ac.at/phd-application-admission/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://phd.pages.ista.ac.at/phd-application-admission/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://phd.pages.ista.ac.at/phd-application-admission/",
@@ -5754,6 +8484,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.theearthprize.org/rules",
     "lastVerified": "2026-09-27",
+    "type": "competition",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.theearthprize.org/rules",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.theearthprize.org/rules",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.theearthprize.org/rules",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.theearthprize.org/rules",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.theearthprize.org/rules",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.theearthprize.org/rules",
@@ -5847,6 +8619,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://mundusjournalism.com/admissions/application-process",
     "lastVerified": "2026-09-26",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://mundusjournalism.com/admissions/application-process",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://mundusjournalism.com/admissions/application-process",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://mundusjournalism.com/admissions/application-process",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://mundusjournalism.com/admissions/application-process",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-26",
+        "source": "https://mundusjournalism.com/admissions/application-process",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://mundusjournalism.com/admissions/application-process",
@@ -5916,6 +8730,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://diamondchallenge.org/competition/",
     "lastVerified": "2026-09-27",
+    "type": "competition",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://diamondchallenge.org/competition/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://diamondchallenge.org/competition/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://diamondchallenge.org/competition/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://diamondchallenge.org/competition/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://diamondchallenge.org/competition/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://diamondchallenge.org/competition/",
@@ -5989,6 +8845,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.changemakers.com/en/carnegie-challenge-civic-leadership",
     "lastVerified": "2026-09-27",
+    "type": "competition",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.changemakers.com/en/carnegie-challenge-civic-leadership",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.changemakers.com/en/carnegie-challenge-civic-leadership",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.changemakers.com/en/carnegie-challenge-civic-leadership",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.changemakers.com/en/carnegie-challenge-civic-leadership",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.changemakers.com/en/carnegie-challenge-civic-leadership",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.changemakers.com/en/carnegie-challenge-civic-leadership",
@@ -6072,6 +8970,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.ru.nl/en/education/scholarships/radboud-scholarship-programme",
     "lastVerified": "2026-09-27",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.ru.nl/en/education/scholarships/radboud-scholarship-programme",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.ru.nl/en/education/scholarships/radboud-scholarship-programme",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.ru.nl/en/education/scholarships/radboud-scholarship-programme",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.ru.nl/en/education/scholarships/radboud-scholarship-programme",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.ru.nl/en/education/scholarships/radboud-scholarship-programme",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.ru.nl/en/education/scholarships/radboud-scholarship-programme",
@@ -6140,6 +9080,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.livingoceansfoundation.org/science-without-borders-challenge/",
     "lastVerified": "2026-09-27",
+    "type": "competition",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.livingoceansfoundation.org/science-without-borders-challenge/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.livingoceansfoundation.org/science-without-borders-challenge/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.livingoceansfoundation.org/science-without-borders-challenge/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.livingoceansfoundation.org/science-without-borders-challenge/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.livingoceansfoundation.org/science-without-borders-challenge/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.livingoceansfoundation.org/science-without-borders-challenge/",
@@ -6209,6 +9191,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://technovationchallenge.org/competition/",
     "lastVerified": "2026-09-27",
+    "type": "competition",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://technovationchallenge.org/competition/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://technovationchallenge.org/competition/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://technovationchallenge.org/competition/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://technovationchallenge.org/competition/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://technovationchallenge.org/competition/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://technovationchallenge.org/competition/",
@@ -6272,6 +9296,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     "requirements": [],
     "officialUrl": "https://aiforgood.itu.int/robotics-for-good-youth-challenge/",
     "lastVerified": "2026-09-27",
+    "type": "competition",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://aiforgood.itu.int/robotics-for-good-youth-challenge/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://aiforgood.itu.int/robotics-for-good-youth-challenge/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://aiforgood.itu.int/robotics-for-good-youth-challenge/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://aiforgood.itu.int/robotics-for-good-youth-challenge/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://aiforgood.itu.int/robotics-for-good-youth-challenge/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://aiforgood.itu.int/robotics-for-good-youth-challenge/",
@@ -6358,6 +9424,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.utwente.nl/en/education/scholarship-finder/university-of-twente-scholarship/",
     "lastVerified": "2026-09-27",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.utwente.nl/en/education/scholarship-finder/university-of-twente-scholarship/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.utwente.nl/en/education/scholarship-finder/university-of-twente-scholarship/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.utwente.nl/en/education/scholarship-finder/university-of-twente-scholarship/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.utwente.nl/en/education/scholarship-finder/university-of-twente-scholarship/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.utwente.nl/en/education/scholarship-finder/university-of-twente-scholarship/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.utwente.nl/en/education/scholarship-finder/university-of-twente-scholarship/",
@@ -6437,6 +9545,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.manchester.ac.uk/study/international/country-specific-information/nigeria/scholarships/",
     "lastVerified": "2026-09-27",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.manchester.ac.uk/study/international/country-specific-information/nigeria/scholarships/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.manchester.ac.uk/study/international/country-specific-information/nigeria/scholarships/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.manchester.ac.uk/study/international/country-specific-information/nigeria/scholarships/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.manchester.ac.uk/study/international/country-specific-information/nigeria/scholarships/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.manchester.ac.uk/study/international/country-specific-information/nigeria/scholarships/",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.manchester.ac.uk/study/international/country-specific-information/nigeria/scholarships/",
@@ -6517,6 +9667,48 @@ export const OPPORTUNITIES: Opportunity[] = [
     ],
     "officialUrl": "https://www.imperial.ac.uk/study/fees-and-funding/scholarships-search/jack-hirst-scholarship-20272028.php",
     "lastVerified": "2026-09-27",
+    "type": "scholarship",
+    "typeSource": "title",
+    "verification": {
+      "officialSource": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.imperial.ac.uk/study/fees-and-funding/scholarships-search/jack-hirst-scholarship-20272028.php",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "applicationPortal": {
+        "status": "unchecked"
+      },
+      "deadline": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.imperial.ac.uk/study/fees-and-funding/scholarships-search/jack-hirst-scholarship-20272028.php",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "funding": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.imperial.ac.uk/study/fees-and-funding/scholarships-search/jack-hirst-scholarship-20272028.php",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "eligibility": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.imperial.ac.uk/study/fees-and-funding/scholarships-search/jack-hirst-scholarship-20272028.php",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      },
+      "provider": {
+        "status": "confirmed",
+        "checkedAt": "2026-09-27",
+        "source": "https://www.imperial.ac.uk/study/fees-and-funding/scholarships-search/jack-hirst-scholarship-20272028.php",
+        "method": "editorial",
+        "evidence": "Recorded from the official page during editorial review"
+      }
+    },
     "scamSignals": [],
     "sources": [
       "https://www.imperial.ac.uk/study/fees-and-funding/scholarships-search/jack-hirst-scholarship-20272028.php",

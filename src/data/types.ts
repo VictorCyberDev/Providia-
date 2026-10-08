@@ -40,6 +40,25 @@ export interface Requirement {
   min?: { cgpa?: number; scale?: 4 | 5 | 7 | 10; words?: number };
 }
 
+/** What kind of opportunity it is. "other" when the official title/page doesn't say. */
+export type OpportunityType = "scholarship" | "fellowship" | "internship" | "competition" | "research" | "graduate_program" | "grant" | "other";
+
+/** Per-field verification (src/lib/intel/verification.ts reads it). Never set to "confirmed" without evidence. */
+export type CheckStatus = "confirmed" | "changed" | "unconfirmed" | "unchecked";
+export interface FieldCheck {
+  status: CheckStatus;
+  /** ISO date of the check. */
+  checkedAt?: string;
+  /** The page the check was made against. */
+  source?: string;
+  /** editorial = reviewed by a person; collector = extracted from the official page; recheck = the daily re-check. */
+  method?: "editorial" | "collector" | "recheck";
+  /** Plain-language evidence shown to students. */
+  evidence?: string;
+}
+export type VerifiedField = "officialSource" | "applicationPortal" | "deadline" | "funding" | "eligibility" | "provider";
+export type Verification = Record<VerifiedField, FieldCheck>;
+
 export interface Opportunity {
   id: string; // == slug
   slug: string;
@@ -72,6 +91,11 @@ export interface Opportunity {
   sources?: string[];
   /** Present when a full editorial article exists. */
   article?: Article;
+  /** Kind of opportunity, and whether it came from the official source or was read from the official title. */
+  type?: OpportunityType;
+  typeSource?: "official" | "title";
+  /** Per-field verification trail (built by scripts/build-opportunities.mjs, updated by the daily re-check). */
+  verification?: Verification;
 }
 
 export interface Article {

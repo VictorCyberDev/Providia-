@@ -20,6 +20,7 @@ const selApps = (s: State) => s.applications;
 const selVault = (s: State) => s.vault;
 const selLetters = (s: State) => s.letters;
 const selProfile = (s: State) => s.profile;
+const selCv = (s: State) => s.cv;
 
 export function ApplicationDetail({ id }: { id: string }) {
   const hydrated = useHydrated();
@@ -27,10 +28,11 @@ export function ApplicationDetail({ id }: { id: string }) {
   const vault = useStore(selVault);
   const letters = useStore(selLetters);
   const profile = useStore(selProfile);
+  const cv = useStore(selCv);
   const online = useOnline();
   const app = apps.find((a) => a.id === id);
   const opp = useMemo(() => (app ? oppFor(app.oppId) : null), [app]);
-  const states = useMemo(() => (app && opp ? requirementStates(app, opp, vault, letters, profile) : []), [app, opp, vault, letters, profile]);
+  const states = useMemo(() => (app && opp ? requirementStates(app, opp, vault, letters, profile, cv) : []), [app, opp, vault, letters, profile, cv]);
   const [sheet, setSheet] = useState<ReqState | null>(null);
   const [portal, setPortal] = useState(false);
   const [confirm, setConfirm] = useState(false);

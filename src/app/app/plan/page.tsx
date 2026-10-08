@@ -74,7 +74,7 @@ function Compare() {
       <div className="mt-6 flex flex-col gap-2 md:max-w-sm">
         <FreeWeekButton />
         <Button block variant={trial ? "secondary" : "primary"} href="/app/plan/checkout" icon={<Gem />}>
-          {trial ? "Buy Plus" : "Try Plus"}
+          {trial ? "Buy Plus" : "Get Plus"}
         </Button>
       </div>
     </SubPage>

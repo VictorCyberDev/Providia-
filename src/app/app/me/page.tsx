@@ -11,6 +11,7 @@ import {
   LifeBuoy,
   Lock,
   LogOut,
+  Target,
   Banknote,
   LayoutDashboard,
   MessageCircleQuestion,
@@ -116,6 +117,7 @@ export default function MePage() {
 
           <div {...enter(1)}>
             <Group title="Tools and help">
+              <ListRow icon={<Target {...I} />} title="Goals and preferences" subtitle="What you’re looking for and where" href="/app/me/goals" />
               {isAdmin && <ListRow icon={<LayoutDashboard {...I} />} title="Admin dashboard" subtitle="Insights, people, messages and system" href="/admin" />}
               <ListRow icon={<MessageCircleQuestion {...I} />} title="Interview practice" subtitle="Answer out loud, get feedback" href="/app/tools/interview" />
               <ListRow icon={<FileUser {...I} />} title="CV builder" subtitle="One page, AI-polished bullet points" href="/app/tools/cv" />

@@ -9,6 +9,7 @@
  *   - cookieConsent: the DEVICE layer (banner / Preference Centre)
  *   - account.consents: the PERSON layer (sign-up choices, Me › Privacy)
  */
+import type { OpportunityType } from "@/data/types";
 import { useCallback, useSyncExternalStore } from "react";
 import type { Letterhead } from "@/data/letterheads";
 import { track } from "@/lib/analytics";
@@ -52,6 +53,18 @@ export interface Profile {
   onboardingStep: number;
   onboarded: boolean;
   skipped: string[];
+  /** Optional (Intelligence): the kinds of opportunity the student wants. Empty/absent = not stated. */
+  goals?: OpportunityType[];
+  /** Optional (Intelligence): hard preferences. Absent fields = no preference. */
+  constraints?: ProfileConstraints;
+}
+
+export interface ProfileConstraints {
+  /** Host countries the student would study or work in (ISO codes). Empty = anywhere. */
+  destinations?: string[];
+  fullFundingOnly?: boolean;
+  noApplicationFees?: boolean;
+  mode?: "any" | "online" | "in-person";
 }
 
 export type AccountConsentKey = "personalise" | "aiProfile" | "anonImprove" | "reminders" | "documents" | "digest";
