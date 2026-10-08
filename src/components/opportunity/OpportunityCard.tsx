@@ -10,6 +10,7 @@ import { useStore, type State } from "@/lib/store";
 import { DeadlineText } from "./DeadlineChip";
 import { TrustMark } from "./TrustBadge";
 import { useMatch } from "./useMatch";
+import { matchLabel } from "@/lib/intel";
 import { MoneyText } from "@/components/ui/Money";
 
 const selSaved = (s: State) => s.saved;
@@ -56,7 +57,7 @@ export function OpportunityCard({
         <span className="flex-1" />
         {saved && <Bookmark aria-label="Saved" className="size-4 fill-current text-accent-soft-ink" strokeWidth={2} />}
         {showMatch && o.trust !== "warning" && (
-          <span className="tabular text-[13px] font-[650] text-accent-soft-ink">{match.score}% match</span>
+          <span className={cn("tabular text-[13px] font-[650]", match.score === null || match.eligibility.state === "not-eligible" ? "text-ink-3" : "text-accent-soft-ink")}>{matchLabel(match)}</span>
         )}
       </div>
       <motion.h3 layoutId={calm ? undefined : `opp-title-${o.slug}`} className="text-[17px] font-[650] leading-[22px] tracking-[-0.015em]">

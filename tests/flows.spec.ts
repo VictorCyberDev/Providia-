@@ -1,6 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { OPPORTUNITIES } from "../src/data/opportunities";
 import { readStore, seed } from "./helpers";
+import { defaultState } from "../src/lib/store";
+import { assessOpportunity, intelProfileOf, matchLabel, opportunityRadar } from "../src/lib/intel";
+import { chideraState } from "./fixtures/chidera";
 
 /** Tests use whichever live listing has an article, since real listings change daily. */
 const SOON = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
@@ -347,5 +350,49 @@ test.describe("referrals", () => {
     const cookies = await context.cookies();
     expect(cookies.find((c) => c.name === "pv_ref")?.value).toBe("abc123");
     await expect.poll(async () => (await readStore<{ referral?: { referredBy?: string } }>(page)).referral?.referredBy).toBe("abc123");
+  });
+});
+
+test.describe("opportunity intelligence", () => {
+  /** What the intelligence layer says for the seeded student, computed here from the same data the app uses. */
+  const today = new Date().toISOString().slice(0, 10);
+  const st = chideraState({ settings: defaultState.settings, cookieConsent: null, admin: defaultState.admin });
+  const profile = intelProfileOf(st.profile, st.consents.personalise.on);
+  const assets = { vault: st.vault, letters: st.letters, cv: st.cv };
+
+  test("Home radar shows the top opportunity, its match and one next action, traceable to the intel layer", async ({ page }) => {
+    const top = opportunityRadar({ opportunities: OPPORTUNITIES, profile, assets, applications: st.applications, hidden: st.hidden, today })[0]!;
+    await seed(page, "chidera");
+    await page.goto("/app");
+    const radar = page.getByTestId("radar");
+    await expect(radar).toBeVisible();
+    await expect(radar.getByRole("heading", { level: 2 })).toHaveText(top.o.shortTitle);
+    await expect(page.getByTestId("radar-match")).toHaveText(top.match.score === null ? "Can’t tell" : `${top.match.score}%`);
+    await expect(page.getByTestId("radar-next")).toHaveText(top.next!.action.label);
+    await radar.getByRole("link", { name: "See why" }).click();
+    await expect(page).toHaveURL(new RegExp(`/app/s/${top.o.slug}`));
+    await expect(page.getByRole("heading", { name: "Why you’re seeing this" })).toBeVisible();
+  });
+
+  test("the opportunity page explains the match from structured facts and links the next step to a real tool", async ({ page }) => {
+    const intel = assessOpportunity(LIVE, profile, assets, st.applications.find((a) => a.oppId === LIVE.id) ?? null, today);
+    await seed(page, "chidera");
+    await page.goto(`/app/s/${LIVE.slug}`);
+    await expect(page.getByTestId("why-match")).toHaveText(matchLabel(intel.match));
+    for (const r of intel.why.strengths) await expect(page.locator("#why").getByText(r.text, { exact: true })).toBeVisible();
+    if (intel.next) {
+      await expect(page.getByTestId("why-next")).toHaveText(intel.next.action.label);
+      if (!intel.next.action.external) {
+        await page.locator("#why").getByRole("button", { name: "Go" }).click();
+        await expect(page).not.toHaveURL(new RegExp(`/app/s/${LIVE.slug}$`));
+      }
+    }
+  });
+
+  test("signed-out visitors never see a match or a why panel", async ({ page }) => {
+    await seed(page, "signedout");
+    await page.goto(`/s/${LIVE.slug}`);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.locator("#why")).toHaveCount(0);
   });
 });

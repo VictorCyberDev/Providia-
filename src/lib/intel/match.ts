@@ -1,7 +1,7 @@
 import { countryName, type Opportunity } from "@/data";
-import { CREDIT, MATCH_WEIGHTS, MIN_COVERAGE, type MatchFactorKey } from "./config";
+import { CREDIT, MATCH_CONFIDENCE, MATCH_WEIGHTS, MIN_COVERAGE, type MatchFactorKey } from "./config";
 import { assessEligibility } from "./eligibility";
-import type { EligibilityRule, FactorValue, MatchFactor, MatchV2, Source } from "./types";
+import type { EligibilityRule, FactorValue, MatchConfidence, MatchFactor, MatchV2, Source } from "./types";
 import type { IntelProfile } from "./profile";
 
 /**
@@ -86,5 +86,20 @@ export function assessMatch(o: Opportunity, p: IntelProfile): MatchV2 {
   else if (eligibility.state === "not-eligible") score = 0;
   else if (coverage < MIN_COVERAGE || knownWeight === 0) score = null;
   else score = Math.round((100 * earned) / knownWeight);
-  return { score, eligibility, factors, coverage, missingProfile };
+  const confidence: MatchConfidence =
+    score === null ? "low" : coverage >= MATCH_CONFIDENCE.high && eligibility.confidence === "high" ? "high" : coverage >= MIN_COVERAGE ? "medium" : "low";
+  return { score, confidence, eligibility, factors, coverage, missingProfile };
+}
+
+/** Sort key for ranked lists: estimated matches first (highest score), then "can't tell yet", then not eligible. */
+export function matchRank(m: Pick<MatchV2, "score" | "eligibility">): number {
+  if (m.eligibility.state === "not-eligible") return -2;
+  return m.score ?? -1;
+}
+
+/** Short label for cards and lists. Never shows a number the data can't support. */
+export function matchLabel(m: Pick<MatchV2, "score" | "eligibility">): string {
+  if (m.eligibility.state === "not-eligible") return "Not eligible";
+  if (m.score === null) return "Can’t tell yet";
+  return `${m.score}% match`;
 }

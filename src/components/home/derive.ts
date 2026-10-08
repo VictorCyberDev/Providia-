@@ -3,22 +3,11 @@
  * Everything is computed from the local store: no network, no server.
  * All deadline maths uses today’s date (DEMO_TODAY, set when the page loads).
  */
-import { getOpportunities, getOpportunity, isWarning, matchScore, regionFor, type MatchProfile, type Opportunity } from "@/data";
+import { DEMO_TODAY, getOpportunities, getOpportunity, isWarning, regionFor, type Opportunity } from "@/data";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import type { Application, CvDoc, LetterDraft, Profile, State, VaultDoc } from "@/lib/store";
+import { assessMatch, assessOpportunity, intelProfileOf, matchRank, type ActionKind, type MatchV2 } from "@/lib/intel";
 import { assessReadiness } from "@/lib/intel/readiness";
-
-/* ---------- Match profile (mirrors useMatch's consent rule) ---------- */
-
-export function matchProfileOf(p: Profile, personalise: boolean): MatchProfile {
-  return {
-    country: p.country,
-    level: p.level,
-    course: personalise ? p.course : "",
-    fields: personalise ? p.fields : [],
-    cgpa: personalise ? p.cgpa : null,
-  };
-}
 
 export const isOpen = (o: Opportunity) => daysLeft(o.deadline) >= 0;
 
@@ -121,49 +110,74 @@ export interface NextAction {
   title: string;
   cta: string;
   href: string;
+  /** Why this step (from src/lib/intel/next-action.ts). */
+  reason?: string;
+  external?: boolean;
   /** Present when the CTA starts an application first. */
   startOppId?: string;
+  /** Where to go once the application is started (defaults to the application page). */
+  thenPath?: "statement";
 }
 
-export function nextBestAction(s: Pick<State, "profile" | "vault" | "applications" | "letters" | "saved">): NextAction {
+const CTA: Record<ActionKind, string> = {
+  "complete-profile": "Finish",
+  "upload-document": "Add",
+  "draft-statement": "Start",
+  "request-recommendation": "Start",
+  "build-cv": "Build",
+  "verify-requirement": "Check",
+  "start-application": "Start",
+  "apply-now": "Open",
+  "practice-interview": "Practise",
+  "track-application": "Open",
+  "find-other": "Explore",
+};
+const FOR_OPP = new Set<ActionKind>(["draft-statement", "request-recommendation", "start-application", "apply-now", "verify-requirement"]);
+
+/**
+ * Home's single next step: the canonical next best action (src/lib/intel/next-action.ts) for the opportunity in
+ * focus (the soonest application in progress, else the soonest saved one).
+ */
+export function nextBestAction(s: Pick<State, "profile" | "vault" | "applications" | "letters" | "saved" | "cv"> & { personalise?: boolean }, today = DEMO_TODAY): NextAction {
   const blockers = matchBlockers(s.profile);
   if (blockers.length) return { title: `Add your ${blockers[0]!.toLowerCase()} to see matches`, cta: "Finish", href: "/onboarding" };
 
   const upcoming = upcomingDeadlines(s.saved, s.applications);
-  const withApp = upcoming.filter((u) => u.app);
-  for (const u of withApp) {
-    const app = u.app!;
-    const r = readiness(app, u.o, s.vault, s.letters);
-    if (r.missing.some((m) => m.doc === "recommendation")) {
-      return { title: "Ask a lecturer for your recommendation letter", cta: "Start", href: `/app/letters/new?app=${app.id}` };
-    }
-    if (r.missing.some((m) => m.doc === "statement")) {
-      return { title: `Draft your personal statement for ${u.o.shortTitle}`, cta: "Start", href: `/app/applications/${app.id}/statement` };
-    }
-    const doc = r.missing[0];
-    if (doc) return { title: `Add your ${doc.label} to your Vault`, cta: "Add", href: "/app/vault" };
-    return { title: `Submit ${u.o.shortTitle} on the official portal`, cta: "Open", href: `/app/applications/${app.id}` };
-  }
-  const firstSaved = upcoming.find((u) => !u.app);
-  if (firstSaved) return { title: `Start your application for ${firstSaved.o.shortTitle}`, cta: "Start", href: "", startOppId: firstSaved.o.id };
-  return { title: "Save a scholarship you like to plan your next step", cta: "Explore", href: "/app/explore" };
+  const u = upcoming.find((x) => x.app) ?? upcoming[0];
+  if (!u) return { title: "Save a scholarship you like to plan your next step", cta: "Explore", href: "/app/explore" };
+  const intel = assessOpportunity(u.o, intelProfileOf(s.profile, s.personalise ?? true), { vault: s.vault, letters: s.letters, cv: s.cv }, u.app ?? null, today);
+  const next = intel.next;
+  if (!next) return { title: "Save a scholarship you like to plan your next step", cta: "Explore", href: "/app/explore" };
+  const a = next.action;
+  return {
+    title: FOR_OPP.has(a.kind) ? `${a.label} for ${u.o.shortTitle}` : a.label,
+    cta: CTA[a.kind],
+    href: a.href,
+    reason: next.reason,
+    external: a.external,
+    ...(a.startApplication ? { startOppId: u.o.id, ...(a.kind === "draft-statement" ? { thenPath: "statement" as const } : {}) } : {}),
+  };
 }
 
 /* ---------- Matches ---------- */
 
 export interface Scored {
   o: Opportunity;
-  score: number;
+  match: MatchV2;
   region: "local" | "africa" | "global";
 }
 
-/** Open, non-warning, non-hidden opportunities sorted by match (warnings are never recommended). */
+/**
+ * Open, non-warning, non-hidden opportunities you could apply for, by Match v2 (src/lib/intel/match.ts):
+ * estimated matches first, then "can't tell yet"; not-eligible ones are left out. Warnings are never recommended.
+ */
 export function bestMatches(profile: Profile, personalise: boolean, hidden: string[]): Scored[] {
-  const mp = matchProfileOf(profile, personalise);
+  const ip = intelProfileOf(profile, personalise);
   return getOpportunities()
     .filter((o) => !isWarning(o) && !hidden.includes(o.id) && isOpen(o))
-    .map((o) => ({ o, score: matchScore(o, mp).score, region: regionFor(o, profile.country) }))
-    .sort((a, b) => b.score - a.score || daysLeft(a.o.deadline) - daysLeft(b.o.deadline));
+    .map((o) => ({ o, match: assessMatch(o, ip), region: regionFor(o, profile.country) }))
+    .filter((m) => m.match.eligibility.state !== "not-eligible")
+    .sort((a, b) => matchRank(b.match) - matchRank(a.match) || daysLeft(a.o.deadline) - daysLeft(b.o.deadline));
 }
 
 /** Similar open opportunities for "closed" and 404 pages, and Related. */

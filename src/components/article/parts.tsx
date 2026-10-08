@@ -1,10 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Check, CircleHelp, ExternalLink, Lightbulb, TriangleAlert, X } from "lucide-react";
+import { Check, ExternalLink, Lightbulb, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
-import type { MatchResult, Opportunity } from "@/data";
+import type { Opportunity } from "@/data";
 import { cn } from "@/lib/cn";
 import { useStore, type State } from "@/lib/store";
 import { requirementShort, type ArticleContent } from "./content";
@@ -105,41 +105,6 @@ function InsightLabel({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** "Why 94%" (n20): the match score is never a black box. Signed-in only. */
-export function WhyMatch({ match }: { match: MatchResult }) {
-  return (
-    <section id="why" aria-labelledby="why-h" className="scroll-mt-24 rounded-[22px] bg-surface p-[18px] shadow-1 lg:p-6">
-      <h2 id="why-h" className="text-[17px] font-[650] text-ink">
-        Why {match.score}% match
-      </h2>
-      <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-        {match.checks.map((ch) => (
-          <li key={ch.label} className="flex items-center gap-2.5 text-[15px] text-ink-2">
-            <span
-              aria-hidden
-              className={cn(
-                "grid size-[22px] shrink-0 place-items-center rounded-full",
-                ch.ok === true ? "bg-accent-soft text-accent-soft-ink" : ch.ok === false ? "bg-surface-3 text-ink-2" : "bg-info-soft text-info",
-              )}
-            >
-              {ch.ok === true ? <Check className="size-3.5" strokeWidth={3} /> : ch.ok === false ? <X className="size-3.5" strokeWidth={3} /> : <CircleHelp className="size-3.5" />}
-            </span>
-            <span>
-              {ch.label}
-              <span className="sr-only">{ch.ok === true ? " — you meet this" : ch.ok === false ? " — you don’t meet this" : " — add it to your profile"}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-3 text-[13px] leading-[18px] text-ink-3">
-        Based on the profile you typed. It’s a guide, not a decision.{" "}
-        <Link href="/app/me" className="font-semibold text-accent-soft-ink underline-offset-2 hover:underline">
-          Update profile
-        </Link>
-      </p>
-    </section>
-  );
-}
 
 /** ON THIS PAGE, with the section in view highlighted. */
 export function Toc({ items }: { items: Array<{ id: string; label: string }> }) {

@@ -1,7 +1,7 @@
 import { docLabel, type Requirement } from "@/data";
 import type { Application, CvDoc, LetterDraft, VaultDoc } from "@/lib/store";
 import { cvEvidence } from "./profile";
-import type { ReadinessItem, ReadinessResult } from "./types";
+import type { PrepKind, ReadinessItem, ReadinessResult } from "./types";
 
 /**
  * The ONE readiness function: what the student already has for an opportunity's official requirements.
@@ -20,9 +20,18 @@ export interface ReadinessInput {
 const SHORT: Record<string, string> = { recommendation: "Recommendation letter", statement: "Personal statement", waec: "WAEC result" };
 export const requirementLabel = (doc: string) => SHORT[doc] ?? docLabel(doc);
 
+const ACADEMIC = new Set(["transcript", "cgpa-slip", "waec", "jamb"]);
+/** The kind of preparation a requirement's document type is. */
+export function prepKind(doc: string): PrepKind {
+  if (doc === "statement" || doc === "recommendation" || doc === "cv") return doc;
+  if (doc === "english-test") return "language";
+  if (ACADEMIC.has(doc)) return "academic";
+  return "document";
+}
+
 function item(req: Requirement, input: ReadinessInput): ReadinessItem {
   const { app, vault, letters, cv } = input;
-  const base = { doc: req.doc, label: requirementLabel(req.doc), verify: req.status === "verify" };
+  const base = { doc: req.doc, label: requirementLabel(req.doc), kind: prepKind(req.doc), verify: req.status === "verify" };
   const checked = Boolean(app?.checklist[req.doc]);
 
   if (req.doc === "statement") {
@@ -60,7 +69,14 @@ export function assessReadiness(input: ReadinessInput): ReadinessResult {
   });
   const covered = items.filter((i) => i.status === "covered").length;
   const total = items.length;
+  const byKind: ReadinessResult["byKind"] = {};
+  for (const i of items) {
+    const k = (byKind[i.kind] ??= { covered: 0, total: 0 });
+    k.total++;
+    if (i.status === "covered") k.covered++;
+  }
   return {
+    byKind,
     pct: total ? Math.round((100 * covered) / total) : null,
     covered,
     total,

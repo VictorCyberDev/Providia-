@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/Button";
 import { OpportunityCard, OpportunityCardSkeleton } from "@/components/opportunity/OpportunityCard";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { LargeTitle } from "@/components/home/LargeTitle";
-import { matchProfileOf } from "@/components/home/derive";
+import { assessMatch, intelProfileOf, matchRank } from "@/lib/intel";
 import { useFirstLoad } from "@/components/home/useSessionOnce";
 import { useViewerCountry } from "@/components/web/useViewerCountry";
-import { countryName, getOpportunities, getOpportunity, isWarning, matchScore, type Opportunity } from "@/data";
+import { countryName, getOpportunities, getOpportunity, isWarning, type Opportunity } from "@/data";
 import { destinationsOf } from "@/data/global";
 import { cn } from "@/lib/cn";
 import { haptic } from "@/lib/haptics";
@@ -101,16 +101,16 @@ export function ExploreView() {
   };
 
   const scored = useMemo(() => {
-    const mp = matchProfileOf(profile, personalise);
+    const ip = intelProfileOf(profile, personalise);
     return getOpportunities()
       .filter((o) => !hidden.includes(o.id) && daysLeft(o.deadline) >= 0)
-      .map((o) => ({ o, score: matchScore(o, mp).score, region: regionOf(o, viewer) }));
+      .map((o) => ({ o, rank: matchRank(assessMatch(o, ip)), region: regionOf(o, viewer) }));
   }, [profile, personalise, hidden, viewer]);
 
   const destinations = useMemo(() => destinationsOf(scored.map((x) => x.o)), [scored]);
   const inScope = (f: Filters, r: RegionTab = region) => scored.filter((x) => (r === "all" || x.region === r) && matchesQuery(x.o, q) && passesFilters(x.o, f));
   const results = inScope(filters);
-  const sortByMatch = (a: (typeof results)[number], b: (typeof results)[number]) => b.score - a.score || daysLeft(a.o.deadline) - daysLeft(b.o.deadline);
+  const sortByMatch = (a: (typeof results)[number], b: (typeof results)[number]) => b.rank - a.rank || daysLeft(a.o.deadline) - daysLeft(b.o.deadline);
   const good = results.filter((x) => !isWarning(x.o)).sort(sortByMatch);
   const flagged = results.filter((x) => isWarning(x.o));
   const n = activeCount(filters);

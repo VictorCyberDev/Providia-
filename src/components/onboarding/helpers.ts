@@ -1,5 +1,6 @@
 "use client";
-import { getOpportunities, matchScore } from "@/data";
+import { getOpportunities } from "@/data";
+import { assessMatch, intelProfileOf } from "@/lib/intel";
 import type { PlanStep } from "@/data/matrix";
 import type { Profile } from "@/lib/store";
 
@@ -90,8 +91,12 @@ export function stepDone(step: OnbStep, p: Profile, hasDoc: (type: string) => bo
   }
 }
 
-/** Scholarships this profile already fits (never counting Warning listings). */
+/** Scholarships this profile already fits: Match v2 of at least 60%, eligible or likely (never counting Warning listings). */
 export function matchCount(p: Profile): number {
-  const mp = { country: p.country, level: p.level, course: p.course, fields: p.fields, cgpa: p.cgpa };
-  return getOpportunities().filter((o) => o.trust !== "warning" && matchScore(o, mp).score >= 60).length;
+  const ip = intelProfileOf(p, true);
+  return getOpportunities().filter((o) => {
+    if (o.trust === "warning") return false;
+    const m = assessMatch(o, ip);
+    return m.eligibility.state !== "not-eligible" && m.score !== null && m.score >= 60;
+  }).length;
 }

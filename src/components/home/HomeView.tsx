@@ -18,6 +18,9 @@ import { actions, useStore, type State } from "@/lib/store";
 import { LargeTitle } from "./LargeTitle";
 import { HomeSkeleton } from "./HomeSkeleton";
 import { useFirstLoad } from "./useSessionOnce";
+import { matchLabel } from "@/lib/intel";
+import { RadarCard } from "@/components/intel/RadarCard";
+import { useRadar } from "@/components/intel/useIntel";
 import { bestMatches, dayMonth, matchBlockers, nextBestAction, profileStrength, readiness, tzFor, upcomingDeadlines, type Scored } from "./derive";
 
 const selUser = (s: State) => s.user;
@@ -61,7 +64,8 @@ export function HomeView() {
   const strength = useMemo(() => profileStrength(profile, vault), [profile, vault]);
   const blockers = useMemo(() => matchBlockers(profile), [profile]);
   const upcoming = useMemo(() => upcomingDeadlines(saved, applications), [saved, applications]);
-  const nba = useMemo(() => nextBestAction({ profile, vault, applications, letters, saved }), [profile, vault, applications, letters, saved]);
+  const nba = useMemo(() => nextBestAction({ profile, vault, applications, letters, saved, cv, personalise }), [profile, vault, applications, letters, saved, cv, personalise]);
+  const radar = useRadar();
   const picks = useMemo(() => {
     const applied = new Set(applications.map((a) => a.oppId));
     return bestMatches(profile, personalise, hidden)
@@ -84,8 +88,9 @@ export function HomeView() {
     haptic("tap");
     if (nba.startOppId) {
       const id = actions.startApplication(nba.startOppId);
-      router.push(`/app/applications/${id}`);
-    } else router.push(nba.href);
+      router.push(nba.thenPath === "statement" ? `/app/applications/${id}/statement` : `/app/applications/${id}`);
+    } else if (nba.external) window.open(nba.href, "_blank", "noopener,noreferrer");
+    else router.push(nba.href);
   };
 
   return (
@@ -136,6 +141,7 @@ export function HomeView() {
                   <div className="min-w-0 flex-1">
                     <p className="text-[13px] text-ink-3">Next step</p>
                     <p className="mt-0.5 text-[16px] font-[600] leading-[22px] text-ink">{nba.title}</p>
+                    {nba.reason && <p className="mt-0.5 text-[14px] leading-5 text-ink-3">{nba.reason}</p>}
                   </div>
                   <Button size="md" onClick={runAction} iconRight={<ArrowRight aria-hidden className="size-4" />} className="shrink-0 max-sm:w-full">
                     {nba.cta}
@@ -157,7 +163,10 @@ export function HomeView() {
             )}
           </section>
 
-          {/* 2 · Picks */}
+          {/* 2 · Opportunity radar (src/lib/intel) */}
+          {!blockers.length && radar[0] && <RadarCard top={radar[0]} />}
+
+          {/* 3 · Picks */}
           {!blockers.length && (
             <section aria-labelledby="h-picks" {...enter(1)}>
               <div className="mb-3 flex items-baseline justify-between px-1">
@@ -246,8 +255,8 @@ function PickRow({ m, viewer, index }: { m: Scored; viewer: string; index: numbe
             {o.trust === "verified" && <span className="text-accent-soft-ink">Verified</span>}
           </span>
         </span>
-        <span className="tabular shrink-0 text-[15px] font-[650] text-accent-soft-ink" aria-label={`${m.score}% match`}>
-          {m.score}%
+        <span className={`tabular shrink-0 text-[15px] font-[650] ${m.match.score === null ? "text-ink-3" : "text-accent-soft-ink"}`} aria-label={matchLabel(m.match)}>
+          {m.match.score === null ? "–" : `${m.match.score}%`}
         </span>
         <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-3 transition-transform duration-200 group-hover:translate-x-0.5" />
       </Link>

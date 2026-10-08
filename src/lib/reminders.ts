@@ -2,7 +2,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { adminDb } from "@/lib/collector/db";
 import { SITE_URL } from "@/lib/config";
 import { sendEmail } from "@/lib/notify";
-import { getOpportunities, getOpportunity, matchScore, type Opportunity } from "@/data";
+import { getOpportunities, getOpportunity, type Opportunity } from "@/data";
+import { assessMatch, intelProfileOf } from "@/lib/intel";
 import type { State } from "@/lib/store";
 
 /**
@@ -114,11 +115,13 @@ function newMatches(p: Person, today: number) {
   const prof = p.state.profile;
   if (!prof) return [];
   const skip = new Set([...(p.state.saved ?? []), ...(p.state.hidden ?? []), ...(p.state.applications ?? []).map((a) => a.oppId)]);
-  const mp = { country: prof.country, level: prof.level, course: prof.course, fields: prof.fields ?? [], cgpa: prof.cgpa };
+  // Match v2 (src/lib/intel/match.ts), respecting "Personalise matches" exactly as the app does.
+  const ip = intelProfileOf({ ...prof, fields: prof.fields ?? [] }, p.state.consents?.personalise?.on === true);
   return getOpportunities()
     .filter((o) => o.trust !== "warning" && !skip.has(o.slug) && !p.sent.has(`digest:${o.slug}`) && dayNo(o.deadline) - today >= 5)
-    .map((o) => ({ o, score: matchScore(o, mp).score }))
-    .filter((m) => m.score >= 60)
+    .map((o) => ({ o, m: assessMatch(o, ip) }))
+    .filter(({ m }) => m.eligibility.state !== "not-eligible" && m.score !== null && m.score >= 60)
+    .map(({ o, m }) => ({ o, score: m.score as number }))
     .sort((a, b) => b.score - a.score)
     .slice(0, p.plus ? 8 : 3);
 }

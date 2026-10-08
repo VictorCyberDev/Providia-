@@ -1,6 +1,6 @@
 import { OPPORTUNITIES } from "./opportunities";
 import { COUNTRY_NAMES } from "./countries";
-import type { Level, Opportunity } from "./types";
+import type { Opportunity } from "./types";
 
 export type { Opportunity, Article, Requirement, Trust, ScamSignalId, Level, Field, Funding } from "./types";
 export { SCAM_SIGNALS, SCAM_SIGNAL_ORDER, SCAM_PATTERNS, checkText } from "./scam-signals";
@@ -43,57 +43,6 @@ export function regionFor(o: Opportunity, viewerCountry: string): "local" | "afr
   if (isLocalTo(o, viewerCountry)) return "local";
   if (AFRICA.has(viewerCountry) && o.continent === "africa") return "africa";
   return "global";
-}
-
-export interface MatchProfile {
-  country: string;
-  level: Level | "";
-  course: string;
-  fields: string[];
-  cgpa: { value: number; scale: number } | null;
-}
-
-export interface MatchResult {
-  score: number;
-  checks: Array<{ label: string; ok: boolean | null }>; // null = unknown / add to profile
-}
-
-/**
- * Transparent match score (Opportunities board: "Why 94%" — level ✓, course ✓, CGPA ✓, country ✓).
- * Warning listings never get a positive recommendation.
- */
-export function matchScore(o: Opportunity, p: MatchProfile): MatchResult {
-  const checks: MatchResult["checks"] = [];
-  const levelOk = p.level ? o.levels.includes(p.level) : null;
-  checks.push({ label: p.level ? `Level: ${p.level}` : "Level: add to profile", ok: levelOk });
-  const fieldOk = o.fields.includes("any") || (p.fields.length ? p.fields.some((f) => o.fields.includes(f as never)) : null);
-  checks.push({ label: `Course: ${o.fields.includes("any") ? "any field" : o.fields.join(", ")}`, ok: fieldOk });
-  let cgpaOk: boolean | null = null;
-  if (o.minCgpa) {
-    if (p.cgpa && p.cgpa.scale === o.minCgpa.scale) cgpaOk = p.cgpa.value >= o.minCgpa.value;
-    checks.push({
-      label: p.cgpa ? `CGPA ${p.cgpa.value.toFixed(2)} ${cgpaOk === false ? "<" : "≥"} ${o.minCgpa.value}` : `CGPA ≥ ${o.minCgpa.value} / ${o.minCgpa.scale}.0`,
-      ok: cgpaOk,
-    });
-  }
-  const countryOk = o.eligibility.countries === "any" ? true : p.country ? o.eligibility.countries.includes(p.country) : null;
-  checks.push({ label: o.eligibility.countries === "any" ? "Country: open to all" : `Country: ${o.eligibility.countries.join(", ")}`, ok: countryOk });
-
-  const weights = [30, 25, 20, 25];
-  let score = 30;
-  [levelOk, fieldOk, cgpaOk, countryOk].forEach((ok, i) => {
-    if (ok === true) score += (weights[i] ?? 0) * 0.7;
-    else if (ok === null) score += (weights[i] ?? 0) * 0.35;
-    else score -= (weights[i] ?? 0) * 0.6;
-  });
-  // Small, explainable differentiators so equally eligible awards don't all read the same.
-  if (o.fields.includes("any") && fieldOk) score -= 4; // general awards fit less specifically
-  if (o.trust === "unverified") score -= 6;
-  if (o.funding === "partial" || o.funding === "travel") score -= 3;
-  if (o.minCgpa && p.cgpa && p.cgpa.scale === o.minCgpa.scale && cgpaOk) score += Math.min(3, (p.cgpa.value - o.minCgpa.value) * 3);
-  score -= o.requirements.filter((r) => r.status === "verify").length;
-  if (o.trust === "warning") score = Math.min(score, 40);
-  return { score: Math.max(5, Math.min(96, Math.round(score))), checks };
 }
 
 export function countryName(code: string): string {

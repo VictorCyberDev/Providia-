@@ -11,7 +11,6 @@ import { countrySlug } from "@/components/web/countries";
 import { OpportunityCard } from "@/components/opportunity/OpportunityCard";
 import { DeadlineChip, daysLeft } from "@/components/opportunity/DeadlineChip";
 import { TrustBadge } from "@/components/opportunity/TrustBadge";
-import { useMatch } from "@/components/opportunity/useMatch";
 import { dayMonth, similarOpen } from "@/components/home/derive";
 import { ReportSheet } from "@/components/scam/ReportSheet";
 import { WarningListing } from "@/components/scam/WarningListing";
@@ -22,7 +21,10 @@ import { actions, useHydrated, useStore, type State } from "@/lib/store";
 import { useMedia } from "@/lib/useMedia";
 import { ArticleTopBar } from "./ArticleTopBar";
 import { articleContent, placeOf } from "./content";
-import { Insight, LeaveSheet, Toc, WhyMatch } from "./parts";
+import { Insight, LeaveSheet, Toc } from "./parts";
+import { WhyPanel } from "@/components/intel/WhyPanel";
+import { useOpportunityIntel } from "@/components/intel/useIntel";
+import { matchLabel } from "@/lib/intel";
 import { shareLink, useSave } from "./useSave";
 import { CurrencySwitch, MoneyText } from "@/components/ui/Money";
 
@@ -54,7 +56,8 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
   const signedIn = hydrated && Boolean(user);
   const calm = useCalmMotion();
   const phone = useMedia("(max-width: 1023px)", true);
-  const match = useMatch(o);
+  const intel = useOpportunityIntel(o);
+  const match = intel.match;
   const { saved, toggle } = useSave(o.slug);
   const c = useMemo(() => articleContent(o), [o]);
   const days = daysLeft(o.deadline);
@@ -218,7 +221,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
           </div>
 
           <Insight o={o} c={c} signedIn={signedIn} />
-          {signedIn && <WhyMatch match={match} />}
+          {signedIn && <WhyPanel intel={intel} />}
 
           <Section id="who" title="Who it’s for">
             <ul className="flex list-disc flex-col gap-2.5 pl-6 marker:text-ink-3">
@@ -358,7 +361,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
                   <span className="text-[14px] leading-5 text-ink-3">Track documents, draft your statement with AI, and get reminders.</span>
                   {signedIn && (
                     <a href="#why" className="text-[13px] font-[650] text-accent-soft-ink hover:underline">
-                      {match.score}% match · why?
+                      {matchLabel(match)} · why?
                     </a>
                   )}
                   <Button block onClick={start}>
@@ -388,8 +391,8 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
             <DeadlineChip deadline={o.deadline} />
           </motion.span>
           {signedIn && !closed && (
-            <a href="#why" className="tabular text-[13px] font-[650] text-accent-soft-ink" aria-label={`${match.score}% match. Why?`}>
-              {match.score}% match
+            <a href="#why" className="tabular text-[13px] font-[650] text-accent-soft-ink" aria-label={`${matchLabel(match)}. Why?`}>
+              {matchLabel(match)}
             </a>
           )}
         </div>

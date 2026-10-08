@@ -39,3 +39,28 @@ export const FRESH_DAYS = 21;
 
 /** Typical lead time referees need (used to bring reference requests forward). */
 export const REFEREE_LEAD_DAYS = 7;
+
+/**
+ * Match confidence, from the share of applicable weight that is known (coverage) and the eligibility confidence:
+ *  high   = coverage ≥ 0.85 and eligibility confidence is high (every core rule known);
+ *  medium = coverage ≥ MIN_COVERAGE;
+ *  low    = otherwise (the score is then null, "Can't tell yet").
+ */
+export const MATCH_CONFIDENCE = { high: 0.85 } as const;
+
+/** Lifecycle "closing soon" window, in days. */
+export const CLOSING_SOON_DAYS = 14;
+
+/**
+ * Usual lead time (days) for each kind of preparation. The next best action starts the slowest unfinished item first,
+ * and marks it urgent when fewer days are left than its lead time. Referees need the longest (REFEREE_LEAD_DAYS);
+ * a statement takes a few sittings; documents are usually on hand but may need requesting (transcripts).
+ */
+export const LEAD_DAYS = {
+  recommendation: REFEREE_LEAD_DAYS,
+  statement: 4,
+  academic: 3,
+  language: 3,
+  document: 2,
+  cv: 1,
+} as const;
