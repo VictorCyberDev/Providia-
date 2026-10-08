@@ -3,6 +3,7 @@
  * Pure functions: safe on the server and the client.
  */
 import { countryName, getOpportunities } from "@/data";
+import { daysLeft } from "@/components/opportunity/DeadlineChip";
 
 /** Countries shown as "Browse by country" chips (LandingDesktop board order). */
 export const BROWSE_COUNTRIES = ["NG", "GH", "KE", "ZA", "IN", "GB", "US", "CA", "DE", "AU", "CN"] as const;
@@ -27,6 +28,27 @@ export function hubCountries(): string[] {
     if (Array.isArray(o.eligibility.countries)) o.eligibility.countries.forEach((c) => set.add(c));
   }
   return [...set];
+}
+
+/**
+ * What a country hub would list: awards held in the country or reserved for its applicants ("own"), and open
+ * awards that merely include it among many eligible countries or are open to everyone ("shared").
+ */
+export function hubListings(code: string) {
+  const open = getOpportunities().filter((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0);
+  const own = open.filter((o) => o.country === code || (Array.isArray(o.eligibility.countries) && o.eligibility.countries.length <= 3 && o.eligibility.countries.includes(code)));
+  const ownIds = new Set(own.map((o) => o.id));
+  const shared = open.filter((o) => !ownIds.has(o.id) && (o.eligibility.countries === "any" || o.eligibility.countries.includes(code)));
+  return { own, shared };
+}
+
+/**
+ * Only hubs with their own content are offered to search engines: at least one award of their own and three
+ * open in total. Others stay useful to visitors but are noindex, so Google doesn't see dozens of near-identical pages.
+ */
+export function hubIndexable(code: string): boolean {
+  const { own, shared } = hubListings(code);
+  return own.length >= 1 && own.length + shared.length >= 3;
 }
 
 export function codeFromSlug(slug: string): string | null {

@@ -257,6 +257,33 @@ test.describe("prep tools", () => {
       .toBe(2);
   });
 
+  test("voice: words are kept even when the phone never marks speech as final", async ({ page }) => {
+    await page.addInitScript(() => {
+      class FakeRec {
+        lang = "";
+        continuous = false;
+        interimResults = false;
+        onresult: ((e: unknown) => void) | null = null;
+        onerror: ((e: unknown) => void) | null = null;
+        onend: (() => void) | null = null;
+        start() {
+          // Interim-only result (as Android/iOS often send), then the session ends on its own.
+          setTimeout(() => this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: "I led twelve volunteers" }], { isFinal: false })] }), 50);
+          setTimeout(() => this.onend?.(), 150);
+        }
+        stop() {
+          this.onend?.();
+        }
+      }
+      Object.assign(window, { SpeechRecognition: FakeRec, webkitSpeechRecognition: FakeRec });
+    });
+    await seed(page, "chidera");
+    await page.goto("/app/tools/cv");
+    await page.getByRole("button", { name: "Add a role" }).click();
+    await page.getByRole("button", { name: "Speak your notes" }).click();
+    await expect(page.getByLabel("What you did (rough notes)")).toHaveValue(/I led twelve volunteers/);
+  });
+
   test("interview practice is reachable from Applications", async ({ page }) => {
     await seed(page, "chidera");
     await page.goto("/app/applications");

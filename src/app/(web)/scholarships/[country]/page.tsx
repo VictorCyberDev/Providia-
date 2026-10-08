@@ -3,10 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ClipboardList } from "lucide-react";
 import { HubList } from "@/components/web/HubList";
-import { codeFromSlug, countryInName, countrySlug, demonym, hubCountries } from "@/components/web/countries";
-import { countryName, getOpportunities } from "@/data";
+import { codeFromSlug, countryInName, countrySlug, demonym, hubCountries, hubIndexable, hubListings } from "@/components/web/countries";
+import { countryName } from "@/data";
 import { USUALLY_NEED } from "@/data/matrix";
-import { daysLeft } from "@/components/opportunity/DeadlineChip";
 
 export function generateStaticParams() {
   return hubCountries().map((c) => ({ country: countrySlug(c) }));
@@ -17,9 +16,10 @@ export async function generateMetadata({ params }: { params: Promise<{ country: 
   const code = codeFromSlug(country);
   if (!code) return { title: "Scholarships" };
   return {
-    title: `Scholarships in ${countryInName(code)}`,
-    description: `Open scholarships in ${countryInName(code)}, checked against official sources, and what ${demonym(code)} applicants usually need.`,
+    title: `Scholarships in ${countryInName(code)} and for ${demonym(code)} Students`,
+    description: `Open scholarships in ${countryInName(code)} and awards that accept ${demonym(code)} applicants, checked against official sources, plus what applicants usually need.`,
     alternates: { canonical: `/scholarships/${country}` },
+    ...(hubIndexable(code) ? {} : { robots: { index: false, follow: true } }),
   };
 }
 
@@ -30,10 +30,11 @@ export default async function CountryHub({ params }: { params: Promise<{ country
   if (!code) notFound();
 
   // Warning listings are excluded from hubs entirely (no ads can sit next to them).
-  const listings = getOpportunities()
-    .filter((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0)
-    .filter((o) => o.country === code || (Array.isArray(o.eligibility.countries) && o.eligibility.countries.includes(code)))
-    .sort((a, b) => Number(a.country !== code) - Number(b.country !== code) || a.deadline.localeCompare(b.deadline));
+  const { own, shared } = hubListings(code);
+  const listings = [
+    ...own.sort((a, b) => Number(a.country !== code) - Number(b.country !== code) || a.deadline.localeCompare(b.deadline)),
+    ...shared.sort((a, b) => a.deadline.localeCompare(b.deadline)).slice(0, 40),
+  ];
   const need = USUALLY_NEED[code];
   const name = countryName(code);
 

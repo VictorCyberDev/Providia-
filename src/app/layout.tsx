@@ -24,7 +24,6 @@ export const metadata: Metadata = {
     ...(process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION ? { other: { "msvalidate.01": process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION } } : {}),
   },
   applicationName: "Providia",
-  robots: { index: true, follow: true },
   appleWebApp: { capable: true, title: "Providia", statusBarStyle: "default" },
   formatDetection: { telephone: false },
   icons: {

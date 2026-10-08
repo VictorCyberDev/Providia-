@@ -120,11 +120,16 @@ test.describe("platform", () => {
     const robots = await (await request.get("/robots.txt")).text();
     expect(robots).toMatch(/User-Agent:\s*\*/i);
     expect(robots).toMatch(/Allow:\s*\/\s*$/im);
-    expect(robots).toMatch(/Disallow:\s*\/app/im);
+    // The app sends noindex instead of being blocked, so Google can see the noindex.
+    expect(robots).not.toMatch(/Disallow:\s*\/app/im);
+    expect(robots).toMatch(/Disallow:\s*\/api\//im);
     expect(robots).toMatch(/Sitemap:/i);
     await page.goto("/");
-    const content = (await page.locator('meta[name="robots"]').first().getAttribute("content")) ?? "";
+    const content = await page.locator('meta[name="robots"]').evaluateAll((els) => els.map((e) => e.getAttribute("content")).join(" "));
     expect(content).not.toMatch(/noindex/);
+    const sitemap = await (await request.get("/sitemap.xml")).text();
+    expect(sitemap).toContain("/scholarships/nigeria");
+    expect(sitemap).not.toMatch(/\/scholarships\/(eritrea|comoros|somalia)</);
     for (const path of ["/", "/scholarships", "/guides", "/scholarships/for/nigerian-students"]) {
       expect((await request.get(path)).headers()["x-robots-tag"] ?? "", `${path} must be indexable`).not.toMatch(/noindex/);
     }
