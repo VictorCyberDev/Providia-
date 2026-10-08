@@ -46,8 +46,8 @@ export const POLICIES: Policy[] = [
     title: "Privacy Policy",
     nav: "Privacy Policy",
     description: "What Providia collects, why, where it’s stored, who sees it and how to delete it.",
-    version: "1.0",
-    updated: EFFECTIVE,
+    version: "1.1",
+    updated: "2026-10-08",
     summary: [
       { icon: "lock", title: "Your documents are private", body: "Only you see them. They’re encrypted and never shared unless you choose to." },
       { icon: "ban", title: "We don’t sell your data", body: "Ever. Ads appear only on public articles, never inside your account." },
@@ -71,6 +71,7 @@ export const POLICIES: Policy[] = [
           "Profile data you give us: country, level of study, course, institution, year, results such as CGPA or exam scores, interests and goals. You choose what to fill in.",
           "Documents you upload to your Vault, such as transcripts, certificates or ID, and the drafts you write: personal statements, letters and answers to guided questions.",
           "Referral data: the referral link you signed up with, and the people who sign up with yours.",
+          "Free-trial check: when you start the free Plus trial, we keep a coded version of your network address (made with a secret key so the address can’t be read back from it; never the address itself), so the same network can’t claim the trial again and again. We delete it after 12 months (legitimate interests: preventing abuse of the free trial).",
           "Payment data: when you buy Providia Plus, our payment provider handles your card or bank details. We receive only the payment status, amount, date and the last four digits of a card.",
           "Usage and device data: the pages and features you use, your device type and browser, and your approximate country, which we work out from your network so we can show local scholarships. We don’t store your IP address for this.",
           "Anonymous visit counts: to see how many people visit, which pages and features are used, for how long and where visitors come from, we count visits without cookies or anything stored on your device. Each visit gets a code made from a key that changes every day, so a visit can’t be linked to you or to your visits on other days, and your IP address is never stored. We use these totals to improve Providia and plan our marketing (legitimate interests).",
@@ -125,7 +126,7 @@ export const POLICIES: Policy[] = [
         title: "How long we keep it",
         structure: P(
           "Account, profile, applications, drafts and documents: while your account is open. When you delete your account we keep it for a 30-day grace period so you can change your mind, then erase it.",
-          "Payment records: 6 years, because tax law requires it. Consent records: as long as needed to show what you agreed to. Security logs: up to 12 months.",
+          "Payment records: 6 years, because tax law requires it. Consent records: as long as needed to show what you agreed to. Security logs and free-trial network codes: up to 12 months.",
         ),
       },
       {
@@ -153,7 +154,7 @@ export const POLICIES: Policy[] = [
         ),
       },
     ],
-    versions: [FIRST()],
+    versions: [{ v: "1.1", date: "2026-10-08", summary: "Free-trial network check", changes: [{ kind: "added", text: "We keep a coded version of your network address when you start the free trial, so it can’t be claimed repeatedly. Deleted after 12 months." }] }, FIRST()],
   },
   {
     slug: "cookies",
@@ -207,8 +208,8 @@ export const POLICIES: Policy[] = [
     title: "Terms of Service",
     nav: "Terms of Service",
     description: "The agreement between you and Providia.",
-    version: "1.0",
-    updated: EFFECTIVE,
+    version: "1.1",
+    updated: "2026-10-08",
     summary: [
       { icon: "ban", title: "We never charge to apply", body: "Providia never asks for application fees or bank details for a scholarship." },
       { icon: "alert", title: "No guaranteed awards", body: "Scholarship providers decide. We help you find and prepare." },
@@ -251,6 +252,7 @@ export const POLICIES: Policy[] = [
         structure: P(
           `Providia is free to use. Providia Plus costs ${PRICE} in Nigeria, billed in naira through ${PROVIDERS.payments.who}. It renews automatically each month until you cancel. Prices include VAT where it applies.`,
           "You can cancel at any time in Me › Plan. You keep Plus until the end of the period you’ve paid for. Refunds follow our Refund & Cancellation Policy.",
+          "Free trial: you can try Plus free for 7 days, once per account and once per network (internet connection) in any 12 months. Creating extra accounts to get more trials isn’t allowed.",
         ),
       },
       {
@@ -286,7 +288,7 @@ export const POLICIES: Policy[] = [
         structure: `These terms are governed by the laws of the Federal Republic of Nigeria. If there’s a problem, contact us first (${contactLine("legal")}) and we’ll try to resolve it. If we can’t, the courts of Nigeria have jurisdiction, without removing any right you have to bring a claim where you live.`,
       },
     ],
-    versions: [FIRST()],
+    versions: [{ v: "1.1", date: "2026-10-08", summary: "Referral reward is now 3 months", changes: [{ kind: "changed", text: "Reaching the referral goal now gives 3 months of Plus (was 12)." }, { kind: "added", text: "The free 7-day trial is once per account and once per network in any 12 months." }] }, FIRST()],
   },
   {
     slug: "disclaimer",
@@ -402,8 +404,8 @@ export const POLICIES: Policy[] = [
     title: "Refund & Cancellation Policy",
     nav: "Refund & Cancellation",
     description: "How to cancel Providia Plus and when you can get a refund.",
-    version: "1.0",
-    updated: EFFECTIVE,
+    version: "1.1",
+    updated: "2026-10-08",
     summary: [
       { icon: "refresh", title: "Cancel anytime", body: "In Me › Plan. The reason is optional." },
       { icon: "file", title: "You keep Plus until the end", body: "Of the period you paid for. Nothing is deleted." },
@@ -417,7 +419,7 @@ export const POLICIES: Policy[] = [
       { id: "changes", title: "Price changes", structure: "We’ll tell you at least 30 days before a price change affects your subscription. You can cancel before it takes effect." },
       { id: "referral", title: "Plus earned through referrals", structure: `Plus earned through the referral programme is free, lasts ${PLUS.referralRewardMonths} months and has no cash value, so there’s nothing to refund. If you’re already paying, the free months are added after your paid period.` },
     ],
-    versions: [FIRST()],
+    versions: [{ v: "1.1", date: "2026-10-08", summary: "Referral reward is now 3 months", changes: [{ kind: "changed", text: "Plus earned through referrals now lasts 3 months (was 12)." }] }, FIRST()],
   },
   {
     slug: "acceptable-use",

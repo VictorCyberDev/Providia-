@@ -1,6 +1,6 @@
 "use client";
 import { getState, setState, subscribeStore, type State } from "@/lib/store";
-import { supabase } from "@/lib/supabase/client";
+import { authHeader, supabase } from "@/lib/supabase/client";
 
 /**
  * Keeps each signed-in person's data in Supabase (table user_state, one private row per user), so it
@@ -64,12 +64,12 @@ export async function refreshPlan() {
 }
 
 /** Starts the one-time 7-day Plus trial (the server checks it hasn't been used). */
+/** Start the one-time 7-day trial. The server checks the account and the network (/api/plus/trial). */
 export async function startPlusTrial(): Promise<{ ok: boolean; reason?: string }> {
   const sb = supabase();
   if (!sb || !session) return { ok: false, reason: "signed-out" };
-  const { data, error } = await sb.rpc("start_plus_trial");
-  if (error || !data) return { ok: false, reason: "error" };
-  const r = data as { ok: boolean; reason?: string };
+  const res = await fetch("/api/plus/trial", { method: "POST", headers: await authHeader(), cache: "no-store" }).catch(() => null);
+  const r = ((await res?.json().catch(() => null)) as { ok: boolean; reason?: string } | null) ?? { ok: false, reason: "error" };
   if (r.ok) await refreshPlan();
   return r;
 }

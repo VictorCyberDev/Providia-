@@ -11,6 +11,12 @@ const selAvailable = (s: State) => s.plan.tier === "free" && s.plan.trialUsed ==
 const selSaved = (s: State) => s.saved.length + s.applications.length;
 const DISMISS = "pv:trial-card-dismissed";
 
+const TRIAL_REFUSED: Record<string, string> = {
+  used: "You’ve already used your free trial.",
+  "already-plus": "You already have Plus.",
+  "network-used": "A free trial has already been used on this network. You can still get Plus from the Plan page.",
+};
+
 /** True when this account can still start the one-time 7-day Plus trial (the server has confirmed it). */
 export const useTrialAvailable = () => useStore(selAvailable);
 
@@ -21,7 +27,7 @@ export function useStartTrial() {
     track("trial_start");
     const r = await startPlusTrial();
     setBusy(false);
-    toast(r.ok ? "Plus is on for 7 days. Everything is unlimited, enjoy." : r.reason === "used" ? "You’ve already used your free trial." : "Couldn’t start the trial. Try again.", r.ok ? undefined : { tone: "error" });
+    toast(r.ok ? "Plus is on for 7 days. Everything is unlimited, enjoy." : (TRIAL_REFUSED[r.reason ?? ""] ?? "Couldn’t start the trial. Try again."), r.ok ? undefined : { tone: "error" });
     return r.ok;
   };
   return { busy, start };

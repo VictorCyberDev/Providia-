@@ -37,7 +37,7 @@ export const PLUS = {
   priceNgn: 5500,
   label: "₦5,500",
   period: "month",
-  referralRewardMonths: 12,
+  referralRewardMonths: 3,
 };
 
 export const formatNgn = (n: number) => `₦${n.toLocaleString("en-NG")}`;
