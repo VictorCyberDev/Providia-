@@ -29,7 +29,7 @@ function Row({ tone, text, source }: { tone: "ok" | "warn" | "unknown"; text: st
         {tone === "ok" ? <Check className="size-3.5" strokeWidth={3} /> : tone === "warn" ? <TriangleAlert className="size-3.5" /> : <CircleHelp className="size-3.5" />}
       </span>
       <span>
-        {text}
+        <span>{text}</span>
         {source && <span className="sr-only"> ({SOURCE[source]})</span>}
       </span>
     </li>
