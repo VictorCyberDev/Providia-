@@ -57,8 +57,8 @@ Publication and verification are independent concepts. Publishing never grants s
 A cycle may become **strictly verified** only when:
 
 1. it is in editorial review or re-verification;
-2. the verifier supplies the explicit consequential fact set for that cycle;
-3. every required consequential fact has `supported` evidence;
+2. the database-derived minimum consequential fact set is included in the requested verification set;
+3. every requested required fact has `supported` evidence;
 4. that evidence has been editorially reviewed and marked `verified`;
 5. the supporting source is active Tier 1 or Tier 2;
 6. the evidence references an immutable, available source snapshot;
@@ -66,7 +66,9 @@ A cycle may become **strictly verified** only when:
 8. no unresolved/conflicting/withdrawn current evidence exists for a required fact;
 9. the verification transition is recorded as an append-only editorial event.
 
-Verification cannot be purchased, sponsored, inferred from publication, inferred from freshness alone, inferred merely from the existence of an official URL, or restored by reusing pre-change evidence.
+The minimum database-derived fact set always includes `status`, `deadline`, `funding`, `eligibility`, `requirements`, and `official_url`. It additionally includes `opens_on` and `application_url` when those values are populated on the cycle projection. A caller may require more facts, but may not remove this minimum.
+
+Verification cannot be purchased, sponsored, inferred from publication, inferred from freshness alone, inferred merely from the existence of an official URL, restored by reusing pre-change evidence, or granted by supplying an artificially small verification fact list.
 
 **Compatibility rule:** M3 does not silently reinterpret the existing UI `trust: "verified"` heuristic as strict M3 verification. Public badge migration requires an explicit later product/backfill gate.
 
@@ -84,9 +86,7 @@ M3 treats these as consequential by default:
 - application URL;
 - official source URL.
 
-Provider, programme kind, host country, levels, fields and destinations may also carry evidence, but the strict verifier receives the required fact set explicitly because not every opportunity has every field.
-
-Unknown remains unknown. Missing evidence is not converted into a negative or positive claim.
+Provider, programme kind, host country, levels, fields and destinations may also carry evidence. Unknown remains unknown. Missing evidence is not converted into a negative or positive claim.
 
 ## Persisted evidence model
 
@@ -201,11 +201,12 @@ M3 must not change or weaken:
 6. Apply `0027_m3_preserve_verification_projection.sql`.
 7. Apply `0028_m3_reverification_freshness.sql`.
 8. Apply `0029_m3_mutation_and_scope_gates.sql`.
-9. Verify tables, RLS, grants, append-only guards, helper privileges/search paths, non-verified initialization, cross-reference/scope integrity, strict verification, server-derived materiality, freshness and collector/M3 projection ownership.
-10. Backfill sources/snapshots/facts only through an independently reviewed backfill plan; **do not mark legacy `Verified` records strictly verified by default**.
-11. Run Supabase security/performance advisers and classify the M3 delta.
-12. Verify M2 graph parity and public SEO compatibility.
-13. Merge/deploy only after explicit authorization.
+9. Apply `0030_m3_minimum_verification_fact_gate.sql`.
+10. Verify tables, RLS, grants, append-only guards, helper privileges/search paths, non-verified initialization, cross-reference/scope integrity, strict verification, minimum fact completeness, server-derived materiality, freshness and collector/M3 projection ownership.
+11. Backfill sources/snapshots/facts only through an independently reviewed backfill plan; **do not mark legacy `Verified` records strictly verified by default**.
+12. Run Supabase security/performance advisers and classify the M3 delta.
+13. Verify M2 graph parity and public SEO compatibility.
+14. Merge/deploy only after explicit authorization.
 
 ## M3 closure gate
 
@@ -220,6 +221,7 @@ Before production authorization, require:
 - pre-change/unavailable snapshot cannot satisfy re-verification test;
 - direct strict-state/material-change bypasses blocked;
 - provenance scope integrity enforced;
+- under-specified verification fact sets rejected;
 - SQL privilege/RLS/search-path review;
 - migration dry-run on an isolated database or equivalent reviewed schema validation;
 - typecheck, lint, build and Playwright green;
