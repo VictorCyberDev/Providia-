@@ -147,7 +147,8 @@ The M2 collector refresh path predates strict M3 verification and rewrites `oppo
 - `reverify_required` remains `needs_review / review_required`;
 - `source_unavailable`, `invalid` and `scam` remain protected exception states;
 - direct attempts to set `verification_state = verified` without a strict M3 projection fail closed;
-- leaving strict serving states clears the current `strict_verified` flag so CLOSED/ARCHIVED/etc. cannot violate the projection invariant.
+- leaving `VERIFIED/PUBLISHED/MONITORED` for `CLOSED/WITHDRAWN` clears both `strict_verified` and the M2 `verification_state` projection;
+- recovering from `SOURCE_UNAVAILABLE` resets the M2 verification projection to fail-closed `unverified` until editorial review completes.
 
 The collector remains the publication source of truth in M3; it cannot become the authority that grants or revokes strict M3 verification.
 
@@ -202,11 +203,12 @@ M3 must not change or weaken:
 7. Apply `0028_m3_reverification_freshness.sql`.
 8. Apply `0029_m3_mutation_and_scope_gates.sql`.
 9. Apply `0030_m3_minimum_verification_fact_gate.sql`.
-10. Verify tables, RLS, grants, append-only guards, helper privileges/search paths, non-verified initialization, cross-reference/scope integrity, strict verification, minimum fact completeness, server-derived materiality, freshness and collector/M3 projection ownership.
-11. Backfill sources/snapshots/facts only through an independently reviewed backfill plan; **do not mark legacy `Verified` records strictly verified by default**.
-12. Run Supabase security/performance advisers and classify the M3 delta.
-13. Verify M2 graph parity and public SEO compatibility.
-14. Merge/deploy only after explicit authorization.
+10. Apply `0031_m3_projection_exit_consistency.sql`.
+11. Verify tables, RLS, grants, append-only guards, helper privileges/search paths, non-verified initialization, cross-reference/scope integrity, strict verification, minimum fact completeness, server-derived materiality, freshness and collector/M3 projection ownership.
+12. Backfill sources/snapshots/facts only through an independently reviewed backfill plan; **do not mark legacy `Verified` records strictly verified by default**.
+13. Run Supabase security/performance advisers and classify the M3 delta.
+14. Verify M2 graph parity and public SEO compatibility.
+15. Merge/deploy only after explicit authorization.
 
 ## M3 closure gate
 
@@ -222,6 +224,7 @@ Before production authorization, require:
 - direct strict-state/material-change bypasses blocked;
 - provenance scope integrity enforced;
 - under-specified verification fact sets rejected;
+- stale M2 verification projection cleared when strict verification exits;
 - SQL privilege/RLS/search-path review;
 - migration dry-run on an isolated database or equivalent reviewed schema validation;
 - typecheck, lint, build and Playwright green;
