@@ -180,11 +180,12 @@ M3 must not change or weaken:
 3. Apply `0024_m3_editorial_provenance_core.sql`.
 4. Verify new tables, RLS, grants and append-only guards.
 5. Apply `0025_m3_change_intelligence.sql`.
-6. Verify helper privileges/search paths and deterministic transition/change behaviour.
-7. Backfill sources/snapshots/facts only through an independently reviewed backfill plan; **do not mark legacy `Verified` records strictly verified by default**.
-8. Run Supabase security/performance advisers and classify the M3 delta.
-9. Verify M2 graph parity and public SEO compatibility.
-10. Merge/deploy only after explicit authorization.
+6. Apply `0026_m3_provenance_integrity_hardening.sql` immediately after `0025`.
+7. Verify helper privileges/search paths, non-verified cycle initialization, cross-reference integrity, strict verification and server-derived materiality.
+8. Backfill sources/snapshots/facts only through an independently reviewed backfill plan; **do not mark legacy `Verified` records strictly verified by default**.
+9. Run Supabase security/performance advisers and classify the M3 delta.
+10. Verify M2 graph parity and public SEO compatibility.
+11. Merge/deploy only after explicit authorization.
 
 ## M3 closure gate
 
