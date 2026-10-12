@@ -103,7 +103,7 @@ export function InsightsAdmin() {
             )}
           </Panel>
 
-          <Panel id="funnel" title="Sign-up and activation funnel" meta={f.sessions > 0 ? `Measured browser sessions and accounts created over the same window${measurementLabel ? `, from ${measurementLabel}` : ""}. Plus is the current total.` : "Session conversion measurement begins with the M1 analytics contract. Account activation remains available below."}>
+          <Panel id="funnel" title="Sign-up and activation funnel" meta={f.sessions > 0 ? `Measured sessions and accounts created over the same window${measurementLabel ? `, from ${measurementLabel}` : ""}.` : "Session conversion measurement begins with the M1 analytics contract. Account activation remains available below."}>
             <BarList
               label="Funnel"
               max={Math.max(1, f.sessions, f.signups)}
@@ -112,7 +112,6 @@ export function InsightsAdmin() {
                 { label: `Finished setup (${pct(f.onboarded, f.signups)})`, value: f.onboarded },
                 { label: `Saved a scholarship (${pct(f.saved, f.signups)})`, value: f.saved },
                 { label: `Started an application (${pct(f.applied, f.signups)})`, value: f.applied },
-                { label: "Plus members", value: f.plus },
               ]}
             />
             {r.sessionCoveragePct !== undefined && <p className="mt-3 text-[12px] text-ink-3">Session-id coverage in this report: {r.sessionCoveragePct}%. Historical pre-M1 rows are intentionally excluded from session conversion.</p>}
