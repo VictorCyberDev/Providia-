@@ -70,11 +70,12 @@ A cycle may become **strictly verified** only when:
 8. no unresolved/conflicting/withdrawn current evidence exists for a required fact;
 9. an editorial actor reference is present;
 10. the exact evidence IDs used are recorded in the append-only verification event;
-11. the verified fact set is persisted on the current editorial projection for later source-health invalidation.
+11. the verified fact set is persisted on the current editorial projection for later source-health invalidation;
+12. if evidence actually used to grant verification is later corrected, or new non-rejected conflicting/withdrawn/unresolved evidence appears for a verified fact, strict verification is immediately revoked and the cycle returns to `reverify_required`.
 
 The minimum database-derived fact set always includes `status`, `deadline`, `funding`, `eligibility`, `requirements`, and `official_url`. It additionally includes `opens_on` and `application_url` when populated, plus any consequential fact already present as current evidence, including `language_requirements`. A caller may require more facts, but may not weaken this minimum.
 
-Verification cannot be purchased, sponsored, inferred from publication, inferred from freshness alone, inferred merely from the existence of an official URL, restored by reusing pre-change evidence, granted without reviewer identity, or granted by supplying an artificially small verification fact list.
+Verification cannot be purchased, sponsored, inferred from publication, inferred from freshness alone, inferred merely from the existence of an official URL, restored by reusing pre-change evidence, granted without reviewer identity, granted by supplying an artificially small verification fact list, or survive a later correction/contradiction of its recorded evidence basis.
 
 **Compatibility rule:** M3 does not silently reinterpret the existing UI `trust: "verified"` heuristic as strict M3 verification. Public badge migration requires an explicit later product/backfill gate.
 
@@ -142,11 +143,13 @@ Material or critical change:
 6. requires fresh reviewed evidence before strict verification can return;
 7. records review/resolution as append-only `opportunity_change_reviews` rows.
 
-A source used by the current strict verification basis leaving `active` also fails closed: the affected cycle transitions to `source_unavailable`. A source returning to `active` never auto-restores verification; normal editorial review and strict verification are required again.
+A source **actually referenced by the latest strict verification event** leaving `active` also fails closed: the affected cycle transitions to `source_unavailable`. Incidental alternate evidence that was not used for the verification basis does not revoke verification merely because its source changes health. A source returning to `active` never auto-restores verification; normal editorial review and strict verification are required again.
+
+A correction to an exact evidence ID used by the latest verification, or new non-rejected conflicting/withdrawn/unresolved evidence for a verified fact, immediately moves the cycle to `reverify_required`.
 
 ## Conflicts and corrections
 
-Conflicting evidence remains explicit and blocks strict verification for the affected required fact. Corrections append new fact evidence and a correction/editorial event; historical evidence, source observations, changes, reviews and editorial events are immutable. No correction erases what Providia previously believed.
+Conflicting evidence remains explicit and blocks strict verification for the affected required fact. Corrections append new fact evidence and a correction/editorial event; historical evidence, source observations, changes, reviews and editorial events are immutable. No correction erases what Providia previously believed. Corrections to the recorded verification basis revoke current strict verification until the normal review gate succeeds again.
 
 ## M2 collector compatibility
 
@@ -221,7 +224,8 @@ M3 must not change or weaken:
    - `0032_m3_audit_integrity_and_source_health.sql`
    - `0033_m3_fail_closed_required_facts_and_source_health.sql`
    - `0034_m3_projection_exit_consistency.sql`
-4. Verify unique migration versions, tables, RLS, grants, append-only guards, helper privileges/search paths, non-verified initialization, cross-reference/scope integrity, server-computed hashes, reviewer identity, strict verification, minimum fact completeness, review-ledger integrity, source-health invalidation, server-derived materiality, freshness and collector/M3 projection ownership.
+   - `0035_m3_verification_basis_invalidation.sql`
+4. Verify unique migration versions, tables, RLS, grants, append-only guards, helper privileges/search paths, non-verified initialization, cross-reference/scope integrity, server-computed hashes, reviewer identity, strict verification, minimum fact completeness, exact verification-basis invalidation, review-ledger integrity, source-health invalidation, server-derived materiality, freshness and collector/M3 projection ownership.
 5. Backfill sources/snapshots/facts only through an independently reviewed backfill plan; **do not mark legacy `Verified` records strictly verified by default**.
 6. Run Supabase security/performance advisers and classify the M3 delta against the captured pre-M3 baseline.
 7. Verify M2 graph parity and public SEO compatibility.
@@ -245,7 +249,8 @@ Before production authorization, require:
 - fact hash integrity enforced server-side;
 - editorial reviewer identity required;
 - under-specified verification fact sets rejected, including consequential facts already known in evidence;
-- source leaving `active` invalidates dependent strict verification;
+- source leaving `active` invalidates strict verification only when that source is part of the latest recorded verification basis;
+- correcting a used evidence ID or introducing unresolved evidence on a verified fact revokes strict verification;
 - stale M2 verification projection cleared when strict verification exits;
 - SQL privilege/RLS/search-path review;
 - migration dry-run on an isolated database or equivalent reviewed schema validation;
