@@ -106,7 +106,10 @@ Append-only transition/review/verification/correction history.
 Function-owned mutable projection of current editorial state, strict-verification flag, evidence density and last material change. `service_role` may read this projection but cannot directly insert/update it.
 
 ### `opportunity_change_events`
-Append-only structured diffs with old/new values, source snapshots, materiality and review state. Material changes must be created through the atomic M3 change function so re-verification invalidation cannot be bypassed.
+Append-only structured detections with old/new values, source snapshots and materiality. Material changes must be created through the atomic M3 change function so re-verification invalidation cannot be bypassed.
+
+### `opportunity_change_reviews`
+Append-only review/resolution ledger for change events. Detection rows are never mutated to simulate review; manual review and strict re-verification append review history instead.
 
 ## Evidence Density
 
@@ -130,13 +133,14 @@ Material or critical change:
 3. clears `strict_verified`;
 4. sets the M2 cycle `verification_state = needs_review` and `change_state = review_required`;
 5. appends a re-verification editorial event;
-6. requires fresh reviewed evidence before strict verification can return.
+6. requires fresh reviewed evidence before strict verification can return;
+7. records review/resolution as append-only `opportunity_change_reviews` rows.
 
 It never silently preserves strict verification.
 
 ## Conflicts and corrections
 
-Conflicting evidence remains explicit and blocks strict verification for the affected required fact. Corrections append new fact evidence and a correction/editorial event; historical evidence, snapshots, changes and editorial events are immutable. No correction erases what Providia previously believed.
+Conflicting evidence remains explicit and blocks strict verification for the affected required fact. Corrections append new fact evidence and a correction/editorial event; historical evidence, snapshots, changes, reviews and editorial events are immutable. No correction erases what Providia previously believed.
 
 ## M2 collector compatibility
 
@@ -161,7 +165,7 @@ M3 is server-only in this milestone:
 - trusted server/service role receives only required privileges;
 - strict current-state projection is function-owned, not directly service-role mutable;
 - material change insertion is function-owned so invalidation is atomic;
-- snapshots, fact evidence, editorial events and change events are append-only;
+- snapshots, fact evidence, editorial events, change events and change reviews are append-only;
 - provenance source/provider/programme/cycle scope is checked at the database boundary;
 - helper functions use fixed `search_path = pg_catalog`, fully qualified table references and explicit execute grants;
 - no new browser/client graph API is introduced.
@@ -203,12 +207,13 @@ M3 must not change or weaken:
 7. Apply `0028_m3_reverification_freshness.sql`.
 8. Apply `0029_m3_mutation_and_scope_gates.sql`.
 9. Apply `0030_m3_minimum_verification_fact_gate.sql`.
-10. Apply `0031_m3_projection_exit_consistency.sql`.
-11. Verify tables, RLS, grants, append-only guards, helper privileges/search paths, non-verified initialization, cross-reference/scope integrity, strict verification, minimum fact completeness, server-derived materiality, freshness and collector/M3 projection ownership.
-12. Backfill sources/snapshots/facts only through an independently reviewed backfill plan; **do not mark legacy `Verified` records strictly verified by default**.
-13. Run Supabase security/performance advisers and classify the M3 delta.
-14. Verify M2 graph parity and public SEO compatibility.
-15. Merge/deploy only after explicit authorization.
+10. Apply `0031_m3_change_review_ledger.sql`.
+11. Apply `0032_m3_projection_exit_consistency.sql`.
+12. Verify tables, RLS, grants, append-only guards, helper privileges/search paths, non-verified initialization, cross-reference/scope integrity, strict verification, minimum fact completeness, review-ledger integrity, server-derived materiality, freshness and collector/M3 projection ownership.
+13. Backfill sources/snapshots/facts only through an independently reviewed backfill plan; **do not mark legacy `Verified` records strictly verified by default**.
+14. Run Supabase security/performance advisers and classify the M3 delta.
+15. Verify M2 graph parity and public SEO compatibility.
+16. Merge/deploy only after explicit authorization.
 
 ## M3 closure gate
 
@@ -219,6 +224,7 @@ Before production authorization, require:
 - unknown/missing evidence fails closed;
 - material change -> reverify test;
 - correction/history append-only contract test;
+- append-only change-review/resolution ledger test;
 - collector refresh cannot downgrade strict M3 verification test;
 - pre-change/unavailable snapshot cannot satisfy re-verification test;
 - direct strict-state/material-change bypasses blocked;
