@@ -108,6 +108,7 @@ export async function GET(request: Request) {
   const pendingMaterial = changes.filter(
     (c) => (c.materiality === "material" || c.materiality === "critical") && !resolvedChangeIds.has(c.id),
   );
+  const pendingCritical = pendingMaterial.filter((c) => c.materiality === "critical");
   const reverifyRequired = editorial.filter((r) => r.editorial_state === "reverify_required");
   const sourceUnavailable = editorial.filter((r) => r.editorial_state === "source_unavailable");
   const strictVerified = editorial.filter((r) => r.strict_verified);
@@ -122,9 +123,14 @@ export async function GET(request: Request) {
     {
       key: "material-change-queue",
       label: "Material change queue",
-      status: pendingMaterial.length > 0 ? "attention" : "healthy",
+      status: pendingCritical.length > 0 ? "critical" : pendingMaterial.length > 0 ? "attention" : "healthy",
       value: pendingMaterial.length,
-      detail: pendingMaterial.length > 0 ? "Material or critical changes still require resolution." : "No unresolved material changes.",
+      detail:
+        pendingCritical.length > 0
+          ? `${pendingCritical.length} unresolved critical change${pendingCritical.length === 1 ? "" : "s"}.`
+          : pendingMaterial.length > 0
+            ? "Material changes still require resolution."
+            : "No unresolved material or critical changes.",
     },
     {
       key: "reverification",
@@ -136,21 +142,26 @@ export async function GET(request: Request) {
     {
       key: "source-health",
       label: "Source health",
-      status: unavailableSources > 0 ? "attention" : "healthy",
+      status: sources.length === 0 || unavailableSources > 0 ? "attention" : "healthy",
       value: unavailableSources,
-      detail: unavailableSources > 0 ? "One or more registered sources are not active." : "All registered sources are active.",
+      detail:
+        sources.length === 0
+          ? "No M3 provenance sources have been registered yet."
+          : unavailableSources > 0
+            ? "One or more registered sources are not active."
+            : "All registered sources are active.",
     },
     {
       key: "runtime-errors",
       label: "Runtime errors (24 h)",
-      status: errors24 >= 5 ? "critical" : errors24 > 0 ? "attention" : "healthy",
+      status: errors24 > 0 ? "attention" : "healthy",
       value: errors24,
       detail: errors24 > 0 ? "Review recent application error events." : "No application errors recorded in the last 24 hours.",
     },
     {
       key: "collector-freshness",
       label: "Collector freshness",
-      status: collectorChangedAgeHours !== null && collectorChangedAgeHours > 24 ? "attention" : "healthy",
+      status: collectorChangedAgeHours === null || collectorChangedAgeHours > 24 ? "attention" : "healthy",
       value: collectorChangedAgeHours,
       unit: "h",
       detail: collectorChangedAgeHours === null ? "Collector has not reported a change timestamp." : "Hours since collector state last changed.",
@@ -181,6 +192,7 @@ export async function GET(request: Request) {
       change: {
         events: changes.length,
         pendingMaterial: pendingMaterial.length,
+        pendingCritical: pendingCritical.length,
         reviews: reviews.length,
         recent: pendingMaterial.slice(0, 12),
       },
