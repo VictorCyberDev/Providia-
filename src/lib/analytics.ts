@@ -1,26 +1,47 @@
 /**
- * First-party, cookieless analytics (client side). Nothing is stored on the device; the server turns the
- * request into a visitor id that changes every day. Sends with sendBeacon so it never slows a page.
- * Usage: track("letter_start") for a feature; page views and time on page are sent by <Tracker />.
+ * First-party, privacy-light analytics (client side). A random id is kept only in
+ * sessionStorage so one browser tab/session can be measured accurately; it is not
+ * persisted across browser sessions and is not shared with third parties. The server
+ * separately derives a daily visitor id without storing the IP address. Sends with
+ * sendBeacon so analytics never blocks navigation.
+ *
+ * Usage: track("letter_start") for a feature; page views and time on page are sent
+ * by <Tracker />.
  */
 type Kind = "view" | "time" | "event";
 let ctx = { si: false, pl: false };
 export const setTrackContext = (c: { si: boolean; pl: boolean }) => void (ctx = c);
 
+const SESSION_KEY = "pv:analytics-session:v1";
 const isOff = () => typeof window === "undefined" || /^\/admin(\/|$)/.test(location.pathname) || navigator.webdriver === true;
+
+function sessionId(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const existing = window.sessionStorage.getItem(SESSION_KEY);
+    if (existing) return existing;
+    const id = crypto.randomUUID();
+    window.sessionStorage.setItem(SESSION_KEY, id);
+    return id;
+  } catch {
+    // Analytics must never break the product if storage is blocked.
+    return null;
+  }
+}
 
 export function send(k: Kind, extra: Record<string, unknown> = {}) {
   if (isOff()) return;
   const body = JSON.stringify({
     k,
     p: (extra.p as string) ?? location.pathname,
+    sid: sessionId(),
     si: ctx.si,
     pl: ctx.pl,
     sa: matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true,
     ...extra,
   });
   try {
-    if (navigator.sendBeacon?.(`/api/t`, new Blob([body], { type: "text/plain" }))) return;
+    if (navigator.sendBeacon?.("/api/t", new Blob([body], { type: "text/plain" }))) return;
   } catch {
     /* fall through */
   }
