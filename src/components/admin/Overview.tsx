@@ -25,7 +25,7 @@ function Stat({ label, value, sub, id }: { label: string; value: number | string
 const day = (iso: string) => Math.floor(new Date(`${iso}T00:00:00Z`).getTime() / 86_400_000);
 const fmt = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
-/** Admin overview: live figures only (listings from the daily run, the letterhead library). */
+/** Admin overview. Source labels are explicit because operational DB data and the published deployment snapshot are intentionally different layers. */
 export function Overview() {
   const hydrated = useHydrated();
   const library = useLetterheads({ admin: true });
@@ -36,46 +36,41 @@ export function Overview() {
   const closing = OPPORTUNITIES.filter((o) => o.deadline && day(o.deadline) - today <= 7 && day(o.deadline) >= today);
   const byLevel = (["secondary", "undergraduate", "postgraduate"] as const).map((l) => ({ l, n: OPPORTUNITIES.filter((o) => o.levels.includes(l)).length }));
 
-  const stats: Array<{ label: string; value: number | string; id?: string }> = [
-    { label: "Live opportunities", value: OPPORTUNITIES.length, id: "live-count" },
-    { label: "Waiting to check", value: n(live?.collector.queued) },
-    { label: "Added this week", value: OPPORTUNITIES.filter((o) => o.badges.includes("new")).length },
-    { label: "Closing in 7 days", value: closing.length },
-    { label: "Letterheads", value: library.length },
-    { label: "Letterhead requests", value: hydrated ? requests.length : "–" },
+  const stats: Array<{ label: string; value: number | string; sub: string; id?: string }> = [
+    { label: "Published opportunities", value: OPPORTUNITIES.length, sub: "Current deployment snapshot", id: "live-count" },
+    { label: "Waiting to check", value: n(live?.collector.queued), sub: "Live collector database" },
+    { label: "New in snapshot", value: OPPORTUNITIES.filter((o) => o.badges.includes("new")).length, sub: "Current deployment snapshot" },
+    { label: "Closing in 7 days", value: closing.length, sub: "Current deployment snapshot" },
+    { label: "Letterheads", value: library.length, sub: "Admin letterhead library" },
+    { label: "Letterhead requests", value: hydrated ? requests.length : "–", sub: "Admin letterhead library" },
   ];
 
   return (
     <div className="flex flex-col gap-6">
       <header>
         <h1 className="text-[28px] font-[720] leading-[34px] tracking-[-0.03em] text-ink">Overview</h1>
-        <p className="mt-1 text-[15px] text-ink-3">Live figures from your database. Listings are refreshed by the collector and published by the daily run.</p>
+        <p className="mt-1 text-[15px] text-ink-3">Operational figures use their real source: accounts, usage, collector and errors come from Supabase; published opportunity counts come from the current deployment snapshot.</p>
       </header>
 
       {state === "offline" && <p className="rounded-md bg-surface-2 px-4 py-3 text-[14px] text-ink-3">People and usage figures appear when the site is connected to Supabase.</p>}
       {state === "error" && <p className="rounded-md bg-warning-soft px-4 py-3 text-[14px] text-warning">Couldn’t load the live figures. Refresh to try again.</p>}
 
       <section aria-label="People" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        <Stat label="Accounts" value={n(live?.people.total)} sub={live ? `+${live.people.new7} this week` : undefined} id="people-total" />
-        <Stat label="Active this week" value={n(live?.people.active7)} sub="Signed in in the last 7 days" />
-        <Stat label="Plus members" value={n(live?.people.plus)} />
-        <Stat label="AI requests today" value={n(live?.usage.aiToday)} />
-        <Stat label="Messages this week" value={n(live?.inbox.last7)} sub={live ? `${live.errors.last24} errors in 24 h` : undefined} />
+        <Stat label="Accounts" value={n(live?.people.total)} sub={live ? `+${live.people.new7} this week · Supabase Auth` : "Supabase Auth"} id="people-total" />
+        <Stat label="Active this week" value={n(live?.people.active7)} sub="Supabase Auth · last 7 days" />
+        <Stat label="Plus members" value={n(live?.people.plus)} sub="Profiles / paid entitlement" />
+        <Stat label="AI requests today" value={n(live?.usage.aiToday)} sub="AI usage database" />
+        <Stat label="Messages this week" value={n(live?.inbox.last7)} sub={live ? `Inbox database · ${live.errors.last24} errors in 24 h` : "Inbox database"} />
       </section>
 
       <section aria-label="Key numbers" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         {stats.map((s) => (
-          <div key={s.label} className="rounded-lg bg-surface p-4 shadow-1">
-            <p className="text-[13px] text-ink-3">{s.label}</p>
-            <p className="tabular mt-1 text-[26px] font-[720] tracking-[-0.02em] text-ink" data-testid={s.id}>
-              {s.value}
-            </p>
-          </div>
+          <Stat key={s.label} label={s.label} value={s.value} sub={s.sub} id={s.id} />
         ))}
       </section>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <Panel id="inbox" title="Messages" meta="Support, privacy complaints and reports. Each one is also emailed to you.">
+        <Panel id="inbox" title="Messages" meta="Support, privacy complaints and reports from the live inbox database. Each one is also emailed to you.">
           {!live?.inbox.recent.length ? (
             <p className="text-[14px] text-ink-3">{live ? "No messages yet." : "–"}</p>
           ) : (
@@ -98,7 +93,7 @@ export function Overview() {
             </ul>
           )}
         </Panel>
-        <Panel id="usage" title="This month">
+        <Panel id="usage" title="This month" meta="Live usage counters from Supabase.">
           <ul className="flex flex-col gap-2 text-[15px]">
             {[
               ["Letters drafted", live?.usage.lettersThisMonth],
@@ -119,7 +114,7 @@ export function Overview() {
           </ul>
         </Panel>
 
-        <Panel id="closing" title="Closing soon" meta="Deadlines in the next 7 days.">
+        <Panel id="closing" title="Closing soon" meta="Deadlines in the next 7 days from the current published deployment snapshot.">
           {closing.length === 0 ? (
             <p className="text-[14px] text-ink-3">Nothing closes in the next 7 days.</p>
           ) : (
@@ -135,7 +130,7 @@ export function Overview() {
             </ul>
           )}
         </Panel>
-        <Panel id="levels" title="By level">
+        <Panel id="levels" title="By level" meta="Current published deployment snapshot.">
           <ul className="flex flex-col gap-2">
             {byLevel.map(({ l, n }) => (
               <li key={l} className="flex justify-between text-[15px]">
