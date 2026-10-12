@@ -31,7 +31,7 @@ export function SystemAdmin() {
               {c.posts} posts seen · {c.live} collected listings live. Rejected means the official page didn’t confirm it, it had closed, or it wasn’t a real scholarship.
             </p>
           </Panel>
-          <Panel id="errors" title="Errors" meta={`${data.errors.last24} in the last 24 hours. New kinds are emailed to you.`}>
+          <Panel id="errors" title="Errors" meta={`${data.errors.last24} in the last 24 hours. New kinds are emailed to you; new M1 events include their deployment identity.`}>
             {data.errors.recent.length === 0 ? (
               <p className="text-[14px] text-ink-3">No errors recorded.</p>
             ) : (
@@ -41,7 +41,8 @@ export function SystemAdmin() {
                     <p className="line-clamp-2 break-words text-[14px] font-medium text-ink">{e.message}</p>
                     <p className="text-[12px] text-ink-3">
                       {e.source}
-                      {e.path ? ` · ${e.path}` : ""} · {ago(e.at)}
+                      {e.path ? ` · ${e.path}` : ""}
+                      {e.gitSha ? ` · ${e.gitSha.slice(0, 8)}` : e.deploymentId ? ` · ${e.deploymentId.slice(0, 12)}` : " · pre-M1 release id unavailable"} · {ago(e.at)}
                     </p>
                   </li>
                 ))}
