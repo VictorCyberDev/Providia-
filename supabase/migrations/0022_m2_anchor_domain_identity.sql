@@ -21,6 +21,7 @@ as $$
 declare
   v_provider_name text;
   v_provider_slug text;
+  v_provider_host_slug text;
   v_provider_id text;
   v_programme_slug text;
   v_programme_id text;
@@ -43,8 +44,13 @@ begin
 
     v_title := coalesce(nullif(trim(new.record->>'title'), ''), new.slug);
     v_provider_name := coalesce(nullif(trim(new.record->>'provider'), ''), 'Unknown provider');
+    v_provider_host_slug := private.opportunity_slugify(
+      substring(coalesce(new.record->>'officialUrl', '') from '^https?://(?:www\.)?([^/]+)')
+    );
     v_provider_slug := coalesce(
-      nullif(private.opportunity_slugify(coalesce(v_existing_domain->>'providerSlug', v_provider_name)), ''),
+      nullif(private.opportunity_slugify(v_existing_domain->>'providerSlug'), ''),
+      nullif(private.opportunity_slugify(v_provider_name), ''),
+      nullif(v_provider_host_slug, ''),
       'unknown-provider'
     );
     v_provider_id := coalesce(nullif(v_existing_domain->>'providerId', ''), 'provider:' || v_provider_slug);
@@ -192,3 +198,15 @@ revoke all on function private.sync_collected_opportunity_domain() from public, 
 -- and any transient 0021 sync error is either cleared or remains explicit for review.
 update public.collected_opportunities
 set record = record;
+
+-- 0021 may have created a provisional identity before 0022's global-safe provider fallback
+-- was available. Remove only shadow entities that are no longer referenced by any cycle/programme.
+delete from public.opportunity_programmes p
+where not exists (
+  select 1 from public.opportunity_cycles c where c.programme_id = p.id
+);
+
+delete from public.opportunity_providers p
+where not exists (
+  select 1 from public.opportunity_programmes g where g.provider_id = p.id
+);
