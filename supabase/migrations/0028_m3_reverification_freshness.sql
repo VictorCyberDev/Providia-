@@ -1,6 +1,6 @@
 -- M3 re-verification freshness hardening.
 -- A material change must not be cleared by reusing evidence from the pre-change source snapshot.
--- Strictly verified evidence also requires an immutable source snapshot, and correction chains may not fork.
+-- Strictly verified evidence also requires an immutable available source snapshot, and correction chains may not fork.
 
 alter table public.opportunity_fact_evidence
   add constraint opportunity_fact_evidence_verified_snapshot_required
@@ -77,6 +77,7 @@ begin
         and e.verified_at is not null
         and s.tier <= 2
         and s.status = 'active'
+        and snap.available
         and not exists (
           select 1 from public.opportunity_fact_evidence n where n.correction_of_id = e.id
         )
