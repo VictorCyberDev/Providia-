@@ -151,8 +151,15 @@ language sql
 immutable
 as $$
   select coalesce(nullif(trim(regexp_replace(
-    regexp_replace(coalesce(p_title, ''), '\\s+(?:class|cohort|intake)(?:\\s+of)?\\s+20[0-9]{2}\\s*$', '', 'i'),
-    '\\s+20[0-9]{2}(?:\\s*[-/–—]\\s*(?:20)?[0-9]{2})?\\s*$', '', 'i'
+    regexp_replace(
+      coalesce(p_title, ''),
+      '[[:space:]]+(?:class|cohort|intake)(?:[[:space:]]+of)?[[:space:]]+20[0-9]{2}[[:space:]]*$',
+      '',
+      'i'
+    ),
+    '[[:space:]]+20[0-9]{2}(?:[[:space:]]*[-/–—][[:space:]]*(?:20)?[0-9]{2})?[[:space:]]*$',
+    '',
+    'i'
   )), ''), coalesce(p_title, 'Opportunity'));
 $$;
 
@@ -172,20 +179,20 @@ begin
   if source_type = 'graduate_program' or source_type = 'graduate-programme' then return 'graduate_programme'; end if;
   if source_type = 'research' then return 'research_opportunity'; end if;
   if source_type = any (array['scholarship','bursary','fellowship','grant','award','competition','internship','graduate_programme','traineeship','accelerator','research_opportunity','exchange','training','conference','other']) then return source_type; end if;
-  if t ~ '\\mbursar(y|ies)\\M' then return 'bursary'; end if;
-  if t ~ '\\mfellow(ship)?s?\\M' then return 'fellowship'; end if;
-  if t ~ '\\mintern(ship)?s?\\M' then return 'internship'; end if;
-  if t ~ '\\mtrainee(ship)?s?\\M' then return 'traineeship'; end if;
-  if t ~ '\\maccelerator\\M' then return 'accelerator'; end if;
-  if t ~ '\\m(exchange|mobility)\\M' then return 'exchange'; end if;
-  if t ~ '\\mconference\\M' then return 'conference'; end if;
-  if t ~ '\\m(training|bootcamp|academy)\\M' then return 'training'; end if;
-  if t ~ '\\m(prize|competition|challenge|contest|hackathon|olympiad)\\M' then return 'competition'; end if;
-  if t ~ '\\mgrants?\\M' then return 'grant'; end if;
-  if t ~ '\\mawards?\\M' and t !~ 'scholar' then return 'award'; end if;
-  if t ~ '\\m(scholarships?|studentships?)\\M' or t ~ 'tuition waiver|financial aid' then return 'scholarship'; end if;
+  if t ~ '(^|[^a-z0-9])bursar(y|ies)([^a-z0-9]|$)' then return 'bursary'; end if;
+  if t ~ '(^|[^a-z0-9])fellow(ship)?s?([^a-z0-9]|$)' then return 'fellowship'; end if;
+  if t ~ '(^|[^a-z0-9])intern(ship)?s?([^a-z0-9]|$)' then return 'internship'; end if;
+  if t ~ '(^|[^a-z0-9])trainee(ship)?s?([^a-z0-9]|$)' then return 'traineeship'; end if;
+  if t ~ '(^|[^a-z0-9])accelerator([^a-z0-9]|$)' then return 'accelerator'; end if;
+  if t ~ '(^|[^a-z0-9])(exchange|mobility)([^a-z0-9]|$)' then return 'exchange'; end if;
+  if t ~ '(^|[^a-z0-9])conference([^a-z0-9]|$)' then return 'conference'; end if;
+  if t ~ '(^|[^a-z0-9])(training|bootcamp|academy)([^a-z0-9]|$)' then return 'training'; end if;
+  if t ~ '(^|[^a-z0-9])(prize|competition|challenge|contest|hackathon|olympiad)([^a-z0-9]|$)' then return 'competition'; end if;
+  if t ~ '(^|[^a-z0-9])grants?([^a-z0-9]|$)' then return 'grant'; end if;
+  if t ~ '(^|[^a-z0-9])awards?([^a-z0-9]|$)' and t !~ 'scholar' then return 'award'; end if;
+  if t ~ '(^|[^a-z0-9])(scholarships?|studentships?)([^a-z0-9]|$)' or t ~ 'tuition waiver|financial aid' then return 'scholarship'; end if;
   if t ~ 'graduate (programme|program)' then return 'graduate_programme'; end if;
-  if t ~ '\\mresearch\\M' then return 'research_opportunity'; end if;
+  if t ~ '(^|[^a-z0-9])research([^a-z0-9]|$)' then return 'research_opportunity'; end if;
   return 'other';
 end;
 $$;
