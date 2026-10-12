@@ -22,7 +22,7 @@ export function domainSlug(value) {
   return String(value ?? "")
     .normalize("NFKD")
     .toLowerCase()
-    .replace(/[’']/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "")
@@ -33,11 +33,20 @@ function explicitDomain(record) {
   return record?.domain && typeof record.domain === "object" ? record.domain : {};
 }
 
+function officialHostSlug(record) {
+  try {
+    const host = new URL(String(record?.officialUrl ?? "")).hostname.replace(/^www\./i, "");
+    return domainSlug(host);
+  } catch {
+    return "";
+  }
+}
+
 export function cycleKeyOf(record) {
   const explicit = explicitDomain(record).cycleKey;
   if (typeof explicit === "string" && explicit.trim()) return explicit.trim().toLowerCase();
 
-  // Keep this derivation byte-for-byte equivalent in intent to private.opportunity_cycle_key().
+  // Keep this derivation equivalent in intent to private.opportunity_cycle_key().
   // The current public slug comes first, so ordinary year matches prefer the compatibility identity;
   // a more specific year range is preferred when one is present. Ambiguous cases use an explicit override.
   const haystack = `${record?.slug ?? ""} ${record?.title ?? ""}`
@@ -122,7 +131,7 @@ export function deriveOpportunityDomain(record) {
 
   const overrides = explicitDomain(record);
   const providerName = String(record?.provider ?? "").trim() || "Unknown provider";
-  const providerSlug = domainSlug(overrides.providerSlug || providerName) || "unknown-provider";
+  const providerSlug = domainSlug(overrides.providerSlug || providerName) || officialHostSlug(record) || "unknown-provider";
   const programmeSlug = programmeSlugOf({ ...record, domain: { ...overrides, programmeSlug: overrides.programmeSlug } });
   const cycleKey = cycleKeyOf(record);
   const kind = opportunityDomainKind(record);
