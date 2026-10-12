@@ -45,9 +45,14 @@ create table if not exists public.opportunity_source_snapshots (
   structured_payload jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   constraint opportunity_source_snapshots_hash check (content_hash ~ '^[a-f0-9]{64}$'),
-  constraint opportunity_source_snapshots_structured_hash check (structured_hash is null or structured_hash ~ '^[a-f0-9]{64}$'),
-  unique (source_id, content_hash)
+  constraint opportunity_source_snapshots_structured_hash check (structured_hash is null or structured_hash ~ '^[a-f0-9]{64}$')
 );
+
+-- A snapshot row is an immutable observation, not merely a unique content blob. The same source may
+-- legitimately produce the same content hash on multiple fetches; those repeated observations are
+-- required to prove that evidence was re-checked after a later material change.
+create index if not exists opportunity_source_snapshots_source_hash_idx
+  on public.opportunity_source_snapshots(source_id, content_hash);
 
 create table if not exists public.opportunity_cycle_editorial_state (
   cycle_id text primary key references public.opportunity_cycles(id) on update cascade on delete restrict,
