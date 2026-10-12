@@ -160,9 +160,6 @@ begin
       verification_state = excluded.verification_state,
       updated_at = now();
 
-    -- Persist the resolved identity into the source record. Subsequent collector status/data
-    -- updates and build-time projection reuse these exact IDs rather than re-deriving them from
-    -- mutable provider/title text.
     new.record := jsonb_set(
       new.record,
       '{domain}',
@@ -199,14 +196,5 @@ revoke all on function private.sync_collected_opportunity_domain() from public, 
 update public.collected_opportunities
 set record = record;
 
--- 0021 may have created a provisional identity before 0022's global-safe provider fallback
--- was available. Remove only shadow entities that are no longer referenced by any cycle/programme.
-delete from public.opportunity_programmes p
-where not exists (
-  select 1 from public.opportunity_cycles c where c.programme_id = p.id
-);
-
-delete from public.opportunity_providers p
-where not exists (
-  select 1 from public.opportunity_programmes g where g.provider_id = p.id
-);
+-- No destructive cleanup is required here. M2 closure verifies that there are zero
+-- unreferenced provisional Provider/Programme rows after the hardened re-sync.
