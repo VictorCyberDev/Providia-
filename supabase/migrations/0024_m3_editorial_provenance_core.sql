@@ -142,7 +142,10 @@ grant select, insert, update on public.opportunity_cycle_editorial_state to serv
 grant select, insert on public.opportunity_editorial_events to service_role;
 grant select, insert on public.opportunity_fact_evidence to service_role;
 
-grant usage, select on all sequences in schema public to service_role;
+grant usage, select on sequence public.opportunity_sources_id_seq to service_role;
+grant usage, select on sequence public.opportunity_source_snapshots_id_seq to service_role;
+grant usage, select on sequence public.opportunity_editorial_events_id_seq to service_role;
+grant usage, select on sequence public.opportunity_fact_evidence_id_seq to service_role;
 
 create or replace function private.m3_reject_history_mutation()
 returns trigger
