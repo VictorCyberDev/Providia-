@@ -47,13 +47,14 @@ export function InsightsAdmin() {
   };
 
   const maxDaily = Math.max(1, ...(r?.daily.map((d) => d.visitors) ?? [1]));
+  const measurementLabel = f?.measurementStart ? new Date(f.measurementStart).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : null;
 
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[28px] font-[720] leading-[34px] tracking-[-0.03em] text-ink">Insights</h1>
-          <p className="mt-1 text-[15px] text-ink-3">Traffic, time on site and what people use. Cookieless: visitors are counted per day, never tracked across days.</p>
+          <p className="mt-1 text-[15px] text-ink-3">Privacy-light first-party analytics. Traffic uses daily rotating visitor hashes; conversion uses session-only identifiers that do not persist across browser sessions.</p>
         </div>
         <Segmented
           label="Period"
@@ -76,20 +77,20 @@ export function InsightsAdmin() {
       {r && f && (
         <>
           <section aria-label="Traffic" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            <Stat label="Visitors" value={r.visitors} sub="Unique per day, added up" />
-            <Stat label="Page views" value={r.views} sub={r.visitors ? `${(r.views / r.visitors).toFixed(1)} per visit` : undefined} />
-            <Stat label="Average visit" value={fmtMs(r.avgVisitMs)} sub="Time with the page on screen" />
-            <Stat label="One-page visits" value={`${r.bounceRate}%`} sub="Left after one page" />
-            <Stat label="Signed-in visits" value={`${r.signedInShare}%`} />
+            <Stat label="Visitor-days" value={r.visitors} sub="Unique within each day, then added up" />
+            <Stat label="Page views" value={r.views} sub={r.visitors ? `${(r.views / r.visitors).toFixed(1)} per daily visit` : undefined} />
+            <Stat label="Average daily visit" value={fmtMs(r.avgVisitMs)} sub="Visible time grouped by daily visitor" />
+            <Stat label="One-page daily visits" value={`${r.bounceRate}%`} sub="One page in that visitor-day" />
+            <Stat label="Signed-in daily visits" value={`${r.signedInShare}%`} />
             <Stat label="From the installed app" value={`${r.installedShare}%`} />
           </section>
 
-          <Panel id="daily" title="Visitors per day" meta={r.daily.length ? undefined : "No visits recorded in this period yet."}>
+          <Panel id="daily" title="Visitors per day" meta={r.daily.length ? "Each day is independently deduplicated; people are not tracked across days." : "No visits recorded in this period yet."}>
             {r.daily.length > 0 && (
               <div className="flex h-40 items-end gap-1" role="img" aria-label={`Daily visitors, highest ${maxDaily}`}>
                 {r.daily.map((d) => (
                   <div key={d.d} className="group relative flex h-full min-w-0 flex-1 flex-col justify-end">
-                    <div className="rounded-t-[3px] bg-[var(--pv-chart-1)]" style={{ height: `${Math.max(2, (d.visitors / maxDaily) * 100)}%` }} title={`${d.d}: ${d.visitors} visitors, ${d.views} views`} />
+                    <div className="rounded-t-[3px] bg-[var(--pv-chart-1)]" style={{ height: `${Math.max(2, (d.visitors / maxDaily) * 100)}%` }} title={`${d.d}: ${d.visitors} daily visitors, ${d.views} views${d.sessions !== undefined ? `, ${d.sessions} sessions` : ""}`} />
                   </div>
                 ))}
               </div>
@@ -102,30 +103,30 @@ export function InsightsAdmin() {
             )}
           </Panel>
 
-          <Panel id="funnel" title="Sign-up funnel" meta={`New accounts in the last ${days} days and how far they got. Plus is the current total.`}>
+          <Panel id="funnel" title="Sign-up and activation funnel" meta={f.sessions > 0 ? `Measured browser sessions and accounts created over the same window${measurementLabel ? `, from ${measurementLabel}` : ""}. Plus is the current total.` : "Session conversion measurement begins with the M1 analytics contract. Account activation remains available below."}>
             <BarList
               label="Funnel"
-              max={Math.max(1, f.visitors)}
+              max={Math.max(1, f.sessions, f.signups)}
               rows={[
-                { label: "Visitors", value: f.visitors },
-                { label: `Signed up (${pct(f.signups, f.visitors)})`, value: f.signups },
+                ...(f.sessions > 0 ? [{ label: "Measured sessions", value: f.sessions }, { label: `Signed up (${pct(f.signups, f.sessions)})`, value: f.signups }] : [{ label: "Signed up", value: f.signups }]),
                 { label: `Finished setup (${pct(f.onboarded, f.signups)})`, value: f.onboarded },
                 { label: `Saved a scholarship (${pct(f.saved, f.signups)})`, value: f.saved },
                 { label: `Started an application (${pct(f.applied, f.signups)})`, value: f.applied },
                 { label: "Plus members", value: f.plus },
               ]}
             />
+            {r.sessionCoveragePct !== undefined && <p className="mt-3 text-[12px] text-ink-3">Session-id coverage in this report: {r.sessionCoveragePct}%. Historical pre-M1 rows are intentionally excluded from session conversion.</p>}
           </Panel>
 
           <div className="grid gap-6 xl:grid-cols-2">
-            <Panel id="features" title="Features used" meta="Each time someone uses a feature, and how many different visitors did.">
+            <Panel id="features" title="Features used" meta="Each time someone uses a feature, with privacy-preserving daily visitor counts.">
               {r.events.length === 0 ? (
                 <p className="text-[14px] text-ink-3">No feature use recorded yet.</p>
               ) : (
-                <BarList label="Features" rows={r.events.map((e) => ({ label: `${FEATURE_NAMES[e.label] ?? e.label} · ${e.visitors ?? 0} people`, value: e.n }))} />
+                <BarList label="Features" rows={r.events.map((e) => ({ label: `${FEATURE_NAMES[e.label] ?? e.label} · ${e.visitors ?? 0} daily visitors`, value: e.n }))} />
               )}
             </Panel>
-            <Panel id="pages" title="Top pages" meta="Views and average time on the page.">
+            <Panel id="pages" title="Top pages" meta="Views and average visible time on the page.">
               {r.pages.length === 0 ? (
                 <p className="text-[14px] text-ink-3">No pages viewed yet.</p>
               ) : (
