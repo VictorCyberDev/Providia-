@@ -139,8 +139,11 @@ test.describe("M3 editorial provenance and change intelligence", () => {
     expect(core).toContain("m3_fact_evidence_append_only");
     expect(change).toContain("m3_change_events_append_only");
     expect(change).toContain("Use private.m3_verify_cycle for strict verification");
-    expect(hardening).toContain("not exists (\n          select 1 from public.opportunity_fact_evidence correction");
+    expect(hardening).toContain("M3 state initialized; legacy verification was not inherited");
+    expect(hardening).toContain("Correction must supersede evidence for the same cycle and fact");
+    expect(hardening).toContain("not exists (select 1 from public.opportunity_fact_evidence n where n.correction_of_id = e.id)");
     expect(hardening).toContain("when p_fact_key = any(array[");
+    expect(hardening).toContain("Publication transition requires prior strict verification");
     expect(hardening).toContain("verification_state = 'needs_review'");
     expect(hardening).toContain("change_state = 'review_required'");
     expect(core).not.toContain("on all sequences in schema public");
