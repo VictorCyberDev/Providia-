@@ -1,0 +1,202 @@
+# Providia M3 — Editorial, Provenance & Change Intelligence
+
+Status: **implementation branch only**. This document does not authorize production migration, merge, deployment, M4 Control Room work, M5 URL migration, or public reinterpretation of the legacy `Verified` badge.
+
+## Frozen baseline
+
+- Repository: `VictorCyberDev/Providia-`
+- Production branch: `claude/modest-pascal-y5o1bu`
+- M3 parent: `6c9bbfc6bb259fa5c1fff34b8c922d48dc5e7a38`
+- M3 branch: `milestone-3-editorial-provenance-change-intelligence`
+
+## Purpose
+
+M2 established permanent `Provider -> Programme -> Cycle` identity. M3 adds durable evidence and editorial history beneath each cycle so Providia can answer:
+
+- what source supports this fact;
+- what exact source snapshot was reviewed;
+- when it was reviewed;
+- whether sources conflict;
+- what changed between checks;
+- whether a change is material;
+- whether the cycle must be re-verified;
+- why Providia currently considers a cycle strictly verified.
+
+M3 is additive. Existing public `/s/<slug>` routes, current collector publication, current eligibility/matching, Paystack/Plus, user state, Vault, sitemap and robots remain compatibility contracts.
+
+## Source hierarchy
+
+| Tier | Type | Meaning |
+|---|---|---|
+| 1 | `official_owner` | Programme/provider owner page |
+| 1 | `official_application` | Official application portal |
+| 2 | `official_announcement` | Official announcement/news release |
+| 3 | `reputable_secondary` | Credible secondary reporting/discovery |
+| 4 | `community_discovery` | Community/social/discovery lead only |
+
+Tier is evidence quality, **not automatic verification**. A Tier-1 URL does not make every claim on a cycle verified.
+
+## Editorial lifecycle
+
+Primary lifecycle:
+
+`DISCOVERED -> SOURCE CAPTURED -> STRUCTURED -> EDITORIAL REVIEW -> VERIFIED -> PUBLISHED -> MONITORED`
+
+A material source change sends the cycle to:
+
+`REVERIFY REQUIRED -> EDITORIAL REVIEW -> VERIFIED`
+
+Additional terminal/exception states:
+
+`CLOSED / ARCHIVED / WITHDRAWN / INVALID / SCAM / SOURCE UNAVAILABLE`
+
+Publication and verification are independent concepts. Publishing never grants strict verification.
+
+## Strict Providia Verified contract
+
+A cycle may become **strictly verified** only when:
+
+1. it is in editorial review or re-verification;
+2. the verifier supplies the explicit consequential fact set for that cycle;
+3. every required consequential fact has `supported` evidence;
+4. that evidence has been editorially reviewed and marked `verified`;
+5. the supporting source is active Tier 1 or Tier 2;
+6. no unresolved/conflicting/withdrawn evidence exists for a required fact;
+7. the verification transition is recorded as an append-only editorial event.
+
+Verification cannot be purchased, sponsored, inferred from publication, inferred from freshness alone, or inferred merely from the existence of an official URL.
+
+**Compatibility rule:** M3 does not silently reinterpret the existing UI `trust: "verified"` heuristic as strict M3 verification. Public badge migration requires an explicit later product/backfill gate.
+
+## Consequential facts
+
+M3 treats these as consequential by default:
+
+- status/open/closed/suspension;
+- opening date;
+- deadline;
+- funding/benefits;
+- eligibility;
+- requirements/documents;
+- language requirements;
+- application URL;
+- official source URL.
+
+Provider, programme kind, host country, levels, fields and destinations may also carry evidence, but the strict verifier receives the required fact set explicitly because not every opportunity has every field.
+
+Unknown remains unknown. Missing evidence is not converted into a negative or positive claim.
+
+## Persisted evidence model
+
+### `opportunity_sources`
+Durable source registry scoped to provider/programme/cycle, with normalized URL, type, tier, official status and source-health timestamps.
+
+### `opportunity_source_snapshots`
+Immutable/deduplicated source observations keyed by `source_id + content_hash`. Structured extraction is stored separately from the raw content hash so extractor upgrades do not erase history.
+
+### `opportunity_fact_evidence`
+Append-only fact evidence: cycle, fact key/value/hash, source, snapshot, evidence status, review state, verification timestamp and optional correction relationship.
+
+### `opportunity_editorial_events`
+Append-only transition/review/verification/correction history.
+
+### `opportunity_cycle_editorial_state`
+Mutable projection of the current editorial state, strict-verification flag, evidence density and last material change. This is a projection; append-only tables remain the audit trail.
+
+### `opportunity_change_events`
+Append-only structured diffs with old/new values, source snapshots, materiality and review state.
+
+## Evidence Density
+
+Evidence Density is an internal quality metric: supported, reviewed Tier-1/Tier-2 coverage of the consequential facts required for a cycle. It is not a Google ranking metric and must not be presented as one.
+
+A density score may guide editorial queues. It does not replace the strict verification gate.
+
+## Change Intelligence
+
+Deterministic fact comparison classifies changes as:
+
+- `none`: no semantic value change;
+- `minor`: non-consequential metadata change;
+- `material`: deadline, funding, eligibility, requirements, language, portal/source, opening/status changes;
+- `critical`: suspension/withdrawal/invalid/scam state.
+
+Material or critical change:
+
+1. appends a change event;
+2. sets the cycle projection to `reverify_required`;
+3. clears `strict_verified`;
+4. sets the M2 cycle `verification_state = needs_review` and `change_state = review_required`;
+5. appends a re-verification editorial event.
+
+It never silently preserves strict verification.
+
+## Conflicts and corrections
+
+Conflicting evidence remains explicit and blocks strict verification for the affected required fact. Corrections append new fact evidence and a correction/editorial event; historical evidence, snapshots, changes and editorial events are immutable. No correction erases what Providia previously believed.
+
+## Security boundary
+
+M3 is server-only in this milestone:
+
+- RLS enabled on every new public table;
+- `public`, `anon` and `authenticated` privileges revoked;
+- trusted server/service role receives only required privileges;
+- source and current-state projection may update;
+- snapshots, fact evidence, editorial events and change events are append-only;
+- helper functions use fixed `search_path = pg_catalog`, fully qualified table references and explicit execute grants;
+- no new browser/client graph API is introduced.
+
+## Compatibility invariants
+
+M3 must not change or weaken:
+
+- current public slugs, canonicals or redirects;
+- reviewed JSON precedence over collector duplicates;
+- collector cadence/publication source of truth;
+- M2 Provider/Programme/Cycle IDs;
+- current matching or eligibility behaviour;
+- Paystack, refunds or Plus entitlements;
+- user state or Vault ownership/privacy;
+- sitemap, robots or indexing behaviour;
+- current public badge meaning until explicit migration.
+
+## Out of scope
+
+- Control Room UI / M4;
+- programme canonical and redirect migration / M5;
+- Search Surface Compiler;
+- explainable eligibility redesign;
+- Funding Command Center;
+- application-state normalization;
+- provider accounts/claimed listings;
+- full scam-intelligence network;
+- branding or public UI redesign.
+
+## Proposed migration order after independent approval
+
+1. Reverify production remains descended from M3 parent and expected M2 closure baseline.
+2. Freeze exact reviewed M3 head and require green CI.
+3. Apply `0024_m3_editorial_provenance_core.sql`.
+4. Verify new tables, RLS, grants and append-only guards.
+5. Apply `0025_m3_change_intelligence.sql`.
+6. Verify helper privileges/search paths and deterministic transition/change behaviour.
+7. Backfill sources/snapshots/facts only through an independently reviewed backfill plan; **do not mark legacy `Verified` records strictly verified by default**.
+8. Run Supabase security/performance advisers and classify the M3 delta.
+9. Verify M2 graph parity and public SEO compatibility.
+10. Merge/deploy only after explicit authorization.
+
+## M3 closure gate
+
+Before production authorization, require:
+
+- deterministic unit tests for source tiers, URL normalization, hashes, diffs, materiality, lifecycle transitions, evidence density and strict verification;
+- published != verified test;
+- unknown/missing evidence fails closed;
+- material change -> reverify test;
+- correction/history append-only contract test;
+- SQL privilege/RLS/search-path review;
+- migration dry-run on an isolated database or equivalent reviewed schema validation;
+- typecheck, lint, build and Playwright green;
+- exact diff review and independent adversarial review;
+- zero unexplained M3 security-adviser regressions.
