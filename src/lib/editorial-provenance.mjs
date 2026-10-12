@@ -99,9 +99,7 @@ export function diffConsequentialFacts(before = {}, after = {}) {
     const oldValue = before[factKey];
     const newValue = after[factKey];
     const materiality = classifyChange(factKey, oldValue, newValue);
-    if (materiality !== "none") {
-      changes.push({ factKey, oldValue, newValue, materiality });
-    }
+    if (materiality !== "none") changes.push({ factKey, oldValue, newValue, materiality });
   }
   return changes;
 }
@@ -150,7 +148,6 @@ export function evaluateStrictVerification({
     if (!supported) reasons.push(`unsupported:${factKey}`);
   }
 
-  // `published` is accepted only to make the non-equivalence explicit: publication never grants verification.
   void published;
   return {
     verified: reasons.length === 0,
@@ -159,15 +156,16 @@ export function evaluateStrictVerification({
   };
 }
 
+// `verified` is intentionally absent from ordinary transition targets. Only the strict verifier may enter it.
 const TRANSITIONS = Object.freeze({
   discovered: new Set(["source_captured", "invalid", "scam", "archived"]),
   source_captured: new Set(["structured", "source_unavailable", "invalid", "archived"]),
   structured: new Set(["editorial_review", "source_unavailable", "invalid", "archived"]),
-  editorial_review: new Set(["verified", "reverify_required", "invalid", "scam", "source_unavailable"]),
+  editorial_review: new Set(["reverify_required", "invalid", "scam", "source_unavailable"]),
   verified: new Set(["published", "monitored", "reverify_required", "closed", "withdrawn", "invalid", "scam", "source_unavailable"]),
   published: new Set(["monitored", "reverify_required", "closed", "withdrawn", "invalid", "scam", "source_unavailable"]),
   monitored: new Set(["reverify_required", "closed", "withdrawn", "invalid", "scam", "source_unavailable"]),
-  reverify_required: new Set(["editorial_review", "verified", "closed", "withdrawn", "invalid", "scam", "source_unavailable"]),
+  reverify_required: new Set(["editorial_review", "closed", "withdrawn", "invalid", "scam", "source_unavailable"]),
   source_unavailable: new Set(["source_captured", "editorial_review", "reverify_required", "closed", "archived"]),
   closed: new Set(["source_captured", "reverify_required", "archived", "withdrawn"]),
   withdrawn: new Set(["archived"]),
