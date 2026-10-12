@@ -135,6 +135,18 @@ It never silently preserves strict verification.
 
 Conflicting evidence remains explicit and blocks strict verification for the affected required fact. Corrections append new fact evidence and a correction/editorial event; historical evidence, snapshots, changes and editorial events are immutable. No correction erases what Providia previously believed.
 
+## M2 collector compatibility
+
+The M2 collector refresh path predates strict M3 verification and rewrites `opportunity_cycles.verification_state` from legacy `lastVerified` freshness. M3 therefore owns a compatibility guard:
+
+- cycles without an M3 projection continue using the legacy M2 projection;
+- `strict_verified = true` remains `verification_state = verified` across collector refreshes;
+- `reverify_required` remains `needs_review / review_required`;
+- `source_unavailable`, `invalid` and `scam` remain protected exception states;
+- leaving strict serving states clears the current `strict_verified` flag so CLOSED/ARCHIVED/etc. cannot violate the projection invariant.
+
+The collector remains the publication source of truth in M3; it cannot become the authority that grants or revokes strict M3 verification.
+
 ## Security boundary
 
 M3 is server-only in this milestone:
@@ -181,11 +193,12 @@ M3 must not change or weaken:
 4. Verify new tables, RLS, grants and append-only guards.
 5. Apply `0025_m3_change_intelligence.sql`.
 6. Apply `0026_m3_provenance_integrity_hardening.sql` immediately after `0025`.
-7. Verify helper privileges/search paths, non-verified cycle initialization, cross-reference integrity, strict verification and server-derived materiality.
-8. Backfill sources/snapshots/facts only through an independently reviewed backfill plan; **do not mark legacy `Verified` records strictly verified by default**.
-9. Run Supabase security/performance advisers and classify the M3 delta.
-10. Verify M2 graph parity and public SEO compatibility.
-11. Merge/deploy only after explicit authorization.
+7. Apply `0027_m3_preserve_verification_projection.sql` immediately after `0026`.
+8. Verify helper privileges/search paths, non-verified cycle initialization, cross-reference integrity, strict verification, server-derived materiality and collector/M3 projection ownership.
+9. Backfill sources/snapshots/facts only through an independently reviewed backfill plan; **do not mark legacy `Verified` records strictly verified by default**.
+10. Run Supabase security/performance advisers and classify the M3 delta.
+11. Verify M2 graph parity and public SEO compatibility.
+12. Merge/deploy only after explicit authorization.
 
 ## M3 closure gate
 
@@ -196,6 +209,7 @@ Before production authorization, require:
 - unknown/missing evidence fails closed;
 - material change -> reverify test;
 - correction/history append-only contract test;
+- collector refresh cannot downgrade strict M3 verification test;
 - SQL privilege/RLS/search-path review;
 - migration dry-run on an isolated database or equivalent reviewed schema validation;
 - typecheck, lint, build and Playwright green;
