@@ -53,15 +53,16 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
+  const keep = new Set([SHELL, PAGES, STATIC, SAVED]);
   event.waitUntil(
     caches
       .keys()
       .then((keys) =>
         Promise.all(
           keys
-            // Only clean Providia-owned deployment caches. Never delete an unrelated
-            // origin cache, and preserve the explicit saved-opportunity offline cache.
-            .filter((k) => k.startsWith("pv-") && !k.startsWith(VERSION) && k !== SAVED)
+            // Only clean Providia-owned caches and keep exactly this deployment's
+            // runtime caches plus the explicit saved-opportunity offline cache.
+            .filter((k) => k.startsWith("pv-") && !keep.has(k))
             .map((k) => caches.delete(k)),
         ),
       )
