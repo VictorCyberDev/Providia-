@@ -52,6 +52,13 @@ test.describe("M3 collector integration hardening", () => {
     expect(gates).toContain("M3 strict verification gate required before setting verification_state=verified");
   });
 
+  test("trusted server can resolve private helpers without exposing the private schema to clients", () => {
+    const gates = readFileSync("supabase/migrations/0029_m3_mutation_and_scope_gates.sql", "utf8");
+
+    expect(gates).toContain("grant usage on schema private to service_role");
+    expect(gates).toContain("revoke usage on schema private from public, anon, authenticated");
+  });
+
   test("provenance sources are constrained to the cycle, programme and provider they support", () => {
     const gates = readFileSync("supabase/migrations/0029_m3_mutation_and_scope_gates.sql", "utf8");
 
