@@ -1,62 +1,58 @@
 # Providia M2 — Opportunity Domain Core
 
-Status: implementation branch only. This document does **not** authorize production migration, merge, deployment, M3 provenance/change intelligence, or M5 URL migration.
+Status: **CLOSED AND APPROVED FOR PRODUCTION**.
 
-## Frozen parent
+M2 establishes permanent Provider → Programme → Cycle identity beneath Providia's existing public listing slugs without changing current public URLs, canonicals, sitemap behavior, collector cadence, payments, user state, Vault, Plus entitlements, or M3+ functionality.
+
+## Production baseline and release
 
 - Repository: `VictorCyberDev/Providia-`
 - Production branch: `claude/modest-pascal-y5o1bu`
 - M2 parent: `4680b786270f2fa62c4c58abc9baf2a0c203d732`
-- M2 branch: `milestone-2-opportunity-domain-core`
+- Reviewed M2 head: `4f660f69b1ae388f6fcd640f66b0aa8c587e80bd`
+- M2 merge commit: `738ca391e4f123ac25293f114b28e8d28424bdef`
+- PR: `#2`
 
-## Purpose
-
-M2 separates permanent funding-domain identity from Providia's current public listing slug.
-
-The new model is:
+## Domain model
 
 `Provider -> Programme -> Cycle`
 
 - **Provider** is the organization responsible for a programme.
 - **Programme** is the durable recurring opportunity identity.
 - **Cycle** is one exact intake/round/year of that programme.
-- **legacySlug** is the existing public `/s/<slug>` identity retained for compatibility during M2.
+- **legacySlug** remains the current public `/s/<slug>` compatibility identity until the controlled M5 URL migration.
 
-Existing public URLs, collector cadence, reviewed-content precedence, Paystack, user state and Vault behavior are unchanged.
-
-## Compatibility strategy
-
-M2 is shadow-first rather than a big-bang migration.
-
-1. `scripts/build-opportunities.mjs` derives a deterministic domain identity for every reviewed/static and collected listing while keeping `Opportunity.id === Opportunity.slug`.
-2. The current public `Opportunity` model gains an optional `domain` object. Existing UI can ignore it.
-3. Migration `0021_m2_opportunity_domain_core.sql` creates server-only normalized Provider, Programme and Cycle tables plus the initial non-blocking collector mirror.
-4. Migration `0022_m2_anchor_domain_identity.sql` hardens that mirror as an internal `SECURITY DEFINER` trigger and writes the first resolved IDs into `record.domain` so later mutable title/provider text cannot silently re-key an established entity.
-5. `collected_opportunities` remains the collector/publication source of truth during M2.
-6. A graph collision/error is stored on the collected row and does not reject the legacy listing write.
-7. Existing collected rows are backfilled through the same trigger path, then re-run through the anchored trigger so every successful row persists its resolved domain identity.
-
-Reviewed JSON files remain editorial source records during M2. Their domain identity is projected deterministically at build time. M3 may introduce stronger source/provenance persistence; M5 owns any public canonical/redirect migration.
-
-## Stable identity rules
-
-Default IDs are transparent and deterministic at first import:
+Default first-import identities are transparent and deterministic:
 
 - `provider:<provider-slug>`
 - `programme:<provider-slug>:<programme-slug>`
 - `cycle:<legacy-slug>`
 
-A programme slug removes a trailing year/range or `class/cohort/intake` year when that pattern is present. A cycle key uses an explicit override first, then a year/range found in the slug/title, otherwise `one-off:<legacy-slug>`.
+Collector identities are anchored into `record.domain` after the first successful resolution. Later mutable title/provider edits therefore do not silently re-key an established entity. Explicit editorial domain overrides remain available for ambiguous identity cases.
 
-For collector rows, the first successful resolution is anchored back into `record.domain`. Later updates reuse those explicit IDs instead of recomputing them from mutable provider/title text.
+## Compatibility strategy
 
-These are *initial identity derivation rules*, not permission to recompute an already-established ID during a later URL migration. Explicit `domain` overrides freeze identity when inference is insufficient or ambiguous.
+M2 is shadow-first rather than a big-bang migration.
+
+1. `scripts/build-opportunities.mjs` derives domain identity for every reviewed/static and collected listing while preserving `Opportunity.id === Opportunity.slug`.
+2. The compatibility `Opportunity` model carries optional `domain` metadata that existing UI can ignore.
+3. `collected_opportunities` remains the production collector/publication source during M2.
+4. The normalized graph is server-only infrastructure, not a new public API.
+5. Collector graph synchronization is non-blocking: a graph error is recorded on the collector row and cannot reject the existing listing write.
+6. Reviewed JSON precedence, matching, indexing, payment and user-state behavior remain unchanged.
+
+## Global identity rules
+
+Provider normalization is aligned between JavaScript and PostgreSQL:
+
+- accent/Unicode normalization is deterministic;
+- slug semantics do not diverge by arbitrary app-only length truncation;
+- fully non-Latin names can fall back to the official host rather than collapsing into a shared `unknown-provider` identity;
+- ambiguous provider/programme identity is not guessed and can use an explicit editorial override.
 
 ## Domain taxonomy
 
-The richer domain kind is separate from the existing UI-facing `Opportunity.type` field.
-
-Supported domain kinds:
+M2 adds a richer domain taxonomy without replacing the current UI-facing `Opportunity.type` field:
 
 - scholarship
 - bursary
@@ -74,90 +70,102 @@ Supported domain kinds:
 - conference
 - other
 
-This distinction lets the current product continue operating while Providia evolves toward the broader global education-opportunity taxonomy.
-
 ## Database graph
 
-`public.opportunity_providers`
+### `public.opportunity_providers`
 
-- durable provider ID/slug/name
-- optional website URL; M2 does not infer a provider website from a programme/application page
+Durable provider ID, slug and name. M2 does not infer a provider corporate website from a programme/application URL.
 
-`public.opportunity_programmes`
+### `public.opportunity_programmes`
 
-- durable programme ID
-- provider FK
-- programme slug/name
-- semantic kind
-- lifecycle status
+Durable programme ID, provider relationship, programme slug/name, semantic kind and lifecycle status.
 
-`public.opportunity_cycles`
+### `public.opportunity_cycles`
 
-- durable cycle ID
-- programme FK
-- cycle key
-- current legacy/public slug
-- exact title/status/open/deadline
-- level/field/destination summary
-- funding/eligibility/requirements summary
-- official/application/source URL pointers
-- verification state
-- change state
-- source origin
+Durable cycle ID, programme relationship, cycle key, legacy slug, title/status/dates, level/field/destination summaries, funding/eligibility/requirement summaries, current official/application/source pointers, verification state, change state and source origin.
 
-Fact-level evidence, source snapshots, structured diffs and material-change review are explicitly M3 scope.
+Fact-level evidence, source snapshots, structured diffs and material-change review remain M3 scope.
 
-## Server-only boundary
+## Production migrations
 
-The M2 graph is not a new public API.
+Applied and verified in order:
 
-- RLS is enabled.
-- `anon` and `authenticated` table privileges are revoked.
-- `service_role` receives the graph data privileges needed for collector/server work.
-- The collector trigger is an internal `SECURITY DEFINER` boundary with a fixed search path and no client execution privilege.
-- No client is migrated to direct graph reads in M2.
+1. `0021_m2_opportunity_domain_core.sql`
+2. `0022_m2_anchor_domain_identity.sql`
+3. `0023_m2_harden_domain_helper_search_paths.sql`
 
-## Migration rollout order
+`0022` is intentionally non-destructive. An initially proposed cleanup of unreferenced shadow rows was removed rather than bypassing migration safety controls; closure verifies zero orphans instead.
 
-When M2 is independently reviewed and explicitly approved for closure:
+## Production parity gate
 
-1. Re-verify production is still descended from the M2 parent/approved baseline.
-2. Verify exact reviewed M2 head and green CI.
-3. Apply `0021_m2_opportunity_domain_core.sql`.
-4. Apply `0022_m2_anchor_domain_identity.sql` immediately after `0021`, before application deployment.
-5. Verify all existing collector rows received either a `domain_cycle_id` or an explicit `domain_sync_error`.
-6. Require zero unexplained sync errors before merge/deployment.
-7. Verify every successfully synced collector record contains anchored `record.domain` IDs matching its Provider/Programme/Cycle graph rows.
-8. Verify Provider/Programme/Cycle counts and FK integrity.
-9. Re-run Supabase security/performance advisers and classify only the M2 delta.
-10. Merge/deploy the reviewed application head.
-11. Run production smoke checks and confirm existing public opportunity URLs/content are unchanged.
-12. Do not authorize M3 until M2 parity is accepted.
+At closure verification:
+
+- collector rows: **59**
+- synchronized rows: **59/59**
+- anchored `record.domain` rows: **59/59**
+- cycle anchor matches: **59/59**
+- legacy-slug anchor matches: **59/59**
+- sync errors: **0**
+- providers: **59**
+- programmes: **59**
+- cycles: **59**
+- orphan providers: **0**
+- orphan programmes: **0**
+- unreferenced cycles: **0**
+
+The graph is expected to grow as the collector adds legitimate new opportunities; the invariant is that all current rows must synchronize/anchor or carry an explicit reviewable sync error.
+
+## Security boundary
+
+- RLS is enabled on all three graph tables.
+- `anon` and `authenticated` direct table privileges are revoked.
+- `service_role` has the required server-side graph privileges.
+- The collector mirror is an internal `SECURITY DEFINER` trigger with client execution revoked.
+- Private domain helper functions have fixed `search_path=pg_catalog` where applicable.
+- The M2-specific mutable-function-search-path adviser warning was cleared before merge.
+- RLS-with-no-policy notices on these graph tables are intentional in M2 because the graph is server-only and client table privileges are revoked.
+
+Pre-existing project adviser items such as public-schema `pg_net`, account-level leaked-password protection, selected authenticated `SECURITY DEFINER` RPCs, legacy FK notices and `private.trial_claims` primary-key design remain outside M2 and were not silently altered.
+
+## Validation
+
+The exact reviewed head passed:
+
+- dependency install
+- TypeScript typecheck
+- lint
+- production Next.js build
+- production-server startup
+- Playwright unit/mobile/desktop validation
+
+Adversarial review covered identity stability, app/SQL normalization parity, collision behavior, global provider normalization, trigger/table privileges, migration safety, collector compatibility and milestone boundaries. All concrete findings were repaired before closure and no unresolved review threads remained.
 
 ## Regression invariants
 
-M2 must not change or weaken:
+M2 does not change or weaken:
 
-- current public opportunity slugs/canonicals/redirects
-- reviewed JSON precedence over collector duplicates
-- collector discovery/process/publish cadence
-- current eligibility/matching behavior
-- Paystack verification/entitlement/refund contracts
-- `user_state` or Vault ownership/privacy
-- Plus entitlements
-- admin/private noindex boundaries
-- sitemap/indexing behavior
+- current public opportunity slugs/canonicals/redirects;
+- sitemap/indexing behavior;
+- reviewed JSON precedence over collector duplicates;
+- collector discovery/process/publish cadence;
+- current eligibility/matching behavior;
+- Paystack verification/entitlement/refund contracts;
+- `user_state` or Vault ownership/privacy;
+- Plus entitlements;
+- admin/private noindex boundaries.
 
 ## Explicitly out of scope
 
-- fact-level provenance
-- source registry/history/snapshots
-- source diffing or material-change detection
-- public Programme canonical migration
-- Search Surface Compiler
-- Requirement Graph public search surfaces
-- explainable eligibility redesign
-- Funding Command Center
-- application state normalization
-- provider accounts/claimed listings
-- M3 or later work
+- fact-level provenance;
+- source registry/history/snapshots;
+- source diffing or material-change detection;
+- public Programme canonical migration;
+- Search Surface Compiler;
+- Requirement Graph public search surfaces;
+- explainable eligibility redesign;
+- Funding Command Center;
+- application-state normalization;
+- provider accounts/claimed listings;
+- M3 or later implementation.
+
+M3 remains unauthorized until the production M2 deployment and post-deploy smoke/parity verification are complete.
