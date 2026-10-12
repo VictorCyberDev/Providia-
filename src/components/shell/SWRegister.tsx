@@ -13,8 +13,12 @@ function enabled() {
  * Registers the hand-written service worker (public/sw.js) in production builds
  * (or any build with ?sw=1), shows an update toast when a new version is waiting,
  * and keeps saved scholarships cached for offline reading.
+ *
+ * The deployment id is part of the script URL. Providia can rebuild the same Git
+ * SHA when opportunity content changes, so a commit SHA alone is not a safe cache
+ * version. A Vercel deployment id is unique for every build.
  */
-export function SWRegister() {
+export function SWRegister({ deploymentId }: { deploymentId: string }) {
   const saved = useStore(selSaved);
 
   useEffect(() => {
@@ -41,9 +45,10 @@ export function SWRegister() {
       });
     };
 
-    const register = () =>
-      navigator.serviceWorker
-        .register("/sw.js", { scope: "/" })
+    const register = () => {
+      const version = encodeURIComponent(deploymentId || "dev");
+      return navigator.serviceWorker
+        .register(`/sw.js?v=${version}`, { scope: "/", updateViaCache: "none" })
         .then((reg) => {
           promptUpdate(reg);
           reg.addEventListener("updatefound", () => {
@@ -57,10 +62,11 @@ export function SWRegister() {
           document.addEventListener("visibilitychange", onVisible);
         })
         .catch(() => {});
+    };
 
     if (document.readyState === "complete") register();
     else window.addEventListener("load", register, { once: true });
-  }, []);
+  }, [deploymentId]);
 
   // Keep saved scholarships readable offline (dedicated "pv-saved" cache in sw.js).
   useEffect(() => {
