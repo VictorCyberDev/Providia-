@@ -33,6 +33,7 @@ export interface OpportunityDomainInput {
   shortTitle?: string;
   provider?: string;
   type?: string;
+  officialUrl?: string;
   domain?: Partial<OpportunityDomainIdentity> & { kind?: OpportunityDomainKind };
 }
 
