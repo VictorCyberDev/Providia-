@@ -1,0 +1,105 @@
+name: M3 Free Database Acceptance
+
+on:
+  push:
+    branches:
+      - milestone-3-editorial-provenance-change-intelligence
+    paths:
+      - "supabase/**"
+      - ".github/workflows/m3-supabase-local.yml"
+  pull_request:
+    paths:
+      - "supabase/**"
+      - ".github/workflows/m3-supabase-local.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m3-free-db-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  m3-database-acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ensure PostgreSQL client
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+          psql --version
+
+      - name: Load exact M2 dependency mirror
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/m3_base_mirror.sql
+
+      - name: Apply M3 migrations 0024 through 0035
+        run: |
+          files=(
+            supabase/migrations/0024_m3_*.sql
+            supabase/migrations/0025_m3_*.sql
+            supabase/migrations/0026_m3_*.sql
+            supabase/migrations/0027_m3_*.sql
+            supabase/migrations/0028_m3_*.sql
+            supabase/migrations/0029_m3_*.sql
+            supabase/migrations/0030_m3_*.sql
+            supabase/migrations/0031_m3_*.sql
+            supabase/migrations/0032_m3_*.sql
+            supabase/migrations/0033_m3_*.sql
+            supabase/migrations/0034_m3_*.sql
+            supabase/migrations/0035_m3_*.sql
+          )
+          if [ "${#files[@]}" -ne 12 ]; then
+            echo "Expected exactly 12 M3 migrations, found ${#files[@]}" >&2
+            exit 1
+          fi
+          for file in "${files[@]}"; do
+            if [ ! -f "$file" ]; then
+              echo "Missing expected migration: $file" >&2
+              exit 1
+            fi
+            echo "Applying $file"
+            psql -v ON_ERROR_STOP=1 -f "$file"
+          done
+
+      - name: Execute M3 database acceptance suite
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/m3_acceptance.sql
+
+      - name: Confirm final schema invariants
+        run: |
+          psql -v ON_ERROR_STOP=1 -Atc "
+            select 'm3_tables=' || count(*)
+            from pg_catalog.pg_class c
+            join pg_catalog.pg_namespace n on n.oid=c.relnamespace
+            where n.nspname='public'
+              and c.relname like 'opportunity_%'
+              and c.relkind='r';
+            select 'strict_verified=' || count(*)
+            from public.opportunity_cycle_editorial_state
+            where strict_verified;
+          "
