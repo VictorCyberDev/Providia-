@@ -3,6 +3,11 @@
 -- directly mutable service-role fields. Provenance sources must also belong to the cycle/programme/provider
 -- they are used to support.
 
+-- Production currently grants no role USAGE on `private`. M3's trusted server helpers live there,
+-- so service_role needs schema name-resolution only. No table privileges are granted by USAGE.
+grant usage on schema private to service_role;
+revoke usage on schema private from public, anon, authenticated;
+
 -- The current-state projection is mutated only by SECURITY DEFINER transition/verification/change helpers
 -- and the initialization trigger. service_role may inspect it but may not bypass those gates.
 revoke insert, update on public.opportunity_cycle_editorial_state from service_role;
