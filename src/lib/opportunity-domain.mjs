@@ -33,21 +33,25 @@ function explicitDomain(record) {
   return record?.domain && typeof record.domain === "object" ? record.domain : {};
 }
 
+function cycleFromText(value) {
+  const text = String(value ?? "").replace(/[–—/]/g, "-").toLowerCase();
+  const range = text.match(/\b(20\d{2})-(20\d{2}|\d{2})\b/);
+  if (range) {
+    const [, start, rawEnd] = range;
+    const end = rawEnd.length === 2 ? `${start.slice(0, 2)}${rawEnd}` : rawEnd;
+    return `${start}-${end}`;
+  }
+  return text.match(/\b(20\d{2})\b/)?.[1] ?? null;
+}
+
 export function cycleKeyOf(record) {
   const explicit = explicitDomain(record).cycleKey;
   if (typeof explicit === "string" && explicit.trim()) return explicit.trim().toLowerCase();
 
-  const haystack = `${record?.slug ?? ""} ${record?.title ?? ""}`
-    .replace(/[–—/]/g, "-")
-    .toLowerCase();
-  const ranges = [...haystack.matchAll(/\b(20\d{2})-(20\d{2}|\d{2})\b/g)];
-  if (ranges.length) {
-    const [, start, rawEnd] = ranges[ranges.length - 1];
-    const end = rawEnd.length === 2 ? `${start.slice(0, 2)}${rawEnd}` : rawEnd;
-    return `${start}-${end}`;
-  }
-  const years = [...haystack.matchAll(/\b(20\d{2})\b/g)];
-  if (years.length) return years[years.length - 1][1];
+  // The existing public slug is the safest compatibility anchor. Once an identity exists, later title
+  // wording must not silently move it to another cycle; ambiguous/corrected cases use an explicit override.
+  const inferred = cycleFromText(record?.slug) ?? cycleFromText(record?.title);
+  if (inferred) return inferred;
 
   const legacySlug = domainSlug(record?.slug || record?.title || "opportunity");
   return `one-off:${legacySlug}`;
