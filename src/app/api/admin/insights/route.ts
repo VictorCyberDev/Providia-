@@ -16,7 +16,13 @@ const mins = (ms: number) => (ms >= 60_000 ? `${Math.floor(ms / 60_000)} min ${M
 async function build(sb: SupabaseClient, days: number): Promise<Insights> {
   const { data } = await sb.rpc("analytics_report", { p_days: days });
   const report = data as Report;
-  const since = Date.parse(daysAgo(days));
+  const requestedSince = Date.parse(daysAgo(days));
+  const sessionStart = report.sessionStart ? Date.parse(report.sessionStart) : Number.NaN;
+  // During rollout, session tracking starts part-way through a 30/90-day report. Use
+  // that same start time for auth sign-ups so conversion never mixes mismatched windows.
+  const since = Number.isFinite(sessionStart) ? Math.max(requestedSince, sessionStart) : requestedSince;
+  const sessions = Number(report.sessions ?? 0);
+
   const users: Array<{ id: string; created_at: string }> = [];
   for (let page = 1; page < 20; page++) {
     const { data: u } = await sb.auth.admin.listUsers({ page, perPage: 1000 });
@@ -28,7 +34,8 @@ async function build(sb: SupabaseClient, days: number): Promise<Insights> {
   const { count: plus } = await sb.from("profiles").select("id", { count: "exact", head: true }).or(`plan.eq.plus,paid_until.gt.${new Date().toISOString()}`);
   const mine = (states ?? []).filter((s) => fresh.has(s.user_id as string)).map((s) => s.state as { profile?: { onboarded?: boolean }; saved?: string[]; applications?: unknown[] });
   const funnel: Funnel = {
-    visitors: report.visitors,
+    sessions,
+    measurementStart: sessions > 0 ? new Date(since).toISOString() : null,
     signups: fresh.size,
     onboarded: mine.filter((s) => s.profile?.onboarded).length,
     saved: mine.filter((s) => (s.saved?.length ?? 0) > 0).length,
@@ -49,12 +56,12 @@ function tips(r: Report, f: Funnel): Insights["tips"] {
   if (top) out.push({ title: `${top.label} sends the most visitors`, body: `Double down there: post every new scholarship on ${top.label} and test one paid boost on your best-performing post before trying a new channel.` });
   const c = r.countries[0];
   if (c && r.countries.length > 1) out.push({ title: `Most visitors are in ${c.label}`, body: `Target ads at ${c.label} first. The next countries (${r.countries.slice(1, 4).map((x) => x.label).join(", ")}) are candidates for local scholarship roundups.` });
-  if (f.visitors >= 30 && pct(f.signups, f.visitors) < 5) out.push({ title: `Only ${pct(f.signups, f.visitors)}% of visitors sign up`, body: "Add a stronger call to action on scholarship pages (e.g. “Get a reminder before this closes”) and make Google sign-up the first button." });
+  if (f.sessions >= 30 && pct(f.signups, f.sessions) < 5) out.push({ title: `Only ${pct(f.signups, f.sessions)}% of measured sessions sign up`, body: "Add a stronger call to action on scholarship pages (e.g. “Get a reminder before this closes”) and make Google sign-up the first button." });
   if (f.signups >= 5 && pct(f.saved, f.signups) < 50) out.push({ title: "New accounts aren’t saving scholarships", body: "Show 3 matches straight after onboarding with a big Save button; saving is what triggers the reminder emails that bring people back." });
-  if (r.bounceRate >= 70 && r.visitors >= 30) out.push({ title: `${r.bounceRate}% of visits see one page only`, body: "Link related scholarships and guides at the end of every article, and keep the page fast on 3G." });
+  if (r.bounceRate >= 70 && r.visitors >= 30) out.push({ title: `${r.bounceRate}% of daily visits see one page only`, body: "Link related scholarships and guides at the end of every article, and keep the page fast on 3G." });
   const ev = r.events.slice(0, 3).map((e) => FEATURE_NAMES[e.label] ?? e.label);
   if (ev.length) out.push({ title: `Most-used: ${ev.join(", ")}`, body: "Lead your ads and app-store style screenshots with these. Features people already use are your best selling point." });
-  if (r.avgVisitMs > 0) out.push({ title: `Average visit: ${mins(r.avgVisitMs)}`, body: r.avgVisitMs < 45_000 ? "Short visits: put the deadline, amount and who can apply at the very top of each listing." : "People read properly. Longer guides and how-to articles will rank well and convert." });
+  if (r.avgVisitMs > 0) out.push({ title: `Average daily visit: ${mins(r.avgVisitMs)}`, body: r.avgVisitMs < 45_000 ? "Short visits: put the deadline, amount and who can apply at the very top of each listing." : "People read properly. Longer guides and how-to articles will rank well and convert." });
   const peak = [...r.hours].sort((a, b) => b.n - a.n)[0];
   if (peak) out.push({ title: `Busiest hour: ${String(peak.h).padStart(2, "0")}:00 (Lagos time)`, body: "Schedule social posts and boosted ads to start an hour before this." });
   return out.slice(0, 8);
@@ -77,10 +84,13 @@ export async function POST(request: Request) {
   const r = ins.report;
   const summary = {
     period_days: ins.days,
-    visitors: r.visitors,
+    visitor_days: r.visitors,
+    measured_sessions: r.sessions ?? 0,
+    session_tracking_start: r.sessionStart ?? null,
+    session_coverage_pct: r.sessionCoveragePct ?? 0,
     page_views: r.views,
-    avg_visit: mins(r.avgVisitMs),
-    bounce_rate_pct: r.bounceRate,
+    avg_daily_visit: mins(r.avgVisitMs),
+    daily_visit_bounce_rate_pct: r.bounceRate,
     installed_app_pct: r.installedShare,
     funnel: ins.funnel,
     top_pages: r.pages.slice(0, 10).map((p) => ({ path: p.path, views: p.views, avg_s: p.avg_ms ? Math.round(p.avg_ms / 1000) : null })),
@@ -89,7 +99,7 @@ export async function POST(request: Request) {
     countries: r.countries,
     devices: r.devices,
     busiest_hours_lagos: [...r.hours].sort((a, b) => b.n - a.n).slice(0, 3),
-    features: r.events.map((e) => ({ feature: FEATURE_NAMES[e.label] ?? e.label, uses: e.n, people: e.visitors })),
+    features: r.events.map((e) => ({ feature: FEATURE_NAMES[e.label] ?? e.label, uses: e.n, daily_visitors: e.visitors, sessions: e.sessions })),
   };
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
@@ -113,7 +123,7 @@ export async function POST(request: Request) {
     signal: AbortSignal.timeout(50_000),
   }).catch(() => null);
   if (!res?.ok) return Response.json({ reason: "busy" }, { status: 502 });
-  const data = (await res.json().catch(() => null)) as { choices?: Array<{ message?: { content?: string } }> } | null;
+  const data = (await res.json().catch(() => null)) as { choices?: Array<{ message?: { content?: string } }> | null } | null;
   try {
     const out = JSON.parse(data?.choices?.[0]?.message?.content ?? "{}") as { advice?: Advice[] };
     const advice = (out.advice ?? []).slice(0, 8).map((a) => ({ title: String(a.title ?? "").slice(0, 160), why: String(a.why ?? "").slice(0, 400), action: String(a.action ?? "").slice(0, 500) }));

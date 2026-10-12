@@ -5,19 +5,22 @@
  *  - /_next/static + icons: cache-first (immutable, hashed).
  *  - Saved opportunities: SWRegister posts {type:"CACHE_URLS"} with the /app/s/<slug>
  *    and /s/<slug> pages of saved scholarships; they live in a dedicated cache
- *    that survives version bumps, so they stay readable offline.
+ *    that survives deployment bumps, so they stay readable offline.
  *  - /offline is fully static; its JS/CSS chunks are precached too so it can
  *    hydrate (and list saved items from localStorage) with no network.
- *  - Updates: a new SW waits; the page shows "A new version is ready · Reload"
- *    and posts {type:"SKIP_WAITING"} (see SWRegister). The very first install
- *    activates immediately because there is no old worker to replace.
+ *  - Updates: each deployment registers /sw.js?v=<deployment id>. A new SW waits;
+ *    the page shows "A new version is ready · Reload" and posts
+ *    {type:"SKIP_WAITING"} (see SWRegister). The very first install activates
+ *    immediately because there is no old worker to replace.
  *  - Web push: handler exists for Phase 2; Phase 1 never sends pushes.
  */
-const VERSION = "pv-v2";
+const rawDeployment = new URL(self.location.href).searchParams.get("v") || "dev";
+const DEPLOYMENT = rawDeployment.replace(/[^a-zA-Z0-9._-]/g, "_");
+const VERSION = `pv-${DEPLOYMENT}`;
 const SHELL = `${VERSION}-shell`;
 const PAGES = `${VERSION}-pages`;
 const STATIC = `${VERSION}-static`;
-const SAVED = `pv-saved`; // survives version bumps
+const SAVED = "pv-saved"; // intentionally survives deployment bumps
 
 const PRECACHE = ["/offline", "/", "/app", "/app/explore", "/app/applications", "/app/vault", "/app/me", "/check", "/manifest.webmanifest", "/icons/icon-192.png", "/icon.svg"];
 
@@ -50,10 +53,20 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
+  const keep = new Set([SHELL, PAGES, STATIC, SAVED]);
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => !k.startsWith(VERSION) && k !== SAVED).map((k) => caches.delete(k))),
-    ).then(() => self.clients.claim()),
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            // Only clean Providia-owned caches and keep exactly this deployment's
+            // runtime caches plus the explicit saved-opportunity offline cache.
+            .filter((k) => k.startsWith("pv-") && !keep.has(k))
+            .map((k) => caches.delete(k)),
+        ),
+      )
+      .then(() => self.clients.claim()),
   );
 });
 

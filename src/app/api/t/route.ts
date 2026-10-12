@@ -4,14 +4,16 @@ import { SUPABASE_ON } from "@/lib/supabase/server";
 import { browser, device, normalisePath } from "@/lib/analytics-server";
 
 /**
- * Analytics collector (cookieless). The visitor id is sha256(daily salt + IP + browser), so it can't be
- * linked across days or back to a person, and the IP itself is never stored. Bots are ignored.
+ * Privacy-light first-party analytics collector. The visitor id is sha256(daily salt + IP + browser),
+ * so it cannot be linked across days or back to a person, and the IP itself is never stored. A
+ * client-generated session id may also be supplied; it lives only for the browser session and lets
+ * Admin measure a real session funnel without introducing a persistent cross-day identifier.
+ * Bots are ignored.
  */
 export const dynamic = "force-dynamic";
 const BOT = /bot|crawl|spider|slurp|preview|headless|lighthouse|pagespeed|facebookexternalhit|whatsapp|telegram|curl|wget|python|axios|node-fetch|go-http/i;
 const done = () => new Response(null, { status: 204 });
 const clip = (v: unknown, n: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : null);
-
 
 export async function POST(request: Request) {
   if (!SUPABASE_ON) return done();
@@ -34,6 +36,8 @@ export async function POST(request: Request) {
   const name = kind === "event" ? clip(b.n, 40)?.replace(/[^a-z0-9_]/g, "") : null;
   if (kind === "event" && !name) return done();
 
+  const rawSession = clip(b.sid, 64);
+  const sessionId = rawSession && /^[a-zA-Z0-9_-]{16,64}$/.test(rawSession) ? rawSession : null;
   const ip = (request.headers.get("x-forwarded-for") ?? "").split(",")[0]!.trim() || request.headers.get("x-real-ip") || "";
   const day = new Date().toISOString().slice(0, 10);
   const visitor = createHash("sha256").update(`${process.env.CRON_SECRET ?? ""}:${day}:${ip}:${ua}`).digest("base64url").slice(0, 22);
@@ -51,6 +55,7 @@ export async function POST(request: Request) {
     .insert({
       kind,
       visitor,
+      session_id: sessionId,
       path,
       name,
       ms,

@@ -36,7 +36,10 @@ export interface AdminSummary {
   people: { total: number; new7: number; active7: number; plus: number; referrals: number };
   usage: { aiToday: number; lettersThisMonth: number; draftsThisMonth: number; features: Record<string, number>; shares: number; signed: number; emails7: Record<string, number> };
   inbox: { last7: number; recent: Array<{ id: number; kind: string; body: string; reference: string | null; email: string | null; created_at: string }> };
-  errors: { last24: number; recent: Array<{ id: number; at: string; source: string; message: string; path: string | null }> };
+  errors: {
+    last24: number;
+    recent: Array<{ id: number; at: string; source: string; message: string; path: string | null; deploymentId: string | null; gitSha: string | null }>;
+  };
   collector: { posts: number; queued: number; live: number; statuses: Record<string, number>; changedAt: string | null; deployedAt: string | null };
 }
 

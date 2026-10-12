@@ -12,6 +12,7 @@ import { SITE_URL } from "@/lib/config";
 import { DEMO_TODAY } from "@/data";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
+const deploymentId = process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_GIT_COMMIT_SHA || "dev";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -63,7 +64,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ConsentBanner />
         <Toaster />
         <PrefsSync />
-        <SWRegister />
+        <SWRegister deploymentId={deploymentId} />
         <SyncBoot />
         <Tracker />
       </body>

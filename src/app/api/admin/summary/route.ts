@@ -43,7 +43,7 @@ export async function GET(request: Request) {
     count("collected_posts", ["status", "eq", "queued"]),
     count("collected_opportunities", ["status", "eq", "live"]),
     db.from("inbox").select("id, kind, body, reference, email, created_at").order("created_at", { ascending: false }).limit(20).then(({ data }) => data ?? []),
-    db.from("error_events").select("id, at, source, message, path").order("at", { ascending: false }).limit(15).then(({ data }) => data ?? []),
+    db.from("error_events").select("id, at, source, message, path, deployment_id, git_sha").order("at", { ascending: false }).limit(15).then(({ data }) => data ?? []),
     db.from("collector_state").select("changed_at, deployed_at").eq("id", 1).maybeSingle().then(({ data }) => data),
     count("referrals", ["status", "eq", "confirmed"]),
   ]);
@@ -61,7 +61,18 @@ export async function GET(request: Request) {
       },
       usage: { aiToday, lettersThisMonth: letters, draftsThisMonth: drafts, features, shares, signed, emails7 },
       inbox: { last7: inbox7, recent: inboxRecent },
-      errors: { last24: errors24, recent: errorsRecent },
+      errors: {
+        last24: errors24,
+        recent: errorsRecent.map((e) => ({
+          id: e.id,
+          at: e.at,
+          source: e.source,
+          message: e.message,
+          path: e.path,
+          deploymentId: e.deployment_id ?? null,
+          gitSha: e.git_sha ?? null,
+        })),
+      },
       collector: { posts, queued, live, statuses, changedAt: state?.changed_at ?? null, deployedAt: state?.deployed_at ?? null },
     },
     { headers: noStore },
