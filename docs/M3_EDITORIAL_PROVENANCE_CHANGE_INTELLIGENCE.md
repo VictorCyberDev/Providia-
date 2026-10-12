@@ -1,6 +1,6 @@
 # Providia M3 — Editorial, Provenance & Change Intelligence
 
-Status: **implementation branch only**. This document does not authorize production migration, merge, deployment, M4 Control Room work, M5 URL migration, or public reinterpretation of the legacy `Verified` badge.
+Status: **implementation/review branch only**. This document does not authorize production migration, merge, deployment, M4 Control Room work, M5 URL migration, or public reinterpretation of the legacy `Verified` badge.
 
 ## Frozen baseline
 
@@ -11,11 +11,13 @@ Status: **implementation branch only**. This document does not authorize product
 
 ## Purpose
 
-M2 established permanent `Provider -> Programme -> Cycle` identity. M3 adds durable evidence and editorial history beneath each cycle so Providia can answer:
+M2 established permanent `Provider -> Programme -> Cycle` identity. M3 adds durable evidence, editorial history and change intelligence beneath each cycle so Providia can answer:
 
-- what source supports this fact;
-- what exact source snapshot was reviewed;
-- when it was reviewed;
+- what source supports a fact;
+- what immutable source observation was reviewed;
+- when the source was checked;
+- what exact fact-evidence rows were used to grant verification;
+- who performed editorial review;
 - whether sources conflict;
 - what changed between checks;
 - whether a change is material;
@@ -35,6 +37,8 @@ M3 is additive. Existing public `/s/<slug>` routes, current collector publicatio
 | 4 | `community_discovery` | Community/social/discovery lead only |
 
 Tier is evidence quality, **not automatic verification**. A Tier-1 URL does not make every claim on a cycle verified.
+
+Source identity and classification are immutable once created. A redirect or classification correction creates a replacement source and retires the old source so historical evidence cannot silently gain a higher tier later.
 
 ## Editorial lifecycle
 
@@ -58,17 +62,19 @@ A cycle may become **strictly verified** only when:
 
 1. it is in editorial review or re-verification;
 2. the database-derived minimum consequential fact set is included in the requested verification set;
-3. every requested required fact has `supported` evidence;
-4. that evidence has been editorially reviewed and marked `verified`;
+3. every requested required fact has current `supported` evidence;
+4. that evidence has been editorially reviewed and marked `verified` through the controlled write path;
 5. the supporting source is active Tier 1 or Tier 2;
-6. the evidence references an immutable, available source snapshot;
-7. after a material/critical change, the evidence uses the exact detected after-snapshot or a source snapshot fetched at/after that change;
+6. the evidence references an immutable, available source observation;
+7. after a material/critical change, the evidence uses the detected after-observation or an observation fetched at/after that change;
 8. no unresolved/conflicting/withdrawn current evidence exists for a required fact;
-9. the verification transition is recorded as an append-only editorial event.
+9. an editorial actor reference is present;
+10. the exact evidence IDs used are recorded in the append-only verification event;
+11. the verified fact set is persisted on the current editorial projection for later source-health invalidation.
 
-The minimum database-derived fact set always includes `status`, `deadline`, `funding`, `eligibility`, `requirements`, and `official_url`. It additionally includes `opens_on` and `application_url` when those values are populated on the cycle projection. A caller may require more facts, but may not remove this minimum.
+The minimum database-derived fact set always includes `status`, `deadline`, `funding`, `eligibility`, `requirements`, and `official_url`. It additionally includes `opens_on` and `application_url` when populated, plus any consequential fact already present as current evidence, including `language_requirements`. A caller may require more facts, but may not weaken this minimum.
 
-Verification cannot be purchased, sponsored, inferred from publication, inferred from freshness alone, inferred merely from the existence of an official URL, restored by reusing pre-change evidence, or granted by supplying an artificially small verification fact list.
+Verification cannot be purchased, sponsored, inferred from publication, inferred from freshness alone, inferred merely from the existence of an official URL, restored by reusing pre-change evidence, granted without reviewer identity, or granted by supplying an artificially small verification fact list.
 
 **Compatibility rule:** M3 does not silently reinterpret the existing UI `trust: "verified"` heuristic as strict M3 verification. Public badge migration requires an explicit later product/backfill gate.
 
@@ -91,25 +97,25 @@ Provider, programme kind, host country, levels, fields and destinations may also
 ## Persisted evidence model
 
 ### `opportunity_sources`
-Durable source registry scoped to provider/programme/cycle, with normalized URL, type, tier, official status and source-health timestamps. Scope consistency is enforced so a cycle-scoped source cannot be attached to a different programme/provider.
+Durable source registry scoped to provider/programme/cycle, with normalized URL, immutable type/tier/official classification and mutable source-health timestamps/status. Scope consistency is enforced so a cycle-scoped source cannot be attached to a different programme/provider.
 
 ### `opportunity_source_snapshots`
-Immutable/deduplicated source observations keyed by `source_id + content_hash`. Structured extraction is stored separately from the raw content hash so extractor upgrades do not erase history.
+Immutable **source observations**. Each fetch is retained even when its `content_hash` matches an earlier observation, because repeated unchanged checks are necessary to prove that evidence was re-checked after a later material change. `content_hash` identifies raw response content; structured extraction and its hash are stored separately.
 
 ### `opportunity_fact_evidence`
-Append-only fact evidence: cycle, fact key/value/hash, source, snapshot, evidence status, review state, verification timestamp and optional correction relationship. Verified evidence requires a snapshot and correction chains may not fork.
+Append-only fact evidence: cycle, fact key/value, server-computed SHA-256 hash, source, source observation, evidence status, review state, verification timestamp and optional correction relationship. Verified evidence requires a supported status, source observation and editorial audit event. Correction chains may not fork.
 
 ### `opportunity_editorial_events`
-Append-only transition/review/verification/correction history.
+Append-only transition/review/verification/correction history. Editorial events require a non-empty actor reference. Verification events record the exact fact-evidence IDs used.
 
 ### `opportunity_cycle_editorial_state`
-Function-owned mutable projection of current editorial state, strict-verification flag, evidence density and last material change. `service_role` may read this projection but cannot directly insert/update it.
+Function-owned mutable projection of current editorial state, strict-verification flag, evidence density, last material change and `verified_fact_keys`. `service_role` may read this projection but cannot directly insert/update it.
 
 ### `opportunity_change_events`
-Append-only structured detections with old/new values, source snapshots and materiality. Material changes must be created through the atomic M3 change function so re-verification invalidation cannot be bypassed.
+Append-only structured detections with old/new values, source observations and server-derived materiality. Material changes must be created through the atomic M3 change function so re-verification invalidation cannot be bypassed.
 
 ### `opportunity_change_reviews`
-Append-only review/resolution ledger for change events. Detection rows are never mutated to simulate review; manual review and strict re-verification append review history instead.
+Append-only review/resolution ledger for change events. Detection rows are never mutated to simulate review. Manual review appends history, while successful strict re-verification appends one terminal `resolved` row for covered material/critical changes.
 
 ## Evidence Density
 
@@ -136,11 +142,11 @@ Material or critical change:
 6. requires fresh reviewed evidence before strict verification can return;
 7. records review/resolution as append-only `opportunity_change_reviews` rows.
 
-It never silently preserves strict verification.
+A source used by the current strict verification basis leaving `active` also fails closed: the affected cycle transitions to `source_unavailable`. A source returning to `active` never auto-restores verification; normal editorial review and strict verification are required again.
 
 ## Conflicts and corrections
 
-Conflicting evidence remains explicit and blocks strict verification for the affected required fact. Corrections append new fact evidence and a correction/editorial event; historical evidence, snapshots, changes, reviews and editorial events are immutable. No correction erases what Providia previously believed.
+Conflicting evidence remains explicit and blocks strict verification for the affected required fact. Corrections append new fact evidence and a correction/editorial event; historical evidence, source observations, changes, reviews and editorial events are immutable. No correction erases what Providia previously believed.
 
 ## M2 collector compatibility
 
@@ -151,7 +157,7 @@ The M2 collector refresh path predates strict M3 verification and rewrites `oppo
 - `reverify_required` remains `needs_review / review_required`;
 - `source_unavailable`, `invalid` and `scam` remain protected exception states;
 - direct attempts to set `verification_state = verified` without a strict M3 projection fail closed;
-- leaving `VERIFIED/PUBLISHED/MONITORED` for `CLOSED/WITHDRAWN` clears both `strict_verified` and the M2 `verification_state` projection;
+- leaving `VERIFIED/PUBLISHED/MONITORED` for `CLOSED/WITHDRAWN` clears both `strict_verified` and the stale M2 verified projection;
 - recovering from `SOURCE_UNAVAILABLE` resets the M2 verification projection to fail-closed `unverified` until editorial review completes.
 
 The collector remains the publication source of truth in M3; it cannot become the authority that grants or revokes strict M3 verification.
@@ -161,10 +167,13 @@ The collector remains the publication source of truth in M3; it cannot become th
 M3 is server-only in this milestone:
 
 - RLS enabled on every new public table;
-- `public`, `anon` and `authenticated` privileges revoked;
-- trusted server/service role receives only required privileges;
+- `public`, `anon` and `authenticated` table/schema privileges revoked;
+- `service_role` receives only required table privileges plus `USAGE` on `private` so trusted private helpers can be resolved;
 - strict current-state projection is function-owned, not directly service-role mutable;
-- material change insertion is function-owned so invalidation is atomic;
+- material-change insertion is function-owned so invalidation is atomic;
+- reviewed fact evidence and editorial-event creation are function-owned;
+- fact hashes are computed by PostgreSQL using SHA-256, not trusted from the caller;
+- source identity/classification is immutable; source health changes are function-owned;
 - snapshots, fact evidence, editorial events, change events and change reviews are append-only;
 - provenance source/provider/programme/cycle scope is checked at the database boundary;
 - helper functions use fixed `search_path = pg_catalog`, fully qualified table references and explicit execute grants;
@@ -196,24 +205,27 @@ M3 must not change or weaken:
 - full scam-intelligence network;
 - branding or public UI redesign.
 
-## Proposed migration order after independent approval
+## Migration order after independent approval
 
 1. Reverify production remains descended from M3 parent and expected M2 closure baseline.
 2. Freeze exact reviewed M3 head and require green CI.
-3. Apply `0024_m3_editorial_provenance_core.sql`.
-4. Apply `0025_m3_change_intelligence.sql`.
-5. Apply `0026_m3_provenance_integrity_hardening.sql`.
-6. Apply `0027_m3_preserve_verification_projection.sql`.
-7. Apply `0028_m3_reverification_freshness.sql`.
-8. Apply `0029_m3_mutation_and_scope_gates.sql`.
-9. Apply `0030_m3_minimum_verification_fact_gate.sql`.
-10. Apply `0031_m3_change_review_ledger.sql`.
-11. Apply `0032_m3_projection_exit_consistency.sql`.
-12. Verify tables, RLS, grants, append-only guards, helper privileges/search paths, non-verified initialization, cross-reference/scope integrity, strict verification, minimum fact completeness, review-ledger integrity, server-derived materiality, freshness and collector/M3 projection ownership.
-13. Backfill sources/snapshots/facts only through an independently reviewed backfill plan; **do not mark legacy `Verified` records strictly verified by default**.
-14. Run Supabase security/performance advisers and classify the M3 delta.
-15. Verify M2 graph parity and public SEO compatibility.
-16. Merge/deploy only after explicit authorization.
+3. Apply, in order:
+   - `0024_m3_editorial_provenance_core.sql`
+   - `0025_m3_change_intelligence.sql`
+   - `0026_m3_provenance_integrity_hardening.sql`
+   - `0027_m3_preserve_verification_projection.sql`
+   - `0028_m3_reverification_freshness.sql`
+   - `0029_m3_mutation_and_scope_gates.sql`
+   - `0030_m3_minimum_verification_fact_gate.sql`
+   - `0031_m3_change_review_ledger.sql`
+   - `0032_m3_audit_integrity_and_source_health.sql`
+   - `0033_m3_fail_closed_required_facts_and_source_health.sql`
+   - `0034_m3_projection_exit_consistency.sql`
+4. Verify unique migration versions, tables, RLS, grants, append-only guards, helper privileges/search paths, non-verified initialization, cross-reference/scope integrity, server-computed hashes, reviewer identity, strict verification, minimum fact completeness, review-ledger integrity, source-health invalidation, server-derived materiality, freshness and collector/M3 projection ownership.
+5. Backfill sources/snapshots/facts only through an independently reviewed backfill plan; **do not mark legacy `Verified` records strictly verified by default**.
+6. Run Supabase security/performance advisers and classify the M3 delta against the captured pre-M3 baseline.
+7. Verify M2 graph parity and public SEO compatibility.
+8. Merge/deploy only after explicit authorization.
 
 ## M3 closure gate
 
@@ -224,15 +236,19 @@ Before production authorization, require:
 - unknown/missing evidence fails closed;
 - material change -> reverify test;
 - correction/history append-only contract test;
+- repeated unchanged source observations remain timestamped/reviewable;
 - append-only change-review/resolution ledger test;
 - collector refresh cannot downgrade strict M3 verification test;
-- pre-change/unavailable snapshot cannot satisfy re-verification test;
-- direct strict-state/material-change bypasses blocked;
+- pre-change/unavailable observation cannot satisfy re-verification test;
+- direct strict-state/material-change/review-event bypasses blocked;
 - provenance scope integrity enforced;
-- under-specified verification fact sets rejected;
+- fact hash integrity enforced server-side;
+- editorial reviewer identity required;
+- under-specified verification fact sets rejected, including consequential facts already known in evidence;
+- source leaving `active` invalidates dependent strict verification;
 - stale M2 verification projection cleared when strict verification exits;
 - SQL privilege/RLS/search-path review;
 - migration dry-run on an isolated database or equivalent reviewed schema validation;
-- typecheck, lint, build and Playwright green;
+- typecheck, lint, build and Playwright green on the exact frozen head;
 - exact diff review and independent adversarial review;
 - zero unexplained M3 security-adviser regressions.
