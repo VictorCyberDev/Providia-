@@ -33,25 +33,24 @@ function explicitDomain(record) {
   return record?.domain && typeof record.domain === "object" ? record.domain : {};
 }
 
-function cycleFromText(value) {
-  const text = String(value ?? "").replace(/[–—/]/g, "-").toLowerCase();
-  const range = text.match(/\b(20\d{2})-(20\d{2}|\d{2})\b/);
+export function cycleKeyOf(record) {
+  const explicit = explicitDomain(record).cycleKey;
+  if (typeof explicit === "string" && explicit.trim()) return explicit.trim().toLowerCase();
+
+  // Keep this derivation byte-for-byte equivalent in intent to private.opportunity_cycle_key().
+  // The current public slug comes first, so ordinary year matches prefer the compatibility identity;
+  // a more specific year range is preferred when one is present. Ambiguous cases use an explicit override.
+  const haystack = `${record?.slug ?? ""} ${record?.title ?? ""}`
+    .replace(/[–—/]/g, "-")
+    .toLowerCase();
+  const range = haystack.match(/\b(20\d{2})-(20\d{2}|\d{2})\b/);
   if (range) {
     const [, start, rawEnd] = range;
     const end = rawEnd.length === 2 ? `${start.slice(0, 2)}${rawEnd}` : rawEnd;
     return `${start}-${end}`;
   }
-  return text.match(/\b(20\d{2})\b/)?.[1] ?? null;
-}
-
-export function cycleKeyOf(record) {
-  const explicit = explicitDomain(record).cycleKey;
-  if (typeof explicit === "string" && explicit.trim()) return explicit.trim().toLowerCase();
-
-  // The existing public slug is the safest compatibility anchor. Once an identity exists, later title
-  // wording must not silently move it to another cycle; ambiguous/corrected cases use an explicit override.
-  const inferred = cycleFromText(record?.slug) ?? cycleFromText(record?.title);
-  if (inferred) return inferred;
+  const year = haystack.match(/\b(20\d{2})\b/);
+  if (year) return year[1];
 
   const legacySlug = domainSlug(record?.slug || record?.title || "opportunity");
   return `one-off:${legacySlug}`;
