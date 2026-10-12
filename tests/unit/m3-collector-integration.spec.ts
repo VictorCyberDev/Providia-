@@ -31,4 +31,15 @@ test.describe("M3 collector integration hardening", () => {
     expect(guard).toContain("verification_state = 'invalid'");
     expect(guard).toContain("verification_state = 'scam'");
   });
+
+  test("strict re-verification cannot reuse a pre-change snapshot", () => {
+    const freshness = readFileSync("supabase/migrations/0028_m3_reverification_freshness.sql", "utf8");
+
+    expect(freshness).toContain("opportunity_fact_evidence_verified_snapshot_required");
+    expect(freshness).toContain("opportunity_fact_evidence_single_correction_uq");
+    expect(freshness).toContain("join public.opportunity_source_snapshots snap on snap.id = e.snapshot_id");
+    expect(freshness).toContain("snap.id = v_latest_after_snapshot_id");
+    expect(freshness).toContain("snap.fetched_at >= v_latest_change_at");
+    expect(freshness).toContain("Missing post-change reviewed official evidence snapshot");
+  });
 });
