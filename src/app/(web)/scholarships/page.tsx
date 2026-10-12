@@ -10,18 +10,22 @@ import { BROWSE_COUNTRIES, countrySlug } from "@/components/web/countries";
 import { countryName, getOpportunities, regionFor, type Opportunity } from "@/data";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { TOPICS, cycle } from "@/components/web/topics";
-import { NATIONALITY_OPTS, destinationsOf, openToNationality } from "@/data/global";
+import { NATIONALITY_OPTS, destinationsOf } from "@/data/global";
+import { normalizeSearchQuery, searchIndexability, searchOpportunities, type SearchParamsLike } from "@/lib/search";
 
-export async function generateMetadata({ searchParams }: { searchParams: Promise<{ nationality?: string; study?: string }> }): Promise<Metadata> {
-  const { nationality = "", study = "" } = await searchParams;
-  const nat = /^[A-Z]{2}$/.test(nationality) ? nationality : "";
-  const dest = /^[A-Z]{2}$/.test(study) ? study : "";
+export async function generateMetadata({ searchParams }: { searchParams: Promise<SearchParamsLike> }): Promise<Metadata> {
+  const raw = await searchParams;
+  const { q, nationality: nat, study: dest } = normalizeSearchQuery(raw);
+  const indexability = searchIndexability(raw);
   const who = nat ? `${countryName(nat)} Students` : "International Students";
   const where = dest ? ` in ${countryName(dest)}` : " Abroad";
   return {
-    title: `Scholarships${where} for ${who} ${cycle()} (Fully Funded and Open Now)`,
-    description: `Open scholarships${where.toLowerCase().replace(" abroad", " in the UK, USA, Canada, Europe, Asia and Africa")} for ${who.toLowerCase()}, with deadlines, eligibility and funding checked against official pages every day.`,
-    alternates: { canonical: nat || dest ? `/scholarships?${new URLSearchParams({ ...(nat ? { nationality: nat } : {}), ...(dest ? { study: dest } : {}) })}` : "/scholarships" },
+    title: q ? `Scholarship search results for “${q}”` : `Scholarships${where} for ${who} ${cycle()} (Fully Funded and Open Now)`,
+    description: q
+      ? `Search Providia's current scholarship and funding opportunities for ${q}.`
+      : `Open scholarships${where.toLowerCase().replace(" abroad", " in the UK, USA, Canada, Europe, Asia and Africa")} for ${who.toLowerCase()}, with deadlines, eligibility and funding checked against official pages every day.`,
+    alternates: { canonical: indexability.canonical },
+    robots: indexability.index ? undefined : { index: false, follow: indexability.follow },
   };
 }
 
@@ -34,11 +38,11 @@ const GROUPS = [
 /**
  * All public listings grouped Local / Africa / Global. "Local" = the viewer's country
  * from the pv_country cookie (never the IP), defaulting to Nigeria when unknown.
+ * M5 routes filtering/ranking through the deterministic global-search contract while M6 owns future UX.
  */
-export default async function ScholarshipsHub({ searchParams }: { searchParams: Promise<{ q?: string; nationality?: string; study?: string }> }) {
-  const { q = "", nationality = "", study = "" } = await searchParams;
-  const nat = /^[A-Z]{2}$/.test(nationality) ? nationality : "";
-  const dest = /^[A-Z]{2}$/.test(study) ? study : "";
+export default async function ScholarshipsHub({ searchParams }: { searchParams: Promise<SearchParamsLike> }) {
+  const raw = await searchParams;
+  const { q, nationality: nat, study: dest } = normalizeSearchQuery(raw);
   const jar = await cookies();
   const cookieCountry = jar.get("pv_country")?.value;
   const viewer = cookieCountry && /^[A-Z]{2}$/.test(cookieCountry) ? cookieCountry : "NG";
@@ -46,10 +50,7 @@ export default async function ScholarshipsHub({ searchParams }: { searchParams: 
 
   const allOpen = getOpportunities().filter((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0);
   const destinations = destinationsOf(allOpen);
-  const open = allOpen
-    .filter((o) => openToNationality(o, nat) && (!dest || o.country === dest))
-    .filter((o) => !needle || `${o.title} ${o.summary} ${o.provider} ${countryName(o.country)}`.toLowerCase().includes(needle))
-    .sort((a, b) => a.deadline.localeCompare(b.deadline));
+  const open = searchOpportunities(getOpportunities(), raw).items;
   const grouped: Record<string, Opportunity[]> = { local: [], africa: [], global: [] };
   open.forEach((o) => grouped[regionFor(o, viewer)]!.push(o));
 
