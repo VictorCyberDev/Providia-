@@ -1,5 +1,17 @@
 import { createHash } from "node:crypto";
 
+/**
+ * @typedef {Object} EvidenceRow
+ * @property {string|number} [id]
+ * @property {string|number|null} [correctionOfId]
+ * @property {string|number|null} [correction_of_id]
+ * @property {string} [factKey]
+ * @property {string} [evidenceStatus]
+ * @property {string} [reviewState]
+ * @property {number|string} [sourceTier]
+ * @property {string|null} [verifiedAt]
+ */
+
 export const SOURCE_TYPES = Object.freeze({
   official_owner: 1,
   official_application: 1,
@@ -82,6 +94,8 @@ export function diffConsequentialFacts(before = {}, after = {}) {
 /**
  * Return append-only evidence rows that have not been superseded by a correction row.
  * Historical rows remain available for audit; only current heads participate in verification.
+ * @param {EvidenceRow[]} [evidence]
+ * @returns {EvidenceRow[]}
  */
 export function currentEvidenceRows(evidence = []) {
   const superseded = new Set(
@@ -92,6 +106,9 @@ export function currentEvidenceRows(evidence = []) {
   return evidence.filter((item) => !superseded.has(item?.id));
 }
 
+/**
+ * @param {{ evidence?: EvidenceRow[], requiredFacts?: readonly string[] }} [options]
+ */
 export function evidenceDensity({ evidence = [], requiredFacts = CONSEQUENTIAL_FACTS } = {}) {
   if (!requiredFacts.length) return 0;
   const supported = new Set(
@@ -106,6 +123,15 @@ export function evidenceDensity({ evidence = [], requiredFacts = CONSEQUENTIAL_F
   return Number((covered / requiredFacts.length).toFixed(4));
 }
 
+/**
+ * @param {{
+ *   evidence?: EvidenceRow[],
+ *   requiredFacts?: readonly string[],
+ *   editorialReviewCompleted?: boolean,
+ *   published?: boolean,
+ *   commercialInfluence?: boolean
+ * }} [options]
+ */
 export function evaluateStrictVerification({
   evidence = [],
   requiredFacts = CONSEQUENTIAL_FACTS,
@@ -120,7 +146,7 @@ export function evaluateStrictVerification({
 
   for (const factKey of requiredFacts) {
     const rows = current.filter((item) => item?.factKey === factKey);
-    if (rows.some((item) => ["conflicting", "unresolved", "withdrawn"].includes(item.evidenceStatus))) {
+    if (rows.some((item) => ["conflicting", "unresolved", "withdrawn"].includes(item.evidenceStatus ?? ""))) {
       reasons.push(`conflict:${factKey}`);
       continue;
     }
