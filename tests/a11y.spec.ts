@@ -50,7 +50,15 @@ test.describe("a11y: admin and system", () => {
     test(path, async ({ page }) => {
       await seed(page, "signedout");
       await page.goto(path);
-      await page.waitForLoadState("networkidle");
+      if (path === "/admin/letterheads") {
+        // This page intentionally renders a large library of third-party crest URLs. Waiting for
+        // global network-idle makes the accessibility audit depend on external university hosts,
+        // even after the actual Providia page is fully rendered. Keep the axe audit unchanged and
+        // gate this route on its real rendered content instead.
+        await page.getByRole("heading", { name: "Letterheads", exact: true }).waitFor({ state: "visible" });
+      } else {
+        await page.waitForLoadState("networkidle");
+      }
       await audit(page, path);
     });
   }
