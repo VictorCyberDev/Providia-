@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
-import { Activity, BarChart3, Landmark, TrendingUp, Users, type LucideIcon } from "lucide-react";
+import { Activity, BarChart3, Gauge, Landmark, TrendingUp, Users, type LucideIcon } from "lucide-react";
 import { Wordmark } from "@/components/ui/Logo";
 import { cn } from "@/lib/cn";
 
@@ -14,12 +14,12 @@ interface AdminNavItem {
 
 export const ADMIN_NAV: AdminNavItem[] = [
   { href: "/admin", label: "Overview", icon: BarChart3 },
+  { href: "/admin/control-room", label: "Control Room", icon: Gauge },
   { href: "/admin/insights", label: "Insights", icon: TrendingUp },
   { href: "/admin/users", label: "People", icon: Users },
   { href: "/admin/letterheads", label: "Letterheads", icon: Landmark },
   { href: "/admin/system", label: "System", icon: Activity },
 ];
-
 
 function subHash(cb: () => void) {
   window.addEventListener("hashchange", cb);
@@ -40,11 +40,7 @@ function isActive(item: AdminNavItem, path: string, hash: string) {
   return !hash || !ADMIN_NAV.some((n) => n.href === `${path}${hash}`);
 }
 
-/**
- * Admin chrome (AdminOverview / AdminOps boards): sidebar on desktop,
- * a scrollable tab strip on phones. Desktop-first but fully responsive.
- * Demo admin: not auth-gated. Phase 2 requires staff sign-in with 2FA.
- */
+/** Admin chrome: sidebar on desktop and a scrollable tab strip on phones. Access is enforced by src/proxy.ts. */
 export function AdminShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const hash = useHash();
@@ -84,7 +80,6 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      {/* Phone / tablet header */}
       <header className="sticky top-0 z-30 border-b border-line bg-bg/95 lg:hidden">
         <div className="flex h-14 items-center justify-between px-4">
           <Link href="/admin" className="inline-flex h-11 items-center gap-2" aria-label="Providia admin overview">
