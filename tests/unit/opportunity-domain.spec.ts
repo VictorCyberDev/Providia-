@@ -3,6 +3,7 @@ import { OPPORTUNITIES } from "../../src/data/opportunities";
 import {
   cycleKeyOf,
   deriveOpportunityDomain,
+  domainSlug,
   opportunityDomainKind,
   programmeSlugOf,
 } from "../../src/lib/opportunity-domain.mjs";
@@ -56,6 +57,20 @@ test.describe("M2 opportunity domain identity", () => {
     });
     expect(x.cycleKey).toBe("one-off:global-youth-innovation-challenge");
     expect(x.programmeSlug).toBe("global-youth-innovation-challenge");
+  });
+
+  test("provider slugs are stable for accented names and global-safe for non-Latin names", () => {
+    expect(domainSlug("Charité – Universitätsemedizin Berlin")).toBe("charite-universitatsemedizin-berlin");
+    expect(domainSlug("Tsinghua University’s PBC School of Finance & WeBank")).toBe("tsinghua-university-s-pbc-school-of-finance-webank");
+
+    const x = deriveOpportunityDomain({
+      slug: "example-scholarship-2027",
+      title: "Example Scholarship 2027",
+      provider: "清华大学",
+      officialUrl: "https://www.tsinghua.edu.cn/en/example",
+    });
+    expect(x.providerSlug).toBe("tsinghua-edu-cn");
+    expect(x.providerId).toBe("provider:tsinghua-edu-cn");
   });
 
   test("domain taxonomy is richer than the compatibility opportunity type", () => {
