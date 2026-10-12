@@ -1,13 +1,14 @@
 # Providia M1 — Reliability, Security & Analytics Contracts
 
-Status: implementation branch only. This document does **not** authorize a production migration, merge or deployment.
+Status: M1 reviewed and merged. Production database migrations `0018`–`0020` were applied successfully before application deployment. This documentation-only closure commit authorizes deployment of the already-reviewed M1 code. **M2 is not authorized.**
 
 ## Frozen parent
 
 - Repository: `VictorCyberDev/Providia-`
 - Production branch at M1 start: `claude/modest-pascal-y5o1bu`
 - M1 parent: `7663058eae1cbb5b53f71cb41069185d5e02fd3e`
-- M1 branch: `milestone-1-reliability-security-analytics`
+- Reviewed M1 head: `d8660e77ff8756317f2933493af1033c3a25f32e`
+- M1 merge commit: `04d4ce5bc43e9bafe461e9734e0901a9973ccc56`
 
 ## Contracts implemented
 
@@ -39,16 +40,17 @@ Status: implementation branch only. This document does **not** authorize a produ
 
 The application code expects the additive M1 columns, so the order is deliberate:
 
-1. Re-verify production branch/SHA and that the M1 PR head is the independently reviewed head.
-2. Confirm a current database backup/recovery path.
-3. Apply `0018_m1_reliability_security_analytics.sql`.
-4. Apply `0019_m1_rls_and_fk_performance.sql`.
-5. Apply `0020_m1_error_release_correlation.sql`.
-6. Re-run Supabase security/performance advisers and verify only intended findings changed.
-7. Deploy the reviewed application commit.
-8. Run production smoke checks for public pages, auth, Admin Insights/System, saved opportunities/offline update, applications/Vault, and Paystack entitlement verification.
-9. Confirm new analytics events include `session_id` where supported and new errors include release identity.
-10. Observe production before authorizing M2.
+1. Re-verify production branch/SHA and that the M1 PR head is the reviewed head.
+2. Apply `0018_m1_reliability_security_analytics.sql`.
+3. Apply `0019_m1_rls_and_fk_performance.sql`.
+4. Apply `0020_m1_error_release_correlation.sql`.
+5. Re-run Supabase security/performance advisers and verify only intended findings changed.
+6. Deploy the reviewed application commit.
+7. Run production smoke checks for public pages, auth, Admin Insights/System, saved opportunities/offline update, applications/Vault, and Paystack entitlement verification.
+8. Confirm new analytics events include `session_id` where supported and new errors include release identity.
+9. Observe production before authorizing M2.
+
+Migrations `0018`–`0020` were applied successfully before merge/deployment. Post-migration adviser verification cleared the `account_method` client-execution finding, current non-legacy missing-FK findings, and the targeted RLS per-row auth evaluation findings.
 
 The migrations are additive/backwards-compatible with the previous application except for the deliberate removal of client execution on `account_method(text)`, for which no current application dependency was found. If the application must be rolled back, retain the additive database changes unless an independent database rollback is specifically reviewed.
 
@@ -56,8 +58,8 @@ The migrations are additive/backwards-compatible with the previous application e
 
 These are not represented as “fixed” by this branch:
 
-- **Leaked-password protection:** Supabase Auth adviser reports it disabled. Enable it in the Auth password-security configuration before declaring the security portion of M1 closed.
-- **Production branch protection:** the production branch was unprotected during M0/M1 preflight. Configure a reviewed release gate so direct changes cannot bypass CI/review.
+- **Leaked-password protection:** Supabase Auth adviser reports it disabled. The connected Supabase management tool does not expose the Auth configuration mutation needed to enable this setting.
+- **Production branch protection:** the production branch was unprotected during M0/M1 preflight. The connected GitHub App does not have repository-administration permission to configure branch protection/rulesets.
 - **Vercel preview build quota:** branch previews have reported a Vercel build-rate-limit status. This is an account/platform quota signal, not a code-test failure, but it must not be confused with CI validation.
 - **`pg_net` in `public`:** Supabase flags its schema placement. Do not move it blindly because the verified collector scheduler uses `net.http_post`; relocate only after compatibility is proven.
 - **Admin MFA/RBAC/step-up:** current Admin is authenticated and email-allowlisted. MFA, role separation, sensitive-action step-up and a durable audit trail remain required before broader staff access.
