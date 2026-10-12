@@ -3,7 +3,7 @@ import { adminOnly, daysAgo, noStore } from "@/lib/admin-server";
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 1000;
-const HISTORY_SAFETY_CAP = 20_000;
+const READ_MODEL_SAFETY_CAP = 20_000;
 
 type EditorialRow = {
   cycle_id: string;
@@ -58,7 +58,7 @@ const assertNoError = (label: string, error: DbError) => {
  *
  * This endpoint intentionally performs only privileged reads. M3 editorial/provenance state remains
  * function-owned in Postgres; the dashboard cannot mutate verification, evidence, change history or sources.
- * Operational reads fail closed: partial database failures return 503 instead of being rendered as zeroes.
+ * Operational reads fail closed: partial database failures or silently truncated read models return 503.
  */
 export async function GET(request: Request) {
   const g = await adminOnly(request);
@@ -73,9 +73,41 @@ export async function GET(request: Request) {
     return result.count;
   };
 
+  const loadEditorial = async () => {
+    const rows: EditorialRow[] = [];
+    for (let from = 0; from < READ_MODEL_SAFETY_CAP; from += PAGE_SIZE) {
+      const result = await db
+        .from("opportunity_cycle_editorial_state")
+        .select("cycle_id, editorial_state, strict_verified, evidence_density, reverify_reason, updated_at")
+        .order("cycle_id", { ascending: true })
+        .range(from, from + PAGE_SIZE - 1);
+      assertNoError("load editorial state", result.error);
+      const page = (result.data ?? []) as EditorialRow[];
+      rows.push(...page);
+      if (page.length < PAGE_SIZE) return rows;
+    }
+    throw new Error(`editorial state exceeded ${READ_MODEL_SAFETY_CAP} rows; aggregate read model required`);
+  };
+
+  const loadSources = async () => {
+    const rows: SourceRow[] = [];
+    for (let from = 0; from < READ_MODEL_SAFETY_CAP; from += PAGE_SIZE) {
+      const result = await db
+        .from("opportunity_sources")
+        .select("id, status, tier, cycle_id, programme_id, provider_id, last_checked_at, last_available_at")
+        .order("id", { ascending: true })
+        .range(from, from + PAGE_SIZE - 1);
+      assertNoError("load provenance sources", result.error);
+      const page = (result.data ?? []) as SourceRow[];
+      rows.push(...page);
+      if (page.length < PAGE_SIZE) return rows;
+    }
+    throw new Error(`provenance sources exceeded ${READ_MODEL_SAFETY_CAP} rows; aggregate read model required`);
+  };
+
   const loadChanges = async () => {
     const rows: ChangeRow[] = [];
-    for (let from = 0; from < HISTORY_SAFETY_CAP; from += PAGE_SIZE) {
+    for (let from = 0; from < READ_MODEL_SAFETY_CAP; from += PAGE_SIZE) {
       const result = await db
         .from("opportunity_change_events")
         .select("id, cycle_id, fact_key, materiality, detected_at")
@@ -87,12 +119,12 @@ export async function GET(request: Request) {
       rows.push(...page);
       if (page.length < PAGE_SIZE) return rows;
     }
-    throw new Error(`change history exceeded ${HISTORY_SAFETY_CAP} rows; aggregate read model required`);
+    throw new Error(`change history exceeded ${READ_MODEL_SAFETY_CAP} rows; aggregate read model required`);
   };
 
   const loadReviews = async () => {
     const rows: ReviewRow[] = [];
-    for (let from = 0; from < HISTORY_SAFETY_CAP; from += PAGE_SIZE) {
+    for (let from = 0; from < READ_MODEL_SAFETY_CAP; from += PAGE_SIZE) {
       const result = await db
         .from("opportunity_change_reviews")
         .select("change_event_id, review_state")
@@ -103,7 +135,7 @@ export async function GET(request: Request) {
       rows.push(...page);
       if (page.length < PAGE_SIZE) return rows;
     }
-    throw new Error(`change review history exceeded ${HISTORY_SAFETY_CAP} rows; aggregate read model required`);
+    throw new Error(`change review history exceeded ${READ_MODEL_SAFETY_CAP} rows; aggregate read model required`);
   };
 
   try {
@@ -115,8 +147,8 @@ export async function GET(request: Request) {
       evidence,
       errors24,
       errors7,
-      editorialResult,
-      sourceResult,
+      editorial,
+      sources,
       changes,
       reviews,
       collectorResult,
@@ -128,23 +160,14 @@ export async function GET(request: Request) {
       exactCount("opportunity_fact_evidence"),
       exactCount("error_events", ["at", "gt", daysAgo(1)]),
       exactCount("error_events", ["at", "gt", daysAgo(7)]),
-      db
-        .from("opportunity_cycle_editorial_state")
-        .select("cycle_id, editorial_state, strict_verified, evidence_density, reverify_reason, updated_at"),
-      db
-        .from("opportunity_sources")
-        .select("id, status, tier, cycle_id, programme_id, provider_id, last_checked_at, last_available_at"),
+      loadEditorial(),
+      loadSources(),
       loadChanges(),
       loadReviews(),
       db.from("collector_state").select("changed_at, deployed_at").eq("id", 1).maybeSingle(),
     ]);
 
-    assertNoError("load editorial state", editorialResult.error);
-    assertNoError("load provenance sources", sourceResult.error);
     assertNoError("load collector state", collectorResult.error);
-
-    const editorial = (editorialResult.data ?? []) as EditorialRow[];
-    const sources = (sourceResult.data ?? []) as SourceRow[];
     const collector = collectorResult.data as { changed_at?: string | null; deployed_at?: string | null } | null;
 
     if (editorial.length !== cycles) {
