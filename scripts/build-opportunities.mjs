@@ -11,6 +11,7 @@
 //   until the daily run re-checks them.
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { deriveOpportunityDomain } from "../src/lib/opportunity-domain.mjs";
 
 const DIR = "content/opportunities";
 const argToday = process.argv.indexOf("--today");
@@ -111,6 +112,7 @@ if (SB_URL && SB_KEY && !process.argv.includes("--no-db")) {
     console.log(`collected listings not merged (${e.message}); building from files only`);
   }
 }
+const domainCycles = new Map();
 for (const [f, r] of inputs) {
   const bad = (msg) => problems.push(`${f}: ${msg}`);
   if (r.status === "expired" || r.status === "rejected") continue;
@@ -134,6 +136,11 @@ for (const [f, r] of inputs) {
   const words = [a.dek, a.whatYouGet, a.tips, ...(a.whoFor ?? []), ...(a.howToApply ?? [])].join(" ").split(/\s+/).length;
   const host = (r.hostCountry || "XX").toUpperCase();
   const lv = levels.map((l) => LEVEL_LABEL[l]).join(" · ");
+  const domain = deriveOpportunityDomain(r);
+  const programmeCycle = `${domain.programmeId}|${domain.cycleKey}`;
+  const priorSlug = domainCycles.get(programmeCycle);
+  if (priorSlug && priorSlug !== r.slug) bad(`domain collision: ${programmeCycle} also maps ${priorSlug}`);
+  else domainCycles.set(programmeCycle, r.slug);
   out.push({
     id: r.slug,
     slug: r.slug,
@@ -160,6 +167,7 @@ for (const [f, r] of inputs) {
     lastVerified,
     ...typeOf(r),
     verification: verificationOf(r, lastVerified),
+    domain,
     scamSignals: [],
     sources: r.sources,
     ...(a.dek
