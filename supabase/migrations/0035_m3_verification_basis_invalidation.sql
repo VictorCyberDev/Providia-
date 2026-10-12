@@ -17,8 +17,10 @@ as $$
       from pg_catalog.jsonb_array_elements(
         case when pg_catalog.jsonb_typeof(ev.evidence_refs) = 'array' then ev.evidence_refs else '[]'::jsonb end
       ) ref
-      where (ref->>'evidence_id') ~ '^[0-9]+$'
-        and (ref->>'evidence_id')::bigint = p_evidence_id
+      where case
+        when (ref->>'evidence_id') ~ '^[0-9]+$' then (ref->>'evidence_id')::bigint
+        else null
+      end = p_evidence_id
     )
     from public.opportunity_editorial_events ev
     where ev.cycle_id = p_cycle_id
@@ -202,8 +204,10 @@ begin
         case when pg_catalog.jsonb_typeof(latest.evidence_refs) = 'array' then latest.evidence_refs else '[]'::jsonb end
       ) ref
       join public.opportunity_fact_evidence e
-        on (ref->>'evidence_id') ~ '^[0-9]+$'
-       and e.id = (ref->>'evidence_id')::bigint
+        on e.id = case
+          when (ref->>'evidence_id') ~ '^[0-9]+$' then (ref->>'evidence_id')::bigint
+          else null
+        end
       where st.strict_verified
         and e.source_id = p_source_id
     loop
