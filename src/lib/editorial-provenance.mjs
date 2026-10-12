@@ -9,32 +9,13 @@ export const SOURCE_TYPES = Object.freeze({
 });
 
 export const EDITORIAL_STATES = Object.freeze([
-  "discovered",
-  "source_captured",
-  "structured",
-  "editorial_review",
-  "verified",
-  "published",
-  "monitored",
-  "reverify_required",
-  "closed",
-  "archived",
-  "withdrawn",
-  "invalid",
-  "scam",
-  "source_unavailable",
+  "discovered", "source_captured", "structured", "editorial_review", "verified", "published", "monitored",
+  "reverify_required", "closed", "archived", "withdrawn", "invalid", "scam", "source_unavailable",
 ]);
 
 export const CONSEQUENTIAL_FACTS = Object.freeze([
-  "status",
-  "opens_on",
-  "deadline",
-  "funding",
-  "eligibility",
-  "requirements",
-  "language_requirements",
-  "application_url",
-  "official_url",
+  "status", "opens_on", "deadline", "funding", "eligibility", "requirements", "language_requirements",
+  "application_url", "official_url",
 ]);
 
 const TRACKING_PARAMS = /^(utm_.+|gclid|fbclid|mc_cid|mc_eid)$/i;
@@ -52,9 +33,7 @@ export function normalizeSourceUrl(value) {
     url.hash = "";
     url.hostname = url.hostname.toLowerCase().replace(/^www\./, "");
     url.pathname = url.pathname.replace(/\/{2,}/g, "/").replace(/\/$/, "") || "/";
-    for (const key of [...url.searchParams.keys()]) {
-      if (TRACKING_PARAMS.test(key)) url.searchParams.delete(key);
-    }
+    for (const key of [...url.searchParams.keys()]) if (TRACKING_PARAMS.test(key)) url.searchParams.delete(key);
     const entries = [...url.searchParams.entries()].sort(([ak, av], [bk, bv]) =>
       ak === bk ? av.localeCompare(bv) : ak.localeCompare(bk),
     );
@@ -69,11 +48,7 @@ export function normalizeSourceUrl(value) {
 export function stableValue(value) {
   if (Array.isArray(value)) return value.map(stableValue);
   if (value && typeof value === "object") {
-    return Object.fromEntries(
-      Object.keys(value)
-        .sort()
-        .map((key) => [key, stableValue(value[key])]),
-    );
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, stableValue(value[key])]));
   }
   return value;
 }
@@ -104,16 +79,26 @@ export function diffConsequentialFacts(before = {}, after = {}) {
   return changes;
 }
 
+/**
+ * Return append-only evidence rows that have not been superseded by a correction row.
+ * Historical rows remain available for audit; only current heads participate in verification.
+ */
+export function currentEvidenceRows(evidence = []) {
+  const superseded = new Set(
+    evidence
+      .map((item) => item?.correctionOfId ?? item?.correction_of_id)
+      .filter((value) => value !== undefined && value !== null),
+  );
+  return evidence.filter((item) => !superseded.has(item?.id));
+}
+
 export function evidenceDensity({ evidence = [], requiredFacts = CONSEQUENTIAL_FACTS } = {}) {
   if (!requiredFacts.length) return 0;
   const supported = new Set(
-    evidence
+    currentEvidenceRows(evidence)
       .filter(
         (item) =>
-          item &&
-          item.evidenceStatus === "supported" &&
-          item.reviewState === "verified" &&
-          Number(item.sourceTier) <= 2,
+          item && item.evidenceStatus === "supported" && item.reviewState === "verified" && Number(item.sourceTier) <= 2,
       )
       .map((item) => item.factKey),
   );
@@ -131,29 +116,23 @@ export function evaluateStrictVerification({
   const reasons = [];
   if (commercialInfluence) reasons.push("commercial_influence_forbidden");
   if (!editorialReviewCompleted) reasons.push("editorial_review_required");
+  const current = currentEvidenceRows(evidence);
 
   for (const factKey of requiredFacts) {
-    const rows = evidence.filter((item) => item?.factKey === factKey);
+    const rows = current.filter((item) => item?.factKey === factKey);
     if (rows.some((item) => ["conflicting", "unresolved", "withdrawn"].includes(item.evidenceStatus))) {
       reasons.push(`conflict:${factKey}`);
       continue;
     }
     const supported = rows.some(
       (item) =>
-        item.evidenceStatus === "supported" &&
-        item.reviewState === "verified" &&
-        Number(item.sourceTier) <= 2 &&
-        Boolean(item.verifiedAt),
+        item.evidenceStatus === "supported" && item.reviewState === "verified" && Number(item.sourceTier) <= 2 && Boolean(item.verifiedAt),
     );
     if (!supported) reasons.push(`unsupported:${factKey}`);
   }
 
   void published;
-  return {
-    verified: reasons.length === 0,
-    reasons,
-    evidenceDensity: evidenceDensity({ evidence, requiredFacts }),
-  };
+  return { verified: reasons.length === 0, reasons, evidenceDensity: evidenceDensity({ evidence, requiredFacts }) };
 }
 
 // `verified` is intentionally absent from ordinary transition targets. Only the strict verifier may enter it.
@@ -181,7 +160,7 @@ export function canTransitionEditorialState(from, to) {
 }
 
 export function nextStateAfterChanges(currentState, changes = []) {
-  const hasMaterial = changes.some((change) => ["material", "critical"].includes(change.materiality));
-  if (!hasMaterial) return currentState;
-  return "reverify_required";
+  return changes.some((change) => ["material", "critical"].includes(change.materiality))
+    ? "reverify_required"
+    : currentState;
 }
