@@ -61,10 +61,12 @@ A cycle may become **strictly verified** only when:
 3. every required consequential fact has `supported` evidence;
 4. that evidence has been editorially reviewed and marked `verified`;
 5. the supporting source is active Tier 1 or Tier 2;
-6. no unresolved/conflicting/withdrawn evidence exists for a required fact;
-7. the verification transition is recorded as an append-only editorial event.
+6. the evidence references an immutable, available source snapshot;
+7. after a material/critical change, the evidence uses the exact detected after-snapshot or a source snapshot fetched at/after that change;
+8. no unresolved/conflicting/withdrawn current evidence exists for a required fact;
+9. the verification transition is recorded as an append-only editorial event.
 
-Verification cannot be purchased, sponsored, inferred from publication, inferred from freshness alone, or inferred merely from the existence of an official URL.
+Verification cannot be purchased, sponsored, inferred from publication, inferred from freshness alone, inferred merely from the existence of an official URL, or restored by reusing pre-change evidence.
 
 **Compatibility rule:** M3 does not silently reinterpret the existing UI `trust: "verified"` heuristic as strict M3 verification. Public badge migration requires an explicit later product/backfill gate.
 
@@ -89,22 +91,22 @@ Unknown remains unknown. Missing evidence is not converted into a negative or po
 ## Persisted evidence model
 
 ### `opportunity_sources`
-Durable source registry scoped to provider/programme/cycle, with normalized URL, type, tier, official status and source-health timestamps.
+Durable source registry scoped to provider/programme/cycle, with normalized URL, type, tier, official status and source-health timestamps. Scope consistency is enforced so a cycle-scoped source cannot be attached to a different programme/provider.
 
 ### `opportunity_source_snapshots`
 Immutable/deduplicated source observations keyed by `source_id + content_hash`. Structured extraction is stored separately from the raw content hash so extractor upgrades do not erase history.
 
 ### `opportunity_fact_evidence`
-Append-only fact evidence: cycle, fact key/value/hash, source, snapshot, evidence status, review state, verification timestamp and optional correction relationship.
+Append-only fact evidence: cycle, fact key/value/hash, source, snapshot, evidence status, review state, verification timestamp and optional correction relationship. Verified evidence requires a snapshot and correction chains may not fork.
 
 ### `opportunity_editorial_events`
 Append-only transition/review/verification/correction history.
 
 ### `opportunity_cycle_editorial_state`
-Mutable projection of the current editorial state, strict-verification flag, evidence density and last material change. This is a projection; append-only tables remain the audit trail.
+Function-owned mutable projection of current editorial state, strict-verification flag, evidence density and last material change. `service_role` may read this projection but cannot directly insert/update it.
 
 ### `opportunity_change_events`
-Append-only structured diffs with old/new values, source snapshots, materiality and review state.
+Append-only structured diffs with old/new values, source snapshots, materiality and review state. Material changes must be created through the atomic M3 change function so re-verification invalidation cannot be bypassed.
 
 ## Evidence Density
 
@@ -127,7 +129,8 @@ Material or critical change:
 2. sets the cycle projection to `reverify_required`;
 3. clears `strict_verified`;
 4. sets the M2 cycle `verification_state = needs_review` and `change_state = review_required`;
-5. appends a re-verification editorial event.
+5. appends a re-verification editorial event;
+6. requires fresh reviewed evidence before strict verification can return.
 
 It never silently preserves strict verification.
 
@@ -143,6 +146,7 @@ The M2 collector refresh path predates strict M3 verification and rewrites `oppo
 - `strict_verified = true` remains `verification_state = verified` across collector refreshes;
 - `reverify_required` remains `needs_review / review_required`;
 - `source_unavailable`, `invalid` and `scam` remain protected exception states;
+- direct attempts to set `verification_state = verified` without a strict M3 projection fail closed;
 - leaving strict serving states clears the current `strict_verified` flag so CLOSED/ARCHIVED/etc. cannot violate the projection invariant.
 
 The collector remains the publication source of truth in M3; it cannot become the authority that grants or revokes strict M3 verification.
@@ -154,8 +158,10 @@ M3 is server-only in this milestone:
 - RLS enabled on every new public table;
 - `public`, `anon` and `authenticated` privileges revoked;
 - trusted server/service role receives only required privileges;
-- source and current-state projection may update;
+- strict current-state projection is function-owned, not directly service-role mutable;
+- material change insertion is function-owned so invalidation is atomic;
 - snapshots, fact evidence, editorial events and change events are append-only;
+- provenance source/provider/programme/cycle scope is checked at the database boundary;
 - helper functions use fixed `search_path = pg_catalog`, fully qualified table references and explicit execute grants;
 - no new browser/client graph API is introduced.
 
@@ -190,15 +196,16 @@ M3 must not change or weaken:
 1. Reverify production remains descended from M3 parent and expected M2 closure baseline.
 2. Freeze exact reviewed M3 head and require green CI.
 3. Apply `0024_m3_editorial_provenance_core.sql`.
-4. Verify new tables, RLS, grants and append-only guards.
-5. Apply `0025_m3_change_intelligence.sql`.
-6. Apply `0026_m3_provenance_integrity_hardening.sql` immediately after `0025`.
-7. Apply `0027_m3_preserve_verification_projection.sql` immediately after `0026`.
-8. Verify helper privileges/search paths, non-verified cycle initialization, cross-reference integrity, strict verification, server-derived materiality and collector/M3 projection ownership.
-9. Backfill sources/snapshots/facts only through an independently reviewed backfill plan; **do not mark legacy `Verified` records strictly verified by default**.
-10. Run Supabase security/performance advisers and classify the M3 delta.
-11. Verify M2 graph parity and public SEO compatibility.
-12. Merge/deploy only after explicit authorization.
+4. Apply `0025_m3_change_intelligence.sql`.
+5. Apply `0026_m3_provenance_integrity_hardening.sql`.
+6. Apply `0027_m3_preserve_verification_projection.sql`.
+7. Apply `0028_m3_reverification_freshness.sql`.
+8. Apply `0029_m3_mutation_and_scope_gates.sql`.
+9. Verify tables, RLS, grants, append-only guards, helper privileges/search paths, non-verified initialization, cross-reference/scope integrity, strict verification, server-derived materiality, freshness and collector/M3 projection ownership.
+10. Backfill sources/snapshots/facts only through an independently reviewed backfill plan; **do not mark legacy `Verified` records strictly verified by default**.
+11. Run Supabase security/performance advisers and classify the M3 delta.
+12. Verify M2 graph parity and public SEO compatibility.
+13. Merge/deploy only after explicit authorization.
 
 ## M3 closure gate
 
@@ -210,6 +217,9 @@ Before production authorization, require:
 - material change -> reverify test;
 - correction/history append-only contract test;
 - collector refresh cannot downgrade strict M3 verification test;
+- pre-change/unavailable snapshot cannot satisfy re-verification test;
+- direct strict-state/material-change bypasses blocked;
+- provenance scope integrity enforced;
 - SQL privilege/RLS/search-path review;
 - migration dry-run on an isolated database or equivalent reviewed schema validation;
 - typecheck, lint, build and Playwright green;
