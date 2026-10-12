@@ -4,6 +4,7 @@ import {
   CONSEQUENTIAL_FACTS,
   canTransitionEditorialState,
   classifyChange,
+  currentEvidenceRows,
   diffConsequentialFacts,
   evidenceDensity,
   evidenceHash,
@@ -31,10 +32,8 @@ test.describe("M3 editorial provenance and change intelligence", () => {
     expect(sourceTier("reputable_secondary")).toBe(3);
     expect(sourceTier("community_discovery")).toBe(4);
     expect(sourceTier("invented")).toBeNull();
-
-    expect(
-      normalizeSourceUrl("https://WWW.Example.org/program//apply/?utm_source=x&b=2&a=1#deadline"),
-    ).toBe("https://example.org/program/apply?a=1&b=2");
+    expect(normalizeSourceUrl("https://WWW.Example.org/program//apply/?utm_source=x&b=2&a=1#deadline"))
+      .toBe("https://example.org/program/apply?a=1&b=2");
   });
 
   test("canonical evidence hashing ignores object key order but preserves array order", () => {
@@ -45,10 +44,7 @@ test.describe("M3 editorial provenance and change intelligence", () => {
 
   test("publishing and freshness never manufacture strict verification", () => {
     const noEvidence = evaluateStrictVerification({
-      evidence: [],
-      requiredFacts: ["deadline", "funding"],
-      editorialReviewCompleted: true,
-      published: true,
+      evidence: [], requiredFacts: ["deadline", "funding"], editorialReviewCompleted: true, published: true,
     });
     expect(noEvidence.verified).toBe(false);
     expect(noEvidence.reasons).toContain("unsupported:deadline");
@@ -56,19 +52,15 @@ test.describe("M3 editorial provenance and change intelligence", () => {
 
     const complete = evaluateStrictVerification({
       evidence: supportedEvidence(["deadline", "funding"]),
-      requiredFacts: ["deadline", "funding"],
-      editorialReviewCompleted: true,
-      published: false,
+      requiredFacts: ["deadline", "funding"], editorialReviewCompleted: true, published: false,
     });
     expect(complete.verified).toBe(true);
   });
 
   test("commercial influence can never produce Providia Verified", () => {
     const result = evaluateStrictVerification({
-      evidence: supportedEvidence(["deadline"]),
-      requiredFacts: ["deadline"],
-      editorialReviewCompleted: true,
-      commercialInfluence: true,
+      evidence: supportedEvidence(["deadline"]), requiredFacts: ["deadline"],
+      editorialReviewCompleted: true, commercialInfluence: true,
     });
     expect(result.verified).toBe(false);
     expect(result.reasons).toContain("commercial_influence_forbidden");
@@ -76,25 +68,11 @@ test.describe("M3 editorial provenance and change intelligence", () => {
 
   test("unknown, conflicting and lower-tier evidence fail closed", () => {
     const evidence = [
-      {
-        factKey: "deadline",
-        evidenceStatus: "supported",
-        reviewState: "verified",
-        sourceTier: 3,
-        verifiedAt: "2026-10-12T08:00:00Z",
-      },
-      {
-        factKey: "funding",
-        evidenceStatus: "conflicting",
-        reviewState: "reviewed",
-        sourceTier: 1,
-        verifiedAt: "2026-10-12T08:00:00Z",
-      },
+      { factKey: "deadline", evidenceStatus: "supported", reviewState: "verified", sourceTier: 3, verifiedAt: "2026-10-12T08:00:00Z" },
+      { factKey: "funding", evidenceStatus: "conflicting", reviewState: "reviewed", sourceTier: 1, verifiedAt: "2026-10-12T08:00:00Z" },
     ];
     const result = evaluateStrictVerification({
-      evidence,
-      requiredFacts: ["deadline", "funding", "eligibility"],
-      editorialReviewCompleted: true,
+      evidence, requiredFacts: ["deadline", "funding", "eligibility"], editorialReviewCompleted: true,
     });
     expect(result.verified).toBe(false);
     expect(result.reasons).toContain("unsupported:deadline");
@@ -103,27 +81,35 @@ test.describe("M3 editorial provenance and change intelligence", () => {
     expect(result.evidenceDensity).toBe(0);
   });
 
+  test("append-only correction resolves the current evidence head without deleting history", () => {
+    const evidence = [
+      { id: 10, factKey: "deadline", evidenceStatus: "conflicting", reviewState: "reviewed", sourceTier: 1 },
+      {
+        id: 11, correctionOfId: 10, factKey: "deadline", evidenceStatus: "supported", reviewState: "verified",
+        sourceTier: 1, verifiedAt: "2026-10-12T08:00:00Z",
+      },
+    ];
+    expect(evidence).toHaveLength(2);
+    expect(currentEvidenceRows(evidence)).toEqual([evidence[1]]);
+    expect(evaluateStrictVerification({ evidence, requiredFacts: ["deadline"], editorialReviewCompleted: true }).verified).toBe(true);
+  });
+
   test("material source changes deterministically force re-verification", () => {
     const changes = diffConsequentialFacts(
       { deadline: "2026-12-08", funding: { tuition: true }, application_url: "https://example.org/apply" },
       { deadline: "2027-01-05", funding: { tuition: true }, application_url: "https://example.org/apply" },
     );
-    expect(changes).toEqual([
-      {
-        factKey: "deadline",
-        oldValue: "2026-12-08",
-        newValue: "2027-01-05",
-        materiality: "material",
-      },
-    ]);
+    expect(changes).toEqual([{ factKey: "deadline", oldValue: "2026-12-08", newValue: "2027-01-05", materiality: "material" }]);
     expect(nextStateAfterChanges("monitored", changes)).toBe("reverify_required");
     expect(classifyChange("status", "live", "withdrawn")).toBe("critical");
     expect(nextStateAfterChanges("verified", [])).toBe("verified");
   });
 
   test("evidence density reports official reviewed coverage without pretending to be verification", () => {
-    const evidence = supportedEvidence(["deadline", "funding"]);
-    expect(evidenceDensity({ evidence, requiredFacts: ["deadline", "funding", "eligibility", "requirements"] })).toBe(0.5);
+    expect(evidenceDensity({
+      evidence: supportedEvidence(["deadline", "funding"]),
+      requiredFacts: ["deadline", "funding", "eligibility", "requirements"],
+    })).toBe(0.5);
   });
 
   test("editorial state machine prevents publication shortcuts and uses the strict verification gate", () => {
@@ -135,18 +121,15 @@ test.describe("M3 editorial provenance and change intelligence", () => {
     expect(canTransitionEditorialState("monitored", "reverify_required")).toBe(true);
   });
 
-  test("database contract is server-only and immutable histories are guarded", () => {
+  test("database contract is server-only, append-only and caller cannot downgrade consequential change", () => {
     const core = readFileSync("supabase/migrations/0024_m3_editorial_provenance_core.sql", "utf8");
     const change = readFileSync("supabase/migrations/0025_m3_change_intelligence.sql", "utf8");
-    const all = `${core}\n${change}`;
+    const hardening = readFileSync("supabase/migrations/0026_m3_provenance_integrity_hardening.sql", "utf8");
+    const all = `${core}\n${change}\n${hardening}`;
 
     for (const table of [
-      "opportunity_sources",
-      "opportunity_source_snapshots",
-      "opportunity_cycle_editorial_state",
-      "opportunity_editorial_events",
-      "opportunity_fact_evidence",
-      "opportunity_change_events",
+      "opportunity_sources", "opportunity_source_snapshots", "opportunity_cycle_editorial_state",
+      "opportunity_editorial_events", "opportunity_fact_evidence", "opportunity_change_events",
     ]) {
       expect(all).toContain(`alter table public.${table} enable row level security`);
       expect(all).toContain(`revoke all on public.${table} from public, anon, authenticated`);
@@ -156,8 +139,11 @@ test.describe("M3 editorial provenance and change intelligence", () => {
     expect(core).toContain("m3_fact_evidence_append_only");
     expect(change).toContain("m3_change_events_append_only");
     expect(change).toContain("Use private.m3_verify_cycle for strict verification");
-    expect(change).toContain("verification_state = 'needs_review'");
-    expect(change).toContain("change_state = 'review_required'");
+    expect(hardening).toContain("not exists (\n          select 1 from public.opportunity_fact_evidence correction");
+    expect(hardening).toContain("when p_fact_key = any(array[");
+    expect(hardening).toContain("verification_state = 'needs_review'");
+    expect(hardening).toContain("change_state = 'review_required'");
+    expect(core).not.toContain("on all sequences in schema public");
     expect(all).not.toMatch(/grant\s+(?:select|insert|update|delete|all)[^;]*\s+to\s+(?:anon|authenticated)/i);
   });
 });
