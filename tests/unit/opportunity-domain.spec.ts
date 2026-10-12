@@ -42,6 +42,12 @@ test.describe("M2 opportunity domain identity", () => {
     expect(x.cycleId).toBe("cycle:african-leadership-academy-class-of-2027");
   });
 
+  test("cycle parsing is deterministic when title wording mentions another year", () => {
+    expect(cycleKeyOf({ slug: "example-programme-2027", title: "Example Programme for 2028" })).toBe("2027");
+    expect(cycleKeyOf({ slug: "example-programme", title: "Example Programme 2028" })).toBe("2028");
+    expect(cycleKeyOf({ slug: "example-programme-2027", title: "Example Programme 2027/28" })).toBe("2027-2028");
+  });
+
   test("yearless one-off opportunities remain stable and do not invent a year from the deadline", () => {
     const x = deriveOpportunityDomain({
       slug: "global-youth-innovation-challenge",
