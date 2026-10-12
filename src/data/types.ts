@@ -43,6 +43,41 @@ export interface Requirement {
 /** What kind of opportunity it is. "other" when the official title/page doesn't say. */
 export type OpportunityType = "scholarship" | "fellowship" | "internship" | "competition" | "research" | "graduate_program" | "grant" | "other";
 
+/**
+ * Permanent domain identity beneath the legacy/public listing slug.
+ *
+ * M2 deliberately keeps this separate from `id`/`slug`: existing public URLs stay stable until the
+ * controlled M5 URL migration. `programmeId` groups recurring cycles while `cycleId` identifies the
+ * exact current/historical cycle. The richer `kind` is domain taxonomy and does not replace the
+ * compatibility `type` field used by the current UI.
+ */
+export interface OpportunityDomainIdentity {
+  providerId: string;
+  providerSlug: string;
+  programmeId: string;
+  programmeSlug: string;
+  cycleId: string;
+  cycleKey: string;
+  kind:
+    | "scholarship"
+    | "bursary"
+    | "fellowship"
+    | "grant"
+    | "award"
+    | "competition"
+    | "internship"
+    | "graduate_programme"
+    | "traineeship"
+    | "accelerator"
+    | "research_opportunity"
+    | "exchange"
+    | "training"
+    | "conference"
+    | "other";
+  /** Current public slug retained as a compatibility alias, not the future programme canonical. */
+  legacySlug: string;
+}
+
 /** Per-field verification (src/lib/intel/verification.ts reads it). Never set to "confirmed" without evidence. */
 export type CheckStatus = "confirmed" | "changed" | "unconfirmed" | "unchecked";
 export interface FieldCheck {
@@ -60,7 +95,7 @@ export type VerifiedField = "officialSource" | "applicationPortal" | "deadline" 
 export type Verification = Record<VerifiedField, FieldCheck>;
 
 export interface Opportunity {
-  id: string; // == slug
+  id: string; // == slug (legacy compatibility identity until M5)
   slug: string;
   title: string; // card headline: "Delta Futures Engineering Scholarship 2026"
   shortTitle: string; // "Delta Futures Engineering"
@@ -96,6 +131,8 @@ export interface Opportunity {
   typeSource?: "official" | "title";
   /** Per-field verification trail (built by scripts/build-opportunities.mjs, updated by the daily re-check). */
   verification?: Verification;
+  /** M2 permanent Provider → Programme → Cycle identity. Existing UI can ignore it safely. */
+  domain?: OpportunityDomainIdentity;
 }
 
 export interface Article {
