@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { GUIDES } from "@/content/guides";
 import { TOPICS } from "@/components/web/topics";
 import { countrySlug, hubCountries, hubIndexable } from "@/components/web/countries";
+import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { getOpportunities } from "@/data";
 import { SITE_URL } from "@/lib/config";
 import { compileSearchSurfaces, type SearchSurfaceCandidate } from "./surface-compiler";
@@ -9,21 +10,25 @@ import { currentProgrammeOpportunities, programmeCanonicalPath } from "./taxonom
 
 export type SitemapSegment = { name: string; entries: MetadataRoute.Sitemap };
 const PROGRAMME_CHUNK = 10_000;
-
 const url = (path: string) => `${SITE_URL}${path}`;
 
 function discoveryExtras(): SearchSurfaceCandidate[] {
-  const topics = TOPICS.map((topic) => ({
-    id: `topic:${topic.slug}`,
-    type: "topic" as const,
-    path: `/scholarships/for/${topic.slug}`,
-    intentKey: `topic:${topic.slug}`,
-    priority: 80,
-    inventoryCount: 1,
-    indexable: true,
-    decision: "index" as const,
-    reasons: ["curated-topic", "distinct-editorial-content"],
-  }));
+  const opportunities = getOpportunities();
+  const topics = TOPICS.map((topic) => {
+    const inventoryCount = opportunities.filter((opportunity) => opportunity.trust !== "warning" && daysLeft(opportunity.deadline) >= 0 && topic.filter(opportunity)).length;
+    const indexable = inventoryCount >= 3;
+    return {
+      id: `topic:${topic.slug}`,
+      type: "topic" as const,
+      path: `/scholarships/for/${topic.slug}`,
+      intentKey: `topic:${topic.slug}`,
+      priority: 80,
+      inventoryCount,
+      indexable,
+      decision: indexable ? "index" as const : "noindex" as const,
+      reasons: indexable ? ["curated-topic", "distinct-editorial-content", "inventory-rich"] : ["curated-topic", "thin-inventory"],
+    };
+  });
   const countries = hubCountries().map((code) => ({
     id: `country:${code}`,
     type: "country" as const,

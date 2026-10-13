@@ -14,20 +14,33 @@ export function generateStaticParams() {
   return TOPICS.map((t) => ({ topic: t.slug }));
 }
 
-export async function generateMetadata({ params }: { params: Promise<{ topic: string }> }): Promise<Metadata> {
-  const t = topicBySlug((await params).topic);
-  if (!t) return { title: "Scholarships" };
-  return { title: `${t.title} ${cycle()}`, description: t.description, alternates: { canonical: `/scholarships/for/${t.slug}` } };
+function listingsForTopic(slug: string) {
+  const topic = topicBySlug(slug);
+  if (!topic) return [];
+  return getOpportunities()
+    .filter((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0)
+    .filter(topic.filter)
+    .sort((a, b) => a.deadline.localeCompare(b.deadline));
 }
 
-/** Topic hub: intro, the open listings, FAQs, related hubs and guides. Rebuilt daily with the listings. */
+export async function generateMetadata({ params }: { params: Promise<{ topic: string }> }): Promise<Metadata> {
+  const slug = (await params).topic;
+  const t = topicBySlug(slug);
+  if (!t) return { title: "Scholarships", robots: { index: false, follow: true } };
+  const indexable = listingsForTopic(slug).length >= 3;
+  return {
+    title: `${t.title} ${cycle()}`,
+    description: t.description,
+    alternates: { canonical: `/scholarships/for/${t.slug}` },
+    ...(indexable ? {} : { robots: { index: false, follow: true } }),
+  };
+}
+
+/** Topic hub: substantive editorial content plus a demand-controlled inventory gate. */
 export default async function TopicHub({ params }: { params: Promise<{ topic: string }> }) {
   const t = topicBySlug((await params).topic);
   if (!t) notFound();
-  const listings = getOpportunities()
-    .filter((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0)
-    .filter(t.filter)
-    .sort((a, b) => a.deadline.localeCompare(b.deadline));
+  const listings = listingsForTopic(t.slug);
   const url = `${SITE_URL}/scholarships/for/${t.slug}`;
   const related = t.related.map(topicBySlug).filter((x): x is NonNullable<typeof x> => Boolean(x));
 
@@ -55,8 +68,7 @@ export default async function TopicHub({ params }: { params: Promise<{ topic: st
         }}
       />
       <nav aria-label="Breadcrumb" className="mb-3 text-[14px] text-ink-3">
-        <Link href="/scholarships" className="hover:text-ink">Scholarships</Link>{" "}
-        / <span aria-current="page">{t.title}</span>
+        <Link href="/scholarships" className="hover:text-ink">Scholarships</Link>{" "}/ <span aria-current="page">{t.title}</span>
       </nav>
       <header className="mb-6 flex flex-col gap-2.5">
         <h1 className="text-[34px] font-[740] leading-10 tracking-[-0.035em] lg:text-[48px] lg:leading-[52px]">{t.title} {cycle()}</h1>
