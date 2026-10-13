@@ -24,7 +24,7 @@ test.describe("M6 discovery UX and initial acquisition", () => {
   });
 
   test("provides useful recovery paths for an empty discovery state", async ({ page }) => {
-    await page.goto("/scholarships?q=zzzzzzzz-no-result-expected");
+    await page.goto("/scholarships?q=qxvzzplmokn742");
 
     await expect(page.getByRole("heading", { name: "Nothing matches that yet" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Clear all filters" })).toHaveAttribute("href", "/scholarships");
@@ -33,10 +33,43 @@ test.describe("M6 discovery UX and initial acquisition", () => {
     await expect(page.getByRole("link", { name: "Grants", exact: true })).toHaveAttribute("href", "/grants");
   });
 
-  test("ships a measurable public sharing entry point while preserving the current discovery view", async ({ page }) => {
-    await page.goto("/scholarships?q=engineering&field=computing");
+  test("shares only supported discovery state with organic attribution", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "share", { configurable: true, value: undefined });
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (value: string) => {
+            (window as Window & { __m6Copied?: string }).__m6Copied = value;
+          },
+        },
+      });
+    });
+    await page.goto("/scholarships?q=engineering&field=computing&unknown=do-not-share");
 
+    await page.getByRole("button", { name: "Share this search" }).click();
+    await expect(page.getByRole("button", { name: "Link copied" })).toBeVisible();
+    const copied = await page.evaluate(() => (window as Window & { __m6Copied?: string }).__m6Copied ?? "");
+    const shared = new URL(copied);
+    expect(shared.pathname).toBe("/scholarships");
+    expect(shared.searchParams.get("q")).toBe("engineering");
+    expect(shared.searchParams.get("field")).toBe("computing");
+    expect(shared.searchParams.get("unknown")).toBeNull();
+    expect(shared.searchParams.get("utm_source")).toBe("share");
+    expect(shared.searchParams.get("utm_medium")).toBe("organic");
+    expect(shared.searchParams.get("utm_campaign")).toBe("discovery");
+  });
+
+  test("keeps the discovery controls usable on a mobile viewport", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/scholarships");
+
+    await expect(page.getByLabel("Search scholarships")).toBeVisible();
+    await expect(page.getByLabel("Your nationality")).toBeVisible();
+    await expect(page.getByLabel("Study in")).toBeVisible();
+    await page.getByText("More filters", { exact: true }).click();
+    await expect(page.getByLabel("Study level")).toBeVisible();
+    await expect(page.getByLabel("Opportunity type")).toBeVisible();
     await expect(page.getByRole("button", { name: "Share this search" })).toBeVisible();
-    await expect(page.getByText("Sharing preserves this discovery view and does not change ranking.")).toBeVisible();
   });
 });
