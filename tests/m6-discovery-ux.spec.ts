@@ -1,13 +1,21 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function dismissCookieChoices(page: Page) {
+  const banner = page.getByRole("region", { name: "Cookie choices" });
+  if (await banner.isVisible()) {
+    await banner.getByRole("button", { name: "Reject all" }).click();
+    await expect(banner).toBeHidden();
+  }
+}
 
 test.describe("M6 discovery UX and initial acquisition", () => {
   test("exposes M5 deterministic facets without creating a new indexable filter surface", async ({ page }) => {
     await page.goto("/scholarships?level=postgraduate&field=engineering&funding=full&kind=scholarship");
 
-    await expect(page.getByLabel("Study level")).toHaveValue("postgraduate");
-    await expect(page.getByLabel("Field", { exact: true })).toHaveValue("engineering");
-    await expect(page.getByLabel("Funding", { exact: true })).toHaveValue("full");
-    await expect(page.getByLabel("Opportunity type")).toHaveValue("scholarship");
+    await expect(page.getByRole("combobox", { name: "Study level", exact: true })).toHaveValue("postgraduate");
+    await expect(page.getByRole("combobox", { name: "Field", exact: true })).toHaveValue("engineering");
+    await expect(page.getByRole("combobox", { name: "Funding", exact: true })).toHaveValue("full");
+    await expect(page.getByRole("combobox", { name: "Opportunity type", exact: true })).toHaveValue("scholarship");
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/i);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/scholarships$/);
   });
@@ -46,6 +54,7 @@ test.describe("M6 discovery UX and initial acquisition", () => {
       });
     });
     await page.goto("/scholarships?q=engineering&field=computing&unknown=do-not-share");
+    await dismissCookieChoices(page);
 
     await page.getByRole("button", { name: "Share this search" }).click();
     await expect(page.getByRole("button", { name: "Link copied" })).toBeVisible();
@@ -63,13 +72,14 @@ test.describe("M6 discovery UX and initial acquisition", () => {
   test("keeps the discovery controls usable on a mobile viewport", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/scholarships");
+    await dismissCookieChoices(page);
 
     await expect(page.getByLabel("Search scholarships")).toBeVisible();
     await expect(page.getByLabel("Your nationality")).toBeVisible();
     await expect(page.getByLabel("Study in")).toBeVisible();
     await page.getByText("More filters", { exact: true }).click();
-    await expect(page.getByLabel("Study level")).toBeVisible();
-    await expect(page.getByLabel("Opportunity type")).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Study level", exact: true })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Opportunity type", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Share this search" })).toBeVisible();
   });
 });
