@@ -6,10 +6,15 @@ import { send, track } from "@/lib/analytics";
 
 const CAMPAIGN = "discovery";
 const ATTRIBUTION_KEY = "pv:m6:discovery-share-landing:v1";
+const DISCOVERY_PARAMS = ["q", "nationality", "study", "level", "field", "funding", "kind"] as const;
 
 function attributedUrl() {
-  const url = new URL(window.location.href);
-  url.searchParams.delete("_vercel_share");
+  const current = new URL(window.location.href);
+  const url = new URL("/scholarships", window.location.origin);
+  for (const key of DISCOVERY_PARAMS) {
+    const value = current.searchParams.get(key);
+    if (value) url.searchParams.set(key, value);
+  }
   url.searchParams.set("utm_source", "share");
   url.searchParams.set("utm_medium", "organic");
   url.searchParams.set("utm_campaign", CAMPAIGN);
@@ -19,8 +24,9 @@ function attributedUrl() {
 /**
  * Provider-independent M6 acquisition loop.
  *
- * Sharing keeps the current discovery state, adds first-party attribution, and never changes ranking.
- * A share landing is recorded once per browser session through the existing privacy-light analytics pipe.
+ * Sharing keeps the supported discovery state, adds first-party attribution, and never changes ranking.
+ * Unknown query parameters are deliberately not propagated into shared links. A share landing is recorded
+ * once per browser session through the existing privacy-light analytics pipe.
  */
 export function DiscoveryAcquisition() {
   const [copied, setCopied] = useState(false);
