@@ -74,12 +74,13 @@ test.describe("M6 discovery UX and initial acquisition", () => {
     await page.goto("/scholarships");
     await dismissCookieChoices(page);
 
-    await expect(page.getByLabel("Search scholarships")).toBeVisible();
-    await expect(page.getByLabel("Your nationality")).toBeVisible();
-    await expect(page.getByLabel("Study in")).toBeVisible();
-    await page.getByText("More filters", { exact: true }).click();
-    await expect(page.getByRole("combobox", { name: "Study level", exact: true })).toBeVisible();
-    await expect(page.getByRole("combobox", { name: "Opportunity type", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Share this search" })).toBeVisible();
+    const main = page.locator("main");
+    await expect(main.getByRole("searchbox", { name: "Search scholarships", exact: true })).toBeVisible();
+    await expect(main.getByRole("combobox", { name: "Your nationality", exact: true })).toBeVisible();
+    await expect(main.getByRole("combobox", { name: "Study in", exact: true })).toBeVisible();
+    await main.getByText("More filters", { exact: true }).click();
+    await expect(main.getByRole("combobox", { name: "Study level", exact: true })).toBeVisible();
+    await expect(main.getByRole("combobox", { name: "Opportunity type", exact: true })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Share this search" })).toBeVisible();
   });
 });
