@@ -23,6 +23,7 @@ export interface OpportunitySearchDocument {
   cycleId: string;
   cycleKey: string;
   legacySlug: string;
+  legacyPath: string;
   canonicalPath: string;
   title: string;
   shortTitle: string;
@@ -65,6 +66,16 @@ export interface OpportunitySearchResult {
   documents: OpportunitySearchDocument[];
   facets: OpportunitySearchFacets;
   indexability: SearchIndexability;
+}
+
+export interface SearchPage<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  hasPrevious: boolean;
+  hasNext: boolean;
 }
 
 export type SearchParamsLike = Record<string, string | string[] | undefined>;

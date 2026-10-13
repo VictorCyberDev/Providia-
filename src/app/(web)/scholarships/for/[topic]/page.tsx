@@ -8,6 +8,7 @@ import { GUIDES } from "@/content/guides";
 import { getOpportunities } from "@/data";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { SITE_URL } from "@/lib/config";
+import { programmeCanonicalPath } from "@/lib/search";
 
 export function generateStaticParams() {
   return TOPICS.map((t) => ({ topic: t.slug }));
@@ -47,38 +48,26 @@ export default async function TopicHub({ params }: { params: Promise<{ topic: st
               "@type": "ItemList",
               name: `${t.title} ${cycle()}`,
               numberOfItems: listings.length,
-              itemListElement: listings.slice(0, 50).map((o, i) => ({ "@type": "ListItem", position: i + 1, url: `${SITE_URL}/s/${o.slug}`, name: o.title })),
+              itemListElement: listings.slice(0, 50).map((o, i) => ({ "@type": "ListItem", position: i + 1, url: `${SITE_URL}${programmeCanonicalPath(o)}`, name: o.title })),
             },
             { "@type": "FAQPage", mainEntity: t.faqs.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) },
           ],
         }}
       />
       <nav aria-label="Breadcrumb" className="mb-3 text-[14px] text-ink-3">
-        <Link href="/scholarships" className="hover:text-ink">
-          Scholarships
-        </Link>{" "}
+        <Link href="/scholarships" className="hover:text-ink">Scholarships</Link>{" "}
         / <span aria-current="page">{t.title}</span>
       </nav>
       <header className="mb-6 flex flex-col gap-2.5">
-        <h1 className="text-[34px] font-[740] leading-10 tracking-[-0.035em] lg:text-[48px] lg:leading-[52px]">
-          {t.title} {cycle()}
-        </h1>
-        <p className="text-[15px] text-ink-3">
-          <span className="tabular">{listings.length}</span> open · checked against official pages · updated daily
-        </p>
-        {t.intro.map((p) => (
-          <p key={p} className="max-w-[720px] text-[17px] leading-[26px] text-ink-2">
-            {p}
-          </p>
-        ))}
+        <h1 className="text-[34px] font-[740] leading-10 tracking-[-0.035em] lg:text-[48px] lg:leading-[52px]">{t.title} {cycle()}</h1>
+        <p className="text-[15px] text-ink-3"><span className="tabular">{listings.length}</span> open · checked against official pages · updated daily</p>
+        {t.intro.map((p) => <p key={p} className="max-w-[720px] text-[17px] leading-[26px] text-ink-2">{p}</p>)}
       </header>
 
       <HubList ids={listings.map((o) => o.id)} countryLabel={t.title.toLowerCase()} />
 
       <section aria-labelledby="faq" className="mt-12 max-w-[760px]">
-        <h2 id="faq" className="mb-4 text-[24px] font-[700] tracking-[-0.02em]">
-          Questions students ask
-        </h2>
+        <h2 id="faq" className="mb-4 text-[24px] font-[700] tracking-[-0.02em]">Questions students ask</h2>
         <div className="flex flex-col divide-y divide-line rounded-lg bg-surface shadow-1">
           {t.faqs.map((f) => (
             <details key={f.q} className="group px-5 py-4">
@@ -91,29 +80,15 @@ export default async function TopicHub({ params }: { params: Promise<{ topic: st
 
       <section aria-labelledby="more" className="mt-12 grid gap-8 md:grid-cols-2">
         <div>
-          <h2 id="more" className="mb-3 text-[19px] font-[680]">
-            More scholarship lists
-          </h2>
+          <h2 id="more" className="mb-3 text-[19px] font-[680]">More scholarship lists</h2>
           <ul className="flex flex-col gap-2">
-            {related.map((r) => (
-              <li key={r.slug}>
-                <Link href={`/scholarships/for/${r.slug}`} className="text-[15px] font-medium text-accent-soft-ink underline-offset-[3px] hover:underline">
-                  {r.title}
-                </Link>
-              </li>
-            ))}
+            {related.map((r) => <li key={r.slug}><Link href={`/scholarships/for/${r.slug}`} className="text-[15px] font-medium text-accent-soft-ink underline-offset-[3px] hover:underline">{r.title}</Link></li>)}
           </ul>
         </div>
         <div>
           <h2 className="mb-3 text-[19px] font-[680]">Guides</h2>
           <ul className="flex flex-col gap-2">
-            {GUIDES.slice(0, 4).map((g) => (
-              <li key={g.slug}>
-                <Link href={`/guides/${g.slug}`} className="text-[15px] font-medium text-accent-soft-ink underline-offset-[3px] hover:underline">
-                  {g.title}
-                </Link>
-              </li>
-            ))}
+            {GUIDES.slice(0, 4).map((g) => <li key={g.slug}><Link href={`/guides/${g.slug}`} className="text-[15px] font-medium text-accent-soft-ink underline-offset-[3px] hover:underline">{g.title}</Link></li>)}
           </ul>
         </div>
       </section>

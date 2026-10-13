@@ -1,14 +1,14 @@
 import type { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/config";
+import { sitemapSegmentNames } from "@/lib/search/sitemaps";
 
 /**
- * Public pages are indexable. Private areas (the app, sign-up, invite and referee links) are NOT blocked here:
- * they send "noindex", and Google can only see that if it may fetch them (blocking them causes
- * "Indexed, though blocked by robots.txt"). Only the API and admin are off limits to crawlers.
+ * Public pages are crawlable so page-level `noindex` can be observed. Only APIs and admin are blocked.
+ * M5 advertises segmented sitemaps; `/sitemap.xml` remains available as a compatibility aggregate.
  */
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [{ userAgent: "*", allow: "/", disallow: ["/api/", "/admin"] }],
-    sitemap: `${SITE_URL}/sitemap.xml`,
+    sitemap: sitemapSegmentNames().map((name) => `${SITE_URL}/sitemaps/${name}`),
   };
 }

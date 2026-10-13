@@ -1,4 +1,5 @@
 import { countryName, DEMO_TODAY, type Field, type Funding, type Level, type Opportunity } from "@/data";
+import { currentProgrammeOpportunities, kindOfOpportunity, programmeCanonicalPath, programmeIdOf, programmeSlugOf } from "./taxonomy";
 import type {
   OpportunitySearchDocument,
   OpportunitySearchFacets,
@@ -58,12 +59,11 @@ export function normalizeSearchQuery(params: SearchParamsLike): OpportunitySearc
 
 /**
  * Search-engine policy for the generic scholarship hub.
- *
- * Curated country/topic routes own indexable demand. Arbitrary query/filter combinations stay useful to
- * visitors but collapse to the hub canonical so Providia does not manufacture a combinatorial SEO surface.
+ * Curated route families own indexable demand. Arbitrary query/filter combinations remain crawlable so
+ * `noindex` can be observed, but canonical-collapse to the hub instead of becoming programmatic SEO pages.
  */
 export function searchIndexability(params: SearchParamsLike) {
-  const known = new Set(["q", "nationality", "study", "level", "field", "funding", "kind"]);
+  const known = new Set(["q", "nationality", "study", "level", "field", "funding", "kind", "page"]);
   const keys = Object.entries(params).filter(([, value]) => first(value).trim()).map(([key]) => key);
   if (keys.length === 0) return { index: true, follow: true, canonical: "/scholarships", reason: "curated-hub" as const };
   if (keys.some((key) => !known.has(key))) return { index: false, follow: true, canonical: "/scholarships", reason: "unknown-parameters" as const };
@@ -73,7 +73,7 @@ export function searchIndexability(params: SearchParamsLike) {
 
 export function toSearchDocument(o: Opportunity): OpportunitySearchDocument {
   const domain = o.domain;
-  const kind = domain?.kind ?? (o.type === "graduate_program" ? "graduate_programme" : o.type === "research" ? "research_opportunity" : o.type ?? "other");
+  const kind = kindOfOpportunity(o);
   const searchableText = normalizeText([
     o.title,
     o.shortTitle,
@@ -90,12 +90,13 @@ export function toSearchDocument(o: Opportunity): OpportunitySearchDocument {
     id: domain?.cycleId ?? o.id,
     providerId: domain?.providerId ?? `legacy-provider:${normalizeText(o.provider).replace(/ /g, "-")}`,
     providerSlug: domain?.providerSlug ?? normalizeText(o.provider).replace(/ /g, "-"),
-    programmeId: domain?.programmeId ?? `legacy-programme:${o.id}`,
-    programmeSlug: domain?.programmeSlug ?? o.slug,
+    programmeId: programmeIdOf(o),
+    programmeSlug: programmeSlugOf(o),
     cycleId: domain?.cycleId ?? `legacy-cycle:${o.id}`,
     cycleKey: domain?.cycleKey ?? "legacy",
     legacySlug: domain?.legacySlug ?? o.slug,
-    canonicalPath: `/s/${o.slug}`,
+    legacyPath: `/s/${o.slug}`,
+    canonicalPath: programmeCanonicalPath(o),
     title: o.title,
     shortTitle: o.shortTitle,
     summary: o.summary,
@@ -104,7 +105,7 @@ export function toSearchDocument(o: Opportunity): OpportunitySearchDocument {
     levels: [...o.levels],
     fields: [...o.fields],
     funding: o.funding,
-    kind: kind as SearchKind,
+    kind,
     eligibilityCountries: Array.isArray(o.eligibility.countries) ? [...o.eligibility.countries] : "any",
     trust: o.trust,
     deadline: o.deadline,
@@ -120,7 +121,7 @@ function lexicalScore(doc: OpportunitySearchDocument, rawQuery: string) {
   const provider = normalizeText(doc.provider);
   const country = normalizeText(countryName(doc.country));
   const summary = normalizeText(doc.summary);
-  const tokens = [...new Set(phrase.split(" ").filter(Boolean))];
+  const tokens = [...new Set(phrase.split(" ").filter((token) => token.length >= 2))];
 
   let score = 0;
   if (title === phrase || shortTitle === phrase) score += 140;
@@ -160,13 +161,13 @@ function facets(rows: OpportunitySearchDocument[]): OpportunitySearchFacets {
 const eligibleFor = (doc: OpportunitySearchDocument, nationality: string) => !nationality || doc.eligibilityCountries === "any" || doc.eligibilityCountries.includes(nationality);
 
 /**
- * Deterministic M5 search foundation. This is deliberately not M7 eligibility/priority intelligence:
- * it filters explicit facts and uses transparent lexical relevance, then stable deadline/id tie-breaks.
+ * Deterministic M5 search foundation. Results are one active/upcoming cycle per permanent programme.
+ * This deliberately does not infer user eligibility, probability, readiness, or personalized priority (M7).
  */
 export function searchOpportunities(opportunities: Opportunity[], params: SearchParamsLike, today = DEMO_TODAY): OpportunitySearchResult {
   const query = normalizeSearchQuery(params);
-  const indexed = opportunities
-    .filter((o) => o.trust !== "warning" && o.deadline >= today)
+  const indexed = currentProgrammeOpportunities(opportunities, today)
+    .filter((o) => o.deadline >= today)
     .map((opportunity) => ({ opportunity, document: toSearchDocument(opportunity) }))
     .filter(({ document }) => eligibleFor(document, query.nationality))
     .filter(({ document }) => !query.study || document.country === query.study)
@@ -179,7 +180,7 @@ export function searchOpportunities(opportunities: Opportunity[], params: Search
     .sort((a, b) => {
       if (query.q && b.score !== a.score) return b.score - a.score;
       const deadline = a.document.deadline.localeCompare(b.document.deadline);
-      return deadline || a.document.cycleId.localeCompare(b.document.cycleId);
+      return deadline || a.document.programmeId.localeCompare(b.document.programmeId);
     });
 
   const documents = indexed.map((row) => row.document);
