@@ -1,6 +1,6 @@
 # Milestone 5 — Global Search Architecture
 
-Status: IN PROGRESS
+Status: CLOSED
 
 ## Frozen parent
 
@@ -102,13 +102,13 @@ A demand signal can improve an existing owner or remain in the observation backl
 
 - `/scholarships` remains an indexable curated hub.
 - Curated country hubs keep their inventory gate.
-- Curated topic hubs remain explicit indexable surfaces.
+- Curated topic hubs remain explicit indexable surfaces with an inventory gate.
 - Evergreen `/opportunities/<programme-slug>` pages own programme canonicals.
 - Internal free-text search is `noindex, follow` and canonical-collapses to `/scholarships`.
 - Parameterized filters/pagination are `noindex, follow` and canonical-collapse to `/scholarships`.
 - Unknown query parameters do not create indexable surfaces.
 - Search/filter URLs never enter sitemaps.
-- Public cards and structured internal links point directly to evergreen programme canonicals.
+- Public cards, structured data, sharing and offline public links point directly to evergreen programme canonicals.
 
 This follows the principle that page-level `noindex` must remain crawlable to be observed; robots.txt blocks only APIs/admin, not public filter pages.
 
@@ -149,22 +149,22 @@ M5:
 - does not start M7 eligibility/priority intelligence;
 - does not auto-publish keyword-generated pages.
 
-## Acceptance gates
+## Closure record
 
-M5 cannot close until the final candidate passes:
+- Frozen M4 parent: `cc38b8821118da291f2aec7afbae37f3dce0cc05`
+- Accepted M5 implementation head: `fc7448e033c5ba1bcd9c560279d3485e27c4480c`
+- PR: `#5 — M5: Global Search Architecture`
+- Merge commit: `7fac039ea658d364905a46f5216ba0e903cc1065`
+- Exact-head CI run: `38399280198`
+- Exact-head CI result: PASS
+- Typecheck: PASS
+- Lint: PASS
+- Production build: PASS
+- Playwright validation: PASS
+- Review threads: none
+- M4 base rechecked unchanged immediately before merge
+- No M6 or M7 implementation included
 
-- exact-head typecheck;
-- lint;
-- production build;
-- unit and Playwright regression suite;
-- permanent legacy redirect verification;
-- evergreen programme canonical verification;
-- programme/cycle identity integrity and slug-collision tests;
-- search deduplication across annual cycles;
-- canonical/sitemap/robots regression review;
-- segmented sitemap verification;
-- adversarial ranking/indexability review;
-- Search Surface Compiler anti-spam test;
-- query ownership/cannibalization test;
-- scope review proving no M6/M7 implementation slipped in;
-- production deployment and live smoke verification after merge.
+The accepted candidate passed the permanent legacy redirect, evergreen canonical, real-corpus identity/collision, annual-cycle deduplication, search indexability, segmented sitemap, Search Surface Compiler anti-spam, query ownership/cannibalization and regression gates before merge.
+
+This closure/release commit is the production release trigger. Live production smoke verification is performed against the resulting Vercel deployment before M5 is reported complete externally.
