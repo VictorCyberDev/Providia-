@@ -6,6 +6,7 @@ import { countryName, regionFor, type Opportunity } from "@/data";
 import { cn } from "@/lib/cn";
 import { haptic } from "@/lib/haptics";
 import { useCalmMotion } from "@/lib/motion";
+import { programmeCanonicalPath } from "@/lib/search";
 import { useStore, type State } from "@/lib/store";
 import { DeadlineText } from "./DeadlineChip";
 import { TrustMark } from "./TrustBadge";
@@ -19,6 +20,7 @@ const selCountry = (s: State) => s.profile.country;
 /**
  * Opportunity card (Design System v1.0): headline, 2 lines, deadline, match, trust — nothing else.
  * `layoutId`s pair with the article header for the card → article shared-element transition.
+ * M5 canonical rule: public non-warning `/s/...` hrefs are normalized to evergreen programme URLs.
  */
 export function OpportunityCard({
   o,
@@ -39,12 +41,13 @@ export function OpportunityCard({
   const calm = useCalmMotion();
   const region = regionFor(o, viewer);
   const place = o.country === "XX" ? "Unknown" : region === "africa" && o.country !== viewer ? "Africa" : countryName(o.country);
+  const resolvedHref = href.startsWith("/s/") && o.trust !== "warning" ? programmeCanonicalPath(o) : href;
 
   const fresh = o.badges.includes("updated") ? "Updated" : o.badges.includes("new") ? "New" : null;
 
   return (
     <Link
-      href={href}
+      href={resolvedHref}
       onClick={() => haptic("tap")}
       className={cn(
         "pv-lift pv-press group relative flex flex-col gap-2 rounded-lg bg-surface p-5 text-left text-ink shadow-1",

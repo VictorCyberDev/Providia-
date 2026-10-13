@@ -19,4 +19,11 @@ test.describe("M5 scholarship search indexability", () => {
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/i);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/scholarships$/);
   });
+
+  test("links public related opportunities directly to evergreen programme canonicals", async ({ page }) => {
+    await page.goto("/opportunities/african-climate-collaborative-phd-fellowships");
+    const related = page.locator('#similar a[href^="/opportunities/"]');
+    await expect(related.first()).toBeVisible();
+    await expect(page.locator('#similar a[href^="/s/"]')).toHaveCount(0);
+  });
 });
