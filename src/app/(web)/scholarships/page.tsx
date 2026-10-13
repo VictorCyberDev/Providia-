@@ -107,7 +107,7 @@ export default async function ScholarshipsHub({ searchParams }: { searchParams: 
   const activeFilters = [
     q ? { key: "q" as const, label: `Search: ${q}` } : null,
     nat ? { key: "nationality" as const, label: `Nationality: ${countryName(nat)}` } : null,
-    dest ? { key: "study" as const, label: `Study in: ${countryName(dest)}` } : null,
+    dest ? { key: "study" as const, label: `Destination: ${countryName(dest)}` } : null,
     level ? { key: "level" as const, label: labelFrom(LEVEL_OPTIONS, level) } : null,
     field ? { key: "field" as const, label: labelFrom(FIELD_OPTIONS, field) } : null,
     funding ? { key: "funding" as const, label: labelFrom(FUNDING_OPTIONS, funding) } : null,
