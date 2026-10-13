@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { OpportunityCard } from "@/components/opportunity/OpportunityCard";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { getOpportunity, type Level, type Opportunity } from "@/data";
+import { programmeCanonicalPath } from "@/lib/search";
 import { useHydrated, useStore, type State } from "@/lib/store";
 import { useOnline } from "@/lib/useOnline";
 import { AdSlot } from "./AdSlot";
@@ -18,7 +19,7 @@ const selUser = (s: State) => s.user;
 export function PublicCard({ o }: { o: Opportunity }) {
   const hydrated = useHydrated();
   const user = useStore(selUser);
-  return <OpportunityCard o={o} href={`/s/${o.slug}`} showMatch={hydrated && Boolean(user)} className="w-full" />;
+  return <OpportunityCard o={o} href={programmeCanonicalPath(o)} showMatch={hydrated && Boolean(user)} className="w-full" />;
 }
 
 const LEVELS: Array<{ value: Level; label: string }> = [
@@ -77,28 +78,20 @@ export function HubList({ ids, countryLabel }: { ids: string[]; countryLabel: st
         <>
           {soon.length > 0 && (
             <section aria-labelledby="soon" className="flex flex-col gap-3.5">
-              <h2 id="soon" className="text-[22px] font-bold tracking-[-0.02em]">
-                Closing this week
-              </h2>
+              <h2 id="soon" className="text-[22px] font-bold tracking-[-0.02em]">Closing this week</h2>
               <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {soon.map((o) => (
-                  <li key={o.id} className="flex">
-                    <PublicCard o={o} />
-                  </li>
+                  <li key={o.id} className="flex"><PublicCard o={o} /></li>
                 ))}
               </ul>
             </section>
           )}
           {rest.length > 0 && (
             <section aria-labelledby="more" className="flex flex-col gap-3.5">
-              <h2 id="more" className="text-[22px] font-bold tracking-[-0.02em]">
-                {soon.length ? "Later deadlines" : "Open now"}
-              </h2>
+              <h2 id="more" className="text-[22px] font-bold tracking-[-0.02em]">{soon.length ? "Later deadlines" : "Open now"}</h2>
               <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {rest.map((o) => (
-                  <li key={o.id} className="flex">
-                    <PublicCard o={o} />
-                  </li>
+                  <li key={o.id} className="flex"><PublicCard o={o} /></li>
                 ))}
               </ul>
             </section>
@@ -110,9 +103,7 @@ export function HubList({ ids, countryLabel }: { ids: string[]; countryLabel: st
 
       <p className="text-[14px] leading-5 text-ink-3">
         We leave out listings that show scam signs.{" "}
-        <Link href="/check" className="font-semibold text-accent-soft-ink underline underline-offset-[3px]">
-          Check a scholarship
-        </Link>{" "}
+        <Link href="/check" className="font-semibold text-accent-soft-ink underline underline-offset-[3px]">Check a scholarship</Link>{" "}
         if something looks off.
       </p>
     </div>
