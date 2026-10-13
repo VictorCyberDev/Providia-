@@ -155,6 +155,7 @@ M5:
 - Accepted M5 implementation head: `fc7448e033c5ba1bcd9c560279d3485e27c4480c`
 - PR: `#5 — M5: Global Search Architecture`
 - Merge commit: `7fac039ea658d364905a46f5216ba0e903cc1065`
+- Initial M5 release commit: `1cbbaa15ea9060dfcd4924f406cab085b7a398bd`
 - Exact-head CI run: `38399280198`
 - Exact-head CI result: PASS
 - Typecheck: PASS
@@ -167,4 +168,22 @@ M5:
 
 The accepted candidate passed the permanent legacy redirect, evergreen canonical, real-corpus identity/collision, annual-cycle deduplication, search indexability, segmented sitemap, Search Surface Compiler anti-spam, query ownership/cannibalization and regression gates before merge.
 
-This closure/release commit is the production release trigger. Live production smoke verification is performed against the resulting Vercel deployment before M5 is reported complete externally.
+## Production closure hotfix
+
+Live production acceptance of the initial M5 release found one remaining canonical-link defect: related public opportunity cards still emitted legacy `/s/<cycle-slug>` links even though those aliases permanently redirected to evergreen programme canonicals. This did not break navigation, but it introduced an unnecessary redirect hop and violated M5's direct-canonical internal-link contract.
+
+The closure fix was isolated and accepted as PR `#6 — M5: close canonical public card gap`:
+
+- hotfix candidate: `86680d33f943f4a32fa518e70b425a15afff35e1`;
+- merge commit: `4315bb2619f74cf1cb1b33e2830d42587340f43a`;
+- exact-head CI run: `38405119946`;
+- typecheck: PASS;
+- lint: PASS with zero errors;
+- production build: PASS;
+- Playwright: PASS — 288/288 tests;
+- new direct-canonical related-link regression: PASS on mobile Chromium and desktop;
+- existing M5 legacy redirect, evergreen canonical, robots and segmented sitemap acceptance: PASS.
+
+Final invariant: public non-warning opportunity cards point directly to `/opportunities/<programme-slug>`. Legacy `/s/...` routes remain compatibility redirects only; warning/Scam Shield behavior remains unchanged.
+
+This final closure document update is the M5 production release trigger. M6 and M7 remain unstarted.
