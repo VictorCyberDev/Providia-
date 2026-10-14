@@ -13,13 +13,14 @@ export interface ApplicationOsRequirement {
 export interface ApplicationOsInput {
   status: "saved" | "in-progress" | "submitted" | "decision";
   requirements: ApplicationOsRequirement[];
+  requirementsKnown: boolean;
   portalReviewed: boolean;
   finalReviewed: boolean;
   daysLeft: number | null;
 }
 
 export interface ApplicationOsNextAction {
-  kind: "requirement" | "portal-review" | "final-review" | "submit" | "track" | "deadline-check";
+  kind: "requirement" | "requirements-check" | "portal-review" | "final-review" | "submit" | "track" | "deadline-check";
   label: string;
   detail: string;
   requirementKey?: string;
@@ -47,7 +48,7 @@ const priorityOf = (r: ApplicationOsRequirement) => {
 export function buildApplicationOsPlan(input: ApplicationOsInput): ApplicationOsPlan {
   const requirementsDone = input.requirements.filter((r) => r.done).length;
   const blockers = input.requirements.filter((r) => !r.done).sort((a, b) => priorityOf(a) - priorityOf(b) || a.label.localeCompare(b.label));
-  const requirementsReady = blockers.length === 0;
+  const requirementsReady = input.requirementsKnown && blockers.length === 0;
   const submitted = input.status === "submitted" || input.status === "decision";
   const totalGates = 3;
   const completedGates = Number(requirementsReady) + Number(input.portalReviewed) + Number(input.finalReviewed);
@@ -55,11 +56,11 @@ export function buildApplicationOsPlan(input: ApplicationOsInput): ApplicationOs
   if (submitted) {
     return {
       stage: "complete",
-      completedGates: totalGates,
+      completedGates,
       totalGates,
       requirementsDone,
       requirementsTotal: input.requirements.length,
-      blockers: [],
+      blockers,
       next: {
         kind: "track",
         label: input.status === "decision" ? "Review the decision" : "Track your submitted application",
@@ -80,6 +81,22 @@ export function buildApplicationOsPlan(input: ApplicationOsInput): ApplicationOs
         kind: "deadline-check",
         label: "Check the official page",
         detail: "The stored deadline has passed. Providia will not encourage submission until you confirm the provider is still accepting applications.",
+      },
+    };
+  }
+
+  if (!input.requirementsKnown) {
+    return {
+      stage: "review",
+      completedGates,
+      totalGates,
+      requirementsDone,
+      requirementsTotal: input.requirements.length,
+      blockers,
+      next: {
+        kind: "requirements-check",
+        label: "Confirm the live requirements",
+        detail: "Providia does not have a complete requirement set for this opportunity. Check the official provider page before preparing or submitting anything.",
       },
     };
   }

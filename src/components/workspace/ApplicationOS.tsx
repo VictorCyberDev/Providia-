@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { Check, Circle, ExternalLink, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useHydrated, useStore, type State } from "@/lib/store";
@@ -32,6 +31,7 @@ export function ApplicationOS({ id }: { id: string }) {
   const plan = buildApplicationOsPlan({
     status: app.status,
     daysLeft: daysLeftOf(opp.deadline),
+    requirementsKnown: !opp.missing && opp.requirements.length > 0,
     portalReviewed: Boolean(app.checklist[PORTAL_REVIEW]),
     finalReviewed: Boolean(app.checklist[FINAL_REVIEW]),
     requirements: states.map((s) => ({
@@ -49,7 +49,7 @@ export function ApplicationOS({ id }: { id: string }) {
     if (plan.next.requirementKind === "statement") return `/app/applications/${app.id}/statement`;
     if (plan.next.requirementKind === "letter") return `/app/letters/new?app=${app.id}`;
     if (plan.next.requirementKind === "vault") return `/app/vault?add=${plan.next.requirementKey}&app=${app.id}`;
-    return `/app/applications/${app.id}`;
+    return null;
   })();
 
   return (
@@ -62,7 +62,7 @@ export function ApplicationOS({ id }: { id: string }) {
           <div className="min-w-0 flex-1">
             <p className="text-[12px] font-[700] uppercase tracking-[0.08em] text-ink-3">Application OS · M9</p>
             <h1 id="m9-os-title" className="mt-1 text-[22px] font-[720] leading-7 tracking-[-0.025em] text-ink">
-              {plan.stage === "complete" ? "Submission workflow complete" : "One application, one next action"}
+              {plan.stage === "complete" ? "Submission confirmed" : "One application, one next action"}
             </h1>
             <p className="mt-1.5 text-[14px] leading-5 text-ink-3">
               Providia sequences the work. You stay in control of anything sent to the official provider.
@@ -71,9 +71,9 @@ export function ApplicationOS({ id }: { id: string }) {
         </div>
 
         <ol className="mt-5 grid grid-cols-3 gap-2" aria-label="Application execution gates">
-          <Gate label="Requirements" done={plan.requirementsDone === plan.requirementsTotal} />
-          <Gate label="Portal review" done={Boolean(app.checklist[PORTAL_REVIEW]) || plan.stage === "complete"} />
-          <Gate label="Final review" done={Boolean(app.checklist[FINAL_REVIEW]) || plan.stage === "complete"} />
+          <Gate label="Requirements" done={plan.requirementsTotal > 0 && plan.requirementsDone === plan.requirementsTotal} />
+          <Gate label="Portal review" done={Boolean(app.checklist[PORTAL_REVIEW])} />
+          <Gate label="Final review" done={Boolean(app.checklist[FINAL_REVIEW])} />
         </ol>
 
         <div className="mt-5 rounded-lg bg-surface-2 p-4">
@@ -83,45 +83,27 @@ export function ApplicationOS({ id }: { id: string }) {
 
           <div className="mt-4 flex flex-wrap gap-2">
             {nextHref && <Button href={nextHref}>{plan.next.label}</Button>}
-            {plan.next.kind === "portal-review" && (
-              <>
-                <a
-                  href={opp.officialUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-accent px-4 text-[15px] font-semibold text-accent-ink shadow-accent"
-                >
-                  <ExternalLink aria-hidden className="size-4" /> Open official portal
-                </a>
-                <Button variant="secondary" onClick={() => ws.setChecked(app.id, PORTAL_REVIEW, true)}>
-                  I reviewed it
-                </Button>
-              </>
-            )}
-            {plan.next.kind === "final-review" && (
-              <Button onClick={() => ws.setChecked(app.id, FINAL_REVIEW, true)}>Final review complete</Button>
-            )}
-            {plan.next.kind === "submit" && (
-              <Button href={`/app/applications/${app.id}`}>Continue to submission</Button>
-            )}
-            {plan.next.kind === "deadline-check" && (
-              <a
-                href={opp.officialUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-accent px-4 text-[15px] font-semibold text-accent-ink shadow-accent"
-              >
+            {(plan.next.kind === "requirements-check" || plan.next.kind === "deadline-check") && (
+              <a href={opp.officialUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-accent px-4 text-[15px] font-semibold text-accent-ink shadow-accent">
                 <ExternalLink aria-hidden className="size-4" /> Check official page
               </a>
             )}
+            {plan.next.kind === "portal-review" && (
+              <>
+                <a href={opp.officialUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-accent px-4 text-[15px] font-semibold text-accent-ink shadow-accent">
+                  <ExternalLink aria-hidden className="size-4" /> Open official portal
+                </a>
+                <Button variant="secondary" onClick={() => ws.setChecked(app.id, PORTAL_REVIEW, true)}>I reviewed it</Button>
+              </>
+            )}
+            {plan.next.kind === "final-review" && <Button onClick={() => ws.setChecked(app.id, FINAL_REVIEW, true)}>Final review complete</Button>}
+            {plan.next.kind === "submit" && <Button href={`/app/applications/${app.id}`}>Continue to submission</Button>}
             {plan.next.kind === "track" && <Button href="/app/applications">Back to Funding</Button>}
           </div>
         </div>
 
         {plan.blockers.length > 0 && (
-          <p className="mt-3 text-[13px] leading-5 text-ink-3">
-            {plan.blockers.length} requirement{plan.blockers.length === 1 ? "" : "s"} still block final review. Canonical readiness remains the source of truth.
-          </p>
+          <p className="mt-3 text-[13px] leading-5 text-ink-3">{plan.blockers.length} requirement{plan.blockers.length === 1 ? "" : "s"} still block final review. Canonical readiness remains the source of truth.</p>
         )}
       </section>
 
