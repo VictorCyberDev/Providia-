@@ -1,10 +1,12 @@
 import { countryName, type Opportunity } from "@/data";
+import { verificationState, verificationSummary } from "./verification";
 import type { EligibilityResult, EligibilityRule, EligibilityState } from "./types";
 import type { IntelProfile } from "./profile";
 
 /**
- * Can this student apply? Each rule is judged separately from the official listing and the student's profile.
- * "not-eligible" needs evidence (a rule the profile clearly fails); missing information is "cannot-tell".
+ * Can this student apply? Each rule is judged separately from the listing and the student's profile.
+ * M7 evidence gating is enabled when `today` is supplied: strong Eligible / Not eligible claims then require
+ * a fresh confirmed eligibility check. Missing student data remains distinct from listing evidence that needs review.
  */
 const LEVEL_NAME: Record<string, string> = { secondary: "secondary school", undergraduate: "undergraduate", postgraduate: "postgraduate" };
 
@@ -36,13 +38,9 @@ export function cgpaRule(o: Opportunity, p: IntelProfile): EligibilityRule | nul
     : { dimension: "cgpa", state: "not-eligible", reason: `Needs at least ${min.value}; your CGPA is ${p.cgpa.value.toFixed(2)}`, source: "official-source" };
 }
 
-export function assessEligibility(o: Opportunity, p: IntelProfile): EligibilityResult {
-  const rules: EligibilityRule[] = [countryRule(o, p), levelRule(o, p)];
-  const cg = cgpaRule(o, p);
-  if (cg) rules.push(cg);
-  if (o.eligibility.note?.trim()) rules.push({ dimension: "conditions", state: "likely", reason: `Extra conditions on the official page: ${o.eligibility.note.trim()}`, source: "official-source" });
-
+function legacyDecision(rules: EligibilityRule[]): EligibilityResult {
   const has = (s: EligibilityState) => rules.some((r) => r.state === s);
+  const profileMissing = rules.some((r) => r.state === "cannot-tell" && r.source === "your-profile");
   const coreUnknown = rules.some((r) => (r.dimension === "country" || r.dimension === "level") && r.state === "cannot-tell");
   let state: EligibilityState;
   if (has("not-eligible")) state = "not-eligible";
@@ -50,5 +48,30 @@ export function assessEligibility(o: Opportunity, p: IntelProfile): EligibilityR
   else if (has("cannot-tell") || has("likely")) state = "likely";
   else state = "eligible";
   const confidence = state === "not-eligible" || state === "eligible" ? "high" : coreUnknown ? "low" : "medium";
-  return { state, rules, confidence };
+  return { state, rules, confidence, basis: profileMissing ? "profile-missing" : state === "eligible" || state === "not-eligible" ? "confirmed" : "listing-review" };
+}
+
+export function assessEligibility(o: Opportunity, p: IntelProfile, today?: string): EligibilityResult {
+  const rules: EligibilityRule[] = [countryRule(o, p), levelRule(o, p)];
+  const cg = cgpaRule(o, p);
+  if (cg) rules.push(cg);
+  if (o.eligibility.note?.trim()) rules.push({ dimension: "conditions", state: "likely", reason: `Extra conditions on the official page: ${o.eligibility.note.trim()}`, source: "official-source" });
+
+  const legacy = legacyDecision(rules);
+  if (!today) return legacy;
+
+  const profileMissing = rules.some((r) => r.state === "cannot-tell" && r.source === "your-profile");
+  const listingUnknown = rules.some((r) => r.state === "cannot-tell" && r.source !== "your-profile");
+  const unevaluatedConditions = rules.some((r) => r.dimension === "conditions" && r.state === "likely");
+  const rawMismatch = rules.some((r) => r.state === "not-eligible");
+  const eligibilityField = verificationSummary(o, today).find((f) => f.field === "eligibility");
+  const evidenceState = eligibilityField ? verificationState(eligibilityField) : "unknown";
+
+  if (profileMissing) return { state: "cannot-tell", rules, confidence: "low", basis: "profile-missing", evidenceState };
+  if (o.trust === "warning") return { state: "likely", rules, confidence: "low", basis: "listing-review", evidenceState };
+  if (listingUnknown || unevaluatedConditions || evidenceState !== "verified") {
+    return { state: "likely", rules, confidence: evidenceState === "verified" ? "medium" : "low", basis: "listing-review", evidenceState };
+  }
+  if (rawMismatch) return { state: "not-eligible", rules, confidence: "high", basis: "confirmed", evidenceState };
+  return { state: "eligible", rules, confidence: "high", basis: "confirmed", evidenceState };
 }

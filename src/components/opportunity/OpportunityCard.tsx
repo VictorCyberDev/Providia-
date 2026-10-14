@@ -11,14 +11,14 @@ import { useStore, type State } from "@/lib/store";
 import { DeadlineText } from "./DeadlineChip";
 import { TrustMark } from "./TrustBadge";
 import { useMatch } from "./useMatch";
-import { matchLabel } from "@/lib/intel";
+import { fitLabel } from "@/lib/intel";
 import { MoneyText } from "@/components/ui/Money";
 
 const selSaved = (s: State) => s.saved;
 const selCountry = (s: State) => s.profile.country;
 
 /**
- * Opportunity card (Design System v1.0): headline, 2 lines, deadline, match, trust — nothing else.
+ * Opportunity card (Design System v1.0): headline, 2 lines, deadline, fit, trust — nothing else.
  * `layoutId`s pair with the article header for the card → article shared-element transition.
  * M5 canonical rule: public non-warning `/s/...` hrefs are normalized to evergreen programme URLs.
  */
@@ -60,7 +60,7 @@ export function OpportunityCard({
         <span className="flex-1" />
         {saved && <Bookmark aria-label="Saved" className="size-4 fill-current text-accent-soft-ink" strokeWidth={2} />}
         {showMatch && o.trust !== "warning" && (
-          <span className={cn("tabular text-[13px] font-[650]", match.score === null || match.eligibility.state === "not-eligible" ? "text-ink-3" : "text-accent-soft-ink")}>{matchLabel(match)}</span>
+          <span className={cn("text-[13px] font-[650]", match.fit.band === "unknown" || match.eligibility.state === "not-eligible" ? "text-ink-3" : "text-accent-soft-ink")}>{fitLabel(match)}</span>
         )}
       </div>
       <motion.h3 layoutId={calm ? undefined : `opp-title-${o.slug}`} className="text-[17px] font-[650] leading-[22px] tracking-[-0.015em]">

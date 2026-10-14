@@ -18,7 +18,7 @@ import { actions, useStore, type State } from "@/lib/store";
 import { LargeTitle } from "./LargeTitle";
 import { HomeSkeleton } from "./HomeSkeleton";
 import { useFirstLoad } from "./useSessionOnce";
-import { matchLabel } from "@/lib/intel";
+import { PRIORITY_LABEL } from "@/lib/intel";
 import { RadarCard } from "@/components/intel/RadarCard";
 import { useRadar } from "@/components/intel/useIntel";
 import { bestMatches, dayMonth, matchBlockers, nextBestAction, profileStrength, readiness, tzFor, upcomingDeadlines, type Scored } from "./derive";
@@ -114,7 +114,6 @@ export function HomeView() {
         <div className="flex min-w-0 flex-col gap-10">
           <InstallCard />
           <TrialCard />
-          {/* 1 · Focus */}
           <section aria-labelledby="h-focus" style={enter(0).style} className="pv-enter rounded-xl bg-surface p-5 shadow-1 sm:p-6">
             {blockers.length ? (
               <EmptyProfile blockers={blockers} />
@@ -151,61 +150,41 @@ export function HomeView() {
             ) : (
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
                 <div className="min-w-0 flex-1">
-                  <h2 id="h-focus" className="text-[20px] font-[700] leading-[26px] tracking-[-0.02em] text-ink">
-                    Nothing due yet
-                  </h2>
+                  <h2 id="h-focus" className="text-[20px] font-[700] leading-[26px] tracking-[-0.02em] text-ink">Nothing due yet</h2>
                   <p className="mt-1 text-[15px] leading-[21px] text-ink-3">Save a scholarship and its deadline and next step will appear here.</p>
                 </div>
-                <Button size="md" href="/app/explore" className="shrink-0 max-sm:w-full">
-                  Explore
-                </Button>
+                <Button size="md" href="/app/explore" className="shrink-0 max-sm:w-full">Explore</Button>
               </div>
             )}
           </section>
 
-          {/* 2 · Opportunity radar (src/lib/intel) */}
           {!blockers.length && radar[0] && <RadarCard top={radar[0]} />}
 
-          {/* 3 · Picks */}
           {!blockers.length && (
             <section aria-labelledby="h-picks" {...enter(1)}>
               <div className="mb-3 flex items-baseline justify-between px-1">
-                <h2 id="h-picks" className="text-[20px] font-[700] leading-[26px] tracking-[-0.02em] text-ink">
-                  Picked for you
-                </h2>
-                <Link href="/app/explore" className="-my-2 inline-flex min-h-11 items-center gap-0.5 text-[15px] font-[600] text-accent-soft-ink hover:underline">
-                  See all
-                </Link>
+                <h2 id="h-picks" className="text-[20px] font-[700] leading-[26px] tracking-[-0.02em] text-ink">Picked for you</h2>
+                <Link href="/app/explore" className="-my-2 inline-flex min-h-11 items-center gap-0.5 text-[15px] font-[600] text-accent-soft-ink hover:underline">See all</Link>
               </div>
               {picks.length ? (
                 <ul className="divide-y divide-line overflow-hidden rounded-xl bg-surface shadow-1">
-                  {picks.map((m, i) => (
-                    <PickRow key={m.o.id} m={m} viewer={profile.country} index={i} />
-                  ))}
+                  {picks.map((m, i) => <PickRow key={m.o.id} m={m} viewer={profile.country} index={i} />)}
                 </ul>
               ) : (
-                <p className="rounded-xl bg-surface p-5 text-[15px] leading-[21px] text-ink-3 shadow-1">
-                  Nothing open matches your profile today. New scholarships are added every day.
-                </p>
+                <p className="rounded-xl bg-surface p-5 text-[15px] leading-[21px] text-ink-3 shadow-1">Nothing open matches your profile today. New scholarships are added every day.</p>
               )}
             </section>
           )}
         </div>
 
-        {/* 3 · Quiet side column */}
         <aside aria-label="At a glance" style={enter(2).style} className="pv-enter flex flex-col gap-8">
           {upcoming.length > 1 && (
             <section aria-labelledby="h-soon" className="hidden lg:block">
-              <h2 id="h-soon" className="mb-2 px-1 text-[15px] font-[650] text-ink">
-                Coming up
-              </h2>
+              <h2 id="h-soon" className="mb-2 px-1 text-[15px] font-[650] text-ink">Coming up</h2>
               <ul className="flex flex-col">
                 {upcoming.slice(0, 4).map((u) => (
                   <li key={u.o.id}>
-                    <Link
-                      href={u.app ? `/app/applications/${u.app.id}` : `/app/s/${u.o.slug}`}
-                      className="flex min-h-11 items-center justify-between gap-3 rounded-sm px-1 py-2 text-[14px] transition-colors hover:bg-surface-2"
-                    >
+                    <Link href={u.app ? `/app/applications/${u.app.id}` : `/app/s/${u.o.slug}`} className="flex min-h-11 items-center justify-between gap-3 rounded-sm px-1 py-2 text-[14px] transition-colors hover:bg-surface-2">
                       <span className="min-w-0 truncate text-ink-2">{u.o.shortTitle}</span>
                       <span className={`tabular shrink-0 ${u.days <= 14 ? "font-[600] text-warning" : "text-ink-3"}`}>{u.days}d</span>
                     </Link>
@@ -216,10 +195,7 @@ export function HomeView() {
           )}
 
           {strength.missing.length > 0 && !blockers.length && (
-            <Link
-              href={strength.missing[0]!.href}
-              className="pv-press group flex items-center gap-3.5 rounded-lg px-1 py-2 text-ink transition-colors hover:bg-surface-2 lg:px-3"
-            >
+            <Link href={strength.missing[0]!.href} className="pv-press group flex items-center gap-3.5 rounded-lg px-1 py-2 text-ink transition-colors hover:bg-surface-2 lg:px-3">
               <ProgressRing value={strength.pct / 100} size={44} stroke={4} label="Profile strength" />
               <span className="min-w-0 flex-1">
                 <span className="block text-[15px] font-[600]">Profile {strength.pct}% complete</span>
@@ -238,25 +214,20 @@ function PickRow({ m, viewer, index }: { m: Scored; viewer: string; index: numbe
   const calm = useCalmMotion();
   const o = m.o;
   const place = regionFor(o, viewer) === "africa" && o.country !== viewer ? "Africa" : countryName(o.country);
+  const priority = PRIORITY_LABEL[m.priority.band];
   return (
     <li className="pv-enter" style={{ "--i": index + 2 } as CSSProperties}>
-      <Link
-        href={`/app/s/${o.slug}`}
-        onClick={() => haptic("tap")}
-        className="group flex items-center gap-4 px-5 py-4 transition-colors duration-150 hover:bg-surface-2 active:bg-surface-3"
-      >
+      <Link href={`/app/s/${o.slug}`} onClick={() => haptic("tap")} className="group flex items-center gap-4 px-5 py-4 transition-colors duration-150 hover:bg-surface-2 active:bg-surface-3">
         <span className="min-w-0 flex-1">
-          <motion.span layoutId={calm ? undefined : `opp-title-${o.slug}`} className="block text-[16px] font-[600] leading-[21px] tracking-[-0.01em] text-ink">
-            {o.title}
-          </motion.span>
+          <motion.span layoutId={calm ? undefined : `opp-title-${o.slug}`} className="block text-[16px] font-[600] leading-[21px] tracking-[-0.01em] text-ink">{o.title}</motion.span>
           <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-ink-3">
             <DeadlineText deadline={o.deadline} />
             <span>{place}</span>
             {o.trust === "verified" && <span className="text-accent-soft-ink">Verified</span>}
           </span>
         </span>
-        <span className={`tabular shrink-0 text-[15px] font-[650] ${m.match.score === null ? "text-ink-3" : "text-accent-soft-ink"}`} aria-label={matchLabel(m.match)}>
-          {m.match.score === null ? "–" : `${m.match.score}%`}
+        <span className={`shrink-0 text-right text-[13px] font-[650] ${m.priority.band === "focus-first" ? "text-accent-soft-ink" : "text-ink-3"}`} aria-label={`Priority: ${priority}`}>
+          {priority}
         </span>
         <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-3 transition-transform duration-200 group-hover:translate-x-0.5" />
       </Link>
@@ -267,18 +238,12 @@ function PickRow({ m, viewer, index }: { m: Scored; viewer: string; index: numbe
 function EmptyProfile({ blockers }: { blockers: string[] }): ReactNode {
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-      <span className="grid size-12 shrink-0 place-items-center rounded-[16px] bg-surface-2 text-ink-2">
-        <UserRound aria-hidden className="size-6" />
-      </span>
+      <span className="grid size-12 shrink-0 place-items-center rounded-[16px] bg-surface-2 text-ink-2"><UserRound aria-hidden className="size-6" /></span>
       <div className="min-w-0 flex-1">
-        <h2 id="h-focus" className="text-[20px] font-[700] leading-[26px] tracking-[-0.02em] text-ink">
-          Finish {blockers.length} profile {blockers.length === 1 ? "item" : "items"} to see matches
-        </h2>
+        <h2 id="h-focus" className="text-[20px] font-[700] leading-[26px] tracking-[-0.02em] text-ink">Finish {blockers.length} profile {blockers.length === 1 ? "item" : "items"} to see matches</h2>
         <p className="mt-1 text-[15px] leading-[21px] text-ink-3">We need your {blockers.map((b) => b.toLowerCase()).join(" and ")} to check what you qualify for.</p>
       </div>
-      <Button size="md" href="/onboarding" className="shrink-0 max-sm:w-full">
-        Finish my profile
-      </Button>
+      <Button size="md" href="/onboarding" className="shrink-0 max-sm:w-full">Finish my profile</Button>
     </div>
   );
 }

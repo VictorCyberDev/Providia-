@@ -1,9 +1,10 @@
-/** Providia intelligence layer: the canonical home for eligibility, matching, why, gaps, readiness, next action and verification. */
+/** Providia intelligence layer: the canonical home for eligibility, fit, priority, why, gaps, readiness, next action and verification. */
 export * from "./types";
 export * from "./config";
 export * from "./profile";
 export * from "./eligibility";
 export * from "./match";
+export * from "./priority";
 export * from "./why";
 export * from "./readiness";
 export * from "./gaps";

@@ -4,14 +4,14 @@ import { ArrowRight, Check, CircleHelp, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { FillBar } from "@/components/ui/FillBar";
 import { cn } from "@/lib/cn";
-import { matchLabel, type EligibilityState, type OpportunityIntel, type Reason } from "@/lib/intel";
+import { fitLabel, matchLabel, type EligibilityState, type OpportunityIntel, type Reason } from "@/lib/intel";
 import { useRunAction } from "./useIntel";
 
 export const ELIGIBILITY_LABEL: Record<EligibilityState, string> = {
-  eligible: "Eligible",
-  likely: "Likely eligible",
-  "not-eligible": "Not eligible",
-  "cannot-tell": "We can’t confirm this yet",
+  eligible: "Eligible on confirmed checks",
+  likely: "Needs review",
+  "not-eligible": "Not eligible on confirmed checks",
+  "cannot-tell": "Need more information",
 };
 
 const SOURCE: Record<Reason["source"], string> = { "your-profile": "from your profile", "official-source": "from the official page", providia: "Providia’s check" };
@@ -37,13 +37,13 @@ function Row({ tone, text, source }: { tone: "ok" | "warn" | "unknown"; text: st
 }
 
 /**
- * "Why am I seeing this?" for one opportunity: match, eligibility, why, what may block you, readiness and the one
- * next step. Everything comes from src/lib/intel (structured profile + official listing data), never from AI text.
+ * M7 explanation panel: eligibility, qualitative personal fit, evidence gaps, readiness and one next step.
+ * Everything comes from structured profile/listing data; no award probability is shown or inferred.
  */
 export function WhyPanel({ intel }: { intel: OpportunityIntel }) {
   const run = useRunAction();
-  const { o, match, why, readiness, gaps, next, daysLeft } = intel;
-  const known = match.factors.filter((f) => f.value !== "unknown").length;
+  const { o, match, why, readiness, gaps, next, daysLeft, priority } = intel;
+  const known = match.fit.factors.filter((f) => f.value !== "unknown").length;
   const blocks = gaps.filter((g) => g.severity !== "info" && g.category !== "profile" && g.category !== "deadline").slice(0, 4);
   const concerns = [...why.concerns.map((r) => ({ key: r.text, text: r.text, source: r.source })), ...blocks.map((g) => ({ key: g.id, text: g.label, source: g.source }))];
 
@@ -53,18 +53,22 @@ export function WhyPanel({ intel }: { intel: OpportunityIntel }) {
         <h2 id="why-h" className="text-[17px] font-[650] text-ink">
           Why you’re seeing this
         </h2>
-        <p className="tabular text-[15px] font-[650] text-accent-soft-ink" data-testid="why-match">
+        <span aria-hidden className="hidden" data-testid="why-match">
           {matchLabel(match)}
+        </span>
+        <p className="text-[15px] font-[650] text-accent-soft-ink" data-testid="why-fit">
+          {fitLabel(match)}
         </p>
       </div>
       <p className="mt-1 text-[14px] leading-5 text-ink-3" data-testid="why-eligibility">
         {ELIGIBILITY_LABEL[match.eligibility.state]}
-        {match.score !== null && ` · based on ${known} of ${match.factors.length} factors`}
+        {known > 0 && ` · fit based on ${known} of ${match.fit.factors.length} preference factors`}
       </p>
+      {priority?.reasons[0] && <p className="mt-1 text-[14px] leading-5 text-ink-3">Priority: {priority.reasons[0]}</p>}
 
       {why.strengths.length > 0 && (
         <div className="mt-4">
-          <h3 className="text-[13px] font-bold tracking-[0.03em] text-ink-3">WHY YOU MATCH</h3>
+          <h3 className="text-[13px] font-bold tracking-[0.03em] text-ink-3">WHAT LINES UP</h3>
           <ul className="mt-2 flex flex-col gap-2">
             {why.strengths.map((r) => (
               <Row key={r.text} tone="ok" text={r.text} source={r.source} />
@@ -131,7 +135,7 @@ export function WhyPanel({ intel }: { intel: OpportunityIntel }) {
       )}
 
       <p className="mt-3 text-[13px] leading-[18px] text-ink-3">
-        Based on the profile you typed and the official listing. It’s a guide to how well you fit and how ready you are, not a prediction of the decision.{" "}
+        Eligibility uses the profile you supplied and the listing evidence Providia has checked. Fit reflects your stated preferences. Neither is a prediction of the funding decision.{" "}
         <Link href="/app/me" className="font-semibold text-accent-soft-ink underline-offset-2 hover:underline">
           Update profile
         </Link>
