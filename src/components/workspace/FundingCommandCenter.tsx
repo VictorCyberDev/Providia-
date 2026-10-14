@@ -67,11 +67,20 @@ export function FundingCommandCenter() {
         if (!o) return null;
         const app = apps.find((a) => a.oppId === id) ?? null;
         const warning = isWarning(o);
-        const match = assessMatch(o, ip, DEMO_TODAY);
-        const priority = warning ? null : assessPriority(o, match, DEMO_TODAY);
+        const match = warning ? null : assessMatch(o, ip, DEMO_TODAY);
+        const priority = match ? assessPriority(o, match, DEMO_TODAY) : null;
         const ready = app ? assessReadiness({ requirements: o.requirements, app, vault, letters, cv }).pct : null;
         const submitted = app?.status === "submitted" || app?.status === "decision";
-        return { o, app, priority, eligibility: match.eligibility.state, readiness: ready, days: daysLeftOf(o.deadline), warning, submitted } satisfies Row;
+        return {
+          o,
+          app,
+          priority,
+          eligibility: match?.eligibility.state ?? "likely",
+          readiness: ready,
+          days: daysLeftOf(o.deadline),
+          warning,
+          submitted,
+        } satisfies Row;
       })
       .filter((row): row is Row => row !== null)
       .sort((a, b) => {
@@ -89,7 +98,7 @@ export function FundingCommandCenter() {
 
   const active = rows.filter((r) => !r.submitted).length;
   const urgent = rows.filter((r) => !r.submitted && r.days !== null && r.days >= 0 && r.days <= 14).length;
-  const needsInfo = rows.filter((r) => !r.submitted && (r.eligibility === "cannot-tell" || r.eligibility === "likely")).length;
+  const needsInfo = rows.filter((r) => !r.submitted && !r.warning && (r.eligibility === "cannot-tell" || r.eligibility === "likely")).length;
 
   return (
     <div className="mx-auto max-w-3xl" data-testid="funding-command-center">
@@ -140,7 +149,7 @@ export function FundingCommandCenter() {
 
       <p className="mt-4 flex items-start gap-2 rounded-[14px] bg-surface-2 px-3.5 py-3 text-[12px] leading-5 text-ink-3">
         <ShieldAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-        Private priority never uses sponsorship, ads, Plus status or provider payments. Always confirm requirements and deadlines on the official page before applying.
+        Private priority never uses sponsorship, ads, Plus status or provider payments. Warning listings are not scored or prioritized. Always confirm requirements and deadlines on the official page before applying.
       </p>
     </div>
   );
