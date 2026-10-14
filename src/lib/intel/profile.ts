@@ -22,8 +22,8 @@ export function intelProfileOf(p: Profile, personalise: boolean): IntelProfile {
     fields: personalise ? (p.fields ?? []) : [],
     course: personalise ? p.course || "" : "",
     cgpa: personalise ? p.cgpa : null,
-    goals: p.goals ?? [],
-    constraints: p.constraints ?? {},
+    goals: personalise ? (p.goals ?? []) : [],
+    constraints: personalise ? (p.constraints ?? {}) : {},
   };
 }
 
