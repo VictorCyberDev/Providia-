@@ -4,6 +4,7 @@ import type { Opportunity } from "@/data/types";
 export type Source = "your-profile" | "official-source" | "providia";
 
 export type EligibilityState = "eligible" | "likely" | "not-eligible" | "cannot-tell";
+export type EligibilityBasis = "confirmed" | "profile-missing" | "listing-review";
 
 export interface EligibilityRule {
   dimension: "country" | "level" | "cgpa" | "conditions";
@@ -15,8 +16,12 @@ export interface EligibilityRule {
 export interface EligibilityResult {
   state: EligibilityState;
   rules: EligibilityRule[];
-  /** high = every rule known; medium = some can't-tell; low = core rules unknown. */
+  /** high = decisive rules are known and, when M7 evidence gating is active, confirmed. */
   confidence: "high" | "medium" | "low";
+  /** Why M7 chose this student-facing state. */
+  basis?: EligibilityBasis;
+  /** Compatibility projection of the eligibility evidence used for strong yes/no claims. */
+  evidenceState?: VerificationState;
 }
 
 export type FactorValue = "match" | "partial" | "mismatch" | "unknown";
@@ -34,13 +39,25 @@ export interface MatchFactor {
 
 /** How much of the estimate rests on known facts (see MATCH_CONFIDENCE in ./config.ts). */
 export type MatchConfidence = "high" | "medium" | "low";
+export type FitBand = "strong" | "good" | "mixed" | "limited" | "unknown";
+
+/** Preference alignment only. This is not eligibility and never a probability of selection. */
+export interface FitResult {
+  score: number | null;
+  band: FitBand;
+  confidence: MatchConfidence;
+  coverage: number;
+  factors: MatchFactor[];
+}
 
 export interface MatchV2 {
-  /** 0–100, or null when there isn't enough known to estimate ("Can't tell yet"), or the listing is flagged. */
+  /** Legacy deterministic alignment score kept for compatibility; M7 UI must not present it as a probability. */
   score: number | null;
   confidence: MatchConfidence;
   eligibility: EligibilityResult;
   factors: MatchFactor[];
+  /** M7 preference-only fit, separated from eligibility. */
+  fit: FitResult;
   /** Share of applicable weight that is known (0–1). */
   coverage: number;
   /** What to add to the profile to sharpen the estimate. */
@@ -84,6 +101,19 @@ export type Lifecycle = "upcoming" | "open" | "closing-soon" | "closed";
  * against the official source; an official URL on its own is never enough.
  */
 export type VerificationState = "verified" | "recently-checked" | "needs-recheck" | "unknown" | "conflicting";
+
+export type PriorityBand = "focus-first" | "worth-reviewing" | "needs-review" | "need-more-information";
+
+/** Private signed-in ordering signal. No commercial/payment fields are accepted by construction. */
+export interface PriorityResult {
+  band: PriorityBand;
+  reasons: string[];
+  verification: VerificationState;
+  fit: FitBand;
+  daysLeft: number;
+  /** Deterministic internal ordering tuple; not a user-facing score. */
+  order: readonly [number, number, number, number, number];
+}
 
 /* ---------- Why, gaps and the next best action ---------- */
 
