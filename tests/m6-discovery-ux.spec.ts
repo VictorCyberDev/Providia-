@@ -2,7 +2,11 @@ import { expect, test, type Page } from "@playwright/test";
 
 async function dismissCookieChoices(page: Page) {
   const banner = page.getByRole("region", { name: "Cookie choices" });
-  if (await banner.isVisible()) {
+  // Consent UI mounts after hydration, so give it a bounded chance to appear.
+  // If it appears, exercise the real Reject all action and wait until it no longer
+  // intercepts the discovery controls. If consent was already recorded, continue.
+  const appeared = await banner.waitFor({ state: "visible", timeout: 3_000 }).then(() => true).catch(() => false);
+  if (appeared) {
     await banner.getByRole("button", { name: "Reject all" }).click();
     await expect(banner).toBeHidden();
   }
@@ -56,7 +60,12 @@ test.describe("M6 discovery UX and initial acquisition", () => {
     await page.goto("/scholarships?q=engineering&field=computing&unknown=do-not-share");
     await dismissCookieChoices(page);
 
-    await page.getByRole("button", { name: "Share this search" }).click();
+    const share = page.getByRole("button", { name: "Share this search" });
+    await expect(share).toBeVisible();
+    // Center the real control in the viewport so the sticky public header cannot
+    // overlap its hit target on mobile while still performing a normal pointer click.
+    await share.evaluate((element) => element.scrollIntoView({ block: "center", inline: "nearest" }));
+    await share.click();
     await expect(page.getByRole("button", { name: "Link copied" })).toBeVisible();
     const copied = await page.evaluate(() => (window as Window & { __m6Copied?: string }).__m6Copied ?? "");
     const shared = new URL(copied);
