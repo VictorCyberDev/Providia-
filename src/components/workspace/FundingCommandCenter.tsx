@@ -147,6 +147,29 @@ export function FundingCommandCenter() {
         </ul>
       )}
 
+      <section className="mt-8" aria-labelledby="command-tools">
+        <h2 id="command-tools" className="mb-2 text-[15px] font-semibold text-ink">Application tools</h2>
+        <div className="overflow-hidden rounded-[20px] bg-surface shadow-1">
+          {[
+            { href: "/app/letters", title: "Recommendation letters", sub: "Prepare and track referee-ready letter drafts" },
+            { href: "/app/tools/cv", title: "CV builder", sub: "Keep a reusable one-page CV with your profile" },
+            { href: "/app/tools/interview", title: "Interview practice", sub: "Practise likely panel questions before selection stages" },
+          ].map((tool, index) => (
+            <Link
+              key={tool.href}
+              href={tool.href}
+              className={cn("flex min-h-[64px] items-center gap-3 px-4 py-3 hover:bg-surface-2", index > 0 && "border-t border-line")}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-[600] text-ink">{tool.title}</span>
+                <span className="mt-0.5 block text-[13px] leading-[18px] text-ink-3">{tool.sub}</span>
+              </span>
+              <ChevronRight aria-hidden className="size-[18px] shrink-0 text-ink-3" />
+            </Link>
+          ))}
+        </div>
+      </section>
+
       <p className="mt-4 flex items-start gap-2 rounded-[14px] bg-surface-2 px-3.5 py-3 text-[12px] leading-5 text-ink-3">
         <ShieldAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
         Private priority never uses sponsorship, ads, Plus status or provider payments. Warning listings are not scored or prioritized. Always confirm requirements and deadlines on the official page before applying.
