@@ -17,6 +17,7 @@ import type { IntelProfile } from "../../src/lib/intel/profile";
 const TODAY = "2026-10-08";
 const inDays = (n: number) => new Date(Date.parse(`${TODAY}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const req = (doc: string, status: Requirement["status"] = "confirmed"): Requirement => ({ doc, label: doc, status });
+const freshCheck = { status: "confirmed" as const, checkedAt: TODAY, source: "https://example.org/award", method: "editorial" as const, evidence: "Checked for test" };
 
 function opp(over: Partial<Opportunity> = {}): Opportunity {
   return {
@@ -41,6 +42,14 @@ function opp(over: Partial<Opportunity> = {}): Opportunity {
     lastVerified: TODAY,
     scamSignals: [],
     type: "scholarship",
+    verification: {
+      officialSource: freshCheck,
+      applicationPortal: freshCheck,
+      deadline: freshCheck,
+      funding: freshCheck,
+      eligibility: freshCheck,
+      provider: freshCheck,
+    },
     ...over,
   };
 }
@@ -294,7 +303,7 @@ test.describe("radar", () => {
     expect(f).toMatchObject({ destination: null, openTo: "unknown", type: "unknown", lifecycle: "open" });
   });
 
-  test("ranks scored matches first, leaves out not-eligible, closed, hidden and flagged listings", () => {
+  test("ranks by M7 private priority and leaves out confirmed-ineligible, closed, hidden and flagged listings", () => {
     const list = [
       opp({ id: "a", fields: ["law"] }),
       opp({ id: "b" }),
@@ -302,19 +311,22 @@ test.describe("radar", () => {
       opp({ id: "d", deadline: inDays(-1) }),
       opp({ id: "e", trust: "warning" }),
       opp({ id: "f" }),
-      opp({ id: "g", levels: [], eligibility: { countries: [] } }), // country and level not stated → no score, ranked after scored ones
-      opp({ id: "h", levels: [] }), // level not stated: same score as "b", but less certain eligibility → after "b"
+      opp({ id: "g", levels: [], eligibility: { countries: [] } }),
+      opp({ id: "h", levels: [] }),
     ];
     const r = opportunityRadar({ opportunities: list, profile: person(), assets: { vault: [], letters: noLetters }, applications: [], hidden: ["f"], today: TODAY });
-    expect(r.map((x) => x.o.id)).toEqual(["b", "h", "a", "g"]);
+    expect(r.map((x) => x.o.id)).toEqual(["b", "a", "g", "h"]);
     expect(r.find((x) => x.o.id === "g")?.match.score).toBeNull();
-    expect(r.find((x) => x.o.id === "h")?.match).toMatchObject({ score: 100, confidence: "medium", eligibility: { state: "cannot-tell" } });
+    expect(r.find((x) => x.o.id === "h")?.match).toMatchObject({ score: 100, confidence: "medium", eligibility: { state: "likely", basis: "listing-review" } });
+    expect(r.find((x) => x.o.id === "b")?.priority?.band).toBe("focus-first");
+    expect(r.find((x) => x.o.id === "g")?.priority?.band).toBe("needs-review");
   });
 
   test("the full slice for one opportunity is traceable end to end", () => {
     const s = slice(opp({ requirements: [req("transcript"), req("statement")], deadline: inDays(18) }), person({ goals: ["scholarship"], constraints: { fullFundingOnly: true } }), [doc("transcript")]);
-    expect(s.match.eligibility.state).toBe("eligible");
-    expect(s.match.score).toBe(100);
+    expect(s.match.eligibility).toMatchObject({ state: "eligible", basis: "confirmed", evidenceState: "verified" });
+    expect(s.match.fit.band).toBe("strong");
+    expect(s.priority?.band).toBe("focus-first");
     expect(s.why.strengths.length).toBeGreaterThanOrEqual(4);
     expect(s.readiness.pct).toBe(50);
     expect(s.gaps.map((g) => g.id)).toEqual(["prep:statement"]);
