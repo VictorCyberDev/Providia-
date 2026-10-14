@@ -1,12 +1,11 @@
 /**
  * Pure derivations for Home, Explore, Quick Panel and the article page.
  * Everything is computed from the local store: no network, no server.
- * All deadline maths uses today’s date (DEMO_TODAY, set when the page loads).
  */
 import { DEMO_TODAY, getOpportunities, getOpportunity, isWarning, regionFor, type Opportunity } from "@/data";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import type { Application, CvDoc, LetterDraft, Profile, State, VaultDoc } from "@/lib/store";
-import { assessMatch, assessOpportunity, intelProfileOf, matchRank, type ActionKind, type MatchV2 } from "@/lib/intel";
+import { assessMatch, assessOpportunity, assessPriority, comparePriority, intelProfileOf, type ActionKind, type MatchV2, type PriorityResult } from "@/lib/intel";
 import { assessReadiness } from "@/lib/intel/readiness";
 
 export const isOpen = (o: Opportunity) => daysLeft(o.deadline) >= 0;
@@ -21,10 +20,6 @@ export interface StrengthItem {
   href: string;
 }
 
-/**
- * Weighted completeness. The two heaviest optional items are the documents
- * most scholarships ask for later (JAMB result, passport data page).
- */
 export function profileStrength(p: Profile, vault: VaultDoc[]): { pct: number; items: StrengthItem[]; missing: StrengthItem[] } {
   const has = (type: string) => vault.some((d) => d.type === type);
   const items: StrengthItem[] = [
@@ -42,7 +37,6 @@ export function profileStrength(p: Profile, vault: VaultDoc[]): { pct: number; i
   return { pct, items, missing: items.filter((i) => !i.done) };
 }
 
-/** Items that block matching entirely (new-user empty state). */
 export function matchBlockers(p: Profile): string[] {
   const out: string[] = [];
   if (!p.level) out.push("Education level");
@@ -61,7 +55,6 @@ export interface Readiness {
   statementDrafted: boolean;
 }
 
-/** Home's view of readiness, from the canonical function in src/lib/intel/readiness.ts. */
 export function readiness(app: Application, o: Opportunity, vault: VaultDoc[], letters: LetterDraft[], cv?: CvDoc): Readiness {
   const r = assessReadiness({ requirements: o.requirements, app, vault, letters, cv });
   return {
@@ -89,7 +82,6 @@ export interface Upcoming {
   app?: Application;
 }
 
-/** Saved opportunities and open applications (not yet submitted), soonest first. */
 export function upcomingDeadlines(saved: string[], applications: Application[]): Upcoming[] {
   const ids = new Set<string>(saved);
   applications.filter((a) => a.status !== "submitted" && a.status !== "decision").forEach((a) => ids.add(a.oppId));
@@ -110,12 +102,9 @@ export interface NextAction {
   title: string;
   cta: string;
   href: string;
-  /** Why this step (from src/lib/intel/next-action.ts). */
   reason?: string;
   external?: boolean;
-  /** Present when the CTA starts an application first. */
   startOppId?: string;
-  /** Where to go once the application is started (defaults to the application page). */
   thenPath?: "statement";
 }
 
@@ -134,10 +123,6 @@ const CTA: Record<ActionKind, string> = {
 };
 const FOR_OPP = new Set<ActionKind>(["draft-statement", "request-recommendation", "start-application", "apply-now", "verify-requirement"]);
 
-/**
- * Home's single next step: the canonical next best action (src/lib/intel/next-action.ts) for the opportunity in
- * focus (the soonest application in progress, else the soonest saved one).
- */
 export function nextBestAction(s: Pick<State, "profile" | "vault" | "applications" | "letters" | "saved" | "cv"> & { personalise?: boolean }, today = DEMO_TODAY): NextAction {
   const blockers = matchBlockers(s.profile);
   if (blockers.length) return { title: `Add your ${blockers[0]!.toLowerCase()} to see matches`, cta: "Finish", href: "/onboarding" };
@@ -159,28 +144,29 @@ export function nextBestAction(s: Pick<State, "profile" | "vault" | "application
   };
 }
 
-/* ---------- Matches ---------- */
+/* ---------- Matches / M7 private priority ---------- */
 
 export interface Scored {
   o: Opportunity;
   match: MatchV2;
+  priority: PriorityResult;
   region: "local" | "africa" | "global";
 }
 
-/**
- * Open, non-warning, non-hidden opportunities you could apply for, by Match v2 (src/lib/intel/match.ts):
- * estimated matches first, then "can't tell yet"; not-eligible ones are left out. Warnings are never recommended.
- */
+/** Home picks use the same M7 private priority as Radar; public M5/M6 search ordering is untouched. */
 export function bestMatches(profile: Profile, personalise: boolean, hidden: string[]): Scored[] {
   const ip = intelProfileOf(profile, personalise);
   return getOpportunities()
     .filter((o) => !isWarning(o) && !hidden.includes(o.id) && isOpen(o))
-    .map((o) => ({ o, match: assessMatch(o, ip), region: regionFor(o, profile.country) }))
-    .filter((m) => m.match.eligibility.state !== "not-eligible")
-    .sort((a, b) => matchRank(b.match) - matchRank(a.match) || daysLeft(a.o.deadline) - daysLeft(b.o.deadline));
+    .map((o) => {
+      const match = assessMatch(o, ip, DEMO_TODAY);
+      return { o, match, priority: assessPriority(o, match, DEMO_TODAY), region: regionFor(o, profile.country) };
+    })
+    .filter((m): m is Scored => m.priority !== null)
+    .sort((a, b) => comparePriority(a.priority, b.priority) || a.o.id.localeCompare(b.o.id));
 }
 
-/** Similar open opportunities for "closed" and 404 pages, and Related. */
+/** Similar open opportunities for closed/404 pages and Related. This is contextual similarity, not private priority. */
 export function similarOpen(o: Opportunity | null, limit = 3): Opportunity[] {
   const open = getOpportunities().filter((x) => !isWarning(x) && isOpen(x) && x.id !== o?.id);
   const score = (x: Opportunity) => {
@@ -200,7 +186,6 @@ const TZ: Record<string, string> = { NG: "Africa/Lagos", GH: "Africa/Accra", KE:
 export const tzFor = (country: string) => TZ[country];
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** "30 Sep" / "30 Sep 2026" (en-GB gives "Sept", the canvas uses "Sep"). */
 export function dayMonth(iso: string, year = false): string {
   const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
   return `${d} ${MONTHS[(m ?? 1) - 1]}${year ? ` ${y}` : ""}`;
