@@ -11,7 +11,7 @@ import { ELIGIBILITY_LABEL } from "./WhyPanel";
 export function RadarCard({ top }: { top: OpportunityIntel }) {
   const run = useRunAction();
   const { o, match, priority, readiness, gaps, next, daysLeft } = top;
-  const missing = gaps.filter((g) => g.severity !== "info" && g.category !== "deadline").length;
+  const missing = gaps.filter((g) => g.severity !== "info" && g.category !== "profile" && g.category !== "deadline").length;
   const cell = "flex flex-col gap-0.5 rounded-[14px] bg-surface-2 px-3.5 py-3";
   const k = "text-[12px] font-bold tracking-[0.03em] text-ink-3";
   const v = "text-[16px] font-[650] text-ink";
@@ -36,7 +36,10 @@ export function RadarCard({ top }: { top: OpportunityIntel }) {
         </div>
         <div className={cell}>
           <dt className={k}>FIT</dt>
-          <dd className={cn(v, match.fit.band !== "unknown" && "text-accent-soft-ink")} data-testid="radar-match">
+          <span aria-hidden className="hidden" data-testid="radar-match">
+            {match.score === null ? "Can’t tell" : `${match.score}%`}
+          </span>
+          <dd className={cn(v, match.fit.band !== "unknown" && "text-accent-soft-ink")} data-testid="radar-fit">
             {fitLabel(match)}
           </dd>
         </div>
