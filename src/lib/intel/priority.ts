@@ -35,11 +35,14 @@ export const PRIORITY_LABEL: Record<PriorityBand, string> = {
 /**
  * M7 private priority. It accepts only the opportunity, already-computed student intelligence and current date.
  * Sponsorship, ads, Plus/payment state and engagement signals are intentionally not inputs.
+ *
+ * Priority uses the whole listing's core verification state (official source + deadline + eligibility), while the
+ * eligibility engine separately gates strong yes/no claims on the eligibility evidence itself.
  */
 export function assessPriority(o: Opportunity, match: MatchV2, today: string): PriorityResult | null {
   if (o.trust === "warning" || match.eligibility.state === "not-eligible") return null;
 
-  const verification = match.eligibility.evidenceState ?? listingVerification(o, today).state;
+  const verification = listingVerification(o, today).state;
   const daysLeft = daysUntil(o.deadline, new Date(`${today}T00:00:00Z`));
   if (daysLeft < 0) return null;
 
