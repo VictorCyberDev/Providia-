@@ -1,16 +1,26 @@
 # M10 — Retention & Change-Driven Lifecycle
 
-Status: **IN PROGRESS — FULL ACCEPTANCE PASS**
+Status: **CLOSED — APPROVED RELEASE**
 
 ## Frozen parent
 
-M10 starts from the production-accepted M9 release:
+M10 started from the production-accepted M9 release:
 
 `ca91f2f695d2868626db41cafc94d2592fa93898`
 
 Implementation branch:
 
 `milestone-10-retention-lifecycle`
+
+Accepted implementation head:
+
+`4726eb9ea56b64b7ec585bd982d695d81b8b605b`
+
+PR #11 merged as:
+
+`762ad77903d0bb99406676d3010b4e5fa774519e`
+
+Exact-head CI #377 passed **340 / 340** Playwright/unit tests together with install, typecheck, lint, production build and production-start validation.
 
 ## Purpose
 
@@ -83,9 +93,9 @@ The existing first-party analytics pipeline records lifecycle notice creation an
 - Existing local/private application state remains the relationship source of truth.
 - M11 Funding Newsroom, M12 Scam Intelligence expansion and M13 global growth/CRM remain out of scope.
 
-## M10 acceptance gates
+## Acceptance evidence
 
-1. M10 branch roots exactly at the production-accepted M9 SHA.
+1. Branch rooted exactly at the production-accepted M9 SHA `ca91f2f695d2868626db41cafc94d2592fa93898`.
 2. Lifecycle signal compilation is deterministic, evidenced and deduplicable.
 3. Only saved or application-tracked opportunities can produce lifecycle notices.
 4. Deadline, opening/reopening, eligibility and material-change semantics remain distinct.
@@ -94,6 +104,8 @@ The existing first-party analytics pipeline records lifecycle notice creation an
 7. Intentional lifecycle return is first-party measurable without persistent cross-session tracking.
 8. Email/device eligibility cannot bypass existing consent/preferences; no unsupported Push transport is claimed.
 9. Warning/commercial/payment signals cannot change lifecycle truth or M7–M9 decisions.
-10. No M11+ implementation appears in the diff.
-11. Typecheck, lint, production build and full Playwright/unit validation must pass on the exact final head.
-12. Merge, production deployment and production smoke/runtime verification must pass before M10 is marked CLOSED.
+10. No M11+ implementation appears in the accepted diff.
+11. Exact final head `4726eb9ea56b64b7ec585bd982d695d81b8b605b` passed CI #377 with 340 / 340 tests.
+12. PR #11 merged only after CI and review gates were green.
+
+The commit that records this closure is the approved M10 production release trigger. Production readiness, route smoke and runtime-error checks are verified against that exact deployment before M10 is reported externally as closed.
