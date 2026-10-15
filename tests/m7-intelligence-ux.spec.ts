@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { seed } from "./helpers";
 
 const FIT = /^(Strong fit|Good fit|Mixed fit|Limited fit|Fit needs more info|Not eligible)$/;
-const PRIORITY = /^(Focus first|Worth reviewing|Needs review|Need more information|Not prioritized)$/;
+const PRIORITY = /^(Focus first|Worth reviewing|Check details first|Add your details first|Not prioritized)$/;
 
 test.describe("M7 intelligence UX", () => {
   test("signed-in Radar presents qualitative fit and private priority, not a probability", async ({ page }) => {

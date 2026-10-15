@@ -24,7 +24,8 @@ import { articleContent, placeOf } from "./content";
 import { Insight, LeaveSheet, Toc } from "./parts";
 import { WhyPanel } from "@/components/intel/WhyPanel";
 import { useOpportunityIntel } from "@/components/intel/useIntel";
-import { matchLabel } from "@/lib/intel";
+import { fitLabel } from "@/lib/intel";
+import { CHECK_LABEL } from "@/lib/trust-glossary";
 import { shareLink, useSave } from "./useSave";
 import { CurrencySwitch, MoneyText } from "@/components/ui/Money";
 
@@ -206,7 +207,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
           {/* Check date + official source, above the fold (n5) */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Badge tone="accent" icon={<CalendarCheck aria-hidden />} className="lg:h-8 lg:px-3 lg:text-[13px]">
-              Last checked {dayMonth(o.lastVerified, true)}
+              {CHECK_LABEL.lastChecked} {dayMonth(o.lastVerified, true)}
             </Badge>
             {o.officialUrl && (
               <button
@@ -361,7 +362,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
                   <span className="text-[14px] leading-5 text-ink-3">Track documents, draft your statement with AI, and get reminders.</span>
                   {signedIn && (
                     <a href="#why" className="text-[13px] font-[650] text-accent-soft-ink hover:underline">
-                      {matchLabel(match)} · why?
+                      {fitLabel(match)} · why?
                     </a>
                   )}
                   <Button block onClick={start}>
@@ -391,8 +392,8 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
             <DeadlineChip deadline={o.deadline} />
           </motion.span>
           {signedIn && !closed && (
-            <a href="#why" className="tabular text-[13px] font-[650] text-accent-soft-ink" aria-label={`${matchLabel(match)}. Why?`}>
-              {matchLabel(match)}
+            <a href="#why" className="tabular text-[13px] font-[650] text-accent-soft-ink" aria-label={`${fitLabel(match)}. Why?`}>
+              {fitLabel(match)}
             </a>
           )}
         </div>

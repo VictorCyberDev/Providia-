@@ -24,6 +24,7 @@ const EXPECT = new Map([
   ["/pricing", ["WebPage"]],
   ["/editorial", ["WebPage"]],
   ["/ai-policy", ["WebPage"]],
+  ["/methodology", ["WebPage"]],
   ...hubs.map((h) => [h, ["CollectionPage"]]),
 ]);
 /** Pages that must not gain structured data from R0. */

@@ -18,7 +18,7 @@ export default function About() {
       </Block>
       <Block title="How it works">
         <p>
-          We read official scholarship pages, check them and date them. Each match shows its reasons. The AI helps you draft, and you always review and submit on the official portal yourself. <Link href="/editorial">Editorial Policy</Link> ·{" "}
+          We read official scholarship pages, check them and date them. Each match shows its reasons. The AI helps you draft, and you always review and submit on the official portal yourself. <Link href="/methodology">Methodology</Link> · <Link href="/editorial">Editorial Policy</Link> ·{" "}
           <Link href="/ai-policy">AI Usage Policy</Link>
         </p>
       </Block>

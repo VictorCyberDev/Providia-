@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { seed } from "./helpers";
 
-const PRIORITY = /^(Focus first|Worth reviewing|Needs review|Need more information|Not prioritized|Submitted)$/;
+const PRIORITY = /^(Focus first|Worth reviewing|Check details first|Add your details first|Not prioritized|Submitted)$/;
 const ELIGIBILITY = /^(Eligible on confirmed checks|Not eligible on confirmed checks|Need more information|Needs review|Warning listing)/;
 
 test.describe("M8 Application Passport + Funding Command Center", () => {

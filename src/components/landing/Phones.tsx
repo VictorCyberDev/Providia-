@@ -7,6 +7,7 @@
 import type { ReactNode } from "react";
 import { Bell, CalendarCheck, Check, CircleAlert, Clock, FileText, Lock, Sparkles, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { FIT_LABEL } from "@/lib/trust-glossary";
 
 // Illustrations only: generic example listings (no real programme), so no invented numbers attach to a real provider.
 const DELTA_TITLE = "Engineering Master’s Award 2027";
@@ -63,8 +64,8 @@ export function HomeScreen() {
       </div>
       <span className="mt-2 text-[14px] font-[650]">Picked for you</span>
       <div className="flex flex-col divide-y divide-line rounded-lg bg-surface shadow-1">
-        <MiniRow fit="Strong fit" title={DELTA_SHORT + " Scholarship"} />
-        <MiniRow fit="Good fit" title={CREST_TITLE} />
+        <MiniRow fit={FIT_LABEL.strong} title={DELTA_SHORT + " Scholarship"} />
+        <MiniRow fit={FIT_LABEL.good} title={CREST_TITLE} />
       </div>
     </Phone>
   );
@@ -130,8 +131,8 @@ export function ExploreScreen() {
         <span className="grid h-[38px] place-items-center text-ink-3">Africa</span>
         <span className="grid h-[38px] place-items-center text-ink-3">Global</span>
       </div>
-      <StoryCard fit="Strong fit" title={DELTA_TITLE} summary={DELTA_SUMMARY} days={6} isNew />
-      <StoryCard fit="Good fit" title={CREST_TITLE} summary={CREST_SUMMARY} days={18} />
+      <StoryCard fit={FIT_LABEL.strong} title={DELTA_TITLE} summary={DELTA_SUMMARY} days={6} isNew />
+      <StoryCard fit={FIT_LABEL.good} title={CREST_TITLE} summary={CREST_SUMMARY} days={18} />
     </Phone>
   );
 }
@@ -150,7 +151,7 @@ export function MatchScreen() {
       <span className="text-[22px] font-[720] tracking-[-0.03em]">Why this fits</span>
       <div className="flex justify-center py-2.5">
         <span className="inline-flex h-[130px] w-[130px] flex-col items-center justify-center gap-1 rounded-full bg-accent-soft text-accent-soft-ink">
-          <span className="text-[22px] font-bold tracking-[-0.02em]">Good fit</span>
+          <span className="text-[22px] font-bold tracking-[-0.02em]">{FIT_LABEL.good}</span>
           <span className="text-[12px] font-medium">Example</span>
         </span>
       </div>

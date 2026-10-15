@@ -2,6 +2,7 @@ import { CalendarCheck, CalendarClock, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DEMO_TODAY, type Trust } from "@/data";
 import { recencyOf } from "@/lib/recency";
+import { TRUST_TERMS } from "@/lib/trust-glossary";
 
 /**
  * Check-date states always pair icon + label, never colour alone. Red is reserved for Warning.
@@ -12,7 +13,7 @@ export function TrustBadge({ trust, lastVerified, className }: { trust: Trust; l
   if (trust === "warning")
     return (
       <Badge tone="danger" icon={<TriangleAlert aria-hidden />} className={className}>
-        Warning
+        {TRUST_TERMS.warning.label}
       </Badge>
     );
   const r = recencyOf(lastVerified, DEMO_TODAY);

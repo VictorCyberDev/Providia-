@@ -1,11 +1,12 @@
 /**
  * How recently a listing was checked against its official page. This is a statement about WHEN we looked, derived
  * from `lastVerified`. It is not verification: "Verified" is reserved for strict per-field provenance
- * (isProvidiaVerified in src/lib/intel/verification.ts) and is not shown to the public.
+ * (isProvidiaVerified in src/lib/intel/verification.ts) and is not shown to the public. Wording: src/lib/trust-glossary.ts.
  */
 
-/** A listing checked within this many days is described by how long ago; older ones say "over 21 days ago". */
-export const RECENT_DAYS = 21;
+import { CHECK_LABEL, RECENT_DAYS } from "./trust-glossary";
+
+export { RECENT_DAYS };
 
 export type RecencyState = "recent" | "stale" | "unknown";
 export interface Recency {
@@ -22,10 +23,10 @@ const dayNo = (iso: string) => Math.floor(Date.parse(`${iso.slice(0, 10)}T00:00:
 export function recencyOf(lastVerified: string | undefined, today: string): Recency {
   const checked = lastVerified ? dayNo(lastVerified) : NaN;
   const now = dayNo(today);
-  if (!Number.isFinite(checked) || !Number.isFinite(now)) return { state: "unknown", days: null, label: "Check date not recorded" };
+  if (!Number.isFinite(checked) || !Number.isFinite(now)) return { state: "unknown", days: null, label: CHECK_LABEL.unknown };
   const days = Math.max(0, now - checked);
-  if (days > RECENT_DAYS) return { state: "stale", days, label: `Checked over ${RECENT_DAYS} days ago` };
-  if (days === 0) return { state: "recent", days, label: "Checked today" };
-  if (days === 1) return { state: "recent", days, label: "Checked 1 day ago" };
-  return { state: "recent", days, label: `Checked ${days} days ago` };
+  if (days > RECENT_DAYS) return { state: "stale", days, label: CHECK_LABEL.stale };
+  if (days === 0) return { state: "recent", days, label: CHECK_LABEL.today };
+  if (days === 1) return { state: "recent", days, label: CHECK_LABEL.oneDay };
+  return { state: "recent", days, label: CHECK_LABEL.days(days) };
 }

@@ -9,6 +9,7 @@ import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { BROWSE_COUNTRIES, countrySlug } from "@/components/web/countries";
 import { useViewerCountry } from "@/components/web/useViewerCountry";
 import { countryName, getOpportunities } from "@/data";
+import { TRUST_TERMS } from "@/lib/trust-glossary";
 import { cn } from "@/lib/cn";
 import { stagger, useVariants } from "@/lib/motion";
 import { useHydrated, useStore, type State } from "@/lib/store";
@@ -76,13 +77,13 @@ export function OpenNow() {
 /** "How Providia keeps you safe from scams" — calm, green rule; red only for Warning. */
 export function SafetySection() {
   const levels = [
-    { icon: CalendarCheck, label: "Checked recently", tone: "bg-accent-soft text-accent-soft-ink", body: "We checked the official page in the last 21 days. Every listing shows how long ago." },
-    { icon: CalendarClock, label: "Checked over 21 days ago", tone: "bg-surface-3 text-ink-2", body: "It may have changed since. Check the official page yourself." },
+    { icon: CalendarCheck, label: TRUST_TERMS.checkedRecently.label, tone: "bg-accent-soft text-accent-soft-ink", body: TRUST_TERMS.checkedRecently.meaning },
+    { icon: CalendarClock, label: TRUST_TERMS.checkedStale.label, tone: "bg-surface-3 text-ink-2", body: TRUST_TERMS.checkedStale.meaning },
     {
       icon: TriangleAlert,
-      label: "Warning",
+      label: TRUST_TERMS.warning.label,
       tone: "bg-danger-soft text-danger-ink",
-      body: "Asks for fees or bank details, guarantees a win, or can’t be found anywhere reputable. A person reviews every one.",
+      body: TRUST_TERMS.warning.meaning,
     },
   ];
   return (

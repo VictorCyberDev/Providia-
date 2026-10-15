@@ -4,15 +4,11 @@ import { ArrowRight, Check, CircleHelp, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { FillBar } from "@/components/ui/FillBar";
 import { cn } from "@/lib/cn";
-import { fitLabel, matchLabel, type EligibilityState, type OpportunityIntel, type Reason } from "@/lib/intel";
+import { fitLabel, matchLabel, type OpportunityIntel, type Reason } from "@/lib/intel";
+import { ELIGIBILITY_LABEL } from "@/lib/trust-glossary";
 import { useRunAction } from "./useIntel";
 
-export const ELIGIBILITY_LABEL: Record<EligibilityState, string> = {
-  eligible: "Eligible on confirmed checks",
-  likely: "Needs review",
-  "not-eligible": "Not eligible on confirmed checks",
-  "cannot-tell": "Need more information",
-};
+export { ELIGIBILITY_LABEL };
 
 const SOURCE: Record<Reason["source"], string> = { "your-profile": "from your profile", "official-source": "from the official page", providia: "Providia’s check" };
 
