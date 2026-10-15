@@ -2,6 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { adminDb } from "@/lib/collector/db";
 import { PLUS } from "@/lib/company";
 import { SITE_URL } from "@/lib/config";
+import { paymentsLive } from "@/lib/payments";
 import { emailOwner, emailHtml, escapeHtml, sendEmail } from "@/lib/notify";
 
 /**
@@ -11,7 +12,8 @@ import { emailOwner, emailHtml, escapeHtml, sendEmail } from "@/lib/notify";
  */
 const API = "https://api.paystack.co";
 const key = () => process.env.PAYSTACK_SECRET_KEY ?? "";
-export const PAYSTACK_ON = () => key().startsWith("sk_");
+/** The checkout gate: the same answer the /pricing page uses (a live key only, see src/lib/payments.ts). */
+export const PAYSTACK_ON = () => paymentsLive();
 export const MONTH_OPTIONS = [1, 3, 12] as const;
 export type Months = (typeof MONTH_OPTIONS)[number];
 
