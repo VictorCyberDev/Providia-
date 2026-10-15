@@ -135,6 +135,16 @@ export interface Opportunity {
   domain?: OpportunityDomainIdentity;
 }
 
+/**
+ * The fields a listing card (and the match and eligibility logic behind its fit label) reads, and nothing else.
+ * List pages pass this to client components instead of the whole Opportunity, so the page does not serialise
+ * requirements, sources, articles or evidence text for every card. A full Opportunity is assignable to it.
+ */
+export type CardOpportunity = Pick<
+  Opportunity,
+  "id" | "slug" | "title" | "summary" | "trust" | "country" | "continent" | "levels" | "fields" | "funding" | "opens" | "deadline" | "badges" | "minCgpa" | "eligibility" | "lastVerified" | "type" | "sponsored" | "verification"
+> & { domain?: Pick<OpportunityDomainIdentity, "programmeSlug"> };
+
 export interface Article {
   headline: string; // H1
   dek: string; // standfirst

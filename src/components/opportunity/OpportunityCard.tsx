@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { Bookmark } from "lucide-react";
-import { countryName, regionFor, type Opportunity } from "@/data";
+import { countryName, regionFor, type CardOpportunity } from "@/data";
 import { cn } from "@/lib/cn";
 import { haptic } from "@/lib/haptics";
 import { useCalmMotion } from "@/lib/motion";
@@ -29,7 +29,7 @@ export function OpportunityCard({
   compact,
   className,
 }: {
-  o: Opportunity;
+  o: CardOpportunity;
   href: string;
   showMatch?: boolean;
   compact?: boolean;

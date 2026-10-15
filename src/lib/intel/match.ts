@@ -1,4 +1,4 @@
-import { countryName, type Opportunity } from "@/data";
+import { countryName, type CardOpportunity as Opportunity } from "@/data";
 import { CREDIT, MATCH_CONFIDENCE, MATCH_WEIGHTS, MIN_COVERAGE, type MatchFactorKey } from "./config";
 import { assessEligibility } from "./eligibility";
 import type { EligibilityRule, FactorValue, FitBand, FitResult, MatchConfidence, MatchFactor, MatchV2, Source } from "./types";

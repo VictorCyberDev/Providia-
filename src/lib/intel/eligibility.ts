@@ -1,4 +1,4 @@
-import { countryName, type Opportunity } from "@/data";
+import { countryName, type CardOpportunity as Opportunity } from "@/data";
 import { verificationState, verificationSummary } from "./verification";
 import type { EligibilityResult, EligibilityRule, EligibilityState } from "./types";
 import type { IntelProfile } from "./profile";

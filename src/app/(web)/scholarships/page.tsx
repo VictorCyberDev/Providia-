@@ -8,7 +8,7 @@ import { AdSlot } from "@/components/web/AdSlot";
 import { DiscoveryAcquisition } from "@/components/web/DiscoveryAcquisition";
 import { PublicCard } from "@/components/web/HubList";
 import { BROWSE_COUNTRIES, countrySlug } from "@/components/web/countries";
-import { countryName, getOpportunities, regionFor, type Opportunity } from "@/data";
+import { countryName, getOpportunities, regionFor, toCardOpportunity, type Opportunity } from "@/data";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { TOPICS, cycle } from "@/components/web/topics";
 import { NATIONALITY_OPTS, destinationsOf } from "@/data/global";
@@ -278,7 +278,7 @@ export default async function ScholarshipsHub({ searchParams }: { searchParams: 
                 <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                   {grouped[g.key]!.map((o) => (
                     <li key={o.id} className="flex">
-                      <PublicCard o={o} />
+                      <PublicCard o={toCardOpportunity(o)} />
                     </li>
                   ))}
                 </ul>
