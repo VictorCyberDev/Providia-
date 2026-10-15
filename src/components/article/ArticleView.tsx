@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { Bookmark, BookmarkCheck, CalendarX2, ChevronLeft, Clock, ExternalLink, Flag, Info, Share2, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Bookmark, BookmarkCheck, CalendarCheck, CalendarX2, ChevronLeft, Clock, ExternalLink, Flag, Info, Share2, ShieldAlert } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { AdSlot } from "@/components/web/AdSlot";
@@ -117,7 +117,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
         <article className="flex min-w-0 flex-col gap-[22px] lg:gap-[30px]">
           {/* Header */}
           <div className="flex flex-wrap items-center gap-2">
-            <TrustBadge trust={o.trust} className="lg:h-8 lg:px-3 lg:text-[13px]" />
+            <TrustBadge trust={o.trust} lastVerified={o.lastVerified} className="lg:h-8 lg:px-3 lg:text-[13px]" />
             <Badge tone="outline" className="lg:h-8 lg:px-3 lg:text-[13px]">
               {c.kicker}
             </Badge>
@@ -203,10 +203,10 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
             </div>
           </div>
 
-          {/* Verified + official source, above the fold (n5) */}
+          {/* Check date + official source, above the fold (n5) */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Badge tone="accent" icon={<ShieldCheck aria-hidden />} className="lg:h-8 lg:px-3 lg:text-[13px]">
-              Last verified {dayMonth(o.lastVerified, true)}
+            <Badge tone="accent" icon={<CalendarCheck aria-hidden />} className="lg:h-8 lg:px-3 lg:text-[13px]">
+              Last checked {dayMonth(o.lastVerified, true)}
             </Badge>
             {o.officialUrl && (
               <button

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { motion } from "framer-motion";
-import { ArrowRight, Ban, Lock, ShieldCheck, ShieldQuestion, TriangleAlert, Users } from "lucide-react";
+import { ArrowRight, Ban, CalendarCheck, CalendarClock, Lock, ShieldCheck, TriangleAlert, Users } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { OpportunityCard } from "@/components/opportunity/OpportunityCard";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
@@ -35,7 +35,7 @@ export function TrustStrip() {
 
 const selUser = (s: State) => s.user;
 
-/** A few real (sample) listings open right now — verified, local-first, soonest deadline. */
+/** Listings open right now that were checked in the last 21 days, local-first, soonest deadline. */
 export function OpenNow() {
   const { country } = useViewerCountry();
   const hydrated = useHydrated();
@@ -76,8 +76,8 @@ export function OpenNow() {
 /** "How Providia keeps you safe from scams" — calm, green rule; red only for Warning. */
 export function SafetySection() {
   const levels = [
-    { icon: ShieldCheck, label: "Verified by Providia", tone: "bg-accent-soft text-accent-soft-ink", body: "We checked the official source and the date." },
-    { icon: ShieldQuestion, label: "Unverified", tone: "bg-surface-3 text-ink-2", body: "We couldn’t confirm it yet. Check the official page yourself." },
+    { icon: CalendarCheck, label: "Checked recently", tone: "bg-accent-soft text-accent-soft-ink", body: "We checked the official page in the last 21 days. Every listing shows how long ago." },
+    { icon: CalendarClock, label: "Checked over 21 days ago", tone: "bg-surface-3 text-ink-2", body: "It may have changed since. Check the official page yourself." },
     {
       icon: TriangleAlert,
       label: "Warning",

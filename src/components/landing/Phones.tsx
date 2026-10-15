@@ -5,7 +5,7 @@
  * Titles come from the fictional sample data in src/data.
  */
 import type { ReactNode } from "react";
-import { Bell, Check, CircleAlert, Clock, FileText, Lock, ShieldCheck, Sparkles, TriangleAlert } from "lucide-react";
+import { Bell, CalendarCheck, Check, CircleAlert, Clock, FileText, Lock, Sparkles, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 // Illustrations only: generic example listings (no real programme), so no invented numbers attach to a real provider.
@@ -82,10 +82,10 @@ function MiniRow({ fit, title }: { fit: string; title: string }) {
 /** Hero front phone: the article with the Providia Insight box. */
 export function ArticleScreen() {
   return (
-    <Phone size="sm" label="Scholarship article: verified by Providia, full tuition and a yearly stipend, with a Providia Insight saying you have 3 of 4 documents." className="rounded-[46px]">
+    <Phone size="sm" label="Example scholarship article: checked 3 days ago, full tuition and a yearly stipend, with a Providia Insight saying you have 3 of 4 documents." className="rounded-[46px]">
       <span className="text-[22px] font-[720] tracking-[-0.03em]">Master’s Award</span>
       <div className="flex gap-1.5">
-        <MiniBadge icon={<ShieldCheck />}>Verified by Providia</MiniBadge>
+        <MiniBadge icon={<CalendarCheck />}>Checked 3 days ago</MiniBadge>
       </div>
       <span className="text-[20px] font-[720] leading-[25px] tracking-[-0.02em]">Full tuition and a yearly stipend</span>
       <div className="rounded-md bg-accent-soft p-3 text-[13px] leading-[19px]">
