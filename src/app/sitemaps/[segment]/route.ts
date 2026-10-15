@@ -1,5 +1,9 @@
 import { renderSitemapXml, sitemapEntriesForSegment, sitemapSegmentNames } from "@/lib/search/sitemaps";
 
+/**
+ * Per-segment views of the same builder that feeds /sitemap.xml. Not advertised in robots.txt and not submitted anywhere:
+ * kept live so URLs that were once advertised do not start returning 404. Their union always equals /sitemap.xml.
+ */
 export const dynamicParams = false;
 
 export function generateStaticParams() {
