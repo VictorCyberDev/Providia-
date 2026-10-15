@@ -11,7 +11,7 @@ import { cn } from "@/lib/cn";
 // Illustrations only: generic example listings (no real programme), so no invented numbers attach to a real provider.
 const DELTA_TITLE = "Engineering Master’s Award 2027";
 const DELTA_SHORT = "Engineering Master’s Award";
-const DELTA_SUMMARY = "Full tuition and a living stipend for engineering graduates from Nigeria. Two references and a personal statement.";
+const DELTA_SUMMARY = "Full tuition and a living stipend for engineering graduates. Two references and a personal statement.";
 const CREST_TITLE = "STEM Undergraduate Bursary";
 const CREST_SUMMARY = "A yearly bursary for 200–400 level science and engineering students, with a mentoring programme.";
 
@@ -114,7 +114,7 @@ function StoryCard({ fit, title, summary, days, isNew }: { fit: string; title: s
           {days <= 14 && <Clock className="size-3" strokeWidth={2} />}
           {days} days left
         </span>
-        · Nigeria
+        · Local award
       </span>
     </div>
   );

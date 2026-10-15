@@ -4,8 +4,8 @@ import { GUIDES } from "@/content/guides";
 import { TOPICS, cycle } from "@/components/web/topics";
 
 export const metadata: Metadata = {
-  title: "Scholarship guides for Nigerian students",
-  description: "How to apply for scholarships, write a personal statement, get recommendation letters, avoid scams and prepare documents, written for Nigerian students.",
+  title: "Scholarship application guides",
+  description: "How to apply for scholarships, write a personal statement, get recommendation letters, avoid scams and prepare documents. Several guides focus on Nigeria and say so in their titles.",
   alternates: { canonical: "/guides" },
 };
 

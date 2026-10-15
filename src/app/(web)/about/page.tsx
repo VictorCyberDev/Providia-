@@ -7,14 +7,14 @@ export const metadata: Metadata = { title: "About", description: "Why Providia e
 
 export default function About() {
   return (
-    <SimplePage eyebrow="About" title="Scholarships that fit you, and help to win them." lede="Providia helps students find scholarships they actually qualify for, keep their documents safe, and write applications in their own voice. Built for Nigeria first.">
+    <SimplePage eyebrow="About" title="Scholarships that fit you, and help to win them." lede="Providia helps students find scholarships they actually qualify for, keep their documents safe, and write applications in their own voice. Built in Nigeria, for students everywhere.">
       <DemoNote>This is a demo build. Every scholarship, person, organisation and number here is fictional sample data.</DemoNote>
       <Block title="What we believe">
         <p>Real scholarships never ask you to pay. Neither do we. Trust should come from practices you can check — sources, dates, named editors — not from numbers we can’t back up yet.</p>
       </Block>
       <Block title="How it works">
         <p>
-          We read official scholarship pages, check them and date them. Your match score shows its reasons. The AI helps you draft, and you always review and submit on the official portal yourself. <Link href="/editorial">Editorial Policy</Link> ·{" "}
+          We read official scholarship pages, check them and date them. Each match shows its reasons. The AI helps you draft, and you always review and submit on the official portal yourself. <Link href="/editorial">Editorial Policy</Link> ·{" "}
           <Link href="/ai-policy">AI Usage Policy</Link>
         </p>
       </Block>

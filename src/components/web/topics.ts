@@ -50,10 +50,10 @@ export const TOPICS: Topic[] = [
   {
     slug: "undergraduate",
     title: "Undergraduate scholarships",
-    description: "Open undergraduate scholarships and bursaries for Nigerian and African students, from 100 level to final year, at home and abroad.",
+    description: "Open undergraduate scholarships and bursaries from providers around the world, from entry level to final year, with deadlines and requirements from official pages.",
     intro: [
       "Scholarships for students starting or already studying a first degree, including awards for 100 level entrants and for students in 200 level and above.",
-      "Many Nigerian schemes ask for your JAMB score, admission letter and current CGPA, and some include an aptitude test. Check each listing's requirements before you start.",
+      "Requirements differ by country and provider. Some Nigerian schemes, for example, ask for a JAMB score, an admission letter and a current CGPA, and some include an aptitude test. Check each listing's requirements before you start.",
     ],
     filter: (o) => o.levels.includes("undergraduate"),
     faqs: [
@@ -67,9 +67,9 @@ export const TOPICS: Topic[] = [
   {
     slug: "masters-and-phd",
     title: "Masters and PhD scholarships",
-    description: "Fully and partly funded masters and PhD scholarships open to Nigerians and Africans, with deadlines and requirements checked on official pages.",
+    description: "Masters and PhD scholarships, fully and partly funded, from providers around the world, with deadlines and requirements from official pages.",
     intro: [
-      "Funding for postgraduate study: masters degrees, PhDs and research fellowships, in Nigeria and abroad.",
+      "Funding for postgraduate study: masters degrees, PhDs and research fellowships, in many countries.",
       "Postgraduate awards often need a research proposal or statement of purpose, academic references and sometimes an admission offer first. Start early: the strongest applications take weeks.",
     ],
     filter: (o) => o.levels.includes("postgraduate"),
@@ -84,7 +84,7 @@ export const TOPICS: Topic[] = [
   {
     slug: "secondary-school",
     title: "Scholarships and competitions for secondary school students",
-    description: "Scholarships, essay competitions and programmes for secondary school students in Nigeria and Africa, checked against official pages.",
+    description: "Scholarships, essay competitions and programmes for secondary school students, with deadlines and requirements from official pages.",
     intro: [
       "Opportunities for students in junior and senior secondary school: scholarships, essay and science competitions, and summer programmes.",
       "Applicants under 18 usually need a parent or guardian to agree, and some programmes ask your school to nominate you.",
@@ -96,7 +96,7 @@ export const TOPICS: Topic[] = [
   {
     slug: "fully-funded",
     title: "Fully funded scholarships",
-    description: "Fully funded scholarships covering tuition and living costs, open to Nigerians and Africans, checked on official pages.",
+    description: "Scholarships that state full funding, covering tuition and living costs as each listing describes. Eligibility differs by award, so each listing shows who can apply.",
     intro: [
       "These awards cover tuition and at least your main living costs; many also pay for flights and visas. Exactly what's covered is on each listing.",
       "Fully funded awards are competitive, so a focused personal statement and strong references matter more than anything else.",
@@ -149,7 +149,7 @@ export const TOPICS: Topic[] = [
   ).map(([slug, title, who]) => ({
     slug,
     title,
-    description: `Open scholarships for ${who}, for Nigerians and Africans, checked against official pages.`,
+    description: `Open scholarships for ${who}, with deadlines, eligibility and requirements from official pages.`,
     intro: [`Scholarships that name ${slug === "computing" ? "tech and computing" : slug} as an eligible field, for ${who}. Many general scholarships accept every subject too, so also look at the full list for your level.`],
     filter: field(slug),
     faqs: [FEES, CHECKED],
