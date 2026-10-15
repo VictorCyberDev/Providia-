@@ -2,11 +2,15 @@ import { COMPANY } from "@/lib/company";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Block, DemoNote, SimplePage } from "@/components/web/SimplePage";
+import { JsonLd } from "@/components/web/JsonLd";
+import { aboutPageLd } from "@/lib/jsonld";
 
 export const metadata: Metadata = { title: "About", description: "Why Providia exists and how it works." };
 
 export default function About() {
   return (
+    <>
+    <JsonLd data={aboutPageLd({ path: "/about", name: "About Providia", description: "Why Providia exists and how it works.", legalName: COMPANY.legalName })} />
     <SimplePage eyebrow="About" title="Scholarships that fit you, and help to win them." lede="Providia helps students find scholarships they actually qualify for, keep their documents safe, and write applications in their own voice. Built in Nigeria, for students everywhere.">
       <DemoNote>This is a demo build. Every scholarship, person, organisation and number here is fictional sample data.</DemoNote>
       <Block title="What we believe">
@@ -28,5 +32,6 @@ export default function About() {
         </p>
       </Block>
     </SimplePage>
+    </>
   );
 }

@@ -6,6 +6,8 @@ import { HubList } from "@/components/web/HubList";
 import { codeFromSlug, countryInName, countrySlug, demonym, hubCountries, hubIndexable, hubListingsFor, isHostedOnlyHub } from "@/components/web/countries";
 import { countryName } from "@/data";
 import { USUALLY_NEED } from "@/data/matrix";
+import { JsonLd } from "@/components/web/JsonLd";
+import { collectionPageLd } from "@/lib/jsonld";
 
 export function generateStaticParams() {
   return hubCountries().map((c) => ({ country: countrySlug(c) }));
@@ -46,9 +48,20 @@ export default async function CountryHub({ params }: { params: Promise<{ country
   ];
   const need = USUALLY_NEED[code];
   const name = countryName(code);
+  const heading = hostedOnly ? `Scholarships hosted in ${countryInName(code)}` : `Scholarships in ${countryInName(code)}`;
 
   return (
     <div className="mx-auto max-w-[1200px] px-5 pb-16 pt-6 lg:px-10 lg:pt-12">
+      <JsonLd
+        data={collectionPageLd({
+          path: `/scholarships/${country}`,
+          name: heading,
+          description: hostedOnly
+            ? `Open scholarships and funding hosted in ${countryInName(code)}, from universities and programmes based there.`
+            : `Open scholarships in ${countryInName(code)} and awards that accept ${demonym(code)} applicants.`,
+          items: listings,
+        })}
+      />
       <nav aria-label="Breadcrumb" className="mb-3 text-[14px] text-ink-3">
         <Link href="/scholarships" className="hover:text-ink">
           Scholarships
@@ -56,7 +69,7 @@ export default async function CountryHub({ params }: { params: Promise<{ country
         / <span aria-current="page">{name}</span>
       </nav>
       <header className="mb-6 flex flex-col gap-2.5">
-        <h1 className="text-[34px] font-[740] leading-10 tracking-[-0.035em] lg:text-[48px] lg:leading-[52px]">{hostedOnly ? `Scholarships hosted in ${countryInName(code)}` : `Scholarships in ${countryInName(code)}`}</h1>
+        <h1 className="text-[34px] font-[740] leading-10 tracking-[-0.035em] lg:text-[48px] lg:leading-[52px]">{heading}</h1>
         <p className="text-[15px] text-ink-3">
           <span className="tabular">{listings.length}</span> open {hostedOnly ? "now" : "· updated today"} ·{" "}
           <a href="#usually-need" className="font-medium text-accent-soft-ink underline underline-offset-[3px]">

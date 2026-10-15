@@ -13,6 +13,8 @@ import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { TOPICS, cycle } from "@/components/web/topics";
 import { NATIONALITY_OPTS, destinationsOf } from "@/data/global";
 import { normalizeSearchQuery, searchIndexability, searchOpportunities, type SearchParamsLike } from "@/lib/search";
+import { JsonLd } from "@/components/web/JsonLd";
+import { collectionPageLd } from "@/lib/jsonld";
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<SearchParamsLike> }): Promise<Metadata> {
   const raw = await searchParams;
@@ -114,12 +116,21 @@ export default async function ScholarshipsHub({ searchParams }: { searchParams: 
     kind ? { key: "kind" as const, label: labelFrom(KIND_OPTIONS, kind) } : null,
   ].filter((item): item is NonNullable<typeof item> => Boolean(item));
   const advancedActive = Boolean(level || field || funding || kind);
+  const heading = needle ? `Results for “${q.trim()}”` : dest || nat ? `Scholarships${dest ? ` in ${countryName(dest)}` : ""}${nat ? ` for ${countryName(nat)} citizens` : ""}` : "Scholarships";
 
   return (
     <div className="mx-auto max-w-[1200px] px-5 pb-16 pt-6 lg:px-10 lg:pt-12">
+      <JsonLd
+        data={collectionPageLd({
+          path: searchIndexability(raw).canonical,
+          name: heading,
+          description: "Open scholarships and funding opportunities with deadlines and official sources.",
+          items: open,
+        })}
+      />
       <header className="mb-8 flex flex-col gap-2.5">
         <h1 className="text-[34px] font-[740] leading-10 tracking-[-0.035em] lg:text-[48px] lg:leading-[52px]">
-          {needle ? `Results for “${q.trim()}”` : dest || nat ? `Scholarships${dest ? ` in ${countryName(dest)}` : ""}${nat ? ` for ${countryName(nat)} citizens` : ""}` : "Scholarships"}
+          {heading}
         </h1>
         <p className="text-[15px] text-ink-3">
           <span className="tabular">{open.length}</span> open · {query.sort === "relevance" ? "best text matches first" : "nearest deadlines first"} · local to {countryName(viewer)} first{cookieCountry ? "" : " (we couldn’t detect your country, so we’re showing Nigeria)"}
