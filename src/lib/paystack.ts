@@ -14,7 +14,7 @@ const API = "https://api.paystack.co";
 const key = () => process.env.PAYSTACK_SECRET_KEY ?? "";
 /** The checkout gate: the same answer the /pricing page uses (a live key only, see src/lib/payments.ts). */
 export const PAYSTACK_ON = () => paymentsLive();
-export const MONTH_OPTIONS = [1, 3, 12] as const;
+export const MONTH_OPTIONS = PLUS.monthOptions;
 export type Months = (typeof MONTH_OPTIONS)[number];
 
 /** The only place a Plus price is computed: the server's fixed monthly price × an allowed number of months. */
