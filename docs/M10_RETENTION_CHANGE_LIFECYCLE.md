@@ -1,6 +1,6 @@
 # M10 — Retention & Change-Driven Lifecycle
 
-Status: **IN PROGRESS**
+Status: **IN PROGRESS — FULL ACCEPTANCE PASS**
 
 ## Frozen parent
 
@@ -22,53 +22,78 @@ The retention loop is:
 
 M10 owns intentional return usage driven by opportunity lifecycle and student application state.
 
-## Locked M10 scope
+## Architecture
 
-- saved opportunities and eventually saved searches;
-- deadline movement and deadline-risk reminders;
-- opportunity opening/reopening and new-cycle signals;
-- eligibility-relevant changes;
-- material-change signals from the existing M3 provenance/change system;
-- personalized in-product digest/reactivation derived from product state;
-- email/push delivery only when the existing consent/preferences contract permits it;
-- deterministic deduplication, relevance and frequency controls;
-- measurement of intentional return usage.
+### 1. Evidence-backed lifecycle compiler
 
-## First bounded slice — lifecycle signal compiler
+The lifecycle compiler recognizes semantically separate signals:
 
-The first slice establishes the deterministic contract before any new outbound channel is added.
+- deadline approaching;
+- deadline changed;
+- applications opened;
+- a new/reopened cycle;
+- eligibility information changed;
+- a material listing change.
 
-It compiles product-state changes into lifecycle notices only when:
+Every signal requires stable opportunity identity, evidence identity, explanatory detail and a destination. Signals fail closed when any of those are absent. Only saved or application-tracked opportunities are eligible.
 
-- the opportunity is saved or already has an application relationship;
-- the signal is one of the explicit M10 lifecycle kinds;
-- the signal contains enough evidence to explain what changed;
-- a stable event identity can prevent duplicate nudges.
+Opening/reopening is deliberately a neutral lifecycle/system notice, not an M7 `match`. M10 cannot redefine matching, eligibility or private priority.
 
-The compiler never changes M7 priority, M8 readiness, M9 execution order or public ranking.
+### 2. Live deadline lifecycle
 
-## Explicit non-goals / later boundaries
+The first production producer is deadline risk because it can be derived truthfully from already-canonical data without inventing historical state.
 
-M10 does **not** implement:
+It uses:
 
-- M11 Funding Newsroom, editorial news feeds, authority reports or broad news publishing;
-- M12 Scam Intelligence expansion;
-- M13 global CRM/creator/affiliate/growth automation;
-- provider marketplace/sales systems;
-- autonomous outbound campaigns unrelated to a student's saved/tracked state;
-- engagement bait, fake urgency, probability claims or commercial priority boosts.
+- the live opportunity deadline and deadline verification timestamp;
+- `State.saved` and non-terminal applications;
+- the student's enabled `Deadline in N days` Routines;
+- stable Provider → Programme → Cycle identity when available.
 
-## Acceptance direction
+A submitted/decision application suppresses deadline reminders even if starting the application implicitly saved the opportunity.
 
-M10 closes only when return behavior is intentional and measurable. The eventual gate is not notification volume; it is whether users return because a real saved/tracked funding state changed and can understand why they were brought back.
+M3 opening/reopening, eligibility-change and material-change events use the same compiler contract when they are emitted from the trusted change-intelligence layer. M10 does not fake those events by comparing ephemeral browser state.
 
-For this first slice:
+### 3. One existing notification centre
 
-1. branch roots exactly at the production-accepted M9 release;
-2. lifecycle signal compilation is deterministic and deduplicable;
-3. only saved/tracked opportunities produce lifecycle notices;
-4. deadline, opening/reopening, eligibility and material-change signals remain semantically distinct;
-5. warning listings are described neutrally and never promoted as priority;
-6. no email/push sending is introduced yet;
-7. no M11+ implementation appears in the diff;
-8. exact-head CI must pass before the slice can advance.
+M10 materializes lifecycle notices into the existing `State.notices`; it does not create a second inbox. Stable lifecycle IDs deduplicate repeat app boots, and a maximum of three new lifecycle notices can be surfaced per boot to prevent bursts.
+
+Lifecycle destinations carry first-party return attribution. Returning through one records `lifecycle_return` and removes the attribution parameter from the visible URL so refreshes do not double-count it.
+
+### 4. Consent and channel boundary
+
+In-app lifecycle notices are the production delivery channel in M10.
+
+Email/device eligibility is explicitly computed from the existing account consent and device preference contract. This release does **not** invent a new outbound transport or bypass the current product statement that Push API delivery is not active. Any later transport must consume the M10 eligibility result.
+
+### 5. Measurement
+
+The existing first-party analytics pipeline records lifecycle notice creation and intentional lifecycle return. M10 does not introduce third-party tracking or use lifecycle engagement to change public ranking, trust, eligibility, readiness or private priority.
+
+## Preserved invariants
+
+- M8 Passport and Funding Command Center semantics remain unchanged.
+- M7 eligibility, uncertainty, personalization and private-priority semantics remain unchanged.
+- M9 Application OS execution ordering remains unchanged.
+- Public M5/M6 discovery ranking, canonicals, indexability and sharing remain unchanged.
+- Warning listings remain neutral and are never promoted as priority/best-match items.
+- No award/admission/funding probability is introduced.
+- No payment/Plus signal affects lifecycle relevance.
+- No new browser database privilege or Supabase migration is introduced.
+- Existing local/private application state remains the relationship source of truth.
+- M11 Funding Newsroom, M12 Scam Intelligence expansion and M13 global growth/CRM remain out of scope.
+
+## M10 acceptance gates
+
+1. M10 branch roots exactly at the production-accepted M9 SHA.
+2. Lifecycle signal compilation is deterministic, evidenced and deduplicable.
+3. Only saved or application-tracked opportunities can produce lifecycle notices.
+4. Deadline, opening/reopening, eligibility and material-change semantics remain distinct.
+5. Live deadline notices honor enabled deadline Routines and suppress terminal applications.
+6. M10 uses the existing notification centre and caps new lifecycle items per boot.
+7. Intentional lifecycle return is first-party measurable without persistent cross-session tracking.
+8. Email/device eligibility cannot bypass existing consent/preferences; no unsupported Push transport is claimed.
+9. Warning/commercial/payment signals cannot change lifecycle truth or M7–M9 decisions.
+10. No M11+ implementation appears in the diff.
+11. Typecheck, lint, production build and full Playwright/unit validation must pass on the exact final head.
+12. Merge, production deployment and production smoke/runtime verification must pass before M10 is marked CLOSED.
