@@ -36,8 +36,8 @@ const SCENES: Scene[] = [
   {
     id: "match",
     kicker: "02 · MATCH",
-    title: "A match score you can check.",
-    body: "Every score shows its reasons: your level, course, results and country. And it tells you exactly what’s missing.",
+    title: "Reasons you can check.",
+    body: "Every match shows its reasons: your level, course, results and country. And it tells you what’s missing.",
     phone: <MatchScreen />,
     phoneFirst: true,
   },
