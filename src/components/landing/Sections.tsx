@@ -18,7 +18,7 @@ import { useHydrated, useStore, type State } from "@/lib/store";
 export function TrustStrip() {
   const items = [
     { icon: ShieldCheck, label: "Every listing sourced and dated" },
-    { icon: Users, label: "Articles reviewed by a named editor" },
+    { icon: Users, label: "Every article says how AI was used" },
     { icon: Ban, label: "Never asks for fees" },
     { icon: Lock, label: "Encrypted document vault" },
   ];

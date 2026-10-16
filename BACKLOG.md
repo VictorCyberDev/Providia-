@@ -20,6 +20,23 @@ Out-of-scope findings from R0. Each entry is: what, where, why. None of these we
 - **Frequency claims removed in R0.1** are listed in the R0.1 report. Remaining ones in app screens only: none found.
 - **Scheduled jobs are not verified.** `src/app/api/cron/[job]/route.ts` and the migration above document the jobs, but nothing here shows they run in production.
 
+## Claims inventory leftovers (R0.1)
+
+Public claims found by the R0.1 search that were not fixed. Evidence status is in brackets. The full table is in the R0.1 report.
+
+- **"A person reviews every report" and similar** (`src/app/(web)/contact/page.tsx`, `src/components/scam/ReportSheet.tsx`, `src/components/scam/WarningListing.tsx` "A person on our team is reviewing it", Terms "automated checks and human review"). [Partial: reports are sent to an inbox (`sendToInbox`, `/api/internal/inbox`), but nothing in code shows or enforces human review.]
+- **"Never miss a deadline"** (`src/app/(web)/install/page.tsx`). [None: reminders exist but depend on email delivery and the schedule, so "never" is absolute.]
+- **"Encrypted document vault" and "Tiny and safe"** (`src/components/landing/Sections.tsx`, install page). [Partial: `src/services/supabase/storage.ts` says the private bucket is encrypted at rest, and a copy is kept on the device so documents open offline. Device copy encryption is not shown.]
+- **"Every listing on Providia is checked for this, and anything asking for money is left out"** (`src/components/web/topics.ts` FEES answer). [Partial: listings with scam signals are marked warning and left out of lists; nothing shows every listing is screened for fees.]
+- **Title "(Fully Funded and Open Now)" on /scholarships** (`src/app/(web)/scholarships/page.tsx`). [Contradicted in part: the page lists every funding level. Left because it is a ranking page title; owner decision.]
+- **In-app "unlimited" wording** (`InterviewPractice.tsx`, `CvBuilder.tsx`, `LetterDocument.tsx`, `LetterUpsell.tsx`, `LettersList.tsx`, `TrialOffer.tsx`, `StatementFlow.tsx`, `services/remote/ai.ts`, `plan/receipt/page.tsx`). [Contradicted: every account, Plus included, shares a daily AI allowance (`ai_take`, 40 requests, `src/app/api/ai/route.ts`).] The public /pricing list, the help answer and the plan list were fixed.
+- **"Routines ... In-app and push, with quiet hours. Never SMS."** (`ScrollStory.tsx`). [Not verified: no push delivery or quiet-hours code was checked.]
+- **"Refunds usually arrive within 5 to 10 working days" and "Prices include VAT where it applies"** (`legal-content.ts`). [None in code: bank and tax dependent.]
+- **"Reviewers read hundreds of statements"** (`src/content/guides.ts`). [None: general writing advice, not a Providia figure.]
+- **Sitemap `changeFrequency: "daily"`** (`src/lib/search/sitemaps.ts`). [Hint to crawlers, not page copy, and not backed by a re-check cadence.]
+- **"Official letterheads for 211 Nigerian universities and polytechnics"** (`changelog/page.tsx`). [Count backed: 211 entries in `src/data/letterheads-ng.ts`. "Official" rests on two sources per entry, and a sample entry lists Wikipedia as one.]
+- **In-app plan screens still describe renewal** (`plan/page.tsx` "Renews {date}", "Change payment method", `plan/cancel/page.tsx`, `plan/receipt/page.tsx` "Next renewal"). [Contradicted: no renewal exists. The cancel button only sets a client-side flag.]
+
 ## Verification
 
 - **The "strict" check and the recency rule are the same thing in practice.** `verificationOf()` in `scripts/build-opportunities.mjs` marks a field "confirmed" when the value is present and dates it with `lastVerified`, so `isProvidiaVerified()` passes whenever `lastVerified` is within 21 days (131 of 131 production listings, 70 of 70 local). It is not independent evidence. True strict verification lives in the M3 evidence tables (control room "Strict verified"), which this pass could not read.

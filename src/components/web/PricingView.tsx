@@ -20,7 +20,7 @@ const selUser = (s: State) => s.user;
 const selPlan = (s: State) => s.plan.tier;
 
 const FREE = ["All matches and articles", "5 recommendation letters a month (3 on official letterhead)", "3 AI statement drafts a month", "1 interview practice, 1 statement check and 1 CV polish a month", "Deadline reminder emails 7 and 2 days before", "Vault up to 10 documents", "Scam Shield"];
-const PLUS = ["Unlimited letters, all on your university’s official letterhead", "Unlimited AI drafts and refinements", "Unlimited interview practice with feedback", "Unlimited statement checks and CV polishing", "Extra reminders 14 days and 1 day before, and 8 matches a week", "Unlimited Vault", "No ads"];
+const PLUS = ["No monthly limit on letters, all on your university’s official letterhead", "No monthly limit on AI drafts and refinements", "No monthly limit on interview practice with feedback", "No monthly limit on statement checks and CV polishing", "Extra reminders 14 days and 1 day before, and 8 matches a week", "Unlimited Vault", "No ads"];
 
 export function PricingView({ paymentsLive }: { paymentsLive: boolean }) {
   const hydrated = useHydrated();
@@ -91,6 +91,7 @@ export function PricingView({ paymentsLive }: { paymentsLive: boolean }) {
             {code !== "NG" && detected ? `; your bank converts it for ${countryName(code)}` : ""}.
           </li>
           {paymentsLive && <li>Pay for {monthsText} at a time. Plus does not renew automatically, so you are not charged again unless you choose to pay again.</li>}
+          <li>A daily AI allowance applies to every account, Plus included.</li>
           <li>Free trial: {PLUS_PRICE.trialDays} days of Plus, once per account and once per network (internet connection) in any 12 months.</li>
           {paymentsLive && <li>Refund: ask within {PLUS_PRICE.refundDays} days of your first payment and we refund it in full.</li>}
           {paymentsLive && (

@@ -56,4 +56,4 @@ export const PAY_METHODS: Array<{ id: PayMethod; title: string; sub: string; rec
 ];
 
 export const FREE_FEATURES = ["All matches and articles", "5 recommendation letters a month (3 on official letterhead)", "3 AI statement drafts a month", "1 interview practice, 1 statement check and 1 CV polish a month", "Deadline reminder emails 7 and 2 days before", "Vault up to 10 documents", "Scam Shield"];
-export const PLUS_FEATURES = ["Unlimited letters, all on your university’s official letterhead", "Unlimited AI drafts and refinements", "Unlimited interview practice with feedback", "Unlimited statement checks and CV polishing", "Extra reminders 14 days and 1 day before, and 8 matches a week", "Unlimited Vault", "No ads"];
+export const PLUS_FEATURES = ["No monthly limit on letters, all on your university’s official letterhead", "No monthly limit on AI drafts and refinements", "No monthly limit on interview practice with feedback", "No monthly limit on statement checks and CV polishing", "Extra reminders 14 days and 1 day before, and 8 matches a week", "Unlimited Vault", "No ads"];
