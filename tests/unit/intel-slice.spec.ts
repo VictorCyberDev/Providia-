@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Opportunity, Requirement } from "../../src/data/types";
 import type { Application, CvDoc, LetterDraft, VaultDoc } from "../../src/lib/store";
 import { assessEligibility } from "../../src/lib/intel/eligibility";
-import { assessMatch, matchLabel, matchRank } from "../../src/lib/intel/match";
+import { assessMatch, fitLabel, matchRank } from "../../src/lib/intel/match";
 import { assessReadiness, prepKind } from "../../src/lib/intel/readiness";
 import { mentionsInterview } from "../../src/lib/intel/next-action";
 import { explainMatch } from "../../src/lib/intel/why";
@@ -86,11 +86,11 @@ test.describe("eligibility states", () => {
 /* ---------- Match v2 ---------- */
 
 test.describe("match v2 scenarios", () => {
-  test("strong match: every known factor matches → 100, high confidence, label shows the number", () => {
+  test("strong match: every known factor matches → 100, high confidence, the label is words not a number", () => {
     const m = assessMatch(opp(), person({ goals: ["scholarship"], constraints: { fullFundingOnly: true, destinations: ["GB"] } }));
     expect(m.score).toBe(100);
     expect(m.confidence).toBe("high");
-    expect(matchLabel(m)).toBe("100% match");
+    expect(fitLabel(m)).not.toMatch(/\d|%/);
   });
 
   test("weak match: eligible but field, goal, funding and destination don't fit → low, explained score", () => {
@@ -109,7 +109,7 @@ test.describe("match v2 scenarios", () => {
     const empty = assessMatch(opp(), person({ country: "", level: "", fields: [] }));
     expect(empty.score).toBeNull();
     expect(empty.confidence).toBe("low");
-    expect(matchLabel(empty)).toBe("Can’t tell yet");
+    expect(fitLabel(empty)).toBe("Fit needs more info");
   });
 
   test("conflicting constraints: preferences the listing contradicts show as mismatches, never hidden", () => {
@@ -123,7 +123,7 @@ test.describe("match v2 scenarios", () => {
     const no = assessMatch(opp(), person({ country: "IN" }));
     const unknown = assessMatch(opp(), person({ country: "", level: "", fields: [] }));
     expect(no.score).toBe(0);
-    expect(matchLabel(no)).toBe("Not eligible");
+    expect(fitLabel(no)).toBe("Not eligible");
     expect(matchRank(no)).toBeLessThan(matchRank(unknown));
     expect(assessMatch(opp({ trust: "warning" }), person()).score).toBeNull();
   });

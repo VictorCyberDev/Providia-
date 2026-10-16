@@ -64,4 +64,16 @@ test.describe("R0 trust glossary", () => {
     }
     expect(offenders).toEqual([]);
   });
+  test("no component renders a match percentage, visible or hidden", () => {
+    const offenders: string[] = [];
+    for (const file of walk(join(ROOT, "components")).concat(walk(join(ROOT, "app")))) {
+      readFileSync(file, "utf8")
+        .split("\n")
+        .forEach((line, i) => {
+          if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
+          if (/%\s*match|match\.score\b[^\n]*%|score\}%|matchLabel/.test(line)) offenders.push(`${file.replace(ROOT, "src")}:${i + 1}: ${line.trim().slice(0, 100)}`);
+        });
+    }
+    expect(offenders).toEqual([]);
+  });
 });

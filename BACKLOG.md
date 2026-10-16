@@ -41,7 +41,6 @@ Public claims found by the R0.1 search that were not fixed. Evidence status is i
 
 - **The "strict" check and the recency rule are the same thing in practice.** `verificationOf()` in `scripts/build-opportunities.mjs` marks a field "confirmed" when the value is present and dates it with `lastVerified`, so `isProvidiaVerified()` passes whenever `lastVerified` is within 21 days (131 of 131 production listings, 70 of 70 local). It is not independent evidence. True strict verification lives in the M3 evidence tables (control room "Strict verified"), which this pass could not read.
 - **Legacy `trust` field** is still computed from `lastVerified` age (`scripts/build-opportunities.mjs:151`) and still drives the home page "Open right now" selection and a scoring bonus in `src/components/home/derive.ts`. It no longer renders as "Verified".
-- **Hidden percentage hook.** `WhyPanel` renders a hidden `data-testid="why-match"` span using the legacy `matchLabel()` ("NN% match"), and `tests/flows.spec.ts` asserts on it. Remove both together.
 
 ## Performance
 

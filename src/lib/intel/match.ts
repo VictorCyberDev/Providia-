@@ -110,13 +110,6 @@ export function matchRank(m: Pick<MatchV2, "score" | "eligibility">): number {
   return m.score ?? -1;
 }
 
-/** Legacy compatibility label. New M7 UI should use fitLabel(). */
-export function matchLabel(m: Pick<MatchV2, "score" | "eligibility">): string {
-  if (m.eligibility.state === "not-eligible") return NOT_ELIGIBLE_SHORT;
-  if (m.score === null) return "Can’t tell yet";
-  return `${m.score}% match`;
-}
-
 /** Qualitative preference alignment, deliberately not a probability. */
 export function fitLabel(m: Pick<MatchV2, "fit" | "eligibility">): string {
   if (m.eligibility.state === "not-eligible") return NOT_ELIGIBLE_SHORT;
