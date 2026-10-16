@@ -1,4 +1,11 @@
 import { expect, test } from "@playwright/test";
+import { daysLeft } from "../src/components/opportunity/DeadlineChip";
+import { similarOpen } from "../src/components/home/derive";
+import { getOpportunities } from "../src/data";
+import { programmeCanonicalPath } from "../src/lib/search";
+
+/** A currently open listing that has similar open ones, so the test does not depend on one listing staying open. */
+const withSimilar = getOpportunities().find((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0 && similarOpen(o, 2).length > 0);
 
 test.describe("M5 scholarship search indexability", () => {
   test("keeps the curated scholarship hub indexable", async ({ page }) => {
@@ -21,7 +28,8 @@ test.describe("M5 scholarship search indexability", () => {
   });
 
   test("links public related opportunities directly to evergreen programme canonicals", async ({ page }) => {
-    await page.goto("/opportunities/african-climate-collaborative-phd-fellowships");
+    if (!withSimilar) throw new Error("needs an open listing with similar open listings");
+    await page.goto(programmeCanonicalPath(withSimilar));
     const related = page.locator('#similar a[href^="/opportunities/"]');
     await expect(related.first()).toBeVisible();
     await expect(page.locator('#similar a[href^="/s/"]')).toHaveCount(0);
