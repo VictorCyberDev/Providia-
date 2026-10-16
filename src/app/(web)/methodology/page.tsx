@@ -72,7 +72,7 @@ export default function Methodology() {
 
         <Block title="How often listings are updated">
           <P>
-            Scheduled jobs find new opportunities, confirm them on their official pages and remove listings whose deadline has passed, and the site is rebuilt when something changed. A listing’s own label is the best guide: it shows when that listing was last checked, which can be days ago.
+            An automated collector finds new opportunities and confirms them on their official pages before they are added, and listings whose deadline has passed are removed. Existing listings are re-checked by hand, not on a fixed schedule. A listing’s own label is the best guide: it shows when that listing was last checked, which can be weeks ago.
           </P>
         </Block>
 

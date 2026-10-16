@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "What’s new", description: "What ch
 
 // Version chip + date + one sentence of user benefit (note n29).
 const ENTRIES = [
-  { v: "1.0", date: "2026-09-29", text: "Providia opens: real opportunities checked against official pages every day, official letterheads for 211 Nigerian universities and polytechnics, and free Plus when your friends join." },
+  { v: "1.0", date: "2026-09-29", text: "Providia opens: real opportunities checked against official pages, official letterheads for 211 Nigerian universities and polytechnics, and free Plus when your friends join." },
 ];
 
 export default function Changelog() {

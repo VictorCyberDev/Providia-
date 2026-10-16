@@ -12,9 +12,13 @@ Out-of-scope findings from R0. Each entry is: what, where, why. None of these we
 
 ## Claims about freshness
 
-- **"Checked every day" and "updated today" are not true of the check dates shown.** Listings currently show "Checked 18 days ago" and "Checked 19 days ago". Affected copy: home page and site title ("checked daily"), `src/components/web/legal-content.ts` (Editorial Policy "Every day we search... and re-check existing ones", summary "Checked every day"), topic hub descriptions and intros (`src/components/web/topics.ts`), country hub line "updated today" (all hubs except the US hub), `src/app/(web)/changelog/page.tsx`, `src/components/web/HubList.tsx` ("New listings are added every day").
-- **"Hundreds of pages read daily."** `src/components/landing/ScrollStory.tsx` scene title. No code or data backs the number.
-- **Scheduled jobs are not verified.** `src/app/api/cron/[job]/route.ts` documents a daily job, but nothing here shows it is scheduled in production.
+- **Why listings show check dates 18 to 19 days old (found in R0.1, not fixed).** `lastVerified` is set once and nothing automated moves it.
+  - The 87 hand-checked records in `content/opportunities/*.json` carry fixed dates: 28 are `2026-09-26` and 59 are `2026-09-27`. `scripts/build-opportunities.mjs` (line 132) copies `r.lastVerified`, so the date only changes if someone edits the file. The only re-check is the optional Claude routine in `docs/DAILY-OPPORTUNITIES.md` step 3 ("re-open the officialUrl of up to 15 live records with the oldest lastVerified"), which is not code and has left no edit since 2026-09-27.
+  - Collector rows (`src/lib/collector/pipeline.ts`, `handle()`, line 244) get `lastVerified` = the day they were added and are never touched again: `expire()` only sets `status = 'expired'` when the deadline passes, and no function re-opens an existing listing's official page. The "recheck" method and the `verification` override in the build script have no writer: no content file has a `verification` block.
+  - The schedule exists in `supabase/migrations/0005_collector_schedule.sql` (discover every 6 hours, process every 10 minutes, daily at 04:30), but whether it is applied and running in production is not verified here.
+  - Fixing it means building a real re-check pass (or running the routine on a schedule). Until then copy must not promise a frequency.
+- **Frequency claims removed in R0.1** are listed in the R0.1 report. Remaining ones in app screens only: none found.
+- **Scheduled jobs are not verified.** `src/app/api/cron/[job]/route.ts` and the migration above document the jobs, but nothing here shows they run in production.
 
 ## Verification
 

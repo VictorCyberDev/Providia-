@@ -172,7 +172,7 @@ export function HomeView() {
                   {picks.map((m, i) => <PickRow key={m.o.id} m={m} viewer={profile.country} index={i} />)}
                 </ul>
               ) : (
-                <p className="rounded-xl bg-surface p-5 text-[15px] leading-[21px] text-ink-3 shadow-1">Nothing open matches your profile today. New scholarships are added every day.</p>
+                <p className="rounded-xl bg-surface p-5 text-[15px] leading-[21px] text-ink-3 shadow-1">Nothing open matches your profile today. New scholarships are added as we find and confirm them.</p>
               )}
             </section>
           )}

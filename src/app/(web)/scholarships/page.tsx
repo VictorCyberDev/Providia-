@@ -26,7 +26,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
     title: q ? `Scholarship search results for “${q}”` : `Scholarships${where} for ${who} ${cycle()} (Fully Funded and Open Now)`,
     description: q
       ? `Search Providia's current scholarship and funding opportunities for ${q}.`
-      : `Open scholarships${where.toLowerCase().replace(" abroad", " in the UK, USA, Canada, Europe, Asia and Africa")} for ${who.toLowerCase()}, with deadlines, eligibility and funding checked against official pages every day.`,
+      : `Open scholarships${where.toLowerCase().replace(" abroad", " in the UK, USA, Canada, Europe, Asia and Africa")} for ${who.toLowerCase()}, with deadlines, eligibility and funding checked against official pages, with the date each was last checked.`,
     alternates: { canonical: indexability.canonical },
     robots: indexability.index ? undefined : { index: false, follow: indexability.follow },
   };

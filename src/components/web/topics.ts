@@ -26,14 +26,14 @@ const FEES = {
 };
 const CHECKED = {
   q: "How do you know these scholarships are real?",
-  a: "Each listing links to the provider's own page, and we check the deadline, eligibility and what winners get there before publishing. Closed listings are removed automatically every day. Always read the official page before you apply, because providers can change details.",
+  a: "Each listing links to the provider's own page, and we check the deadline, eligibility and what winners get there before publishing. Listings whose deadline has passed are left out of these lists. Always read the official page before you apply, because providers can change details.",
 };
 
 export const TOPICS: Topic[] = [
   {
     slug: "nigerian-students",
     title: "Scholarships for Nigerian students",
-    description: "Open scholarships Nigerians can apply for right now, at home and abroad: undergraduate, masters, PhD and secondary school, checked against official pages daily.",
+    description: "Open scholarships Nigerians can apply for right now, at home and abroad: undergraduate, masters, PhD and secondary school, each with the date we last checked it against the official page.",
     intro: [
       "Every opportunity on this page accepts applicants from Nigeria: awards run by Nigerian companies, foundations and state governments, and international scholarships open to Nigerian citizens.",
       "Listings are sorted by deadline, so the ones closing soonest come first. Each links to the official page, where you apply directly and for free.",
@@ -112,7 +112,7 @@ export const TOPICS: Topic[] = [
   {
     slug: "study-abroad",
     title: "Scholarships to study abroad",
-    description: "Scholarships for Nigerians to study in the UK, USA, Canada, Europe, Asia and elsewhere, with deadlines checked daily.",
+    description: "Scholarships for Nigerians to study in the UK, USA, Canada, Europe, Asia and elsewhere, each with the date we last checked it against the official page.",
     intro: ["International scholarships that accept applicants from Nigeria, hosted outside the country. Use the level filter to narrow them down."],
     filter: (o) => o.country !== "NG" && openToNigerians(o),
     faqs: [FEES, { q: "Do scholarships pay for the visa?", a: "Some do, especially government schemes. Many university scholarships only cover tuition, so check what winners get and plan for visa fees and proof of funds." }, CHECKED],
@@ -131,7 +131,7 @@ export const TOPICS: Topic[] = [
     slug: "new",
     title: "New scholarships this week",
     description: "Scholarships and opportunities added to Providia in the last seven days, checked against their official pages.",
-    intro: ["Listings added in the last seven days. We check opportunity sites and providers every day and add new ones once the official page confirms them."],
+    intro: ["Listings added in the last seven days. New ones are added once their official page confirms them."],
     filter: (o) => o.badges.includes("new"),
     faqs: [FEES, CHECKED],
     related: ["closing-soon", "nigerian-students", "fully-funded"],

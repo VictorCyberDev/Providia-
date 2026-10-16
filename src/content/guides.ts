@@ -259,7 +259,7 @@ export const GUIDES: Guide[] = [
       },
     ],
     faqs: [
-      { q: "How do I hear when a scholarship opens?", a: "Save scholarships on Providia to track their deadlines in the app, and check 'New this week', which is updated every day." },
+      { q: "How do I hear when a scholarship opens?", a: "Save scholarships on Providia to track their deadlines in the app, and check 'New this week' for listings added in the last seven days." },
     ],
   },
   {

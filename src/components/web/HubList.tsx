@@ -61,7 +61,7 @@ export function HubList({ ids, countryLabel }: { ids: string[]; countryLabel: st
         <StateView
           icon={<SearchX aria-hidden />}
           title={level ? `No ${level} listings in ${countryLabel} right now` : `No open listings in ${countryLabel} yet`}
-          body="Nothing matches yet. New listings are added every day. Try another level, or browse every country."
+          body="Nothing matches yet. New listings are added as we find and confirm them. Try another level, or browse every country."
           action={
             level ? (
               <Button variant="secondary" size="md" onClick={() => setLevel(null)}>
