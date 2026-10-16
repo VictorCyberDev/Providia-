@@ -92,7 +92,7 @@ export function PricingView({ paymentsLive }: { paymentsLive: boolean }) {
           </li>
           {paymentsLive && <li>Pay for {monthsText} at a time. Plus does not renew automatically, so you are not charged again unless you choose to pay again.</li>}
           <li>A daily AI allowance applies to every account, Plus included.</li>
-          <li>Free trial: {PLUS_PRICE.trialDays} days of Plus, once per account and once per network (internet connection) in any 12 months.</li>
+          <li>Free trial: {PLUS_PRICE.trialDays} days of Plus, and no card is needed to start it. Each account can have one trial, and each network (internet connection) can start one trial in any 12 months.</li>
           {paymentsLive && <li>Refund: ask within {PLUS_PRICE.refundDays} days of your first payment and we refund it in full.</li>}
           {paymentsLive && (
             <li>

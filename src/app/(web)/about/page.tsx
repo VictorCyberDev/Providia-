@@ -14,7 +14,7 @@ export default function About() {
     <SimplePage eyebrow="About" title="Scholarships that fit you, and help to win them." lede="Providia helps students find scholarships they actually qualify for, keep their documents safe, and write applications in their own voice. Built in Nigeria, for students everywhere.">
       <DemoNote>This is a demo build. Every scholarship, person, organisation and number here is fictional sample data.</DemoNote>
       <Block title="What we believe">
-        <p>Real scholarships never ask you to pay. Neither do we. Trust should come from practices you can check — sources, dates, named editors — not from numbers we can’t back up yet.</p>
+        <p>Real scholarships never ask you to pay. Neither do we. Trust should come from practices you can check, like sources, dates and how AI is used, not from numbers we can’t back up yet.</p>
       </Block>
       <Block title="How it works">
         <p>
