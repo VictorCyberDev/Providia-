@@ -5,7 +5,7 @@ import { JsonLd } from "@/components/web/JsonLd";
 import { webPageLd } from "@/lib/jsonld";
 
 const policy = getPolicy("editorial");
-export const metadata: Metadata = { title: policy.title, description: policy.description };
+export const metadata: Metadata = { title: policy.title, description: policy.description, alternates: { canonical: "/editorial" } };
 
 export default function Page() {
   return (

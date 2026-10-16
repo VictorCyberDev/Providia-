@@ -12,7 +12,7 @@ const descriptionFor = (live: boolean) =>
     : "Providia is free to use. Providia Plus is not open for payment yet.";
 
 export function generateMetadata(): Metadata {
-  return { title: "Pricing", description: descriptionFor(paymentsLive()) };
+  return { title: "Pricing", description: descriptionFor(paymentsLive()), alternates: { canonical: "/pricing" } };
 }
 
 export default function PricingPage() {
