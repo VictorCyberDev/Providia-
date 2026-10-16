@@ -143,7 +143,7 @@ export function AddDocumentSheet({ open, onClose, initialType, forApp }: { open:
             </Cue>
           )}
           <Cue tone="neutral" icon={<Info aria-hidden />}>
-            Your file is stored privately in your account (encrypted) and kept on this device for offline use. Only you can open it.
+            Your file is stored privately in your account and kept on this device for offline use. Our storage provider encrypts it at rest, and only your account can open it.
           </Cue>
 
           <Button type="submit" block loading={busy} disabled={!file}>

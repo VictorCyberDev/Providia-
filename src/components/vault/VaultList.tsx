@@ -80,7 +80,7 @@ export function VaultList({ addType, forApp }: { addType: string | null; forApp:
       <header className="mb-5 flex items-end justify-between gap-4 pt-2 lg:mb-8">
         <div>
           <h1 className="text-[34px] font-[720] leading-10 tracking-[-0.03em] text-ink">Vault</h1>
-          <p className="mt-1.5 text-[16px] leading-[22px] text-ink-3">Your documents, encrypted and private.</p>
+          <p className="mt-1.5 text-[16px] leading-[22px] text-ink-3">Your documents, kept private.</p>
         </div>
         {!locked && vault.length > 0 && (
           <div className="hidden lg:block">
@@ -93,7 +93,7 @@ export function VaultList({ addType, forApp }: { addType: string | null; forApp:
 
       <div className="flex flex-col gap-4">
         <Cue tone="accent" icon={<Lock aria-hidden />}>
-          Encrypted. Only you can see these. Delete anytime.
+          Private to your account. Delete anytime.
         </Cue>
 
         {!online && (
@@ -197,7 +197,7 @@ export function VaultList({ addType, forApp }: { addType: string | null; forApp:
             <Info aria-hidden className="size-4" strokeWidth={1.8} /> About this demo
           </summary>
           <p className="pb-2 pl-6">
-            Demo: files stay in this browser (IndexedDB) and are not encrypted by a server yet. The sample documents have no real file behind them. In the full product, files are encrypted and stored in the {PROVIDERS.database.where}.
+            Demo: files stay in this browser (IndexedDB) and are not encrypted by a server yet. The sample documents have no real file behind them. In the full product, files are stored privately in the {PROVIDERS.database.where} and encrypted at rest by the storage provider.
           </p>
         </details>
         )}

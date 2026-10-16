@@ -88,4 +88,16 @@ test.describe("R0 trust glossary", () => {
     }
     expect(offenders).toEqual([]);
   });
+  test("vault wording makes only the claims the storage setup backs", () => {
+    const offenders: string[] = [];
+    for (const file of walk(join(ROOT, "components")).concat(walk(join(ROOT, "app")))) {
+      readFileSync(file, "utf8")
+        .split("\n")
+        .forEach((line, i) => {
+          if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
+          if (/end-to-end|Encrypted\.|Encrypted in your|encrypted and locked|Encrypted document|short-lived links|under 1 MB|no extra permissions/i.test(line)) offenders.push(`${file.replace(ROOT, "src")}:${i + 1}: ${line.trim().slice(0, 100)}`);
+        });
+    }
+    expect(offenders).toEqual([]);
+  });
 });

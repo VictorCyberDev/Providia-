@@ -103,7 +103,7 @@ export function VaultDocDetail({ id }: { id: string }) {
         </div>
 
         <Cue tone="accent" icon={<Lock aria-hidden />}>
-          Encrypted. Only you can see this. Delete anytime.
+          Private to your account. Delete anytime.
         </Cue>
         {meta?.sensitive && (
           <Cue tone="warning" icon={<AlertTriangle aria-hidden />}>

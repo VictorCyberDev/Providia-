@@ -20,7 +20,7 @@ export function TrustStrip() {
     { icon: ShieldCheck, label: "Every listing sourced and dated" },
     { icon: Users, label: "Every article says how AI was used" },
     { icon: Ban, label: "Never asks for fees" },
-    { icon: Lock, label: "Encrypted document vault" },
+    { icon: Lock, label: "Private document vault" },
   ];
   return (
     <ul aria-label="How we earn your trust" className="mx-auto grid max-w-[1440px] grid-cols-1 gap-3 px-5 pb-12 pt-4 text-[15px] font-[560] text-ink-2 sm:grid-cols-2 lg:flex lg:justify-center lg:gap-10 lg:px-[120px] lg:pb-[70px] lg:pt-5">

@@ -50,7 +50,7 @@ export const POLICIES: Policy[] = [
     version: "1.1",
     updated: "2026-10-08",
     summary: [
-      { icon: "lock", title: "Your documents are private", body: "Only you see them. They’re encrypted and never shared unless you choose to." },
+      { icon: "lock", title: "Your documents are private", body: "Stored in a private area that only your account can read, and never shared unless you choose to." },
       { icon: "ban", title: "We don’t sell your data", body: "Ever. Ads appear only on public articles, never inside your account." },
       { icon: "sparkles", title: "AI reads only what you pick", body: "And your data isn’t used to train AI models." },
       { icon: "trash", title: "Delete anytime", body: "One document or your whole account, with a 30-day grace period." },
@@ -92,7 +92,7 @@ export const POLICIES: Policy[] = [
         id: "documents",
         title: "Documents & results",
         structure: P(
-          "We ask for your agreement before your first document upload or results entry. Documents are stored encrypted in your private Vault and are visible only to you. They are used only when you attach them to an application or pick them for an AI draft.",
+          "We ask for your agreement before your first document upload or results entry. Documents are stored in your private Vault, which only your account can read, and our storage provider encrypts them at rest. They are used only when you attach them to an application or pick them for an AI draft.",
           `Documents are stored with our database provider in the ${PROVIDERS.database.where}. We keep them until you delete them. If you delete your account, they are erased 30 days later.`,
         ),
       },
@@ -393,7 +393,7 @@ export const POLICIES: Policy[] = [
     ],
     sections: [
       { id: "encryption", title: "Encryption", structure: "All traffic uses HTTPS with HSTS. Data and documents are encrypted at rest by our database and storage provider." },
-      { id: "vault", title: "Vault design", structure: "Each person’s documents are stored privately and access rules stop anyone else’s account from reading them. Files are shown through short-lived links. Deleting a document gives you a few seconds to undo, then it’s permanently removed." },
+      { id: "vault", title: "Vault design", structure: "Each person’s documents are stored privately and access rules stop anyone else’s account from reading them. Files are opened by your signed-in account and storage rules block other accounts. Deleting a document gives you a few seconds to undo, then it’s permanently removed." },
       { id: "account", title: "Account security", structure: "Passwords are stored only as a secure hash. Sign-in codes are sent by email only, never by SMS or WhatsApp. You can see and sign out your devices, and we alert you to new sign-ins." },
       { id: "disclosure", title: "Responsible disclosure", structure: `Found a security issue? ${contactLine("security").replace(/^./, (c) => c.toUpperCase())} with details and steps to reproduce. Please don’t access other people’s data or disrupt the service. We’ll acknowledge within 3 working days and won’t take legal action over good-faith research.` },
       { id: "incidents", title: "Incidents", structure: "If a breach puts your data at risk, we’ll notify the Nigeria Data Protection Commission within 72 hours and tell affected users without undue delay, including what happened and what to do." },
