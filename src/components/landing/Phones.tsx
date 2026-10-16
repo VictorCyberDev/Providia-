@@ -198,10 +198,10 @@ export function TodayScreen() {
   const rows = [
     { icon: <Clock strokeWidth={1.8} />, tone: "text-warning", title: "Master’s Award closes in 6 days", sub: "Next: ask for a letter" },
     { icon: <Bell strokeWidth={1.8} />, tone: "text-accent-soft-ink", title: "2 new scholarships for you", sub: "STEM Undergraduate Bursary…" },
-    { icon: <FileText strokeWidth={1.8} />, tone: "text-accent-soft-ink", title: "Routine ran", sub: "Opened your draft at 7 pm" },
+    { icon: <FileText strokeWidth={1.8} />, tone: "text-accent-soft-ink", title: "Deadline reminder email", sub: "7 days before, if you switched it on" },
   ];
   return (
-    <Phone label="Today: a deadline reminder, two new scholarships, and a routine that opened your draft at 7 pm.">
+    <Phone label="Today: a deadline reminder, two new scholarships, and a reminder email 7 days before a deadline.">
       <span className="text-[22px] font-[720] tracking-[-0.03em]">Today</span>
       <div className="flex flex-col divide-y divide-line rounded-lg bg-surface shadow-1">
       {rows.map((r) => (
@@ -215,7 +215,7 @@ export function TodayScreen() {
       ))}
       </div>
       <div className="mt-1 flex items-center gap-2 px-1 text-[12px] font-medium text-ink-3">
-        <Lock strokeWidth={1.8} className="size-3.5" /> Quiet hours 10 pm – 7 am · Never SMS
+        <Lock strokeWidth={1.8} className="size-3.5" /> Reminders in the app and by email · Never SMS
       </div>
     </Phone>
   );

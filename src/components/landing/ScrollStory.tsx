@@ -53,7 +53,7 @@ const SCENES: Scene[] = [
     id: "remind",
     kicker: "04 · GET REMINDED",
     title: "Deadlines, handled quietly.",
-    body: "Routines like “7 days before, remind me and open the draft”. In-app and push, with quiet hours. Never SMS.",
+    body: "Choose which deadlines you want to hear about, such as 7 days before. Reminders appear in the app, and by email when you switch deadline emails on. Never SMS.",
     phone: <TodayScreen />,
     phoneFirst: true,
   },
