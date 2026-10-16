@@ -6,7 +6,6 @@ Out-of-scope findings from R0. Each entry is: what, where, why. None of these we
 
 - **Terms and Refund Policy describe behaviour the code does not have.** `src/components/web/legal-content.ts` (Terms "It renews automatically each month until you cancel"; Refunds "If a renewal fails, we'll try again... 3-day grace period"). Checkout is a one-off prepaid payment of 1, 3 or 12 months (`src/lib/paystack.ts`, `src/app/app/plan/checkout/page.tsx` says "Plus doesn't renew automatically", and the receipt email says the same). There is no subscription, renewal or grace-period code. /pricing states only what the code does. The legal text needs an owner or lawyer decision.
 - **In-app plan screens use renewal wording.** `src/app/app/plan/page.tsx` shows "Renews {date}" and "Plus will renew as normal"; `src/app/app/plan/cancel/page.tsx` records the cancellation in client state only. Same cause as above.
-- **Test keys no longer open checkout.** R0-8a makes `PAYSTACK_ON()` require `sk_live_`. Local development cannot exercise checkout with a `sk_test_` key. If that is needed, add an explicit non-production flag rather than loosening the gate.
 - **Trial length is hard-coded in several places** (SQL migration 0017, Terms, trial toast text). Only /pricing reads `PLUS.trialDays`.
 - **Plus feature lists exist twice** (`src/components/web/PricingView.tsx` and `src/components/plan/pricing.ts`) and their claims ("Unlimited...", "No ads") were not checked against code.
 

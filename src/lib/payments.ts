@@ -1,15 +1,31 @@
 /**
- * Whether Providia can take a real payment right now. Server-side only: it reads PAYSTACK_SECRET_KEY, answers a
- * boolean and never returns, logs or serialises the key.
+ * Server-side payment gates. They read PAYSTACK_SECRET_KEY, answer booleans and never return, log or serialise the key.
  *
- * True only when the key is present and is a LIVE Paystack secret key ("sk_live_"). A test key ("sk_test_") does not
- * count, so a deployment cannot show the purchase path, or let /api/pay/start create a checkout, in test mode.
+ * paymentsLive(): PUBLIC copy. True only when the key is present and is a LIVE Paystack secret key ("sk_live_"). A test
+ * key never counts, so a page cannot offer a purchase path in test mode. The /pricing page uses this and nothing else.
  *
- * This is the single gate: the checkout routes (PAYSTACK_ON in src/lib/paystack.ts) and the /pricing page both call it,
- * so what the page says cannot diverge from what checkout does. On Vercel an environment variable is fixed per
- * deployment, so changing the key needs a redeploy before this (and the prerendered /pricing page) changes.
+ * checkoutOpen(): the checkout API routes (PAYSTACK_ON in src/lib/paystack.ts). Production needs a live key, exactly as
+ * paymentsLive(). Outside production (local development, Vercel preview) a test key ("sk_test_") also opens checkout, so
+ * checkout can be tried without a live key. A test key can never open checkout in production.
+ *
+ * On Vercel an environment variable is fixed per deployment, so changing the key needs a redeploy before either answer
+ * (or the prerendered /pricing page) changes.
  */
+const key = () => process.env.PAYSTACK_SECRET_KEY;
+
+/** Production means Vercel production when VERCEL_ENV is set (preview and development are not production), otherwise NODE_ENV. */
+export function isProductionEnv(): boolean {
+  const vercel = process.env.VERCEL_ENV;
+  return vercel ? vercel === "production" : process.env.NODE_ENV === "production";
+}
+
 export function paymentsLive(): boolean {
-  const key = process.env.PAYSTACK_SECRET_KEY;
-  return typeof key === "string" && key.startsWith("sk_live_");
+  const k = key();
+  return typeof k === "string" && k.startsWith("sk_live_");
+}
+
+export function checkoutOpen(): boolean {
+  if (paymentsLive()) return true;
+  const k = key();
+  return !isProductionEnv() && typeof k === "string" && k.startsWith("sk_test_");
 }
