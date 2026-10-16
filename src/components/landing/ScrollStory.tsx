@@ -28,7 +28,7 @@ const SCENES: Scene[] = [
   {
     id: "find",
     kicker: "01 · FIND",
-    title: "Hundreds of pages read daily. Local first.",
+    title: "Official pages, checked and dated. Local first.",
     body: "We scan official scholarship pages, check them, and sort them into what’s near you, across Africa, and worldwide.",
     phone: <ExploreScreen />,
     phoneFirst: false,
