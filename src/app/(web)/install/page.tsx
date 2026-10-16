@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 const PERKS = [
   { icon: Zap, title: "Opens like an app", body: "Full screen from your home screen, no browser bar." },
   { icon: WifiOff, title: "Works with poor network", body: "Saved scholarships and drafts open offline." },
-  { icon: BellRing, title: "Never miss a deadline", body: "Your saved deadlines and checklist, one tap away." },
+  { icon: BellRing, title: "Reminders before saved deadlines", body: "Your saved deadlines and checklist open from your home screen. Reminders arrive by email and inside the app when you switch them on. Lock-screen alerts are not available yet." },
   { icon: ShieldCheck, title: "Tiny and safe", body: "No app store download, under 1 MB, no extra permissions." },
 ];
 
