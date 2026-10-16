@@ -39,6 +39,7 @@ const P = (...paras: string[]) => paras.join("\n\n");
 
 const WE = `${COMPANY.legalName}${COMPANY.address ? `, ${COMPANY.address}` : `, ${COMPANY.country}`}`;
 const PRICE = `${PLUS.label} a ${PLUS.period}`;
+const PLUS_MONTHS = `${PLUS.monthOptions.slice(0, -1).join(", ")} or ${PLUS.monthOptions[PLUS.monthOptions.length - 1]} months`;
 
 export const POLICIES: Policy[] = [
   {
@@ -208,8 +209,8 @@ export const POLICIES: Policy[] = [
     title: "Terms of Service",
     nav: "Terms of Service",
     description: "The agreement between you and Providia.",
-    version: "1.1",
-    updated: "2026-10-08",
+    version: "1.2",
+    updated: "2026-10-16",
     summary: [
       { icon: "ban", title: "We never charge to apply", body: "Providia never asks for application fees or bank details for a scholarship." },
       { icon: "alert", title: "No guaranteed awards", body: "Scholarship providers decide. We help you find and prepare." },
@@ -250,9 +251,9 @@ export const POLICIES: Policy[] = [
         id: "plans",
         title: "Plans and payments",
         structure: P(
-          `Providia is free to use. Providia Plus costs ${PRICE} in Nigeria, billed in naira through ${PROVIDERS.payments.who}. It renews automatically each month until you cancel. Prices include VAT where it applies.`,
-          "You can cancel at any time in Me › Plan. You keep Plus until the end of the period you’ve paid for. Refunds follow our Refund & Cancellation Policy.",
-          "Free trial: you can try Plus free for 7 days, once per account and once per network (internet connection) in any 12 months. Creating extra accounts to get more trials isn’t allowed.",
+          `Providia is free to use. Providia Plus costs ${PRICE} in Nigeria, billed in naira through ${PROVIDERS.payments.who}. You pay in advance for ${PLUS_MONTHS} at a time. Plus does not renew automatically: when the period you paid for ends, your account returns to the free plan unless you pay again. Prices include VAT where it applies.`,
+          "Because Plus does not renew automatically, there is nothing to cancel and you are not charged again unless you choose to pay again. You keep Plus until the end of the period you’ve paid for. Refunds follow our Refund & Cancellation Policy.",
+          "Free trial: you can try Plus free for 7 days, and no card is needed to start it. Each account can have one trial, and each network (internet connection) can start one trial in any 12 months. Creating extra accounts to get more trials isn’t allowed.",
         ),
       },
       {
@@ -288,7 +289,7 @@ export const POLICIES: Policy[] = [
         structure: `These terms are governed by the laws of the Federal Republic of Nigeria. If there’s a problem, contact us first (${contactLine("legal")}) and we’ll try to resolve it. If we can’t, the courts of Nigeria have jurisdiction, without removing any right you have to bring a claim where you live.`,
       },
     ],
-    versions: [{ v: "1.1", date: "2026-10-08", summary: "Referral reward is now 3 months", changes: [{ kind: "changed", text: "Reaching the referral goal now gives 3 months of Plus (was 12)." }, { kind: "added", text: "The free 7-day trial is once per account and once per network in any 12 months." }] }, FIRST()],
+    versions: [{ v: "1.2", date: "2026-10-16", summary: "Plus is prepaid and does not renew automatically", changes: [{ kind: "changed", text: "Plus is paid in advance for 1, 3 or 12 months and does not renew automatically (the Terms said it renewed monthly)." }, { kind: "changed", text: "Removed the instruction to cancel in Me › Plan: there is nothing to cancel." }, { kind: "changed", text: "The free trial wording now says no card is needed and that each account has one trial." }] }, { v: "1.1", date: "2026-10-08", summary: "Referral reward is now 3 months", changes: [{ kind: "changed", text: "Reaching the referral goal now gives 3 months of Plus (was 12)." }, { kind: "added", text: "The free 7-day trial is once per account and once per network in any 12 months." }] }, FIRST()],
   },
   {
     slug: "disclaimer",
@@ -403,23 +404,23 @@ export const POLICIES: Policy[] = [
     slug: "refunds",
     title: "Refund & Cancellation Policy",
     nav: "Refund & Cancellation",
-    description: "How to cancel Providia Plus and when you can get a refund.",
-    version: "1.1",
-    updated: "2026-10-08",
+    description: "How Providia Plus ends and when you can get a refund.",
+    version: "1.2",
+    updated: "2026-10-16",
     summary: [
-      { icon: "refresh", title: "Cancel anytime", body: "In Me › Plan. The reason is optional." },
+      { icon: "refresh", title: "No automatic renewal", body: "You pay in advance. Nothing renews unless you pay again." },
       { icon: "file", title: "You keep Plus until the end", body: "Of the period you paid for. Nothing is deleted." },
       { icon: "scale", title: "7-day refund on your first payment", body: "If Plus isn’t for you." },
       { icon: "ban", title: "Never a fee to apply", body: "Scholarship applications are always free here." },
     ],
     sections: [
-      { id: "cancel", title: "Cancelling", structure: "Cancel anytime in Me › Plan. Plus stays active until the end of the month you’ve paid for, then your account moves to the free plan. Your documents, drafts and applications aren’t deleted." },
-      { id: "refunds", title: "Refunds", structure: P(`If you’re not happy with your first Plus payment, ask for a refund within 7 days (${contactLine("billing")}) and we’ll refund it in full.`, "After that, payments aren’t refunded except where we charged you by mistake, the service didn’t work as described, or the law requires it. Refunds go back to the original payment method and usually arrive within 5–10 working days, depending on your bank."), },
-      { id: "failed", title: "Failed payments", structure: "If a renewal fails, we’ll try again over the next few days and tell you in the app and by email. You keep Plus for a 3-day grace period while you update your payment method." },
-      { id: "changes", title: "Price changes", structure: "We’ll tell you at least 30 days before a price change affects your subscription. You can cancel before it takes effect." },
+      { id: "cancel", title: "Ending Plus", structure: "Plus does not renew automatically, so you don’t need to cancel to avoid another charge. Plus stays active until the end of the period you’ve paid for, then your account moves to the free plan. Your documents, drafts and applications aren’t deleted." },
+      { id: "refunds", title: "Refunds", structure: P(`If you’re not happy with your first Plus payment, ask for a refund within 7 days (${contactLine("billing")}) and we’ll refund it in full through Paystack. The Plus time from that payment ends when the refund is processed.`, "After that, payments aren’t refunded except where we charged you by mistake, the service didn’t work as described, or the law requires it. Refunds go back to the original payment method and usually arrive within 5–10 working days, depending on your bank."), },
+      { id: "failed", title: "Failed payments", structure: "Plus does not renew, so there are no renewal payments to fail and there is no grace period. If a payment doesn’t go through, Plus isn’t switched on. You can try again from the Plan page. Plus only starts after Paystack confirms your payment." },
+      { id: "changes", title: "Price changes", structure: "A price change doesn’t affect a period you’ve already paid for. The price is always shown before you pay." },
       { id: "referral", title: "Plus earned through referrals", structure: `Plus earned through the referral programme is free, lasts ${PLUS.referralRewardMonths} months and has no cash value, so there’s nothing to refund. If you’re already paying, the free months are added after your paid period.` },
     ],
-    versions: [{ v: "1.1", date: "2026-10-08", summary: "Referral reward is now 3 months", changes: [{ kind: "changed", text: "Plus earned through referrals now lasts 3 months (was 12)." }] }, FIRST()],
+    versions: [{ v: "1.2", date: "2026-10-16", summary: "Plus is prepaid; no renewal or grace period", changes: [{ kind: "changed", text: "Plus does not renew automatically, so there is nothing to cancel. Removed the cancel in Me › Plan instruction." }, { kind: "removed", text: "Removed the failed renewal retries and the 3-day grace period: Plus does not renew." }, { kind: "changed", text: "Price changes: removed the 30-day notice for subscriptions. A change never affects a period already paid for." }, { kind: "changed", text: "Refunds are made through Paystack and the Plus time from that payment ends when the refund is processed." }] }, { v: "1.1", date: "2026-10-08", summary: "Referral reward is now 3 months", changes: [{ kind: "changed", text: "Plus earned through referrals now lasts 3 months (was 12)." }] }, FIRST()],
   },
   {
     slug: "acceptable-use",

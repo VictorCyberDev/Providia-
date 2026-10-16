@@ -53,7 +53,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
   {
     id: "plus",
     q: "What’s in Providia Plus?",
-    a: "Unlimited AI drafts and refinements, the recommendation letter builder, unlimited Vault and priority deadline Routines. Finding scholarships, articles and Scam Shield stay free. Cancel anytime in two taps.",
+    a: "Unlimited AI drafts and refinements, the recommendation letter builder, unlimited Vault and priority deadline Routines. Finding scholarships, articles and Scam Shield stay free. Plus is paid in advance and does not renew automatically.",
     link: { href: "/app/plan", label: "See plans" },
   },
   {
