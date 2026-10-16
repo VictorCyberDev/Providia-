@@ -76,4 +76,16 @@ test.describe("R0 trust glossary", () => {
     }
     expect(offenders).toEqual([]);
   });
+  test("no page or component promises \"unlimited\": every AI feature shares a daily allowance", () => {
+    const offenders: string[] = [];
+    for (const file of walk(join(ROOT, "components")).concat(walk(join(ROOT, "app")), walk(join(ROOT, "services")), walk(join(ROOT, "content")))) {
+      readFileSync(file, "utf8")
+        .split("\n")
+        .forEach((line, i) => {
+          if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
+          if (/unlimited/i.test(line)) offenders.push(`${file.replace(ROOT, "src")}:${i + 1}: ${line.trim().slice(0, 100)}`);
+        });
+    }
+    expect(offenders).toEqual([]);
+  });
 });

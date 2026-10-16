@@ -7,6 +7,7 @@ import { buildMessages, isAiTask } from "@/lib/ai/prompts";
  * Nothing sent here is stored by Providia.
  */
 const MODEL = "openai/gpt-oss-120b";
+// Asked for 40, but ai_take() clamps the cap to 20 a day (supabase/migrations/0003_ai_usage.sql: least(..., 20)).
 const AI_DAILY_LIMIT = 40;
 const json = (status: number, body: unknown) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
   const t = take as { ok: boolean; reason?: string; used?: number; limit?: number };
   if (!t.ok) return json(t.reason === "limit" ? 429 : 401, { reason: t.reason, limit: t.limit });
 
-  // Plans are checked here, on the server: Free gets 5 letters and 3 statement drafts a month; Plus is unlimited.
+  // Plans are checked here, on the server: Free gets 5 letters and 3 statement drafts a month; Plus has no monthly limit (the daily allowance below still applies).
   if (body.task === "letter") {
     const { data: d } = await sb.rpc("ai_take_letter", { p_letter_id: body.ctx.letterId ?? "", p_free_limit: 5 });
     if (!(d as { ok?: boolean } | null)?.ok) return json(402, { reason: "free-letters" });
