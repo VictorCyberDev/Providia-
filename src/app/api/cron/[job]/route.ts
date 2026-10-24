@@ -1,4 +1,5 @@
 import { discover, expire, processQueue, publish } from "@/lib/collector/pipeline";
+import { recheckBatch } from "@/lib/collector/observe";
 import { purgeDeletedAccounts } from "@/lib/accounts";
 import { sendReminderEmails } from "@/lib/reminders";
 import { purgeOldAnalytics } from "@/lib/analytics-server";
@@ -9,12 +10,14 @@ import { purgeOldAnalytics } from "@/lib/analytics-server";
  *   process:  confirm queued posts on their official pages and save listings (about 6-10 per call)
  *   daily:    retire closed listings, rebuild the site if anything changed, delete accounts past their grace period,
  *             send deadline reminder emails (and the weekly digest on Mondays)
+ *   recheck:  fetch the official pages of the most urgent live listings, record each as an M3 source snapshot, and advance
+ *             a listing's last-verified date only when its deadline is still on the page
  *   emails:   reminder emails only; ?digest=1 sends the digest too (for testing)
  */
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
-const JOBS = ["discover", "process", "daily", "publish", "emails"] as const;
+const JOBS = ["discover", "process", "daily", "publish", "emails", "recheck"] as const;
 type Job = (typeof JOBS)[number];
 
 async function run(request: Request, { params }: { params: Promise<{ job: string }> }) {
@@ -45,6 +48,9 @@ async function run(request: Request, { params }: { params: Promise<{ job: string
       break;
     case "publish":
       result = { publish: await publish(true) };
+      break;
+    case "recheck":
+      result = await recheckBatch(8, 240_000);
       break;
   }
   return Response.json({ job, ms: Date.now() - t, result }, { headers: { "Cache-Control": "no-store" } });
