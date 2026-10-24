@@ -24,6 +24,23 @@ export function normalizeSourceUrl(raw: string): string {
   return u.toString();
 }
 
+/**
+ * Source URLs originate from scraped pages, so they are untrusted. Only https URLs on a named public host are fetched:
+ * no IP literals, localhost, single-label or internal-looking names, no credentials, no non-default ports.
+ */
+export function isSafePublicUrl(raw: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== "https:" || u.username || u.password || (u.port && u.port !== "443")) return false;
+  const h = u.hostname.toLowerCase();
+  if (!h.includes(".") || h.startsWith("[") || /^[\d.]+$/.test(h) || /(^|\.)(localhost|local|internal|intranet|lan|home|corp)$/.test(h)) return false;
+  return true;
+}
+
 export const contentHash = (text: string) => createHash("sha256").update(text.replace(/\s+/g, " ").trim().toLowerCase()).digest("hex");
 
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
@@ -92,6 +109,7 @@ export async function recheckBatch(max = 8, budgetMs = 120_000): Promise<{ check
     if (Date.now() - started > budgetMs) break;
     let normalized: string;
     try {
+      if (!isSafePublicUrl(c.officialUrl)) throw new Error("unsafe source url");
       normalized = normalizeSourceUrl(c.officialUrl);
     } catch {
       out.failed++;

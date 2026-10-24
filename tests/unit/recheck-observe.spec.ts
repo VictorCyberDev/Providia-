@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { contentHash, deadlineAppearsInText, normalizeSourceUrl, recheckOrder } from "../../src/lib/collector/observe";
+import { contentHash, deadlineAppearsInText, isSafePublicUrl, normalizeSourceUrl, recheckOrder } from "../../src/lib/collector/observe";
 
 test.describe("deadline appears on the official page", () => {
   const yes = (t: string, iso = "2026-10-15") => expect(deadlineAppearsInText(t, iso), t).toBe(true);
@@ -42,5 +42,13 @@ test.describe("source observation helpers", () => {
       "2026-10-24",
     ).map((x) => x.slug);
     expect(order).toEqual(["soon-5", "soon-20", "far-never", "far-old", "far-new"]);
+  });
+});
+
+test.describe("source URLs are untrusted", () => {
+  test("only https URLs on public named hosts are fetched", () => {
+    expect(isSafePublicUrl("https://www.chevening.org/apply")).toBe(true);
+    for (const bad of ["http://example.org", "https://127.0.0.1/x", "https://169.254.169.254/latest", "https://localhost/x", "https://intranet/x", "https://printer.local/x", "https://user:pw@example.org/", "https://example.org:8443/", "https://[::1]/", "ftp://example.org", "not a url", "https://2130706433/"])
+      expect(isSafePublicUrl(bad), bad).toBe(false);
   });
 });
