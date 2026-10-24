@@ -34,7 +34,7 @@ export function LetterUpsell({ back, helperInput, hasDraft, limitReached = false
           </h2>
           <p className="mt-2 text-[15px] leading-[21px] text-ink-3">
             {limitReached
-              ? "Your free letters come back on the 1st of next month. Plus gives you unlimited letters on your university’s official letterhead."
+              ? "Your free letters come back on the 1st of next month. Plus has no monthly limit on letters, and they can use your university’s official letterhead."
               : "Build a draft your referee can edit and sign, with version history and a private share link."}
           </p>
           {hasDraft && <p className="mt-2 text-[14px] leading-5 text-ink-2">Your saved draft is kept. It opens again on Plus.</p>}

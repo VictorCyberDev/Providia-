@@ -1,6 +1,7 @@
-import { countryName, type Opportunity } from "@/data";
+import { countryName, type CardOpportunity as Opportunity } from "@/data";
 import { CREDIT, MATCH_CONFIDENCE, MATCH_WEIGHTS, MIN_COVERAGE, type MatchFactorKey } from "./config";
 import { assessEligibility } from "./eligibility";
+import { FIT_LABEL, NOT_ELIGIBLE_SHORT } from "@/lib/trust-glossary";
 import type { EligibilityRule, FactorValue, FitBand, FitResult, MatchConfidence, MatchFactor, MatchV2, Source } from "./types";
 import type { IntelProfile } from "./profile";
 
@@ -109,26 +110,8 @@ export function matchRank(m: Pick<MatchV2, "score" | "eligibility">): number {
   return m.score ?? -1;
 }
 
-/** Legacy compatibility label. New M7 UI should use fitLabel(). */
-export function matchLabel(m: Pick<MatchV2, "score" | "eligibility">): string {
-  if (m.eligibility.state === "not-eligible") return "Not eligible";
-  if (m.score === null) return "Can’t tell yet";
-  return `${m.score}% match`;
-}
-
 /** Qualitative preference alignment, deliberately not a probability. */
 export function fitLabel(m: Pick<MatchV2, "fit" | "eligibility">): string {
-  if (m.eligibility.state === "not-eligible") return "Not eligible";
-  switch (m.fit.band) {
-    case "strong":
-      return "Strong fit";
-    case "good":
-      return "Good fit";
-    case "mixed":
-      return "Mixed fit";
-    case "limited":
-      return "Limited fit";
-    default:
-      return "Fit needs more info";
-  }
+  if (m.eligibility.state === "not-eligible") return NOT_ELIGIBLE_SHORT;
+  return FIT_LABEL[m.fit.band];
 }

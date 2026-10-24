@@ -2,13 +2,14 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { motion } from "framer-motion";
-import { ArrowRight, Ban, Lock, ShieldCheck, ShieldQuestion, TriangleAlert, Users } from "lucide-react";
+import { ArrowRight, Ban, CalendarCheck, CalendarClock, Lock, ShieldCheck, TriangleAlert, Users } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { OpportunityCard } from "@/components/opportunity/OpportunityCard";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { BROWSE_COUNTRIES, countrySlug } from "@/components/web/countries";
 import { useViewerCountry } from "@/components/web/useViewerCountry";
 import { countryName, getOpportunities } from "@/data";
+import { TRUST_TERMS } from "@/lib/trust-glossary";
 import { cn } from "@/lib/cn";
 import { stagger, useVariants } from "@/lib/motion";
 import { useHydrated, useStore, type State } from "@/lib/store";
@@ -17,9 +18,9 @@ import { useHydrated, useStore, type State } from "@/lib/store";
 export function TrustStrip() {
   const items = [
     { icon: ShieldCheck, label: "Every listing sourced and dated" },
-    { icon: Users, label: "Articles reviewed by a named editor" },
+    { icon: Users, label: "Every article says how AI was used" },
     { icon: Ban, label: "Never asks for fees" },
-    { icon: Lock, label: "Encrypted document vault" },
+    { icon: Lock, label: "Private document vault" },
   ];
   return (
     <ul aria-label="How we earn your trust" className="mx-auto grid max-w-[1440px] grid-cols-1 gap-3 px-5 pb-12 pt-4 text-[15px] font-[560] text-ink-2 sm:grid-cols-2 lg:flex lg:justify-center lg:gap-10 lg:px-[120px] lg:pb-[70px] lg:pt-5">
@@ -35,7 +36,7 @@ export function TrustStrip() {
 
 const selUser = (s: State) => s.user;
 
-/** A few real (sample) listings open right now — verified, local-first, soonest deadline. */
+/** Listings open right now that were checked in the last 21 days, local-first, soonest deadline. */
 export function OpenNow() {
   const { country } = useViewerCountry();
   const hydrated = useHydrated();
@@ -76,13 +77,13 @@ export function OpenNow() {
 /** "How Providia keeps you safe from scams" — calm, green rule; red only for Warning. */
 export function SafetySection() {
   const levels = [
-    { icon: ShieldCheck, label: "Verified by Providia", tone: "bg-accent-soft text-accent-soft-ink", body: "We checked the official source and the date." },
-    { icon: ShieldQuestion, label: "Unverified", tone: "bg-surface-3 text-ink-2", body: "We couldn’t confirm it yet. Check the official page yourself." },
+    { icon: CalendarCheck, label: TRUST_TERMS.checkedRecently.label, tone: "bg-accent-soft text-accent-soft-ink", body: TRUST_TERMS.checkedRecently.meaning },
+    { icon: CalendarClock, label: TRUST_TERMS.checkedStale.label, tone: "bg-surface-3 text-ink-2", body: TRUST_TERMS.checkedStale.meaning },
     {
       icon: TriangleAlert,
-      label: "Warning",
+      label: TRUST_TERMS.warning.label,
       tone: "bg-danger-soft text-danger-ink",
-      body: "Asks for fees or bank details, guarantees a win, or can’t be found anywhere reputable. A person reviews every one.",
+      body: TRUST_TERMS.warning.meaning,
     },
   ];
   return (

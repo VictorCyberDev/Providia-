@@ -11,6 +11,7 @@ import { FillBar } from "@/components/ui/FillBar";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { DeadlineText } from "@/components/opportunity/DeadlineChip";
 import { countryName, DEMO_TODAY, regionFor } from "@/data";
+import { recencyOf } from "@/lib/recency";
 import { formatDate } from "@/lib/format";
 import { haptic } from "@/lib/haptics";
 import { useCalmMotion } from "@/lib/motion";
@@ -171,7 +172,7 @@ export function HomeView() {
                   {picks.map((m, i) => <PickRow key={m.o.id} m={m} viewer={profile.country} index={i} />)}
                 </ul>
               ) : (
-                <p className="rounded-xl bg-surface p-5 text-[15px] leading-[21px] text-ink-3 shadow-1">Nothing open matches your profile today. New scholarships are added every day.</p>
+                <p className="rounded-xl bg-surface p-5 text-[15px] leading-[21px] text-ink-3 shadow-1">Nothing open matches your profile today. New scholarships are added as we find and confirm them.</p>
               )}
             </section>
           )}
@@ -223,7 +224,7 @@ function PickRow({ m, viewer, index }: { m: Scored; viewer: string; index: numbe
           <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-ink-3">
             <DeadlineText deadline={o.deadline} />
             <span>{place}</span>
-            {o.trust === "verified" && <span className="text-accent-soft-ink">Verified</span>}
+            {o.trust !== "warning" && <span className={recencyOf(o.lastVerified, DEMO_TODAY).state === "recent" ? "text-accent-soft-ink" : undefined}>{recencyOf(o.lastVerified, DEMO_TODAY).label}</span>}
           </span>
         </span>
         <span className={`shrink-0 text-right text-[13px] font-[650] ${m.priority.band === "focus-first" ? "text-accent-soft-ink" : "text-ink-3"}`} aria-label={`Priority: ${priority}`}>

@@ -61,7 +61,7 @@ export function WarningListing({ o, mode }: { o: Opportunity; mode: "public" | "
             Warning: likely scam
           </span>
           <span className="text-[15px] leading-[21px] text-ink">
-            We found {n} red {n === 1 ? "flag" : "flags"}. A person on our team is reviewing it. Don’t pay or share bank details.
+            We found {n} red {n === 1 ? "flag" : "flags"}. Don’t pay or share bank details.
           </span>
         </div>
 

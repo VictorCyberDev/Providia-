@@ -36,9 +36,6 @@ export function RadarCard({ top }: { top: OpportunityIntel }) {
         </div>
         <div className={cell}>
           <dt className={k}>FIT</dt>
-          <span aria-hidden className="hidden" data-testid="radar-match">
-            {match.score === null ? "Can’t tell" : `${match.score}%`}
-          </span>
           <dd className={cn(v, match.fit.band !== "unknown" && "text-accent-soft-ink")} data-testid="radar-fit">
             {fitLabel(match)}
           </dd>

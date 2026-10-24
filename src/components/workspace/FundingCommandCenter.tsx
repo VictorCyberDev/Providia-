@@ -19,6 +19,7 @@ import {
 } from "@/lib/intel";
 import { useHydrated, useStore, type Application, type State } from "@/lib/store";
 import { useOnline } from "@/lib/useOnline";
+import { ELIGIBILITY_LABEL } from "@/lib/trust-glossary";
 import { daysLeftOf, daysText } from "./model";
 
 const selApps = (s: State) => s.applications;
@@ -29,12 +30,7 @@ const selProfile = (s: State) => s.profile;
 const selCv = (s: State) => s.cv;
 const selPersonalise = (s: State) => s.consents.personalise.on;
 
-const ELIGIBILITY_TEXT = {
-  eligible: "Eligible on confirmed checks",
-  "not-eligible": "Not eligible on confirmed checks",
-  "cannot-tell": "Need more information",
-  likely: "Needs review",
-} as const;
+const ELIGIBILITY_TEXT = ELIGIBILITY_LABEL;
 
 interface Row {
   o: Opportunity;

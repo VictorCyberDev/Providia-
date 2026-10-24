@@ -31,6 +31,7 @@ const COLUMNS: Array<{ title: string; links: Array<{ label: string; href: string
       { label: "About", href: "/about" },
       { label: "Contact", href: "/contact" },
       { label: "Editorial Policy", href: "/editorial" },
+      { label: "Methodology", href: "/methodology" },
       { label: "Advertise with us", href: "/advertise" },
     ],
   },

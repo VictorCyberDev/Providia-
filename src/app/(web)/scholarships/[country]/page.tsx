@@ -3,9 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ClipboardList } from "lucide-react";
 import { HubList } from "@/components/web/HubList";
-import { codeFromSlug, countryInName, countrySlug, demonym, hubCountries, hubIndexable, hubListings } from "@/components/web/countries";
+import { codeFromSlug, countryInName, countrySlug, demonym, hubCountries, hubIndexable, hubListingsFor, isHostedOnlyHub } from "@/components/web/countries";
 import { countryName } from "@/data";
 import { USUALLY_NEED } from "@/data/matrix";
+import { JsonLd } from "@/components/web/JsonLd";
+import { collectionPageLd } from "@/lib/jsonld";
 
 export function generateStaticParams() {
   return hubCountries().map((c) => ({ country: countrySlug(c) }));
@@ -15,6 +17,14 @@ export async function generateMetadata({ params }: { params: Promise<{ country: 
   const { country } = await params;
   const code = codeFromSlug(country);
   if (!code) return { title: "Scholarships" };
+  if (isHostedOnlyHub(code)) {
+    return {
+      title: `Scholarships hosted in ${countryInName(code)}`,
+      description: `Open scholarships and funding hosted in ${countryInName(code)}, from universities and programmes based there, checked against official pages, plus what applicants usually need.`,
+      alternates: { canonical: `/scholarships/${country}` },
+      ...(hubIndexable(code) ? {} : { robots: { index: false, follow: true } }),
+    };
+  }
   return {
     title: `Scholarships in ${countryInName(code)} and for ${demonym(code)} Students`,
     description: `Open scholarships in ${countryInName(code)} and awards that accept ${demonym(code)} applicants, checked against official sources, plus what applicants usually need.`,
@@ -30,16 +40,28 @@ export default async function CountryHub({ params }: { params: Promise<{ country
   if (!code) notFound();
 
   // Warning listings are excluded from hubs entirely (no ads can sit next to them).
-  const { own, shared } = hubListings(code);
+  const hostedOnly = isHostedOnlyHub(code);
+  const { own, shared } = hubListingsFor(code);
   const listings = [
     ...own.sort((a, b) => Number(a.country !== code) - Number(b.country !== code) || a.deadline.localeCompare(b.deadline)),
     ...shared.sort((a, b) => a.deadline.localeCompare(b.deadline)).slice(0, 40),
   ];
   const need = USUALLY_NEED[code];
   const name = countryName(code);
+  const heading = hostedOnly ? `Scholarships hosted in ${countryInName(code)}` : `Scholarships in ${countryInName(code)}`;
 
   return (
     <div className="mx-auto max-w-[1200px] px-5 pb-16 pt-6 lg:px-10 lg:pt-12">
+      <JsonLd
+        data={collectionPageLd({
+          path: `/scholarships/${country}`,
+          name: heading,
+          description: hostedOnly
+            ? `Open scholarships and funding hosted in ${countryInName(code)}, from universities and programmes based there.`
+            : `Open scholarships in ${countryInName(code)} and awards that accept ${demonym(code)} applicants.`,
+          items: listings,
+        })}
+      />
       <nav aria-label="Breadcrumb" className="mb-3 text-[14px] text-ink-3">
         <Link href="/scholarships" className="hover:text-ink">
           Scholarships
@@ -47,17 +69,36 @@ export default async function CountryHub({ params }: { params: Promise<{ country
         / <span aria-current="page">{name}</span>
       </nav>
       <header className="mb-6 flex flex-col gap-2.5">
-        <h1 className="text-[34px] font-[740] leading-10 tracking-[-0.035em] lg:text-[48px] lg:leading-[52px]">Scholarships in {countryInName(code)}</h1>
+        <h1 className="text-[34px] font-[740] leading-10 tracking-[-0.035em] lg:text-[48px] lg:leading-[52px]">{heading}</h1>
         <p className="text-[15px] text-ink-3">
-          <span className="tabular">{listings.length}</span> open · updated today ·{" "}
+          <span className="tabular">{listings.length}</span> open {hostedOnly ? "now" : "· updated today"} ·{" "}
           <a href="#usually-need" className="font-medium text-accent-soft-ink underline underline-offset-[3px]">
             what {demonym(code)} applicants usually need
           </a>
         </p>
-        <p className="max-w-[680px] text-[17px] leading-[26px] text-ink-2">
-          Every listing below links to its official source and shows when we last checked it. Local awards come first; open ones from abroad that accept applicants from{" "}
-          {countryInName(code)} follow.
-        </p>
+        {hostedOnly ? (
+          <>
+            <p className="max-w-[680px] text-[17px] leading-[26px] text-ink-2">
+              This page lists only opportunities hosted in {countryInName(code)}: the university, programme or event is based there. Each listing links to its official source and shows when we last checked it. Who can apply differs by award, so read each listing’s eligibility.
+            </p>
+            <p className="max-w-[680px] text-[15px] leading-[23px] text-ink-3">
+              Looking for awards from other countries that you can apply to? Browse{" "}
+              <Link href="/scholarships" className="font-medium text-accent-soft-ink underline underline-offset-[3px]">
+                all scholarships
+              </Link>{" "}
+              or the{" "}
+              <Link href="/scholarships/for/fully-funded" className="font-medium text-accent-soft-ink underline underline-offset-[3px]">
+                fully funded
+              </Link>{" "}
+              list.
+            </p>
+          </>
+        ) : (
+          <p className="max-w-[680px] text-[17px] leading-[26px] text-ink-2">
+            Every listing below links to its official source and shows when we last checked it. Local awards come first; open ones from abroad that accept applicants from{" "}
+            {countryInName(code)} follow.
+          </p>
+        )}
       </header>
 
       <HubList ids={listings.map((o) => o.id)} countryLabel={countryInName(code)} />

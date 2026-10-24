@@ -100,10 +100,10 @@ export function InterviewPractice() {
           <Button block icon={<Sparkles />} loading={stage.kind === "loading"} onClick={() => void start()}>
             Start practice
           </Button>
-          <p className="px-1 text-center text-[13px] leading-5 text-ink-3">{plus ? "Plus: unlimited practice." : "Free plan: 1 practice session a month. Plus: unlimited."}</p>
+          <p className="px-1 text-center text-[13px] leading-5 text-ink-3">{plus ? "Plus: no monthly limit on practice." : "Free plan: 1 practice session a month. Plus: no monthly limit."}</p>
         </div>
       ) : stage.kind === "upsell" ? (
-        <CoachUpsell title="You’ve used this month’s free practice" body="Plus gives you unlimited interview practice for every scholarship, plus unlimited statement checks, CV polishing and letters." />
+        <CoachUpsell title="You’ve used this month’s free practice" body="Plus has no monthly limit on interview practice, statement checks, CV polishing and letters." />
       ) : stage.kind === "practice" ? (
         <PracticeTurn
           key={stage.i}

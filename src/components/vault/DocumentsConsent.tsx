@@ -16,7 +16,7 @@ export function DocumentsConsent({ type, onAgree, onCancel }: { type?: string | 
   const rows: Array<[string, string]> = [
     ["What", what],
     ["Why", "To check scholarship requirements and attach it when you apply"],
-    ["Where", `Encrypted in your Vault, stored in the ${PROVIDERS.database.where}`],
+    ["Where", `Private in your Vault, encrypted at rest by the storage provider, stored in the ${PROVIDERS.database.where}`],
     ["Who sees it", "Only you. Shared only when you attach it to an application"],
     ["How long", "Until you delete it, or 30 days after you close your account"],
     ["How to delete", "Open the document and tap Delete. It’s removed from all drafts immediately"],

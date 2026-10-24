@@ -26,7 +26,7 @@ export function Hero() {
       <div className="flex flex-col items-start gap-5 lg:gap-7">
         <span className="inline-flex h-8 items-center gap-[5px] whitespace-nowrap rounded-full bg-accent-soft px-3 text-[13px] font-semibold text-accent-soft-ink">
           <Sparkles aria-hidden strokeWidth={1.8} className="size-3.5" />
-          Free for students · built for Nigeria first
+          Free for students · built in Nigeria
         </span>
         <h1 className="text-[44px] font-[760] leading-[46px] tracking-[-0.05em] sm:text-[64px] sm:leading-[64px] lg:text-[84px] lg:leading-[84px] lg:tracking-[-0.055em]">
           Scholarships that fit you. Help to win them.

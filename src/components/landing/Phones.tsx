@@ -5,13 +5,14 @@
  * Titles come from the fictional sample data in src/data.
  */
 import type { ReactNode } from "react";
-import { Bell, Check, CircleAlert, Clock, FileText, Lock, ShieldCheck, Sparkles, TriangleAlert } from "lucide-react";
+import { Bell, CalendarCheck, Check, CircleAlert, Clock, FileText, Lock, Sparkles, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { FIT_LABEL } from "@/lib/trust-glossary";
 
 // Illustrations only: generic example listings (no real programme), so no invented numbers attach to a real provider.
 const DELTA_TITLE = "Engineering Master’s Award 2027";
 const DELTA_SHORT = "Engineering Master’s Award";
-const DELTA_SUMMARY = "Full tuition and a living stipend for engineering graduates from Nigeria. Two references and a personal statement.";
+const DELTA_SUMMARY = "Full tuition and a living stipend for engineering graduates. Two references and a personal statement.";
 const CREST_TITLE = "STEM Undergraduate Bursary";
 const CREST_SUMMARY = "A yearly bursary for 200–400 level science and engineering students, with a mentoring programme.";
 
@@ -43,42 +44,15 @@ function MiniBadge({ children, tone = "accent", icon }: { children: ReactNode; t
   return <span className={cn("inline-flex h-6 items-center gap-[5px] whitespace-nowrap rounded-full px-[9px] text-[12px] font-semibold [&_svg]:size-[11px]", t)}>{icon}{children}</span>;
 }
 
-function Ring({ value, size, stroke, label }: { value: number; size: number; stroke: number; label: string }) {
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  return (
-    <span className="relative inline-grid shrink-0 place-items-center" style={{ width: size, height: size }}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--pv-surface-2)" strokeWidth={stroke} />
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--pv-accent)" strokeWidth={stroke} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - value / 100)} />
-      </svg>
-      <span className="tabular absolute font-bold tracking-[-0.02em]" style={{ fontSize: size * 0.25 }}>
-        {label}
-      </span>
-    </span>
-  );
-}
-
-function MiniFill({ value, tone = "accent" }: { value: number; tone?: "accent" | "warning" }) {
-  return (
-    <span className="block h-1.5 w-full overflow-hidden rounded-full bg-surface-3">
-      <span className={cn("block h-full rounded-full", tone === "accent" ? "bg-accent" : "bg-warning")} style={{ width: `${value}%` }} />
-    </span>
-  );
-}
-
-function Verified() {
-  return (
-    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent-soft-ink">
-      <ShieldCheck className="size-3" strokeWidth={2} /> Verified
-    </span>
-  );
+/** Qualitative fit wording, the same vocabulary as the real app (fitLabel in src/lib/intel/match.ts). Never a number. */
+function FitLabel({ children }: { children: string }) {
+  return <span className="text-[11px] font-semibold text-accent-soft-ink">{children}</span>;
 }
 
 /** Hero back phone: the Home screen (one focus panel, then picks). */
 export function HomeScreen() {
   return (
-    <Phone size="sm" label="Providia home screen: an engineering master’s award closes in 6 days and you are 80% ready, with two verified picks at 94% and 88%.">
+    <Phone size="sm" label="Providia home screen: an example engineering master’s award closes in 6 days with a next step to ask for a letter, and two picked scholarships labelled Strong fit and Good fit.">
       <span className="text-[11px] text-ink-3">Thursday, 24 September</span>
       <span className="-mt-2 text-[22px] font-[720] tracking-[-0.03em]">Good morning, Chidera</span>
       <div className="mt-1 flex flex-col gap-2 rounded-lg bg-surface p-3.5 shadow-1">
@@ -86,25 +60,21 @@ export function HomeScreen() {
           <Clock className="size-3" strokeWidth={2} /> Closes in 6 days
         </span>
         <span className="text-[15px] font-[650] leading-5 tracking-[-0.01em]">{DELTA_SHORT}</span>
-        <MiniFill value={80} />
-        <span className="text-[11px] text-ink-3">80% ready · Next: ask for a letter</span>
+        <span className="text-[11px] text-ink-3">Next: ask for a letter</span>
       </div>
       <span className="mt-2 text-[14px] font-[650]">Picked for you</span>
       <div className="flex flex-col divide-y divide-line rounded-lg bg-surface shadow-1">
-        <MiniRow score={94} title={DELTA_SHORT + " Scholarship"} />
-        <MiniRow score={88} title={CREST_TITLE} />
+        <MiniRow fit={FIT_LABEL.strong} title={DELTA_SHORT + " Scholarship"} />
+        <MiniRow fit={FIT_LABEL.good} title={CREST_TITLE} />
       </div>
     </Phone>
   );
 }
 
-function MiniRow({ score, title }: { score: number; title: string }) {
+function MiniRow({ fit, title }: { fit: string; title: string }) {
   return (
     <div className="flex flex-col gap-1 px-3.5 py-3">
-      <div className="flex items-center justify-between">
-        <Verified />
-        <span className="tabular text-[11px] font-semibold text-ink-3">{score}%</span>
-      </div>
+      <FitLabel>{fit}</FitLabel>
       <span className="text-[13px] font-[650] leading-[17px]">{title}</span>
     </div>
   );
@@ -113,10 +83,10 @@ function MiniRow({ score, title }: { score: number; title: string }) {
 /** Hero front phone: the article with the Providia Insight box. */
 export function ArticleScreen() {
   return (
-    <Phone size="sm" label="Scholarship article: verified by Providia, full tuition and a yearly stipend, with a Providia Insight saying you have 3 of 4 documents." className="rounded-[46px]">
+    <Phone size="sm" label="Example scholarship article: checked 3 days ago, full tuition and a yearly stipend, with a Providia Insight saying you have 3 of 4 documents." className="rounded-[46px]">
       <span className="text-[22px] font-[720] tracking-[-0.03em]">Master’s Award</span>
       <div className="flex gap-1.5">
-        <MiniBadge icon={<ShieldCheck />}>Verified by Providia</MiniBadge>
+        <MiniBadge icon={<CalendarCheck />}>Checked 3 days ago</MiniBadge>
       </div>
       <span className="text-[20px] font-[720] leading-[25px] tracking-[-0.02em]">Full tuition and a yearly stipend</span>
       <div className="rounded-md bg-accent-soft p-3 text-[13px] leading-[19px]">
@@ -131,14 +101,12 @@ export function ArticleScreen() {
   );
 }
 
-function StoryCard({ score, title, summary, days, isNew }: { score: number; title: string; summary: string; days: number; isNew?: boolean }) {
+function StoryCard({ fit, title, summary, days, isNew }: { fit: string; title: string; summary: string; days: number; isNew?: boolean }) {
   return (
     <div className="flex flex-col gap-2 rounded-lg bg-surface p-4 shadow-1">
       <div className="flex items-center gap-2.5">
-        <Verified />
+        <FitLabel>{fit}</FitLabel>
         {isNew && <span className="text-[11px] font-semibold text-info">New</span>}
-        <span className="flex-1" />
-        <span className="tabular text-[12px] font-semibold text-ink-3">{score}%</span>
       </div>
       <span className="text-[17px] font-[650] leading-[22px] tracking-[-0.015em]">{title}</span>
       <span className="line-clamp-2 text-[14px] leading-5 text-ink-3">{summary}</span>
@@ -147,7 +115,7 @@ function StoryCard({ score, title, summary, days, isNew }: { score: number; titl
           {days <= 14 && <Clock className="size-3" strokeWidth={2} />}
           {days} days left
         </span>
-        · Nigeria
+        · Local award
       </span>
     </div>
   );
@@ -156,20 +124,20 @@ function StoryCard({ score, title, summary, days, isNew }: { score: number; titl
 /** 01 · FIND */
 export function ExploreScreen() {
   return (
-    <Phone label="Explore screen with Local, Africa and Global tabs, showing two verified local scholarships.">
+    <Phone label="Explore screen with Local, Africa and Global tabs, showing two example scholarships labelled Strong fit and Good fit.">
       <span className="text-[22px] font-[720] tracking-[-0.03em]">Explore</span>
       <div className="grid grid-cols-3 gap-1 rounded-[14px] bg-surface-2 p-1 text-[14px] font-semibold">
         <span className="grid h-[38px] place-items-center rounded-[10px] bg-surface shadow-1">Local</span>
         <span className="grid h-[38px] place-items-center text-ink-3">Africa</span>
         <span className="grid h-[38px] place-items-center text-ink-3">Global</span>
       </div>
-      <StoryCard score={94} title={DELTA_TITLE} summary={DELTA_SUMMARY} days={6} isNew />
-      <StoryCard score={88} title={CREST_TITLE} summary={CREST_SUMMARY} days={18} />
+      <StoryCard fit={FIT_LABEL.strong} title={DELTA_TITLE} summary={DELTA_SUMMARY} days={6} isNew />
+      <StoryCard fit={FIT_LABEL.good} title={CREST_TITLE} summary={CREST_SUMMARY} days={18} />
     </Phone>
   );
 }
 
-/** 02 · MATCH — "Why 94%" */
+/** 02 · MATCH: why a scholarship fits, in words. No score. */
 export function MatchScreen() {
   const rows: Array<{ label: string; ok: boolean }> = [
     { label: "Level: undergraduate", ok: true },
@@ -179,10 +147,13 @@ export function MatchScreen() {
     { label: "Letter from lecturer", ok: false },
   ];
   return (
-    <Phone label="Why 94%: level, course, CGPA and university all match; a letter from a lecturer is still missing.">
-      <span className="text-[22px] font-[720] tracking-[-0.03em]">Why 94%</span>
+    <Phone label="Why this fits: level, course, CGPA and university all match; a letter from a lecturer is still missing.">
+      <span className="text-[22px] font-[720] tracking-[-0.03em]">Why this fits</span>
       <div className="flex justify-center py-2.5">
-        <Ring value={94} size={130} stroke={12} label="94%" />
+        <span className="inline-flex h-[130px] w-[130px] flex-col items-center justify-center gap-1 rounded-full bg-accent-soft text-accent-soft-ink">
+          <span className="text-[22px] font-bold tracking-[-0.02em]">{FIT_LABEL.good}</span>
+          <span className="text-[12px] font-medium">Example</span>
+        </span>
       </div>
       <div className="flex flex-col divide-y divide-line rounded-lg bg-surface shadow-1">
       {rows.map((r) => (
@@ -225,12 +196,12 @@ export function StatementScreen() {
 /** 04 · GET REMINDED */
 export function TodayScreen() {
   const rows = [
-    { icon: <Clock strokeWidth={1.8} />, tone: "text-warning", title: "Master’s Award closes in 6 days", sub: "You’re 80% ready" },
-    { icon: <Bell strokeWidth={1.8} />, tone: "text-accent-soft-ink", title: "2 new 85%+ matches", sub: "STEM Undergraduate Bursary…" },
-    { icon: <FileText strokeWidth={1.8} />, tone: "text-accent-soft-ink", title: "Routine ran", sub: "Opened your draft at 7 pm" },
+    { icon: <Clock strokeWidth={1.8} />, tone: "text-warning", title: "Master’s Award closes in 6 days", sub: "Next: ask for a letter" },
+    { icon: <Bell strokeWidth={1.8} />, tone: "text-accent-soft-ink", title: "2 new scholarships for you", sub: "STEM Undergraduate Bursary…" },
+    { icon: <FileText strokeWidth={1.8} />, tone: "text-accent-soft-ink", title: "Deadline reminder email", sub: "7 days before, if you switched it on" },
   ];
   return (
-    <Phone label="Today: a deadline reminder, two new matches, and a routine that opened your draft at 7 pm.">
+    <Phone label="Today: a deadline reminder, two new scholarships, and a reminder email 7 days before a deadline.">
       <span className="text-[22px] font-[720] tracking-[-0.03em]">Today</span>
       <div className="flex flex-col divide-y divide-line rounded-lg bg-surface shadow-1">
       {rows.map((r) => (
@@ -244,7 +215,7 @@ export function TodayScreen() {
       ))}
       </div>
       <div className="mt-1 flex items-center gap-2 px-1 text-[12px] font-medium text-ink-3">
-        <Lock strokeWidth={1.8} className="size-3.5" /> Quiet hours 10 pm – 7 am · Never SMS
+        <Lock strokeWidth={1.8} className="size-3.5" /> Reminders in the app and by email · Never SMS
       </div>
     </Phone>
   );

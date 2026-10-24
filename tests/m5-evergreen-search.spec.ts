@@ -19,13 +19,14 @@ test.describe("M5 evergreen URL and sitemap acceptance", () => {
     await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
   });
 
-  test("robots advertises segmented M5 sitemaps", async ({ request }) => {
+  test("robots advertises only the flat /sitemap.xml", async ({ request }) => {
     const response = await request.get("/robots.txt");
     expect(response.ok()).toBe(true);
     const body = await response.text();
-    expect(body).toContain("/sitemaps/core.xml");
-    expect(body).toContain("/sitemaps/discovery.xml");
-    expect(body).toContain("/sitemaps/programmes-1.xml");
+    const lines = body.split(/\r?\n/).filter((line) => /^sitemap:/i.test(line));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/\/sitemap\.xml$/);
+    expect(body).not.toContain("/sitemaps/");
   });
 
   test("programme sitemap publishes evergreen canonicals and no faceted URLs", async ({ request }) => {

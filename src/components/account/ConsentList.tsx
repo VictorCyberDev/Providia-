@@ -111,7 +111,7 @@ export function ConsentList() {
           <ul className="list-disc space-y-1.5 pl-5">
             <li>We stop reading your results and files for matches and applications.</li>
             <li>You can’t add new documents or a CGPA until you turn it back on.</li>
-            <li>Files you keep stay encrypted and locked. Only you can open or delete them.</li>
+            <li>Files you keep are stored privately in your Vault. Only your account can open or delete them.</li>
             <li>Applications you already submitted on official portals aren’t affected.</li>
           </ul>
         </div>

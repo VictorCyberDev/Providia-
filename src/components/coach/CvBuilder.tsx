@@ -107,7 +107,7 @@ export function CvBuilder() {
           {cv.roles.map((r, i) => (
             <RoleCard key={r.id} role={r} onChange={(nr) => set("roles", cv.roles.map((x, j) => (j === i ? nr : x)))} onRemove={() => set("roles", cv.roles.filter((_, j) => j !== i))} onUpsell={() => setUpsell(true)} />
           ))}
-          {upsell && <CoachUpsell title="You’ve used this month’s free AI bullets" body="You can still write bullets yourself. Plus polishes every role, every time, and adds unlimited letters, interview practice and statement checks." />}
+          {upsell && <CoachUpsell title="You’ve used this month’s free AI bullets" body="You can still write bullets yourself. Plus polishes every role, every time, and removes the monthly limit on letters, interview practice and statement checks." />}
           <Button variant="secondary" icon={<Plus />} onClick={() => set("roles", [...cv.roles, { id: id(), role: "", org: "", dates: "", notes: "", bullets: [] }])}>
             Add a role
           </Button>

@@ -24,7 +24,7 @@ export default function Advertise() {
       </Block>
       <Block title="Sponsored listings">
         <p>
-          Sponsored listings carry an amber “Sponsored” label, never the green shield, and meet the same verification rules as every other listing. <Link href="/editorial">Editorial Policy</Link>
+          Sponsored listings carry an amber “Sponsored” label and meet the same checking rules as every other listing. <Link href="/editorial">Editorial Policy</Link>
         </p>
       </Block>
       <Block title="Get in touch">

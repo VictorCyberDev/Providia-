@@ -7,7 +7,7 @@ import { userClient } from "@/lib/supabase/server";
  *   interview-feedback:  feedback on one spoken or typed answer
  *   statement-check:     a personal statement scored against what the panel looks for
  *   cv-polish:           rough notes about one role turned into CV bullet points
- * Free: 1 interview session, 1 statement check and 1 CV a month (ai_take_feature). Plus: unlimited.
+ * Free: 1 interview session, 1 statement check and 1 CV a month (ai_take_feature). Plus: no monthly limit.
  * Everyone: the shared daily AI allowance (ai_take).
  */
 export const dynamic = "force-dynamic";

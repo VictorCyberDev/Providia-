@@ -43,11 +43,26 @@ export function hubListings(code: string) {
 }
 
 /**
+ * Hubs that list only opportunities hosted in the country (opportunity.country === code), with no "open to everyone"
+ * block. Opt-in per hub: every hub not named here keeps the default behaviour of hubListings().
+ */
+const HOSTED_ONLY_HUBS: ReadonlySet<string> = new Set(["US"]);
+
+export const isHostedOnlyHub = (code: string): boolean => HOSTED_ONLY_HUBS.has(code);
+
+/** What a hub page actually lists: hosted-only hubs get just the awards hosted there, all others get hubListings(). */
+export function hubListingsFor(code: string) {
+  if (!isHostedOnlyHub(code)) return hubListings(code);
+  const hosted = getOpportunities().filter((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0 && o.country === code);
+  return { own: hosted, shared: [] as typeof hosted };
+}
+
+/**
  * Only hubs with their own content are offered to search engines: at least one award of their own and three
  * open in total. Others stay useful to visitors but are noindex, so Google doesn't see dozens of near-identical pages.
  */
 export function hubIndexable(code: string): boolean {
-  const { own, shared } = hubListings(code);
+  const { own, shared } = hubListingsFor(code);
   return own.length >= 1 && own.length + shared.length >= 3;
 }
 

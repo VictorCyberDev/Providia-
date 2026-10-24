@@ -43,7 +43,7 @@ export function LetterBuilder({ id, appId }: { id: string; appId: string | null 
   const opp = useMemo(() => (app ? oppFor(app.oppId) : null), [app]);
   const back = app ? `/app/applications/${app.id}` : "/app/letters";
   const created = useRef(false);
-  // Plus: unlimited. Free: FREE_LETTERS_PER_MONTH new letters a month (existing letters always open).
+  // Plus: no monthly limit. Free: FREE_LETTERS_PER_MONTH new letters a month (existing letters always open).
   const usedThisMonth = lettersThisMonth(letters);
   const canCreate = tier === "plus" || usedThisMonth < FREE_LETTERS_PER_MONTH;
 

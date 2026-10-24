@@ -23,7 +23,7 @@ function FreeLeft({ letters }: { letters: LetterDraft[] }) {
       <Link href="/app/plan" className="font-semibold text-accent-soft-ink underline underline-offset-[3px]">
         Plus
       </Link>{" "}
-      adds unlimited letters on your university’s official letterhead.
+      has no monthly limit on letters, and they can use your university’s official letterhead.
     </p>
   );
 }

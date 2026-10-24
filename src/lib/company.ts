@@ -37,6 +37,12 @@ export const PLUS = {
   priceNgn: 5500,
   label: "₦5,500",
   period: "month",
+  /** How many months a student can pay for at once. Plus is a one-off payment, not a subscription. */
+  monthOptions: [1, 3, 12] as const,
+  /** Free Plus trial, once per account and once per network in any 12 months (supabase/migrations/0017). */
+  trialDays: 7,
+  /** A first payment is refunded in full if asked for within this many days (Refund & Cancellation Policy). */
+  refundDays: 7,
   referralRewardMonths: 3,
 };
 

@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "Providia: scholarships for Nigerian students, checked daily";
+export const alt = "Providia: scholarships that fit you, checked against official pages";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -14,8 +14,8 @@ export default async function Image() {
           <div style={{ fontSize: 40, fontWeight: 700, letterSpacing: -1 }}>Providia</div>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
-          <div style={{ fontSize: 76, fontWeight: 800, lineHeight: 1.05, letterSpacing: -2.5, maxWidth: 980 }}>Scholarships you can actually win.</div>
-          <div style={{ fontSize: 32, color: "#a7b3ad", maxWidth: 940, lineHeight: 1.35 }}>Open scholarships for Nigerian students, checked against official pages every day. Never pay to apply.</div>
+          <div style={{ fontSize: 76, fontWeight: 800, lineHeight: 1.05, letterSpacing: -2.5, maxWidth: 980 }}>Scholarships that fit you.</div>
+          <div style={{ fontSize: 32, color: "#a7b3ad", maxWidth: 940, lineHeight: 1.35 }}>Open scholarships and funding for students worldwide, checked against official pages. Never pay to apply.</div>
         </div>
         <div style={{ display: "flex", fontSize: 28, color: "#3cd6a3", fontWeight: 600 }}>providia.app</div>
       </div>

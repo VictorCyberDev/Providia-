@@ -89,7 +89,7 @@ export const GUIDES: Guide[] = [
       {
         heading: "What reviewers look for",
         paras: [
-          "Reviewers read hundreds of statements. They remember applicants who are specific: one real moment, a clear action and a believable plan. They're asking three questions: does this person fit what we fund, will they use the award well, and will they finish?",
+          "Reviewers often read many statements in a row. Specific ones stand out:  one real moment, a clear action and a believable plan. They're asking three questions: does this person fit what we fund, will they use the award well, and will they finish?",
         ],
       },
       {
@@ -259,7 +259,7 @@ export const GUIDES: Guide[] = [
       },
     ],
     faqs: [
-      { q: "How do I hear when a scholarship opens?", a: "Save scholarships on Providia to track their deadlines in the app, and check 'New this week', which is updated every day." },
+      { q: "How do I hear when a scholarship opens?", a: "Save scholarships on Providia to track their deadlines in the app, and check 'New this week' for listings added in the last seven days." },
     ],
   },
   {

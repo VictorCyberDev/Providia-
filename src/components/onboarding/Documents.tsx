@@ -24,11 +24,11 @@ export interface Frame {
 const selDocs = (s: State) => s.consents.documents.on;
 const selMinorLocked = (_s: State) => false;
 
-/** "Encrypted. Only you can see this. Delete anytime." */
+/** "Private to your account. Delete anytime." */
 export function PrivacyFootnote({ className }: { className?: string }) {
   return (
     <p className={cn("flex items-center gap-2 text-[13px] leading-[18px] text-ink-3", className)}>
-      <Lock aria-hidden className="size-3.5 shrink-0" strokeWidth={1.9} /> Encrypted. Only you can see this. Delete anytime.
+      <Lock aria-hidden className="size-3.5 shrink-0" strokeWidth={1.9} /> Private to your account. Delete anytime.
     </p>
   );
 }
@@ -48,7 +48,7 @@ export function ConsentCard({ what, invalid }: { what: string; invalid?: boolean
         <dt className="font-[560] text-ink-3">Why</dt>
         <dd className="text-ink">To check scholarship requirements and attach it when you apply</dd>
         <dt className="font-[560] text-ink-3">Where</dt>
-        <dd className="text-ink">Encrypted in your Vault, stored in the {PROVIDERS.database.where}</dd>
+        <dd className="text-ink">Private in your Vault, encrypted at rest by the storage provider, stored in the {PROVIDERS.database.where}</dd>
         <dt className="font-[560] text-ink-3">Who sees it</dt>
         <dd className="text-ink">Only you. Shared only when you attach it to an application</dd>
         <dt className="font-[560] text-ink-3">How long</dt>
