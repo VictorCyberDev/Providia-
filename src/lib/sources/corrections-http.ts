@@ -1,5 +1,5 @@
 import { clientIp } from "@/lib/trial";
-import { createWindowLimiter, LIMITS, receiveCorrection, type CorrectionStore, type IntakeResult } from "./corrections";
+import { createWindowLimiter, LIMITS, parseCorrection, receiveCorrection, type CorrectionStore, type IntakeResult } from "./corrections";
 
 /**
  * Request layer of the public correction intake: body size cap, JSON or plain form post, response shape. Public by design, so:
@@ -65,6 +65,9 @@ export async function handleCorrectionRequest(request: Request, makeStore: () =>
   const read = await readBody(request);
   if (read === "too_large") return Response.json({ ok: false, error: "too_large" }, { status: 413, headers });
   if (read === "bad") return Response.json({ ok: false, error: "invalid" }, { status: 400, headers });
+  // Invalid input is answered before any database or client-address work.
+  const pre = parseCorrection(read.body);
+  if (!pre.ok) return respond(read.form, { status: 400, body: { ok: false, error: "invalid", problems: pre.problems } }, read.body);
   let store: CorrectionStore;
   try {
     store = makeStore();

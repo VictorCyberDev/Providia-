@@ -56,7 +56,7 @@ export const HEALTH_WORDING: Record<PublicHealth, { label: string; meaning: stri
   not_recorded: { label: "Not recorded", meaning: "We do not have a record of how reachable this source is." },
 };
 
-const HEALTH_RANK: Record<PublicHealth, number> = { healthy: 0, restored: 0, not_checked_any_more: 1, not_recorded: 2, redirected: 3, moved: 3, retrying: 4, unreachable: 5 };
+const HEALTH_RANK: Record<PublicHealth, number> = { healthy: 0, restored: 1, not_checked_any_more: 2, not_recorded: 3, redirected: 4, moved: 4, retrying: 5, unreachable: 6 };
 
 export function publicHealth(state: HealthState | "unknown" | null | undefined): PublicHealth {
   switch (state) {
@@ -294,7 +294,8 @@ export function mergeNetwork(base: PublicFact[], network: CycleProvenance | null
     const state = checkStateFromNetwork(nf);
     const lastChecked = isoDay(nf.lastChecked) ?? fact.lastChecked;
     const source = pickSource(nf) ?? fact.source;
-    const health = publicHealth(nf.sources.length ? nf.sourceHealth : "unknown");
+    // The explainer folds "restored" into "healthy"; the per-source states keep it, so the public panel can say it.
+    const health = nf.sources.length ? nf.sources.map((r) => publicHealth(r.health)).reduce<PublicHealth>((w, h) => (HEALTH_RANK[h] > HEALTH_RANK[w] ? h : w), "healthy") : "not_recorded";
     // A change that the network recorded is always shown; one the listing record already reported is kept.
     const changedOn = isoDay(nf.changed.lastChangeAt) ?? fact.changed.on;
     const changed = nf.changed.changed || fact.changed.changed;
