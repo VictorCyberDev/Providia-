@@ -108,6 +108,7 @@ begin
   assert (cert2 ->> 'created')::boolean = false and (cert2 ->> 'certificate_id') = (cert ->> 'certificate_id'), 'issuance is idempotent and keeps the first certificate';
   assert (select count(*) from public.learn_course_certificates where user_id = a) = 1, 'a single certificate row';
   assert (select learner_name from public.learn_course_certificates where user_id = a) = 'Ada Learner', 'the first name stays';
+  assert (select c.completed_at from public.learn_course_certificates c where c.user_id = a and c.slug = 'demo-course') = (select m.completed_at from public.learn_course_completions m where m.user_id = a and m.slug = 'demo-course'), 'certificate carries the completion date';
   -- version binding: nothing carries over to 1.1.0
   assert (public.learn_verify_completion(a, 'demo-course', '1.1.0') ->> 'complete')::boolean = false, '1.0.0 completion does not complete 1.1.0';
   begin perform public.learn_issue_certificate(a, 'demo-course', '1.1.0', 'Ada Learner', false, '[]'::jsonb); assert false, 'certificate issued for a version not completed'; exception when raise_exception then

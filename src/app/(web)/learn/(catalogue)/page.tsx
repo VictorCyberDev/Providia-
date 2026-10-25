@@ -50,7 +50,7 @@ export default async function LearnCatalogue({ searchParams }: { searchParams: S
 
       <form method="get" action="/learn" role="search" aria-label="Find a course" className="mb-8 grid gap-3 rounded-lg bg-surface p-4 shadow-1 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto] lg:items-end">
         <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-ink-3 sm:col-span-2 lg:col-span-1">
-          Search
+          Search courses
           <input type="search" name="q" defaultValue={query.q} maxLength={80} placeholder="Topic or skill" className={field} />
         </label>
         <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-ink-3">
