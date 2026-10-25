@@ -90,5 +90,10 @@ production polisher is wired**: the compiler's own wording is already determinis
   re-check writes them. Tests use a clone of a real record with one check marked `changed`, named as a fixture.
 * Only one course is authored in `content/courses` in this checkout (others are mid-authoring), so course-dependent blocks are sparse until
   they land; paths whose courses are unpublished list the step by its slug, with no course facts or link.
+* A "newly checked" item is capped per day (10) and ranked by recency then deadline. A listing that falls out of the window, or whose
+  facts changed so it no longer qualifies, is not unpublished: its page stays up, its stored fingerprints no longer match the live facts,
+  and the freshness job and the page's own banner flag it `needs_update`. Retiring a page is an editorial act, not an automatic one.
+* An item the planner would not give a page (keyword duplicate, canonical page under another slug, retired canonical page) is compiled
+  out of the edition (`excluded_by_planner` in the compile report), so an edition never links to a page that does not exist.
 * Wording is deterministic templates; there is no free-form generation.
 * Career signals: Providia has no labour-market data. "Career" formats come only from the authored framework and say so on the page.

@@ -1,13 +1,12 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { persistPayload } from "@/domain/authority/assemble";
 import { planAsset } from "@/domain/authority/plan";
-import type { AssetDraft, AssetPlan } from "@/domain/authority/types";
+import type { AssetDraft, AssetPlan, ExistingAsset } from "@/domain/authority/types";
 import type { StoredAsset } from "@/domain/distribution/distributable";
 import { compileNewsroom, type NewsroomResult } from "@/domain/today/edition";
 import type { DemandInput, NewsroomInput } from "@/domain/today/types";
 import { enqueueDistribution, type EnqueueReport } from "@/lib/distribution/enqueue";
 import type { DistributionStore } from "@/lib/distribution/store";
-import { loadExistingAssets, persistAsset, readPublished, recordEdition, type PersistResult } from "./store";
+import type { AuthorityPort, PersistResult } from "./store";
 import { loadNewsroomInput } from "@/lib/today/source";
 
 /**
@@ -28,7 +27,8 @@ export interface CompileDayReport {
 }
 
 export interface CompileDayDeps {
-  db: SupabaseClient;
+  /** Persistence port: `supabasePort(adminDb())` in production, an in-memory port in tests. */
+  port: AuthorityPort;
   store: DistributionStore;
   siteUrl: string;
   dryRun?: boolean;
@@ -41,10 +41,24 @@ const stored = (d: AssetDraft, r: PersistResult): StoredAsset => ({
   slug: d.slug, versionId: r.versionId, version: r.version, kind: d.kind, franchise: d.franchise, title: d.headline.text, summary: d.summary.text, updatedOn: d.updatedOn, blocks: d.blocks,
 });
 
+/**
+ * Items the planner would NOT give a page of their own (a keyword duplicate of another page, a canonical asset under a different slug,
+ * a retired canonical asset). The edition must not link to a page that will not exist, so these are compiled out of it.
+ */
+export function pagelessItems(result: NewsroomResult, existing: readonly ExistingAsset[]): Array<{ slug: string; reasons: string[] }> {
+  return result.items.flatMap((it) => {
+    const p = planAsset(it.draft, existing);
+    const hasPage = p.decision !== "skip" || (p.targetSlug === it.draft.slug && existing.some((e) => e.slug === it.draft.slug && e.status === "active"));
+    return hasPage ? [] : [{ slug: it.draft.slug, reasons: p.reasons }];
+  });
+}
+
 export async function compileDay(date: string, deps: CompileDayDeps): Promise<CompileDayReport> {
   const input = deps.input ?? loadNewsroomInput(date, deps.demand?.demand ?? []);
-  const result = compileNewsroom(input);
-  const existing = deps.dryRun ? [] : await loadExistingAssets(deps.db);
+  const existing = await deps.port.loadExisting(); // a dry run plans against what really exists; it only skips the writes
+  let result = compileNewsroom(input);
+  const pageless = pagelessItems(result, existing);
+  if (pageless.length) result = compileNewsroom(input, { exclude: new Set(pageless.map((x) => x.slug)) });
   const report: CompileDayReport = { date, dryRun: Boolean(deps.dryRun), noNews: result.edition.noNews, counts: result.edition.counts, rejected: result.rejected, assets: [], distribution: [], demandNote: deps.demand?.note ?? null };
 
   // items first (the edition's index cites their facts), the edition last
@@ -54,25 +68,25 @@ export async function compileDay(date: string, deps: CompileDayDeps): Promise<Co
     const plan = planAsset(draft, existing);
     let persisted: PersistResult | null = null;
     if (!deps.dryRun && plan.decision !== "skip") {
-      persisted = await persistAsset(deps.db, persistPayload(draft, { siteUrl: deps.siteUrl }));
+      persisted = await deps.port.persist(persistPayload(draft, { siteUrl: deps.siteUrl }));
       existing.push({ slug: draft.slug, entityKey: draft.entityKey, topicKey: draft.topicKey, kind: draft.kind, status: "active", headline: draft.headline.text, latest: { version: persisted.version, contentHash: null, published: true, factRefs: draft.facts.map((f) => ({ ref: f.ref, fingerprint: f.fingerprint })) } });
     }
     report.assets.push({ slug: draft.slug, franchise: draft.franchise, decision: plan.decision, reasons: plan.reasons, persisted: persisted?.action ?? null });
     if (deps.dryRun) continue;
     if (draft.kind === "edition") {
-      const live = persisted ?? (plan.decision === "skip" && plan.targetSlug === draft.slug ? await readPublished(deps.db, draft.slug) : null);
+      const live = persisted ?? (plan.decision === "skip" && plan.targetSlug === draft.slug ? await deps.port.readPublished(draft.slug) : null);
       if (live) editionIds = { assetId: live.assetId, versionId: live.versionId };
     }
     if (persisted && persisted.action !== "noop") report.distribution.push(await enqueueDistribution(deps.store, stored(draft, persisted), date, deps.siteUrl));
   }
   if (!deps.dryRun && editionIds?.assetId) {
-    await recordEdition(deps.db, {
+    await deps.port.recordEdition({
       date, assetId: editionIds.assetId, versionId: editionIds.versionId, noNews: result.edition.noNews, itemCount: result.items.length,
       sectionCounts: Object.fromEntries(result.edition.sections.map((s) => [s.id, s.slugs.length])),
     });
   }
   if (!deps.dryRun) {
-    await deps.db.from("authority_compile_runs").upsert({ run_key: `compile.${date}`, edition_date: date, status: "completed", report: { counts: report.counts, noNews: report.noNews, rejected: report.rejected.length, assets: report.assets.length }, finished_at: new Date().toISOString() }, { onConflict: "run_key" });
+    await deps.port.recordRun(date, { counts: report.counts, noNews: report.noNews, rejected: report.rejected.length, assets: report.assets.length });
   }
   return report;
 }

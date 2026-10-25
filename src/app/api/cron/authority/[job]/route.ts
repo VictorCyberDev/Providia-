@@ -1,6 +1,7 @@
 import { DEMO_TODAY } from "@/data";
 import { SITE_URL } from "@/lib/config";
 import { compileDay } from "@/lib/authority/compile-day";
+import { supabasePort } from "@/lib/authority/store";
 import { freshnessJob } from "@/lib/authority/freshness-job";
 import { adminDb } from "@/lib/collector/db";
 import { cronSecretOk } from "@/lib/growth/auth";
@@ -39,7 +40,7 @@ async function run(request: Request, { params }: { params: Promise<{ job: string
         const date = q.get("date") ?? today;
         if (!ISO.test(date) || date !== today) return Response.json({ job, error: "an edition can only be compiled for the current UTC day" }, { status: 400, headers: noStore });
         const demand = await loadDemand();
-        const report = await compileDay(date, { db: adminDb(), store: productionStore(), siteUrl: SITE_URL, dryRun: q.get("dry") === "1", demand });
+        const report = await compileDay(date, { port: supabasePort(adminDb()), store: productionStore(), siteUrl: SITE_URL, dryRun: q.get("dry") === "1", demand });
         result = report;
         break;
       }

@@ -137,3 +137,28 @@ export async function loadPublishedRefs(db: SupabaseClient): Promise<Array<{ slu
   }
   return out.sort((a, b) => a.slug.localeCompare(b.slug));
 }
+
+/** What the daily compile needs from storage. The Supabase implementation is below; tests use an in-memory one. */
+export interface AuthorityPort {
+  loadExisting(): Promise<ExistingAsset[]>;
+  persist(payload: Record<string, unknown>): Promise<PersistResult>;
+  readPublished(slug: string): Promise<{ assetId: string; versionId: string } | null>;
+  recordEdition(p: { date: string; assetId: string; versionId: string; noNews: boolean; itemCount: number; sectionCounts: Record<string, number> }): Promise<void>;
+  recordRun(date: string, report: Record<string, unknown>): Promise<void>;
+}
+
+export function supabasePort(db: SupabaseClient): AuthorityPort {
+  return {
+    loadExisting: () => loadExistingAssets(db),
+    persist: (payload) => persistAsset(db, payload),
+    async readPublished(slug) {
+      const p = await readPublished(db, slug);
+      return p ? { assetId: p.assetId, versionId: p.versionId } : null;
+    },
+    recordEdition: (p) => recordEdition(db, p),
+    async recordRun(date, report) {
+      const { error } = await db.from("authority_compile_runs").upsert({ run_key: `compile.${date}`, edition_date: date, status: "completed", report, finished_at: new Date().toISOString() }, { onConflict: "run_key" });
+      if (error) fail(error, "authority_compile_runs");
+    },
+  };
+}

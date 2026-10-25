@@ -30,12 +30,17 @@ const KIND_LABEL: Record<string, string> = {
   graduate_program: "Graduate programmes", grant: "Grants", other: "Other opportunities",
 };
 
-function gated(items: CompiledItem[], rejected: NewsroomResult["rejected"]): CompiledItem[] {
+function gated(items: CompiledItem[], rejected: NewsroomResult["rejected"], exclude: ReadonlySet<string>): CompiledItem[] {
   const out: CompiledItem[] = [];
   const seen = new Set<string>();
   for (const it of items) {
     const u = utilityGate(it.draft);
     const t = validateAsset(it.draft);
+    if (exclude.has(it.draft.slug)) {
+      // the planner decided this item gets no page of its own; the edition must not link to one
+      rejected.push({ slug: it.draft.slug, franchise: it.franchise, reasons: ["excluded_by_planner"] });
+      continue;
+    }
     if (!u.ok || !t.ok || seen.has(it.draft.slug)) {
       rejected.push({ slug: it.draft.slug, franchise: it.franchise, reasons: [...(u.ok ? [] : u.reasons), ...t.violations.slice(0, 5).map((v) => `${v.code}@${v.where}`), ...(seen.has(it.draft.slug) ? ["duplicate_slug"] : [])] });
       continue;
@@ -46,26 +51,27 @@ function gated(items: CompiledItem[], rejected: NewsroomResult["rejected"]): Com
   return out;
 }
 
-export function compileNewsroom(input: NewsroomInput): NewsroomResult {
+export function compileNewsroom(input: NewsroomInput, opts: { exclude?: ReadonlySet<string> } = {}): NewsroomResult {
+  const exclude = opts.exclude ?? new Set<string>();
   const rejected: NewsroomResult["rejected"] = [];
   const verifiedListings = input.opportunities.map(listingFacts).filter((l): l is NonNullable<typeof l> => Boolean(l));
   const open = verifiedListings.filter((l) => isOpen(l.o, input.date));
 
   // 1. news and spotlights
   const news = {
-    new: gated(compileNewOpportunities(input), rejected),
-    changes: gated(compileVerifiedChanges(input), rejected),
+    new: gated(compileNewOpportunities(input), rejected, exclude),
+    changes: gated(compileVerifiedChanges(input), rejected, exclude),
   };
   const closingCount = closingSoonListings(input).length;
   const scan: FactSnapshot = scanFact(input.date, { scanned: verifiedListings.length, open: open.length, newlyVerified: news.new.length, changed: news.changes.length, closingSoon: closingCount });
-  const closing = gated(compileClosingSoon(input, scan), rejected);
+  const closing = gated(compileClosingSoon(input, scan), rejected, exclude);
   const spot = {
-    otd: gated(compileOpportunityOfTheDay(input), rejected),
-    question: gated(compileCareerQuestion(input), rejected),
-    skill: gated(compileSkillSignal(input), rejected),
-    pathway: gated(compileCareerPathway(input), rejected),
-    clinic: gated(compileApplicationClinic(input), rejected),
-    sim: gated(compileWorkSimulation(input), rejected),
+    otd: gated(compileOpportunityOfTheDay(input), rejected, exclude),
+    question: gated(compileCareerQuestion(input), rejected, exclude),
+    skill: gated(compileSkillSignal(input), rejected, exclude),
+    pathway: gated(compileCareerPathway(input), rejected, exclude),
+    clinic: gated(compileApplicationClinic(input), rejected, exclude),
+    sim: gated(compileWorkSimulation(input), rejected, exclude),
   };
 
   // 2. sections: every one is present, empty ones are stated as empty

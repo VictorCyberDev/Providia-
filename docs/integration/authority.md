@@ -61,7 +61,7 @@ a new `EmailKind` in `src/lib/reminders.ts`, a new `AccountConsentKey` in `src/l
 ## 7. Wording decision to be aware of
 
 The brief names franchises "Verified Change" and "newly verified opportunities". The repository's trust glossary (`src/lib/trust-glossary.ts`,
-test `tests/unit/r0-glossary.spec.ts`, `docs/PRODUCT-RULES.md`) keeps the word "Verified" off public surfaces ("Checked" says when we looked).
+test `tests/unit/r0-glossary.spec.ts`) keeps the word "Verified" off public surfaces ("Checked" says when we looked).
 Public copy therefore says "Recorded Change" / "Newly checked" and explains the meaning on the page. Internal ids (`verified_change`,
 `new_opportunity`) keep the brief's names. If product wants the word back, the glossary and its test must change first.
 
