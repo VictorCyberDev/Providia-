@@ -41,7 +41,7 @@ export interface Requirement {
 }
 
 /** What kind of opportunity it is. "other" when the official title/page doesn't say. */
-export type OpportunityType = "scholarship" | "fellowship" | "internship" | "competition" | "research" | "graduate_program" | "grant" | "other";
+export type OpportunityType = "scholarship" | "fellowship" | "internship" | "competition" | "research" | "graduate_program" | "grant" | "apprenticeship" | "traineeship" | "accelerator" | "job" | "other";
 
 /**
  * Permanent domain identity beneath the legacy/public listing slug.
@@ -68,6 +68,8 @@ export interface OpportunityDomainIdentity {
     | "internship"
     | "graduate_programme"
     | "traineeship"
+    | "apprenticeship"
+    | "job"
     | "accelerator"
     | "research_opportunity"
     | "exchange"
@@ -133,6 +135,11 @@ export interface Opportunity {
   verification?: Verification;
   /** M2 permanent Provider → Programme → Cycle identity. Existing UI can ignore it safely. */
   domain?: OpportunityDomainIdentity;
+  /**
+   * M16 career block: skill and hard requirements stated by the official source, each KNOWN or UNKNOWN. Raw, untrusted
+   * until parsed by src/domain/launch/requirements.ts (parseCareerBlock); an invalid block is treated as absent.
+   */
+  career?: unknown;
 }
 
 /**

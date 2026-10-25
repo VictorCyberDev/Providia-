@@ -8,6 +8,8 @@ const KINDS = new Set([
   "internship",
   "graduate_programme",
   "traineeship",
+  "apprenticeship",
+  "job",
   "accelerator",
   "research_opportunity",
   "exchange",
@@ -96,6 +98,9 @@ export function opportunityDomainKind(record) {
     "graduate-programme": "graduate_programme",
     graduate_programme: "graduate_programme",
     traineeship: "traineeship",
+    apprenticeship: "apprenticeship",
+    job: "job",
+    research_placement: "research_opportunity",
     accelerator: "accelerator",
     research: "research_opportunity",
     research_opportunity: "research_opportunity",
@@ -110,6 +115,7 @@ export function opportunityDomainKind(record) {
   if (/\bbursar(y|ies)\b/.test(text)) return "bursary";
   if (/\bfellow(ship)?s?\b/.test(text)) return "fellowship";
   if (/\bintern(ship)?s?\b/.test(text)) return "internship";
+  if (/\bapprentice(ship)?s?\b/.test(text)) return "apprenticeship";
   if (/\btrainee(ship)?s?\b/.test(text)) return "traineeship";
   if (/\baccelerator\b/.test(text)) return "accelerator";
   if (/\b(exchange|mobility)\b/.test(text)) return "exchange";

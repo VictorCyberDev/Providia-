@@ -56,7 +56,14 @@ export function assessEligibility(o: Opportunity, p: IntelProfile, today?: strin
   const cg = cgpaRule(o, p);
   if (cg) rules.push(cg);
   if (o.eligibility.note?.trim()) rules.push({ dimension: "conditions", state: "likely", reason: `Extra conditions on the official page: ${o.eligibility.note.trim()}`, source: "official-source" });
+  return decideEligibility(o, rules, today);
+}
 
+/**
+ * The M7 decision over a set of rules. Exported so a feature that adds more rules (career hard requirements, M16) reuses
+ * the same tri-state logic and the same evidence gating instead of copying it. Behaviour for the base rules is unchanged.
+ */
+export function decideEligibility(o: Opportunity, rules: EligibilityRule[], today?: string): EligibilityResult {
   const legacy = legacyDecision(rules);
   if (!today) return legacy;
 
