@@ -34,7 +34,7 @@ import {
   type RegionTab,
 } from "./filters";
 import { FiltersSheet } from "./FiltersSheet";
-import { track } from "@/lib/analytics";
+import { trackSearch } from "@/lib/analytics";
 
 const selProfile = (s: State) => s.profile;
 const selPersonalise = (s: State) => s.consents.personalise.on;
@@ -121,7 +121,7 @@ export function ExploreView() {
     inputRef.current?.blur();
     remember({ q: term });
     if (!term) return;
-    track("search");
+    trackSearch(term, good.length);
     setState((s) => ({ ...s, recentSearches: [term, ...s.recentSearches.filter((x) => x.toLowerCase() !== term.toLowerCase())].slice(0, 6) }));
   };
 

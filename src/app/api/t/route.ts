@@ -74,5 +74,12 @@ export async function POST(request: Request) {
       () => undefined,
       () => undefined,
     );
+  // Search demand, in aggregate only: the submitted term and whether it found anything (see growth_record_search_term:
+  // it refuses terms that look like personal data and stores no account link; sensing suppresses terms under 5 visitors).
+  if (kind === "event" && name === "search") {
+    const q = clip(b.q, 80);
+    const rc = Number.isFinite(Number(b.rc)) ? Number(b.rc) : null;
+    if (q && rc !== null) await adminDb().rpc("growth_record_search_term", { p_term: q, p_zero: rc === 0, p_visitor: visitor, p_country: country && /^[A-Z]{2}$/.test(country) ? country : null }).then(() => undefined, () => undefined);
+  }
   return done();
 }

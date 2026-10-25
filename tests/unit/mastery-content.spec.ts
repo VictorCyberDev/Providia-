@@ -25,7 +25,7 @@ test.describe("authored mastery content", () => {
   test("every skill id the content references is listed for reconciliation", () => {
     const ids = referencedSkills();
     expect(ids.length).toBeGreaterThanOrEqual(6);
-    expect(ids).toContain("ai.rag-pipelines");
+    expect(ids).toContain("ai.rag-pipeline-design");
   });
 
   test("every simulation maps to the mandated task types", () => {
@@ -100,6 +100,6 @@ test.describe("authored mastery content", () => {
   test("task lookup returns null for unknown ids and never path-traverses", () => {
     expect(taskFor("simulation", "../../package")).toBeNull();
     expect(taskFor("project", "nope")).toBeNull();
-    expect(taskFor("simulation", "ai-rag-pipeline-build")?.skills).toEqual(["ai.rag-pipelines"]);
+    expect(taskFor("simulation", "ai-rag-pipeline-build")?.skills).toEqual(["ai.rag-pipeline-design"]);
   });
 });

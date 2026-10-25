@@ -25,10 +25,10 @@ test.describe("learning -> evaluated artifact -> evidence (reference journey)", 
     const { deps, evidence, changed } = testDeps(fakeJudge(scoresAll(0.9)));
     const v = await submit(deps, sim);
     expect(v).toMatchObject({ outcome: "accepted", authority: "rubric", created: true, revisionNo: 1 });
-    expect(v.evidenceRecorded).toEqual(["ai.rag-pipelines"]);
+    expect(v.evidenceRecorded).toEqual(["ai.rag-pipeline-design"]);
     expect(evidence.rows).toHaveLength(1);
-    expect(evidence.rows[0]).toMatchObject({ userId: U, skill: "ai.rag-pipelines", kind: "simulation_passed", authority: "rubric", sourceRef: `submission:${v.submissionId}` });
-    expect(changed).toEqual([{ userId: U, skills: ["ai.rag-pipelines"] }]);
+    expect(evidence.rows[0]).toMatchObject({ userId: U, skill: "ai.rag-pipeline-design", kind: "simulation_passed", authority: "rubric", sourceRef: `submission:${v.submissionId}` });
+    expect(changed).toEqual([{ userId: U, skills: ["ai.rag-pipeline-design"] }]);
     // the verdict explains itself and states what is not proven
     expect(v.notProven.length).toBeGreaterThan(0);
     expect(v.checks.every((c) => c.passed)).toBe(true);
@@ -41,7 +41,7 @@ test.describe("learning -> evaluated artifact -> evidence (reference journey)", 
     expect(v.outcome).toBe("accepted");
     expect(evidence.rows[0]).toMatchObject({ kind: "project_accepted", authority: "rubric" });
     const records: EvidenceRecord[] = evidence.rows.map((r) => ({ id: String(r.id), skill: r.skill, kind: r.kind, authority: r.authority, at: "2026-10-25T00:00:00Z", sourceRef: r.sourceRef }));
-    expect(evidenceStates(records)).toEqual([{ skill: "ai.rag-pipelines", states: ["project-demonstrated"], strongest: "project-demonstrated" }]);
+    expect(evidenceStates(records)).toEqual([{ skill: "ai.rag-pipeline-design", states: ["project-demonstrated"], strongest: "project-demonstrated" }]);
     const items = proofPassportItems([{ submissionId: v.submissionId, taskKind: "project", taskId: project.id, title: project.title, authority: "rubric", score: v.score, acceptedAt: "2026-10-25T10:00:00Z", links: s.links, hasFile: false }]);
     expect(items[0]).toMatchObject({ source: "mastery", status: "known", href: `/app/proof/submissions/${v.submissionId}` });
     expect(items[0].note).toMatch(/not an external credential/);
@@ -88,7 +88,7 @@ test.describe("authority and forgery", () => {
     const r = await reviewSubmission(deps, reviewerOnly, { reviewerId: ADMIN, submissionId: v.submissionId, decision: "approve", scores: { problem: 0.8, failure: 0.8, oversight: 0.8, privacy: 0.8 }, note: "Clear baseline and a credible evaluation plan." });
     expect(r).toMatchObject({ outcome: "accepted", authority: "reviewer", reviewerNote: "Clear baseline and a credible evaluation plan." });
     expect(evidence.rows).toHaveLength(1);
-    expect(evidence.rows[0]).toMatchObject({ kind: "simulation_passed", authority: "reviewer", skill: "ai.product-specification" });
+    expect(evidence.rows[0]).toMatchObject({ kind: "simulation_passed", authority: "reviewer", skill: "ai.ai-product-requirements" });
   });
 
   test("a reviewer cannot approve below the rubric thresholds, cannot review what is not pending, and revise/reject need a reason", async () => {
@@ -140,7 +140,7 @@ test.describe("authority and forgery", () => {
     expect(evidence.rows).toHaveLength(0);
     fail = false;
     const v = await submit(deps, sim);
-    expect(v).toMatchObject({ outcome: "accepted", evidenceRecorded: ["ai.rag-pipelines"] });
+    expect(v).toMatchObject({ outcome: "accepted", evidenceRecorded: ["ai.rag-pipeline-design"] });
     expect(evidence.rows).toHaveLength(1);
   });
 
@@ -245,7 +245,7 @@ test.describe("assessment attempts", () => {
   test("a passing attempt records assessed evidence with system authority once, and replays add nothing", async () => {
     const { deps, evidence, store } = testDeps(null);
     const r = await attemptAssessment(deps, { userId: U, def: a, answers: perfect });
-    expect(r).toMatchObject({ passed: true, score: 1, evidenceRecorded: ["ai.rag-pipelines"] });
+    expect(r).toMatchObject({ passed: true, score: 1, evidenceRecorded: ["ai.rag-pipeline-design"] });
     expect(evidence.rows[0]).toMatchObject({ kind: "assessment_passed", authority: "system", sourceRef: `assessment:${a.id}@${a.version}` });
     const again = await attemptAssessment(deps, { userId: U, def: a, answers: perfect });
     expect(again.evidenceRecorded).toEqual([]);

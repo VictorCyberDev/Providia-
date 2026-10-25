@@ -8,8 +8,33 @@ const securityHeaders = [
   { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=(), interest-cohort=()" },
 ];
 
+const courseFiles = ["./content/courses/*.json", "./content/paths/*.json"];
+const simulationFiles = ["./content/simulations/**/*.json"];
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Authored curriculum and simulations are read from disk at request time; trace them into the server bundle.
+  outputFileTracingIncludes: {
+    // Keys are picomatch route globs, so wildcards (not [param] segments) are used.
+    "/learn/**": courseFiles,
+    "/learn": courseFiles,
+    "/careers/**": courseFiles,
+    "/careers": courseFiles,
+    "/skills/**": courseFiles,
+    "/app/learn/**": courseFiles,
+    "/app/career/**": courseFiles,
+    "/api/learn/**": courseFiles,
+    "/api/career/**": courseFiles,
+    "/api/public/**": courseFiles,
+    "/sitemap.xml": courseFiles,
+    "/sitemaps/**": courseFiles,
+    "/app/proof/**": [...simulationFiles, ...courseFiles],
+    "/api/mastery/**": [...simulationFiles, ...courseFiles],
+  },
+  // IndexNow needs its key file at the site root; the route answers 404 unless the key matches INDEXNOW_KEY.
+  async rewrites() {
+    return [{ source: "/:key([A-Za-z0-9-]{8,128}).txt", destination: "/api/indexnow/key/:key" }];
+  },
   devIndicators: false,
   reactStrictMode: true,
   async headers() {
