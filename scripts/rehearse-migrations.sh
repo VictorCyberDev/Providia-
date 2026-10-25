@@ -11,8 +11,8 @@ $P -d postgres -c "do \$\$ begin
   if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
   if not exists (select 1 from pg_roles where rolname='service_role') then create role service_role nologin bypassrls; end if;
 end \$\$" >/dev/null
+$P -d postgres -c "alter database $DB set search_path = \"\$user\", public, extensions" >/dev/null
 $P -d "$DB" >/dev/null 2>&1 <<'SQL'
-alter database rehearsal set search_path = "$user", public, extensions;
 create schema extensions; create extension pgcrypto with schema extensions; create extension pg_trgm with schema extensions;
 create schema auth;
 create table auth.users(id uuid primary key default gen_random_uuid(), email text, created_at timestamptz default now(), raw_user_meta_data jsonb default '{}', raw_app_meta_data jsonb default '{}', last_sign_in_at timestamptz, email_confirmed_at timestamptz, encrypted_password text, phone text, deleted_at timestamptz);
