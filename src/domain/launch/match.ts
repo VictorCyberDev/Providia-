@@ -289,7 +289,7 @@ export function assessCareerMatch({ c, profile, today, readiness, skillName }: C
   // M7 first (country, level, CGPA, conditions, preference fit), then the same decision over M7's rules plus the career rules.
   const base = assessMatch(o, profile.intel, today);
   const extra = careerRules(c.requirements, profile);
-  const eligibility = decideEligibility(o, [...base.eligibility.rules, ...extra], today);
+  const eligibility = decideEligibility(o, [...base.eligibility.rules, ...extra], today, { decisiveMismatch: true });
   const eligibilityReasons: Reason[] = eligibility.rules.filter((r) => r.state !== "eligible").map((r) => ({ text: r.reason, source: r.source }));
 
   const qualification = assessQualification(c.requirements, profile.evidence, skillName);
