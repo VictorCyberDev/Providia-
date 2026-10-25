@@ -8,7 +8,7 @@
 create table public.experiment_analyses (
   id uuid primary key default gen_random_uuid(),
   experiment_id uuid not null references public.growth_experiments (id),
-  taken_at timestamptz not null default now(),
+  taken_at timestamptz not null default clock_timestamp(),
   as_of timestamptz not null,
   definition_hash text not null,
   recommendation text not null check (recommendation in ('ship', 'stop', 'extend', 'inconclusive')),
@@ -33,7 +33,7 @@ create table public.experiment_decisions (
   hypothesis_outcome text not null check (hypothesis_outcome in ('supported', 'refuted', 'inconclusive')),
   growth_decision_id uuid references public.growth_decisions (id),
   decided_by text not null default 'operator' check (length(decided_by) between 1 and 120),
-  decided_at timestamptz not null default now(),
+  decided_at timestamptz not null default clock_timestamp(),
   unique (analysis_id, decision)
 );
 create index experiment_decisions_experiment on public.experiment_decisions (experiment_id, decided_at desc);

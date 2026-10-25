@@ -129,61 +129,61 @@ declare
   v jsonb; g jsonb; t text; k text; s record; n_control int := 0; stmt text; need_trust boolean := false;
 begin
   select statement into stmt from public.growth_hypotheses h where h.id = e.hypothesis_id;
-  if stmt is null or length(btrim(stmt)) < 20 then p := p || 'missing_hypothesis'; end if;
+  if stmt is null or length(btrim(stmt)) < 20 then p := array_append(p, 'missing_hypothesis'); end if;
   if e.prediction is null or e.prediction->>'direction' is null or e.prediction->>'direction' not in ('increase', 'decrease')
-     or coalesce((e.prediction->>'minEffect')::numeric, 0) <= 0 then p := p || 'missing_prediction'; end if;
-  if e.primary_metric is null or length(btrim(e.primary_metric)) < 2 then p := p || 'missing_primary_metric'; end if;
-  if jsonb_array_length(e.guardrails) < 1 then p := p || 'missing_guardrail'; end if;
+     or coalesce((e.prediction->>'minEffect')::numeric, 0) <= 0 then p := array_append(p, 'missing_prediction'); end if;
+  if e.primary_metric is null or length(btrim(e.primary_metric)) < 2 then p := array_append(p, 'missing_primary_metric'); end if;
+  if jsonb_array_length(e.guardrails) < 1 then p := array_append(p, 'missing_guardrail'); end if;
   for g in select * from jsonb_array_elements(e.guardrails) loop
     if coalesce(g->>'key', '') = '' or coalesce(g->>'metric', '') = ''
        or g->>'kind' is null or g->>'kind' not in ('trust', 'source_quality', 'accessibility', 'privacy', 'product_clarity')
        or coalesce((g->>'maxAbsoluteHarm')::numeric, 0) <= 0 or coalesce((g->>'minExposurePerVariant')::int, 0) < 100 then
-      p := p || 'bad_guardrail'; exit;
+      p := array_append(p, 'bad_guardrail'); exit;
     end if;
   end loop;
-  if e.min_sample is null or e.min_sample < 100 then p := p || 'sample_too_small'; end if;
-  if e.planned_sample is null or e.planned_sample < coalesce(e.min_sample, 0) then p := p || 'bad_sample_plan'; end if;
-  if e.min_duration_days is null or e.min_duration_days < 7 then p := p || 'duration_too_short'; end if;
-  if e.max_duration_days is null or e.max_duration_days < coalesce(e.min_duration_days, 0) then p := p || 'bad_duration_plan'; end if;
-  if e.unit is null then p := p || 'missing_unit'; end if;
-  if e.salt is null or length(e.salt) < 8 then p := p || 'missing_salt'; end if;
-  if e.layer_key is null or e.layer_start is null or e.layer_end is null or e.layer_end <= e.layer_start then p := p || 'bad_layer_range'; end if;
-  if (e.alpha_spending = 'none' and e.max_looks > 1) or (e.alpha_spending <> 'none' and e.max_looks < 2) then p := p || 'sequential_plan'; end if;
+  if e.min_sample is null or e.min_sample < 100 then p := array_append(p, 'sample_too_small'); end if;
+  if e.planned_sample is null or e.planned_sample < coalesce(e.min_sample, 0) then p := array_append(p, 'bad_sample_plan'); end if;
+  if e.min_duration_days is null or e.min_duration_days < 7 then p := array_append(p, 'duration_too_short'); end if;
+  if e.max_duration_days is null or e.max_duration_days < coalesce(e.min_duration_days, 0) then p := array_append(p, 'bad_duration_plan'); end if;
+  if e.unit is null then p := array_append(p, 'missing_unit'); end if;
+  if e.salt is null or length(e.salt) < 8 then p := array_append(p, 'missing_salt'); end if;
+  if e.layer_key is null or e.layer_start is null or e.layer_end is null or e.layer_end <= e.layer_start then p := array_append(p, 'bad_layer_range'); end if;
+  if (e.alpha_spending = 'none' and e.max_looks > 1) or (e.alpha_spending <> 'none' and e.max_looks < 2) then p := array_append(p, 'sequential_plan'); end if;
 
   -- surface: allow-list, deny-list, billing opt-in
-  if e.surface is null then p := p || 'missing_surface';
-  elsif public.experiments_surface_deny_rule(e.surface) is not null then p := p || 'denied_surface';
+  if e.surface is null then p := array_append(p, 'missing_surface');
+  elsif public.experiments_surface_deny_rule(e.surface) is not null then p := array_append(p, 'denied_surface');
   else
     select * into s from public.experiment_surfaces where surface_key = lower(e.surface);
-    if not found then p := p || 'surface_not_allowed';
+    if not found then p := array_append(p, 'surface_not_allowed');
     else
       need_trust := s.messages_users;
-      if s.requires_billing_optin and (e.billing_optin is null or coalesce(e.billing_optin->>'by', '') = '' or coalesce(e.billing_optin->>'reference', '') = '') then p := p || 'billing_opt_in_required'; end if;
+      if s.requires_billing_optin and (e.billing_optin is null or coalesce(e.billing_optin->>'by', '') = '' or coalesce(e.billing_optin->>'reference', '') = '') then p := array_append(p, 'billing_opt_in_required'); end if;
     end if;
   end if;
-  if need_trust and not exists (select 1 from jsonb_array_elements(e.guardrails) x where x->>'kind' = 'trust') then p := p || 'missing_trust_guardrail'; end if;
-  if lower(coalesce(e.surface, '')) = 'pricing.presentation' and not exists (select 1 from jsonb_array_elements(e.guardrails) x where x->>'kind' = 'product_clarity') then p := p || 'missing_clarity_guardrail'; end if;
+  if need_trust and not exists (select 1 from jsonb_array_elements(e.guardrails) x where x->>'kind' = 'trust') then p := array_append(p, 'missing_trust_guardrail'); end if;
+  if lower(coalesce(e.surface, '')) = 'pricing.presentation' and not exists (select 1 from jsonb_array_elements(e.guardrails) x where x->>'kind' = 'product_clarity') then p := array_append(p, 'missing_clarity_guardrail'); end if;
 
   -- variants: truthful metadata on every one
-  if jsonb_typeof(e.variants) <> 'array' or jsonb_array_length(e.variants) < 2 then p := p || 'variant_set';
+  if jsonb_typeof(e.variants) <> 'array' or jsonb_array_length(e.variants) < 2 then p := array_append(p, 'variant_set');
   else
     for v in select * from jsonb_array_elements(e.variants) loop
-      if jsonb_typeof(v) <> 'object' or coalesce(v->>'key', '') = '' or coalesce((v->>'weight')::int, 0) < 1 then p := p || 'variant_set'; exit; end if;
+      if jsonb_typeof(v) <> 'object' or coalesce(v->>'key', '') = '' or coalesce((v->>'weight')::int, 0) < 1 then p := array_append(p, 'variant_set'); exit; end if;
       if coalesce((v->>'isControl')::boolean, false) then n_control := n_control + 1; end if;
-      if coalesce((v->'changesTruth')::boolean, true) then p := p || 'variant_truth'; end if;
-      if coalesce((v->'privacy'->>'collectsNewPersonalData')::boolean, true) then p := p || 'variant_privacy'; end if;
+      if coalesce((v->'changesTruth')::boolean, true) then p := array_append(p, 'variant_truth'); end if;
+      if coalesce((v->'privacy'->>'collectsNewPersonalData')::boolean, true) then p := array_append(p, 'variant_privacy'); end if;
       if not (coalesce((v->'a11y'->>'keepsFocusIndicators')::boolean, false) and coalesce((v->'a11y'->>'keepsAccessibleLabels')::boolean, false)
-              and coalesce((v->'a11y'->>'keepsKeyboardOrder')::boolean, false) and coalesce((v->'a11y'->>'keepsContrast')::boolean, false)) then p := p || 'variant_accessibility'; end if;
-      if not coalesce((v->>'isControl')::boolean, false) and jsonb_array_length(coalesce(v->'touches', '[]'::jsonb)) = 0 then p := p || 'variant_touches'; end if;
+              and coalesce((v->'a11y'->>'keepsKeyboardOrder')::boolean, false) and coalesce((v->'a11y'->>'keepsContrast')::boolean, false)) then p := array_append(p, 'variant_accessibility'); end if;
+      if not coalesce((v->>'isControl')::boolean, false) and jsonb_array_length(coalesce(v->'touches', '[]'::jsonb)) = 0 then p := array_append(p, 'variant_touches'); end if;
       for t in select jsonb_array_elements_text(coalesce(v->'touches', '[]'::jsonb)) loop
-        if public.experiments_surface_deny_rule(t) is not null then p := p || 'denied_surface';
-        elsif not exists (select 1 from public.experiment_surfaces where surface_key = lower(t)) then p := p || 'surface_not_allowed'; end if;
+        if public.experiments_surface_deny_rule(t) is not null then p := array_append(p, 'denied_surface');
+        elsif not exists (select 1 from public.experiment_surfaces where surface_key = lower(t)) then p := array_append(p, 'surface_not_allowed'); end if;
       end loop;
       for k in select public.experiments_json_keys(coalesce(v->'params', '{}'::jsonb)) loop
-        if public.experiments_surface_deny_rule(k) is not null then p := p || 'denied_surface'; exit; end if;
+        if public.experiments_surface_deny_rule(k) is not null then p := array_append(p, 'denied_surface'); exit; end if;
       end loop;
     end loop;
-    if n_control <> 1 then p := p || 'variant_set'; end if;
+    if n_control <> 1 then p := array_append(p, 'variant_set'); end if;
   end if;
   return (select coalesce(array_agg(distinct x order by x), '{}') from unnest(p) x);
 end $$;
