@@ -61,7 +61,11 @@ export interface WorkAuthorizationReq {
   countries: string[];
 }
 export interface LocationReq {
-  mode: WorkMode;
+  /**
+   * in_person: the work is done at the stated place, and the source does not say whether that is fully on-site or hybrid
+   * (a physical job location with no remote marker). Never upgraded to on_site or hybrid without the source saying so.
+   */
+  mode: WorkMode | "in_person";
   /** Countries (ISO alpha-2) the work is done in; for remote, the countries the employer accepts. Empty = none stated. */
   countries: string[];
   place?: string;

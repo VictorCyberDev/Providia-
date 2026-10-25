@@ -20,7 +20,7 @@ const ISO2 = /^[A-Z]{2}$/;
 const SKILL_ID = /^[a-z]+\.[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ROLE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const STUDY = ["secondary", "undergraduate", "postgraduate"];
-const MODES = ["on_site", "hybrid", "remote"];
+const MODES = ["on_site", "hybrid", "remote", "in_person"];
 const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined);
 
 class Bad extends Error {}
@@ -94,11 +94,11 @@ export function parseCareerBlock(input: unknown, opts: { knownSkills?: ReadonlyS
 
   out.location = field(input, "location", (v) => {
     if (!isObj(v)) return bad("must be an object");
-    if (typeof v.mode !== "string" || !MODES.includes(v.mode)) return bad("mode must be on_site, hybrid or remote");
+    if (typeof v.mode !== "string" || !MODES.includes(v.mode)) return bad("mode must be on_site, hybrid, remote or in_person");
     const c = v.countries === undefined ? [] : countries(v.countries);
-    if (v.mode !== "remote" && !c.length) return bad("on_site and hybrid need the country the work is done in");
+    if (v.mode !== "remote" && !c.length) return bad("on_site, hybrid and in_person need the country the work is done in");
     const place = text(v.place, 120);
-    return { mode: v.mode as "on_site" | "hybrid" | "remote", countries: c, ...(place ? { place } : {}) };
+    return { mode: v.mode as "on_site" | "hybrid" | "remote" | "in_person", countries: c, ...(place ? { place } : {}) };
   }, errors);
 
   out.languages = field(input, "languages", (v) => {

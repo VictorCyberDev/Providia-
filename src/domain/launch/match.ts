@@ -249,7 +249,12 @@ function preferenceFactors(c: CareerOpportunity, prefs: LaunchPrefs): Preference
   if (prefs.workModes && prefs.workModes.length) {
     const want = prefs.workModes.map((m) => m.replace("_", "-")).join(" or ");
     if (!isKnown(loc)) out.push({ key: "work-mode", label: "Work mode", value: "unknown", reason: "The official page doesn’t state whether it is on-site, hybrid or remote", source: "official-source" });
-    else if (prefs.workModes.includes(loc.value.mode)) out.push({ key: "work-mode", label: "Work mode", value: "match", reason: `${loc.value.mode.replace("_", "-")}, as you prefer`, source: "your-profile" });
+    else if (loc.value.mode === "in_person") {
+      const inPerson = prefs.workModes.includes("on_site") || prefs.workModes.includes("hybrid");
+      out.push(inPerson
+        ? { key: "work-mode", label: "Work mode", value: "partial", reason: "It is done in person; the official page doesn’t say whether that is fully on-site or hybrid", source: "official-source" }
+        : { key: "work-mode", label: "Work mode", value: "mismatch", reason: `It is done in person at a stated place, not remote; you prefer ${want}`, source: "your-profile" });
+    } else if (prefs.workModes.includes(loc.value.mode)) out.push({ key: "work-mode", label: "Work mode", value: "match", reason: `${loc.value.mode.replace("_", "-")}, as you prefer`, source: "your-profile" });
     else out.push({ key: "work-mode", label: "Work mode", value: "mismatch", reason: `It is ${loc.value.mode.replace("_", "-")}; you prefer ${want}`, source: "your-profile" });
   }
   if (prefs.paidOnly) {
