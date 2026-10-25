@@ -6,8 +6,11 @@ export type Source = "your-profile" | "official-source" | "providia";
 export type EligibilityState = "eligible" | "likely" | "not-eligible" | "cannot-tell";
 export type EligibilityBasis = "confirmed" | "profile-missing" | "listing-review";
 
+/** Hard-requirement dimensions added for career-linked opportunities (M16). Same tri-state, same decision function. */
+export type CareerEligibilityDimension = "work-authorization" | "location" | "language" | "degree" | "experience";
+
 export interface EligibilityRule {
-  dimension: "country" | "level" | "cgpa" | "conditions";
+  dimension: "country" | "level" | "cgpa" | "conditions" | CareerEligibilityDimension;
   state: EligibilityState;
   reason: string;
   source: Source;

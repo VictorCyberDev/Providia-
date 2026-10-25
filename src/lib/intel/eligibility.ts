@@ -56,7 +56,14 @@ export function assessEligibility(o: Opportunity, p: IntelProfile, today?: strin
   const cg = cgpaRule(o, p);
   if (cg) rules.push(cg);
   if (o.eligibility.note?.trim()) rules.push({ dimension: "conditions", state: "likely", reason: `Extra conditions on the official page: ${o.eligibility.note.trim()}`, source: "official-source" });
+  return decideEligibility(o, rules, today);
+}
 
+/**
+ * The M7 decision over a set of rules. Exported so a feature that adds more rules (career hard requirements, M16) reuses
+ * the same tri-state logic and the same evidence gating instead of copying it. Behaviour for the base rules is unchanged.
+ */
+export function decideEligibility(o: Opportunity, rules: EligibilityRule[], today?: string, opts: { decisiveMismatch?: boolean } = {}): EligibilityResult {
   const legacy = legacyDecision(rules);
   if (!today) return legacy;
 
@@ -67,6 +74,9 @@ export function assessEligibility(o: Opportunity, p: IntelProfile, today?: strin
   const eligibilityField = verificationSummary(o, today).find((f) => f.field === "eligibility");
   const evidenceState = eligibilityField ? verificationState(eligibilityField) : "unknown";
 
+  // Opt-in (career hard requirements): one stated mismatch, backed by verified eligibility evidence, is decisive even while other
+  // facts are still unknown. M7's own callers keep the default, where unknowns are reviewed first.
+  if (opts.decisiveMismatch && rawMismatch && o.trust !== "warning" && evidenceState === "verified") return { state: "not-eligible", rules, confidence: "high", basis: "confirmed", evidenceState };
   if (profileMissing) return { state: "cannot-tell", rules, confidence: "low", basis: "profile-missing", evidenceState };
   if (o.trust === "warning") return { state: "likely", rules, confidence: "low", basis: "listing-review", evidenceState };
   if (listingUnknown || unevaluatedConditions || evidenceState !== "verified") {

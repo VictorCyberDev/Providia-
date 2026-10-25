@@ -17,6 +17,10 @@ const TYPE_NAME: Record<string, string> = {
   research: "research opportunities",
   graduate_program: "graduate programmes",
   grant: "grants",
+  apprenticeship: "apprenticeships",
+  traineeship: "traineeships",
+  accelerator: "accelerators",
+  job: "jobs",
 };
 const FIELD_NAME: Record<string, string> = { engineering: "engineering", medicine: "medicine", law: "law", business: "business", science: "science", computing: "computing", arts: "the arts" };
 

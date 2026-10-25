@@ -8,6 +8,8 @@ export type OpportunityDomainKind =
   | "internship"
   | "graduate_programme"
   | "traineeship"
+  | "apprenticeship"
+  | "job"
   | "accelerator"
   | "research_opportunity"
   | "exchange"
