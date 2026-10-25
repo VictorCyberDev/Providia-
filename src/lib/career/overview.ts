@@ -1,4 +1,4 @@
-import { levelLabel, skillState } from "@/domain/career/evidence";
+import { isValidRecord, levelLabel, skillState } from "@/domain/career/evidence";
 import { prerequisiteChain } from "@/domain/career/graph";
 import { diagnose, nextBestAction } from "@/domain/career/diagnosis";
 import type { Registry } from "@/domain/career/registry";
@@ -87,6 +87,8 @@ export interface EvidenceItemView {
   authority: string;
   at: string;
   sourceRef: string | null;
+  /** False when the recorder had no authority to vouch for this kind of evidence. It is shown, but it does not raise any level. */
+  counted: boolean;
 }
 
 export interface EvidenceSkillView {
@@ -346,7 +348,7 @@ function evidenceSkill(r: RequirementResult, evidence: EvidenceRecord[], nameOf:
   const records = evidence
     .filter((e) => e.skill === r.skill)
     .sort((a, b) => b.at.localeCompare(a.at))
-    .map<EvidenceItemView>((e) => ({ id: e.id, kind: e.kind, kindLabel: KIND_PROOF[e.kind].label, proves: KIND_PROOF[e.kind].proves, authority: e.authority, at: e.at, sourceRef: e.sourceRef ?? null }));
+    .map<EvidenceItemView>((e) => ({ id: e.id, kind: e.kind, kindLabel: KIND_PROOF[e.kind].label, proves: KIND_PROOF[e.kind].proves, authority: e.authority, at: e.at, sourceRef: e.sourceRef ?? null, counted: isValidRecord(e) }));
   return { skill: r.skill, skillName: nameOf(r.skill) || r.skillName, level: r.level, levelLabel: levelLabel(r.level), target: r.target, status: r.status, claimedOnly: claimedOnly(r.skill, evidence), records, ignoredCount: r.ignoredRecords.length };
 }
 
