@@ -102,7 +102,20 @@ begin
   if not found then raise exception 'experiments:not_found' using errcode = 'P0001'; end if;
   return jsonb_build_object('id', e.id, 'key', e.exp_key, 'status', e.status, 'startedAt', e.started_at, 'endedAt', e.ended_at, 'preregisteredAt', e.preregistered_at,
     'definition', e.definition, 'definitionHash', e.definition_hash,
-    'previousInformationFraction', coalesce((select max(information_fraction) from public.experiment_analyses a where a.experiment_id = e.id and a.is_interim), 0));
+    'previousInformationFraction', coalesce((select max(information_fraction) from public.experiment_analyses a where a.experiment_id = e.id and a.is_interim), 0),
+    'latestAnalysis', (select jsonb_build_object('id', a.id, 'recommendation', a.recommendation, 'counts', a.counts, 'asOf', a.as_of)
+                       from public.experiment_analyses a where a.experiment_id = e.id order by a.taken_at desc limit 1));
+end $$;
+
+-- One stored analysis snapshot (the full AnalysisResult is kept in `result`), used when recording a decision.
+create or replace function public.experiments_api_get_analysis(p jsonb) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare a public.experiment_analyses;
+begin
+  select * into a from public.experiment_analyses where id = (public.experiments_need(p, 'analysis_id'))::uuid and experiment_id = (public.experiments_need(p, 'experiment_id'))::uuid;
+  if not found then raise exception 'experiments:analysis_not_found' using errcode = 'P0001'; end if;
+  return jsonb_build_object('id', a.id, 'experimentId', a.experiment_id, 'asOf', a.as_of, 'recommendation', a.recommendation, 'blocking', a.blocking, 'isInterim', a.is_interim,
+    'informationFraction', a.information_fraction, 'winner', a.winner, 'reasonCodes', to_jsonb(a.reason_codes), 'reasons', a.reasons, 'counts', a.counts, 'result', a.result);
 end $$;
 
 -- Minimal config the SSR assignment needs: nothing about guardrails, hypotheses or metrics.
