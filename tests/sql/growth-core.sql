@@ -110,7 +110,10 @@ begin
 
   -- ── partners / outreach / referral aggregates ──
   perform public.growth_api_upsert_partner('key-pa-0001', '{"slug":"uni-x","name":"Uni X","kind":"university"}');
-  perform public.growth_api_record_outreach('key-ou-0001', '{"partner_slug":"uni-x","outreach_key":"o1","channel":"email","status":"sent"}');
+  -- 0078 (M24): the operator may only plan outreach. Recording it as 'sent' needs a human approval of the exact text, so it is refused here.
+  perform public.growth_api_record_outreach('key-ou-0001', '{"partner_slug":"uni-x","outreach_key":"o1","channel":"email","status":"planned"}');
+  begin perform public.growth_api_record_outreach('key-ou-0002', '{"partner_slug":"uni-x","outreach_key":"o1","channel":"email","status":"sent"}'); assert false, 'operator recorded an unapproved send';
+  exception when others then get stacked diagnostics msg = message_text; assert msg = 'growth:outreach_not_approved', msg; end;
   r := public.growth_api_record_referral_event('key-re-0001', '{"day":"2026-01-01","kind":"signup","channel":"whatsapp","event_count":9,"distinct_referrers":3}');
   assert (r->>'suppressed')::boolean, 'referral cell under k suppressed';
 
