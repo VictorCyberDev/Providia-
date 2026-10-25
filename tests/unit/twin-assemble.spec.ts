@@ -69,7 +69,7 @@ test.describe("twin assembler: sections, sources and honesty", () => {
 
   test("every section names its source and a reason", () => {
     const t = assembleTwin(base({ evidence: evidenceMeeting() }));
-    for (const key of ["journey", "goal", "gaps", "proof", "learning", "fits", "applications", "deadlines", "interviews", "unknowns", "changes", "todayEdition"] as const) {
+    for (const key of ["journey", "profile", "goal", "gaps", "proof", "learning", "fits", "applications", "deadlines", "interviews", "unknowns", "changes", "todayEdition"] as const) {
       const s = t[key];
       expect(s.source.module, key).toBeTruthy();
       expect(s.source.label, key).toBeTruthy();

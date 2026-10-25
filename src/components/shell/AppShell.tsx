@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { motion, useMotionValueEvent, useScroll } from "framer-motion";
 import { Bell, MessageCircleQuestion, SlidersHorizontal, ShieldCheck } from "lucide-react";
-import { APP_NAV } from "./nav";
+import { APP_NAV, WORKSPACE_NAV, sidebarActive } from "./nav";
 import { QuickPanel } from "./QuickPanel";
 import { Wordmark } from "@/components/ui/Logo";
 import { IconButton } from "@/components/ui/Button";
@@ -59,28 +59,20 @@ export function AppShell({ children }: { children: ReactNode }) {
         <Link href="/app" className="mb-7 flex h-11 items-center rounded-md px-3" aria-label="Providia home">
           <Wordmark />
         </Link>
-        <nav className="flex flex-col gap-1">
-          {APP_NAV.map((item) => {
-            const active = item.match(path);
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "relative flex h-11 items-center gap-3 rounded-md px-3 text-[15px] font-medium transition-colors",
-                  active ? "text-ink" : "text-ink-3 hover:bg-surface-3 hover:text-ink",
-                )}
-              >
-                {active && <motion.span layoutId="side-active" transition={spring.snappy} className="absolute inset-0 rounded-md bg-surface shadow-1" />}
-                <Icon aria-hidden className="relative size-5" strokeWidth={active ? 2.3 : 1.9} />
-                <span className="relative">{item.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
-        <div className="mt-auto space-y-1">
+        <div className="min-h-0 flex-1 overflow-y-auto pb-2">
+          <nav aria-label="Main" className="flex flex-col gap-1">
+            {APP_NAV.map((item) => (
+              <SideLink key={item.href} item={item} active={sidebarActive(path) === item.href} layoutId="side-active" />
+            ))}
+          </nav>
+          <p className="pv-eyebrow mb-1 mt-6 px-3">Workspace</p>
+          <nav aria-label="Workspace" className="flex flex-col gap-1">
+            {WORKSPACE_NAV.map((item) => (
+              <SideLink key={item.href} item={item} active={sidebarActive(path) === item.href} layoutId="side-active" />
+            ))}
+          </nav>
+        </div>
+        <div className="space-y-1 pt-2">
           <Link href="/check" className="flex h-11 items-center gap-3 rounded-md px-3 text-[15px] font-medium text-ink-3 hover:bg-surface-3 hover:text-ink">
             <ShieldCheck aria-hidden className="size-5" /> Scam Shield
           </Link>
@@ -156,6 +148,21 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <QuickPanel open={quick} onClose={() => setQuick(false)} />
     </div>
+  );
+}
+
+function SideLink({ item, active, layoutId }: { item: (typeof APP_NAV)[number]; active: boolean; layoutId: string }) {
+  const Icon = item.icon;
+  return (
+    <Link
+      href={item.href}
+      aria-current={active ? "page" : undefined}
+      className={cn("relative flex h-11 items-center gap-3 rounded-md px-3 text-[15px] font-medium transition-colors", active ? "text-ink" : "text-ink-3 hover:bg-surface-3 hover:text-ink")}
+    >
+      {active && <motion.span layoutId={layoutId} transition={spring.snappy} className="absolute inset-0 rounded-md bg-surface shadow-1" />}
+      <Icon aria-hidden className="relative size-5" strokeWidth={active ? 2.3 : 1.9} />
+      <span className="relative">{item.label}</span>
+    </Link>
   );
 }
 

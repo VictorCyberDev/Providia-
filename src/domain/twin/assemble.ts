@@ -298,6 +298,12 @@ export function assembleTwin(i: TwinInput): TwinState {
     journey,
   );
 
+  const profileSection = i.profile.blockers.length
+    ? section("Your profile", "partial", src("profile"), `Your ${i.profile.blockers.map((b) => b.toLowerCase()).join(" and ")} ${i.profile.blockers.length === 1 ? "is" : "are"} not set, so nothing can be matched to you yet.`, i.profile)
+    : i.profile.missing.length
+      ? section("Your profile", "partial", src("profile"), `Matching works. ${plural(i.profile.missing.length, "detail")} would sharpen it.`, i.profile)
+      : section("Your profile", "known", src("profile"), "Everything Providia asks for is filled in.", i.profile);
+
   const unknowns = unknownsOf(i, goalKnown, proof);
   const unknownsSection = unknowns.length
     ? section("What is still unknown", "known", src("career"), "These are facts Providia does not have. It does not fill them in.", { items: unknowns })
@@ -309,6 +315,7 @@ export function assembleTwin(i: TwinInput): TwinState {
     account: i.account,
     firstName: i.firstName,
     journey: journeySection,
+    profile: profileSection,
     goal: goalSection,
     gaps: gapsSection,
     proof: proofSection,

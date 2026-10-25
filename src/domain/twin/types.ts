@@ -86,6 +86,8 @@ export interface TwinSavedOpportunity {
 
 export interface TwinFit {
   id: string;
+  /** The opportunity's slug, for the card-to-article shared-element transition. */
+  slug?: string;
   title: string;
   href: string;
   track: "funding" | "career";
@@ -350,6 +352,7 @@ export interface TwinState {
   account: AccountState;
   firstName: string | null;
   journey: TwinSection<JourneyData>;
+  profile: TwinSection<TwinProfile>;
   goal: TwinSection<GoalData>;
   gaps: TwinSection<{ items: GapItem[] }>;
   proof: TwinSection<ProofData>;

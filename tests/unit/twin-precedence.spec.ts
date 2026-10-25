@@ -97,6 +97,11 @@ test.describe("twin precedence across modules", () => {
     expect(p?.run).toEqual({ type: "start-application", oppId: "delta", then: "statement" });
   });
 
+  test("choosing a goal sends the learner to the Career page, where the role chooser is", () => {
+    const p = primary({ launch: nba(launchAction({ kind: "set_goal", tier: 5, href: "/app/learn", target: { type: "goal", id: null } })) });
+    expect(p?.href).toBe("/app/career");
+  });
+
   test("a launch apply action with no href starts an application on the client", () => {
     const p = primary({ launch: nba(launchAction({ kind: "apply", tier: 3, href: null, target: { type: "opportunity", id: "intern-1" } })) });
     expect(p?.run).toEqual({ type: "start-application", oppId: "intern-1" });

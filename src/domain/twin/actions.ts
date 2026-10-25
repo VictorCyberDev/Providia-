@@ -97,7 +97,8 @@ function fromLaunch(a: LaunchAction, learning: TwinLearningItem[]): TwinAction {
   const tier = tierOfLaunch(a, slugs);
   const course = a.courseSlug ? learning.find((l) => l.slug === a.courseSlug && !l.completed) : undefined;
   const starts = a.kind === "apply" && a.target.type === "opportunity" && a.target.id !== null && a.href === null;
-  const href = course && tier === TIER.learning ? course.href : a.href;
+  // Choosing a goal happens on the Career page (its role chooser); the launch module's own link for this action points at Learn, which has none.
+  const href = a.kind === "set_goal" ? "/app/career" : course && tier === TIER.learning ? course.href : a.href;
   return {
     id: `launch:${a.kind}:${a.target.type}:${a.target.id ?? "none"}`,
     source: "launch",
