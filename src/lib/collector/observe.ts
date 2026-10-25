@@ -1,71 +1,32 @@
-import { createHash } from "node:crypto";
 import { adminDb } from "./db";
-import { fetchPage, htmlToText } from "./web";
+import { contentHash, deadlineAppearsInText } from "../../domain/sources/deadline";
+import { normalizeSourceUrl } from "../../domain/sources/url";
+import { RECHECK_EXTRACTOR_VERSION, recheckSource, type RecheckOutcome } from "../sources/recheck";
+import { validatePublicUrl } from "../sources/safe-fetch";
 
 /**
  * Real re-verification. A listing's "last verified" date moves only here, after Providia actually fetched its official
- * page and found the recorded deadline on it. A build, a deploy or a catalogue regeneration never moves it.
+ * page through the hardened fetcher (src/lib/sources/safe-fetch.ts) and found the recorded deadline on it. A build, a
+ * deploy or a catalogue regeneration never moves it.
  *
- * Every check is stored as an immutable M3 source snapshot (public.m3_observe_source, migration 0037). This worker does
- * not write fact evidence, verify cycles, or change a listing's facts; a page that no longer shows the deadline is
- * flagged for review, not silently edited.
+ * Every check is stored as an immutable M3 source snapshot through public.source_record_recheck (migration 0042), which
+ * wraps public.m3_observe_source (0037) and adds observed facts, change events, fact-level review flags, health and
+ * last-known-good. This worker does not write fact evidence, verify cycles, or change a listing's facts; a page that no
+ * longer shows the deadline, or that now says applications are closed, is flagged for review, not silently edited.
  */
 
-export const EXTRACTOR_VERSION = "recheck-1";
+export const EXTRACTOR_VERSION = RECHECK_EXTRACTOR_VERSION;
 
-const TRACKING = /^(utm_|fbclid|gclid|mc_|ref$|source$)/i;
-export function normalizeSourceUrl(raw: string): string {
-  const u = new URL(raw);
-  u.hash = "";
-  u.hostname = u.hostname.toLowerCase();
-  for (const k of [...u.searchParams.keys()]) if (TRACKING.test(k)) u.searchParams.delete(k);
-  u.searchParams.sort();
-  if (u.pathname.length > 1) u.pathname = u.pathname.replace(/\/+$/, "");
-  return u.toString();
-}
+// Re-exported: these helpers moved to src/domain/sources and remain part of this module's public surface.
+export { contentHash, deadlineAppearsInText, normalizeSourceUrl };
 
 /**
  * Source URLs originate from scraped pages, so they are untrusted. Only https URLs on a named public host are fetched:
  * no IP literals, localhost, single-label or internal-looking names, no credentials, no non-default ports.
+ * (DNS is validated again at fetch time, for every address and every redirect hop.)
  */
 export function isSafePublicUrl(raw: string): boolean {
-  let u: URL;
-  try {
-    u = new URL(raw);
-  } catch {
-    return false;
-  }
-  if (u.protocol !== "https:" || u.username || u.password || (u.port && u.port !== "443")) return false;
-  const h = u.hostname.toLowerCase();
-  if (!h.includes(".") || h.startsWith("[") || /^[\d.]+$/.test(h) || /(^|\.)(localhost|local|internal|intranet|lan|home|corp)$/.test(h)) return false;
-  return true;
-}
-
-export const contentHash = (text: string) => createHash("sha256").update(text.replace(/\s+/g, " ").trim().toLowerCase()).digest("hex");
-
-const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/**
- * Does the page text state this calendar date? Matches ISO, "15 October 2026", "October 15, 2026", "15th Oct 2026" and
- * numeric dd/mm/yyyy or mm/dd/yyyy (either reading counts, because a numeric date is genuinely ambiguous).
- * Deterministic and conservative: a date it cannot recognise is "not found", never "found".
- */
-export function deadlineAppearsInText(text: string, isoDate: string): boolean {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
-  if (!m) return false;
-  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  if (mo < 1 || mo > 12 || d < 1 || d > 31) return false;
-  const t = text.toLowerCase();
-  if (t.includes(isoDate)) return true;
-  const full = MONTHS[mo - 1]!;
-  const names = [full, full.slice(0, 3), ...(full === "september" ? ["sept"] : [])].map(esc).join("|");
-  const day = `0?${d}(?:st|nd|rd|th)?`;
-  const dm = new RegExp(`(?<!\\d)${day}\\s+(?:of\\s+)?(?:${names})\\.?,?\\s+${y}(?!\\d)`);
-  const md = new RegExp(`(?:${names})\\.?\\s+${day},?\\s+${y}(?!\\d)`);
-  if (dm.test(t) || md.test(t)) return true;
-  const numeric = new RegExp(`(?<!\\d)(?:0?${d}[/.-]0?${mo}|0?${mo}[/.-]0?${d})[/.-]${y}(?!\\d)`);
-  return numeric.test(t);
+  return validatePublicUrl(raw).ok;
 }
 
 export type RecheckCandidate = { slug: string; cycleId: string; deadline: string; officialUrl: string; lastCheckedAt: string | null };
@@ -85,9 +46,9 @@ export function recheckOrder(items: RecheckCandidate[], today: string): RecheckC
   });
 }
 
-export type Outcome = { slug: string; available: boolean; deadlineFound: boolean; changed: boolean; verifiedAdvanced: boolean };
+export type Outcome = { slug: string; available: boolean; deadlineFound: boolean; changed: boolean; verifiedAdvanced: boolean; healthState: string | null; materialChanges: number; skipped: string | null };
 
-export async function recheckBatch(max = 8, budgetMs = 120_000): Promise<{ checked: number; available: number; deadlineMissing: number; changed: number; failed: number; outcomes: Outcome[] }> {
+export async function recheckBatch(max = 8, budgetMs = 120_000): Promise<{ checked: number; available: number; deadlineMissing: number; changed: number; failed: number; skipped: number; materialChanges: number; unavailable: number; expired: number; outcomes: Outcome[] }> {
   const started = Date.now();
   const db = adminDb();
   const today = new Date().toISOString().slice(0, 10);
@@ -104,43 +65,40 @@ export async function recheckBatch(max = 8, budgetMs = 120_000): Promise<{ check
   const candidates: RecheckCandidate[] = (cycles ?? []).map((c) => ({ slug: c.legacy_slug as string, cycleId: c.id as string, deadline: c.deadline as string, officialUrl: c.official_url as string, lastCheckedAt: checked.get(c.id as string) ?? null }));
   const batch = recheckOrder(candidates, today).slice(0, max);
 
-  const out = { checked: 0, available: 0, deadlineMissing: 0, changed: 0, failed: 0, outcomes: [] as Outcome[] };
+  const out = { checked: 0, available: 0, deadlineMissing: 0, changed: 0, failed: 0, skipped: 0, materialChanges: 0, unavailable: 0, expired: 0, outcomes: [] as Outcome[] };
   for (const c of batch) {
     if (Date.now() - started > budgetMs) break;
-    let normalized: string;
+    let r: RecheckOutcome;
     try {
-      if (!isSafePublicUrl(c.officialUrl)) throw new Error("unsafe source url");
-      normalized = normalizeSourceUrl(c.officialUrl);
+      r = await recheckSource(db, { cycleId: c.cycleId, slug: c.slug, url: c.officialUrl, deadline: c.deadline });
     } catch {
+      out.checked++;
       out.failed++;
       continue;
     }
-    const page = await fetchPage(c.officialUrl, { timeoutMs: 10_000 });
-    const text = page?.html ? htmlToText(page.html, 20_000) : "";
-    const available = !!page && page.status < 400 && text.length >= 300;
-    const deadlineFound = available && deadlineAppearsInText(text, c.deadline);
-    const { data: res, error } = await db.rpc("m3_observe_source", {
-      p_cycle_id: c.cycleId,
-      p_url: c.officialUrl,
-      p_normalized_url: normalized,
-      p_content_hash: contentHash(available ? text : `unavailable:${page?.status ?? "no-response"}`),
-      p_http_status: page?.status ?? null,
-      p_available: available,
-      p_structured: { deadlineFound, textLength: text.length, finalUrl: page?.url ?? null },
-      p_extractor_version: EXTRACTOR_VERSION,
-    });
+    if (r.skipped) {
+      // Not authoritative, unreadable content or an unsafe URL: nothing was recorded and no health changed.
+      out.skipped++;
+      out.outcomes.push({ slug: c.slug, available: false, deadlineFound: false, changed: false, verifiedAdvanced: false, healthState: null, materialChanges: 0, skipped: r.skipped });
+      continue;
+    }
     out.checked++;
-    if (error) {
-      out.failed++;
-      continue;
-    }
-    if (available) out.available++;
-    const changed = !!(res as { changed?: boolean } | null)?.changed;
-    if (changed) out.changed++;
+    if (r.available) out.available++;
+    if (r.healthState === "unavailable") out.unavailable++;
+    if (r.changed) out.changed++;
+    out.materialChanges += r.materialChanges;
     let verifiedAdvanced = false;
-    if (available && deadlineFound) verifiedAdvanced = await advanceLastVerified(c.slug, today);
-    else if (available) out.deadlineMissing++;
-    out.outcomes.push({ slug: c.slug, available, deadlineFound, changed, verifiedAdvanced });
+    // lastVerified moves only when the page was read, still states the recorded deadline, and does not say applications are closed.
+    if (r.available && r.deadlineFound && !r.closedSeen && r.materialChanges === 0) verifiedAdvanced = await advanceLastVerified(c.slug, today);
+    else if (r.available && !r.deadlineFound) out.deadlineMissing++;
+    out.outcomes.push({ slug: c.slug, available: r.available, deadlineFound: r.deadlineFound, changed: r.changed, verifiedAdvanced, healthState: r.healthState, materialChanges: r.materialChanges, skipped: null });
+  }
+  // Sources of cycles that are no longer live become 'expired' (their last-known-good evidence is kept).
+  try {
+    const { data } = await db.rpc("source_mark_expired", { p_limit: 200 });
+    if (typeof data === "number") out.expired = data;
+  } catch {
+    /* best effort: the next run retries */
   }
   return out;
 }

@@ -1,16 +1,24 @@
 /** Fetching pages politely and turning HTML into plain text and links. Server only. */
-const UA = "Mozilla/5.0 (compatible; ProvidiaBot/1.0; +https://providia.app/editorial)";
+import { DEFAULT_CONTENT_TYPES, DEFAULT_USER_AGENT, safeFetch } from "../sources/safe-fetch";
 
+// What fetchPage has always read: HTML, XML and RSS/Atom feeds, plain text.
+const PAGE_TYPES = [...DEFAULT_CONTENT_TYPES, "application/rss+xml", "application/atom+xml", "application/rdf+xml", "text/markdown"];
+
+/**
+ * Fetch a page that may come from an untrusted place (a feed, a search result, a scraped link). Goes through the SSRF-safe
+ * fetcher: every resolved address must be public, every redirect hop is re-validated, the connection is pinned to the
+ * validated address, and size and time are capped. Same return shape as before; null on any failure.
+ *
+ * Compatibility: discovery still reads plain-http public pages (allowHttp, default ports only) and keeps the first
+ * maxBytes of a larger page instead of failing. Rechecks of known sources (src/lib/sources/recheck.ts) use https only and
+ * never truncate.
+ */
 export async function fetchPage(url: string, { timeoutMs = 15_000, maxBytes = 1_500_000 } = {}): Promise<{ url: string; status: number; html: string } | null> {
-  try {
-    const res = await fetch(url, { headers: { "User-Agent": UA, Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" }, redirect: "follow", signal: AbortSignal.timeout(timeoutMs) });
-    const type = res.headers.get("content-type") ?? "";
-    if (!/html|xml|text/i.test(type)) return { url: res.url, status: res.status, html: "" };
-    const buf = await res.arrayBuffer();
-    return { url: res.url, status: res.status, html: new TextDecoder().decode(buf.slice(0, maxBytes)) };
-  } catch {
-    return null;
-  }
+  const res = await safeFetch(url, { timeoutMs, maxBytes, truncate: true, allowHttp: true, allowedContentTypes: PAGE_TYPES, userAgent: DEFAULT_USER_AGENT });
+  if (res.ok) return { url: res.finalUrl, status: res.status, html: res.body };
+  // A page of a type we do not read still tells the caller its status, as before.
+  if (res.reason === "unsupported_content_type" && res.status !== undefined) return { url: res.redirects.at(-1)?.to ?? url, status: res.status, html: "" };
+  return null;
 }
 
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", hellip: "…" };
