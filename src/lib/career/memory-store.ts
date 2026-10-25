@@ -71,7 +71,7 @@ export function memoryCareer(): MemoryCareer {
       },
     },
     async evidenceOf(userId) {
-      return m.evidence.filter((e) => e.userId === userId).map(({ userId: _u, ...e }) => e);
+      return m.evidence.filter((e) => e.userId === userId).map((e) => ({ id: e.id, skill: e.skill, kind: e.kind, authority: e.authority, at: e.at, sourceRef: e.sourceRef }));
     },
     addEvidence(userId, e) {
       m.evidence.push({ id: id(), at: m.clock.now, ...e, userId });

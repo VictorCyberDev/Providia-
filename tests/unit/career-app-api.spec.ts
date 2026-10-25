@@ -6,6 +6,7 @@ import { fakeApi, req, ROLE } from "./career-app-fixture";
 
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- response bodies are inspected loosely in tests
 type Json = Record<string, any>;
 const body = async (r: Response): Promise<Json> => (await r.json()) as Json;
 

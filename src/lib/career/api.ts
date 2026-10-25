@@ -47,7 +47,8 @@ export async function handleOverview(request: Request, deps: CareerApiDeps): Pro
   const s = await gate(request, deps);
   if (isResponse(s)) return s;
   try {
-    const { live: _live, ...overview } = await loadCareerOverview(s.userId, s.goals, deps.career, { persist: true });
+    const full = await loadCareerOverview(s.userId, s.goals, deps.career, { persist: true });
+    const overview = { ...full, live: undefined };
     const wantRoles = new URL(request.url).searchParams.get("roles") === "1";
     return json({ ...overview, ...(wantRoles ? { roles: roleGroups() } : {}) });
   } catch {
