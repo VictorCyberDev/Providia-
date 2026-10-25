@@ -22,7 +22,7 @@ export const statusText = (status: number, data: unknown): string => {
 
 export interface SubmissionViewData {
   id: string;
-  taskKind: "project" | "simulation";
+  taskKind: "project" | "simulation" | "course_project" | "course_simulation";
   taskId: string;
   title: string;
   revisionNo: number;

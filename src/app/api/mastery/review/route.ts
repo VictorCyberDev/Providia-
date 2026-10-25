@@ -1,5 +1,5 @@
 import { adminOnly } from "@/lib/admin-server";
-import { taskFor } from "@/lib/mastery/content";
+import { coursePromptsFor, taskFor } from "@/lib/mastery/content";
 import { json } from "@/lib/mastery/http";
 import { masteryDeps } from "@/lib/mastery/runtime";
 import { viewSubmission } from "@/lib/mastery/view";
@@ -22,6 +22,7 @@ export async function GET(request: Request) {
       content: sub.content,
       links: sub.links,
       learnerId: sub.userId,
+      prompts: coursePromptsFor(task),
       criteria: task.rubric.judged.map((j) => ({ id: j.id, label: j.label, descriptor: j.descriptor, minScore: j.minScore })),
     });
   }

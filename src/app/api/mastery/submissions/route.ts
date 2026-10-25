@@ -1,3 +1,7 @@
+import { isCourseKind } from "@/domain/mastery/tasks";
+import { parseCourseTaskId } from "@/domain/mastery/course-tasks";
+import { submitCourseWork } from "@/lib/mastery/course";
+import { learnDeps } from "@/lib/learn/runtime";
 import { sanitizeProjectContent, sanitizeSimulationAnswers } from "@/domain/mastery/answers";
 import { getProject, getSimulation, taskFor } from "@/lib/mastery/content";
 import { fail, isObject, isSlug, json, learnerOnly, readJson } from "@/lib/mastery/http";
@@ -22,6 +26,7 @@ export async function POST(request: Request) {
   if ("error" in who) return who.error;
   const body = await readJson(request, 120_000);
   if (body instanceof Response) return body;
+  if (isObject(body) && typeof body.taskKind === "string" && isCourseKind(body.taskKind)) return submitCourse(who.userId, body.taskKind, body);
   if (!isObject(body) || (body.taskKind !== "project" && body.taskKind !== "simulation") || !isSlug(body.taskId)) return json(400, { reason: "bad-request" });
   const task = taskFor(body.taskKind, body.taskId);
   if (!task) return json(404, { reason: "not-found" });
@@ -54,6 +59,36 @@ export async function POST(request: Request) {
     if (task.kind === "simulation") await lockRun(who.userId, task.id, verdict.submissionId).catch(() => undefined);
     const sub = await deps.store.getSubmission(verdict.submissionId);
     const view = sub ? viewSubmission(task, sub, await deps.store.listEvaluations(sub.id)) : null;
+    return json(verdict.created ? 201 : 200, { submissionId: verdict.submissionId, created: verdict.created, evidenceRecorded: verdict.evidenceRecorded, submission: view });
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/**
+ * A course project or simulation: { taskKind: "course_project" | "course_simulation", courseSlug | taskId, deliverables | tasks, links? }.
+ * The course version, rubric and outcome are decided here from the course file; enrolment in that version is required.
+ */
+async function submitCourse(userId: string, kind: "course_project" | "course_simulation", body: Record<string, unknown>): Promise<Response> {
+  const fromId = isSlug(body.taskId) ? parseCourseTaskId(body.taskId) : null;
+  const slug = isSlug(body.courseSlug) ? body.courseSlug : fromId?.slug;
+  if (!slug) return json(400, { reason: "bad-request" });
+  try {
+    const deps = masteryDeps();
+    const recent = (await deps.store.listSubmissions(userId, 50)).filter((s) => Date.parse(s.createdAt) > Date.now() - 3_600_000);
+    if (recent.length >= MAX_PER_HOUR) throw new MasteryError("rate_limited", "too many submissions this hour; try again later");
+    const verdict = await submitCourseWork(deps, {
+      userId,
+      kind,
+      courseSlug: slug,
+      expectedVersion: fromId?.version,
+      content: body,
+      links: body.links ?? [],
+      enrolled: async (u, s, v) => (await learnDeps().store.enrollment(u, s, v)) !== null,
+    });
+    const sub = await deps.store.getSubmission(verdict.submissionId);
+    const task = sub ? taskFor(sub.taskKind, sub.taskId) : null;
+    const view = sub && task ? viewSubmission(task, sub, await deps.store.listEvaluations(sub.id)) : null;
     return json(verdict.created ? 201 : 200, { submissionId: verdict.submissionId, created: verdict.created, evidenceRecorded: verdict.evidenceRecorded, submission: view });
   } catch (e) {
     return fail(e);

@@ -100,7 +100,13 @@ export const projectSchema = z
   });
 export type Project = z.infer<typeof projectSchema>;
 
-export type TaskKind = "project" | "simulation";
+/**
+ * `project` and `simulation` are authored mastery tasks (content/simulations). `course_project` and `course_simulation` are the
+ * applied tasks of a course (content/courses): the task id encodes the course version (see course-tasks.ts), so acceptance is bound to it.
+ */
+export type TaskKind = "project" | "simulation" | "course_project" | "course_simulation";
+export const COURSE_TASK_KINDS = ["course_project", "course_simulation"] as const;
+export const isCourseKind = (k: string): k is (typeof COURSE_TASK_KINDS)[number] => k === "course_project" || k === "course_simulation";
 export interface TaskRef { kind: TaskKind; id: string; version: string; title: string; skills: string[]; rubric: Rubric }
 
 export const asAssessmentDef = (a: z.infer<typeof assessmentSchema>): AssessmentDef => a as AssessmentDef;

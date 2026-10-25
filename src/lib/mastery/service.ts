@@ -20,7 +20,18 @@ export interface MasteryDeps {
   onEvidenceChanged?: (userId: string, skills: string[]) => void | Promise<void>;
 }
 
-export interface LoadedTask { kind: TaskKind; id: string; version: string; title: string; skills: string[]; rubric: Rubric }
+export interface LoadedTask {
+  kind: TaskKind;
+  id: string;
+  version: string;
+  title: string;
+  skills: string[];
+  rubric: Rubric;
+  /** Course tasks only: the course and version the task was built from. Recorded on the evidence rows. */
+  course?: { slug: string; version: string };
+  /** True for a display-only stand-in for a task whose course version has been replaced. Never evaluated. */
+  retired?: boolean;
+}
 
 export class MasteryError extends Error {
   constructor(public code: "bad_input" | "too_large" | "blocked" | "not_found" | "forbidden" | "conflict" | "rate_limited", message: string) {
@@ -49,6 +60,7 @@ export interface SubmitInput { userId: string; task: LoadedTask; content: Record
 
 export async function submitWork(deps: MasteryDeps, input: SubmitInput): Promise<Verdict> {
   const { userId, task } = input;
+  if (task.retired) throw new MasteryError("conflict", "this course version has been replaced; submit against the current version");
   if (JSON.stringify(input.content).length > MAX_CONTENT_CHARS) throw new MasteryError("too_large", "submission is too large");
   if (Object.keys(input.content).length === 0 && !input.file) throw new MasteryError("bad_input", "nothing to submit");
   const links = Array.isArray(input.links) ? input.links : [];
@@ -76,6 +88,7 @@ export async function submitWork(deps: MasteryDeps, input: SubmitInput): Promise
 
 /** Fill in whatever evaluation steps are missing, recompute the decision from stored rows, and record evidence if accepted. Idempotent. */
 export async function evaluateSubmission(deps: MasteryDeps, task: LoadedTask, sub: SubmissionRow): Promise<Verdict> {
+  if (task.retired) throw new MasteryError("conflict", "this course version has been replaced; the work cannot be evaluated against it");
   let evals = await deps.store.listEvaluations(sub.id);
   const base = { submissionId: sub.id, userId: sub.userId, rubricId: task.rubric.id, rubricVersion: task.rubric.version };
   let det = evals.find((e) => e.evaluatorType === "deterministic");
@@ -134,9 +147,10 @@ async function decideAndRecord(deps: MasteryDeps, task: LoadedTask, sub: Submiss
       const wrote = await deps.record({
         userId: sub.userId,
         skill,
-        kind: task.kind === "project" ? "project_accepted" : "simulation_passed",
+        kind: task.kind === "project" || task.kind === "course_project" ? "project_accepted" : "simulation_passed",
         authority: decisionRow.authority,
         sourceRef: `submission:${sub.id}`,
+        ...(task.course ? { courseSlug: task.course.slug, courseVersion: task.course.version } : {}),
         score: decisionRow.score ?? undefined,
         metadata: { task: task.id, taskKind: task.kind, taskVersion: task.version, rubric: task.rubric.version, revision: sub.revisionNo, decidedBy: decisionRow.authority },
       });
