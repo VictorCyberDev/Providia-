@@ -10,10 +10,19 @@ import type { DemandInput, NewsroomInput } from "../../src/domain/today/types";
  * paths and simulations. The only synthetic inputs are the ones the repository has no real example of today (a recorded change, a
  * demand object), and each is a clone of a real record with one field set, named as such.
  */
-export const real = () => getOpportunities();
+/** A fixed busy day, independent of when the catalogue was last regenerated: tests must not depend on today's inventory. */
+export const BUSY_DAY = "2026-10-20";
 
-/** The most recent lastVerified date in the real inventory: the day on which "newly verified" has something to show. */
-export const BUSY_DAY = real().map((o) => o.lastVerified).sort().pop()!.slice(0, 10);
+/** The real inventory shape with six records fixed to a known state, so the newsroom tests never depend on today's date. */
+export const real = () => {
+  const all = getOpportunities();
+  const plusDays = (n: number) => new Date(Date.parse(`${BUSY_DAY}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  // Six real-shaped listings, set to a fixed state: three open far ahead, three closing within two weeks. All confirmed on BUSY_DAY.
+  const plan = new Map(all.slice(0, 6).map((o, i) => [o.id, [200, 220, 240, 4, 9, 12][i]!]));
+  const fields = ["deadline", "funding", "eligibility", "provider", "officialSource", "applicationUrl", "requirements"] as const;
+  const confirm = (o: Opportunity) => Object.fromEntries(fields.map((f) => [f, { status: "confirmed", checkedAt: BUSY_DAY, source: o.officialUrl, method: "editorial", evidence: "fixture" }])) as unknown as Opportunity["verification"];
+  return all.map((o) => (plan.has(o.id) ? { ...o, trust: "verified" as const, lastVerified: BUSY_DAY, verification: confirm(o), deadline: plusDays(plan.get(o.id)!) } : o));
+};
 /** A day long after every check, so nothing is newly verified. */
 export const QUIET_DAY = "2027-06-01";
 

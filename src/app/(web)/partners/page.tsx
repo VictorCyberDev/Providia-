@@ -4,8 +4,8 @@ import { Block, SimplePage } from "@/components/web/SimplePage";
 import { JsonLd } from "@/components/web/JsonLd";
 import { webPageLd } from "@/lib/jsonld";
 
-const TITLE = "Partners: free, verified opportunity tools for your site";
-const DESCRIPTION = "Universities, scholarship providers, NGOs, communities and creators can embed Providia's verified opportunity feed, funding summary, readiness checklist and learning roadmaps for free. What they do, what they do not do, and how campus ambassadors work.";
+const TITLE = "Partners: free, checked opportunity tools for your site";
+const DESCRIPTION = "Universities, scholarship providers, NGOs, communities and creators can embed Providia's checked opportunity feed, funding summary, readiness checklist and learning roadmaps for free. What they do, what they do not do, and how campus ambassadors work.";
 
 export const metadata: Metadata = { title: "Partners", description: DESCRIPTION, alternates: { canonical: "/partners" } };
 
@@ -16,17 +16,17 @@ export default function Partners() {
   return (
     <>
       <JsonLd data={webPageLd({ path: "/partners", name: TITLE, description: DESCRIPTION })} />
-      <SimplePage eyebrow="Partners" title="Free, verified opportunity tools for your site" lede="Providia checks scholarships, fellowships and grants against their official pages and shows when each was last verified. Four read-only widgets put that checked information on your own pages. They cost nothing, need no account and set no cookies.">
+      <SimplePage eyebrow="Partners" title="Free, checked opportunity tools for your site" lede="Providia checks scholarships, fellowships and grants against their official pages and shows when each was last checked. Four read-only widgets put that checked information on your own pages. They cost nothing, need no account and set no cookies.">
         <Block title="The four widgets">
           <ul className="flex flex-col gap-3 pl-5">
             <Li>
-              <strong>Verified opportunities.</strong> Open listings Providia has checked, nearest deadline first, each with its deadline and last-verified date. Filter by study level or field.
+              <strong>Checked opportunities.</strong> Open listings Providia has checked, nearest deadline first, each with its deadline and last-checked date. Filter by study level or field.
             </Li>
             <Li>
-              <strong>Open funding.</strong> The same verified listings framed as funding: how fully funded each is and the amount as the provider publishes it.
+              <strong>Open funding.</strong> The same checked listings framed as funding: how fully funded each is and the amount as the provider publishes it.
             </Li>
             <Li>
-              <strong>Application readiness.</strong> The documents that open, verified listings ask for most often, counted from the listings themselves (only requirements Providia has confirmed), with a link to the free eligibility checker.
+              <strong>Application readiness.</strong> The documents that open, checked listings ask for most often, counted from the listings themselves (only requirements Providia has confirmed), with a link to the free eligibility checker.
             </Li>
             <Li>
               <strong>Learning roadmap.</strong> An ordered learning path from Providia&rsquo;s published curriculum with the hours each course takes. Courses that are not published are not listed.
@@ -49,7 +49,7 @@ export default function Partners() {
         </Block>
 
         <Block title="Who it is for">
-          <P>Career and scholarship offices, student unions, NGOs and communities that already point students to opportunities, and scholarship providers who want their own verified listings easy to find. We do not claim any partnership, endorsement or relationship with a provider unless it has told us so in writing, and what a widget shows is never influenced by payment or sponsorship.</P>
+          <P>Career and scholarship offices, student unions, NGOs and communities that already point students to opportunities, and scholarship providers who want their own checked listings easy to find. We do not claim any partnership, endorsement or relationship with a provider unless it has told us so in writing, and what a widget shows is never influenced by payment or sponsorship.</P>
         </Block>
 
         <Block title="How we reach out to providers">

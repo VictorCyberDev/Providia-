@@ -13,9 +13,9 @@ export const metadata: Metadata = { title: "Widgets for partners", description: 
 export const revalidate = 3600;
 
 const COPY: Record<Widget, { title: string; text: string; options: string }> = {
-  opportunities: { title: "Verified opportunities", text: "Open, verified listings, nearest deadline first, with the date each was last verified.", options: "limit (1-10), level (secondary, undergraduate, postgraduate), field (engineering, medicine, law, business, science, computing, arts)" },
-  funding: { title: "Open funding", text: "The same verified listings, fully funded first, with the amount as the provider publishes it.", options: "limit (1-10), level, field" },
-  readiness: { title: "Application readiness", text: "Documents that open, verified listings ask for most often, counted from the listings.", options: "limit (1-10), level, field" },
+  opportunities: { title: "Checked opportunities", text: "Open listings Providia has checked, nearest deadline first, with the date each was last checked.", options: "limit (1-10), level (secondary, undergraduate, postgraduate), field (engineering, medicine, law, business, science, computing, arts)" },
+  funding: { title: "Open funding", text: "The same checked listings, fully funded first, with the amount as the provider publishes it.", options: "limit (1-10), level, field" },
+  readiness: { title: "Application readiness", text: "Documents that open, checked listings ask for most often, counted from the listings.", options: "limit (1-10), level, field" },
   roadmap: { title: "Learning roadmap", text: "Ordered courses from Providia's published curriculum, with hours. Pick a roadmap inside the widget, or fix one with path=<roadmap id>.", options: "limit (1-10), path" },
 };
 

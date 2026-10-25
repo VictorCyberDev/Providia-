@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TRUST_TERMS } from "@/lib/trust-glossary";
 import type { OpportunityLinkResult } from "@/lib/career/opportunity-link";
 import { Chip, day, Notice } from "./ui";
 
@@ -17,7 +18,7 @@ export function OpportunityList({ r }: { r: OpportunityLinkResult }) {
                 <p className="flex flex-wrap items-center gap-1.5">
                   <Chip>{r.basis}</Chip>
                   {o.matchedOn.map((m) => <Chip key={m}>{m}</Chip>)}
-                  {o.trust === "unverified" && <Chip tone="warning">Unverified</Chip>}
+                  {o.trust === "unverified" && <Chip tone="warning">{TRUST_TERMS.checkedStale.label}</Chip>}
                 </p>
                 <h3 className="text-[17px] font-[680] leading-[1.25] text-ink"><Link href={o.href} className="hover:underline">{o.title}</Link></h3>
                 <p className="text-[14px] text-ink-3">{o.provider} · deadline {day(o.deadline)}</p>

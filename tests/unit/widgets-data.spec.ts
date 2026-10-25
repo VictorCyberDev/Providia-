@@ -69,7 +69,7 @@ test.describe("widget data: public, verified, open, in a fixed order", () => {
   test("an empty result says so honestly instead of showing placeholder data", () => {
     for (const w of ["opportunities", "funding", "readiness"] as const) {
       const html = renderWidget(buildWidgetModel(w, params(), deps([])), { siteUrl: "https://providia.app", key: null, theme: "auto" });
-      expect(html, w).toMatch(/No verified, open listings|no open, verified listings/i);
+      expect(html, w).toMatch(/no open, checked listings/i);
       expect(html).not.toMatch(/lorem|coming soon|sample/i);
     }
   });

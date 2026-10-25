@@ -10,7 +10,7 @@ import type { WidgetModel, OpportunityRow } from "./data";
  * Every string that did not come from this file goes through escapeHtml/safeText. Links are same-site paths built from slugs (already
  * percent-encoded), never a provider-supplied URL.
  */
-const TITLE: Record<Widget, string> = { opportunities: "Verified opportunities", funding: "Open funding", readiness: "Application readiness", roadmap: "Learning roadmap" };
+const TITLE: Record<Widget, string> = { opportunities: "Checked opportunities", funding: "Open funding", readiness: "Application readiness", roadmap: "Learning roadmap" };
 
 const CSS = `*{box-sizing:border-box}html{color-scheme:light dark}body{margin:0;padding:12px;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#fff;color:#1b1f23}
 :root[data-theme=dark] body{background:#14171a;color:#e8eaed}
@@ -36,7 +36,7 @@ function rowHtml(r: OpportunityRow, siteUrl: string, utm: string, funding: boole
   const left = r.daysLeft === 0 ? "closes today" : r.daysLeft === 1 ? "1 day left" : `${r.daysLeft} days left`;
   return `<li><span class="t">${link(siteUrl, r.path, utm, safeText(r.title, 140))}</span><span class="m">${safeText(r.provider, 80)}${r.provider ? " · " : ""}Deadline ${when(r.deadline)} (${escapeHtml(left)})</span>${
     funding && (r.funding || r.amount) ? `<br><span class="m">${r.funding ? `<span class="b">${safeText(r.funding, 30)}</span>` : ""}${safeText(r.amount, 120)}</span>` : ""
-  }${r.verifiedOn ? `<br><span class="m">Last verified ${when(r.verifiedOn)}</span>` : ""}</li>`;
+  }${r.verifiedOn ? `<br><span class="m">Last checked ${when(r.verifiedOn)}</span>` : ""}</li>`;
 }
 
 export interface RenderOptions { siteUrl: string; key: string | null; theme: "light" | "dark" | "auto"; script?: string | null; nowIso?: string }
@@ -48,14 +48,14 @@ export function renderWidget(model: WidgetModel, o: RenderOptions): string {
   if (model.widget === "opportunities" || model.widget === "funding") {
     body = model.rows.length
       ? `<ul>${model.rows.map((r) => rowHtml(r, o.siteUrl, utm, model.widget === "funding")).join("")}</ul>`
-      : `<p class="n">No verified, open listings match right now. Providia lists only opportunities it has checked against the official source.</p>`;
+      : `<p class="n">No open, checked listings match right now. Providia lists only opportunities it has checked against the official source.</p>`;
     const extra = model.total > model.rows.length ? `<p class="n">${link(o.siteUrl, "/opportunities", utm, `See all ${model.total} on Providia`)}</p>` : "";
     body += extra;
     if (model.widget === "funding" && model.rows.length) body = `<p class="m">${model.fullyFunded} of ${model.total} open listings are fully funded.</p>${body}`;
   } else if (model.widget === "readiness") {
     body = model.items.length
-      ? `<p class="m">Documents that the ${model.basedOn} open, verified listing${model.basedOn === 1 ? "" : "s"} with confirmed requirements ask for, most common first. Counted from the listings, not estimated.</p><ol>${model.items.map((i) => `<li><span class="t">${safeText(i.label, 80)}</span><span class="m">Asked for by ${i.count} of ${model.basedOn}</span></li>`).join("")}</ol><p class="n">${link(o.siteUrl, "/check", utm, "Check your own eligibility, free")}</p>`
-      : `<p class="n">There are no open, verified listings with confirmed requirements to count right now. ${link(o.siteUrl, "/check", utm, "Check your eligibility, free")}</p>`;
+      ? `<p class="m">Documents that the ${model.basedOn} open, checked listing${model.basedOn === 1 ? "" : "s"} with confirmed requirements ask for, most common first. Counted from the listings, not estimated.</p><ol>${model.items.map((i) => `<li><span class="t">${safeText(i.label, 80)}</span><span class="m">Asked for by ${i.count} of ${model.basedOn}</span></li>`).join("")}</ol><p class="n">${link(o.siteUrl, "/check", utm, "Check your own eligibility, free")}</p>`
+      : `<p class="n">There are no open, checked listings with confirmed requirements to count right now. ${link(o.siteUrl, "/check", utm, "Check your eligibility, free")}</p>`;
   } else if (model.selected) {
     const s = model.selected;
     body = `<p class="m">${safeText(s.summary, 320)}</p><ol>${s.steps.map((st, i) => `<li><span class="t">${i + 1}. ${link(o.siteUrl, `/learn/${encodeURIComponent(st.slug)}`, utm, safeText(st.title, 120))}</span><span class="m">${escapeHtml(String(st.hours))} hours${st.optional ? " · optional" : ""}</span></li>`).join("")}</ol><p class="n">${s.published === s.total ? `All ${s.total} courses on this roadmap are published.` : `${s.published} of this roadmap's ${s.total} courses are published so far; only those are listed.`}</p>`;
