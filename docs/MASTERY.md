@@ -58,7 +58,7 @@ The database repeats the key rules so a bug in application code cannot forge acc
 
 ### Authored tasks
 
-Seven work simulations in `content/simulations/` (all data synthetic and labelled): diagnose and automate an invoice process; AI workflow for support triage; evaluate an LLM answer system for faithfulness; build and check a RAG pipeline; safe tool-using agent workflow; investigate a data problem; write an AI feature specification. Two projects in `content/simulations/projects/` and two assessments in `content/simulations/assessments/`. Five simulations and the RAG project have independent checks and can be accepted with rubric authority. The AI feature specification simulation and the feature-spec project have none, by design: a document's quality cannot be proven by an automated check, so only a human reviewer accepts them.
+Seven work simulations in `content/simulations/` (all data synthetic and labelled): diagnose and automate an invoice process; AI workflow for support triage; evaluate an LLM answer system for faithfulness; build and check a RAG pipeline; safe tool-using agent workflow; investigate a data problem; write an AI feature specification. Two projects in `content/simulations/projects/` and two assessments in `content/simulations/assessments/`. Six simulations and the RAG project have independent checks and can be accepted with rubric authority. The AI feature specification simulation and the feature-spec project have none, by design: a document's quality cannot be proven by an automated check, so only a human reviewer accepts them.
 
 A unit test proves every authored rubric is satisfiable by correct work and that wrong answers to the verifiable parts are rejected.
 
