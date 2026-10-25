@@ -109,3 +109,18 @@ export async function logMetric(rpc: ExperimentsRpc, experimentKey: string, metr
   const r = await call<{ recorded: boolean; reason: string }>(rpc, "experiments_api_record_metric", { p: { exp_key: experimentKey, subject_hash: a.subjectHash, metric } });
   return { recorded: Boolean(r.recorded), reason: r.reason };
 }
+
+/**
+ * A metric event for a KNOWN signed-in user from server code that has no browser request (an email unsubscribe, a report
+ * handled in a job). Only `unit: "user"` experiments can be attributed this way. Stored only if that user was exposed and the
+ * metric is declared by the experiment; no assignment is computed and nothing is invented for users who were never exposed.
+ */
+export async function logMetricForUser(rpc: ExperimentsRpc, experimentKey: string, metric: string, userId: string): Promise<{ recorded: boolean; reason: string }> {
+  const config = await loadRunningConfig(rpc);
+  const exp = config.experiments.find((e) => e.key === experimentKey);
+  if (!exp || exp.unit !== "user") return { recorded: false, reason: exp ? "not_user_unit" : "not_running" };
+  const subject = resolveSubject("user", { userId });
+  if (!subject) return { recorded: false, reason: "no_subject" };
+  const r = await call<{ recorded: boolean; reason: string }>(rpc, "experiments_api_record_metric", { p: { exp_key: experimentKey, subject_hash: hashSubject(exp.salt, subject), metric } });
+  return { recorded: Boolean(r.recorded), reason: r.reason };
+}

@@ -62,7 +62,7 @@ export const experimentDefinitionSchema = z
     name: z.string().trim().min(1).max(200),
     hypothesis: z
       .object({
-        statement: z.string().trim().min(20).max(1000),
+        statement: z.string().trim().min(1).max(1000),
         prediction: z.object({ direction: z.enum(["increase", "decrease"]), minEffect: z.number().gt(0).lte(1) }).strict(),
         demandObjectId: z.string().uuid().optional(),
       })

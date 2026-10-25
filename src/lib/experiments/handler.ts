@@ -206,7 +206,7 @@ export async function handleExperimentsRequest(request: Request, verb: string, d
       error = "constraint_violation";
     }
     await audit(rpc, { verb, idem_key: idemKey, outcome: status >= 500 ? "error" : "rejected", http_status: status, request_hash: requestHash, detail: { code: error } });
-    if (status >= 500) console.error("experiments verb failed", verb, message.slice(0, 200));
+    if (status >= 500) console.error("experiments verb failed", verb, dbCode ?? (e instanceof Error ? e.name : "unknown"));
     return json({ ok: false, error, ...(codes ? { codes } : {}) }, status);
   }
 }
