@@ -107,6 +107,7 @@ export default async function CertificatePage({ params, searchParams }: Props) {
           <p className="flex flex-wrap gap-3">
             {status.resume && <Link href={`/learn/${course.slug}/${status.resume.id}`} className={btn.primary}>Continue lessons</Link>}
             <Link href={`/app/learn/${course.slug}/assessment`} className={status.resume ? btn.secondary : btn.primary}>Course assessment</Link>
+            {course.completion.projectRequired && status.projectAccepted !== true && <Link href={`/app/proof/courses/${course.slug}/project`} className={btn.secondary}>Submit your project</Link>}
           </p>
         )}
       </section>

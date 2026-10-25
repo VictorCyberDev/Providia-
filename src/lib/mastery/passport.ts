@@ -1,3 +1,4 @@
+import type { TaskKind } from "@/domain/mastery/tasks";
 import { STATE_LABEL } from "@/domain/mastery/states";
 
 /**
@@ -7,7 +8,7 @@ import { STATE_LABEL } from "@/domain/mastery/states";
  */
 export interface AcceptedArtifactRow {
   submissionId: string;
-  taskKind: "project" | "simulation";
+  taskKind: TaskKind;
   taskId: string;
   title: string;
   authority: "rubric" | "reviewer";
@@ -31,7 +32,7 @@ export function proofPassportItems(rows: AcceptedArtifactRow[]): ProofPassportIt
   return [...rows]
     .sort((a, b) => b.acceptedAt.localeCompare(a.acceptedAt))
     .map((r) => {
-      const state = STATE_LABEL[r.taskKind === "project" ? "project-demonstrated" : "simulation-demonstrated"];
+      const state = STATE_LABEL[r.taskKind === "project" || r.taskKind === "course_project" ? "project-demonstrated" : "simulation-demonstrated"];
       return {
         key: `mastery:${r.submissionId}`,
         label: r.title,

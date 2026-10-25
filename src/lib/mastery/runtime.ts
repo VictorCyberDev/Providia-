@@ -1,3 +1,4 @@
+import { fire, subscribe, type EvidenceListener } from "@/lib/bridge/hooks";
 import { recordEvidence } from "@/lib/career/evidence-server";
 import { groqJudge } from "./judge";
 import type { MasteryDeps } from "./service";
@@ -5,15 +6,13 @@ import { supabaseMasteryStore } from "./supabase-store";
 
 /**
  * Evidence-changed hook. Mastery never computes readiness (the career domain owns that). The orchestrator registers a
- * listener once, e.g. in src/instrumentation.ts or the career workstream's module init:
+ * listener once through registerEvidenceHooks (src/lib/bridge/register.ts, see docs/integration/bridge.md), or directly:
  *   import { onMasteryEvidenceChanged } from "@/lib/mastery/runtime";
  *   onMasteryEvidenceChanged((userId, skills) => recomputeReadiness(userId));
+ * The listener set lives on globalThis (src/lib/bridge/hooks.ts), so a registration made at server start is seen by every route bundle.
  */
-type Listener = (userId: string, skills: string[]) => void | Promise<void>;
-const listeners = new Set<Listener>();
-export function onMasteryEvidenceChanged(fn: Listener): () => void {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
+export function onMasteryEvidenceChanged(fn: EvidenceListener): () => void {
+  return subscribe("mastery", fn);
 }
 
 /** Production dependencies: Supabase store, the evidence ledger recorder, the Groq evaluator (absent without a key). */
@@ -22,8 +21,6 @@ export function masteryDeps(): MasteryDeps {
     store: supabaseMasteryStore(),
     record: recordEvidence,
     judge: groqJudge(),
-    onEvidenceChanged: async (userId, skills) => {
-      for (const l of listeners) await l(userId, skills);
-    },
+    onEvidenceChanged: (userId, skills) => fire("mastery", userId, skills),
   };
 }

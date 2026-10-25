@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AlertTriangle, CheckCircle2, ChevronRight, FileCheck2, FolderLock, UserRoundCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/States";
+import { ProofOfSkill } from "./ProofOfSkill";
 import { buildApplicationPassport, type PassportEvidenceItem } from "@/lib/intel/passport";
 import { useHydrated, useStore, type State } from "@/lib/store";
 
@@ -58,6 +59,8 @@ export function ApplicationPassportView() {
         </div>
         <EvidenceList items={passport.documents} />
       </section>
+
+      <ProofOfSkill />
 
       <div className="rounded-[18px] border border-line bg-surface-2 px-4 py-4 text-[13px] leading-5 text-ink-3">
         <div className="flex gap-3">

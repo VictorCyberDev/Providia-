@@ -13,6 +13,8 @@ interface Item {
   content: Record<string, unknown>;
   links: string[];
   learnerId: string;
+  /** Course submissions: the deliverables or tasks the answers respond to, in slot order. */
+  prompts?: string[] | null;
   criteria: Array<{ id: string; label: string; descriptor: string; minScore: number }>;
 }
 
@@ -61,6 +63,12 @@ function ReviewCard({ item, onDone }: { item: Item; onDone: () => void }) {
         <p className="text-[13px] text-ink-3">Required checks passed. {item.submission.reasons.join(" ")}</p>
       </div>
       <div>
+        {item.prompts && item.prompts.length > 0 && (
+          <>
+            <h3 className="text-[14px] font-semibold text-ink">What the course asked for (answers d1, d2 or t1, t2 follow this order)</h3>
+            <ol className="mb-3 mt-1 list-decimal space-y-1 pl-5 text-[14px] text-ink-2">{item.prompts.map((p) => <li key={p}>{p}</li>)}</ol>
+          </>
+        )}
         <h3 className="text-[14px] font-semibold text-ink">Learner&apos;s answers (untrusted text)</h3>
         <pre className="mt-1 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-2 p-3 text-[12.5px] leading-5 text-ink-2" tabIndex={0}>{JSON.stringify(item.content, null, 2)}</pre>
         {item.links.length > 0 && <ul className="mt-2 list-disc pl-5 text-[14px] text-ink-2">{item.links.map((l) => <li key={l} className="break-all">{l} (not opened by Providia; open with care)</li>)}</ul>}

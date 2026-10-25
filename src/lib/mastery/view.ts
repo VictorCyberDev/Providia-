@@ -1,12 +1,14 @@
+import { COURSE_TASK_NOT_PROVEN } from "@/domain/mastery/course-tasks";
 import { NOT_PROVEN, type Authority, type Outcome } from "@/domain/mastery/policy";
 import type { CheckResult } from "@/domain/mastery/rubric";
 import { latestDecision, type EvaluationRow, type SubmissionRow } from "./store";
 import type { LoadedTask } from "./service";
+import type { TaskKind } from "@/domain/mastery/tasks";
 
 /** Read-only, learner-safe projection of a submission's stored evaluation. Never exposes reviewer identity, raw proposals or answer keys. */
 export interface SubmissionView {
   id: string;
-  taskKind: "project" | "simulation";
+  taskKind: TaskKind;
   taskId: string;
   title: string;
   revisionNo: number;
@@ -52,10 +54,10 @@ export function viewSubmission(task: LoadedTask, sub: SubmissionRow, evals: Eval
     judged: task.rubric.judged.map((j) => ({ id: j.id, label: j.label, descriptor: j.descriptor, score: rScores[j.id] ?? aiScores[j.id] ?? null, feedback: aiFeedback[j.id] ?? null })),
     reviewerNote: fb.reviewerNote ?? null,
     humanReviewRequested: evals.some((e) => e.evaluatorType === "review_request"),
-    canResubmit: status === "needs_revision" || status === "rejected",
-    canRequestReview: status === "needs_revision" && det?.hardPassed === true && !!ai && !evals.some((e) => e.evaluatorType === "review_request"),
+    canResubmit: !task.retired && (status === "needs_revision" || status === "rejected"),
+    canRequestReview: !task.retired && status === "needs_revision" && det?.hardPassed === true && !!ai && !evals.some((e) => e.evaluatorType === "review_request"),
     links: sub.links,
     hasFile: sub.filePath !== null,
-    notProven: NOT_PROVEN,
+    notProven: task.course ? [...NOT_PROVEN, ...COURSE_TASK_NOT_PROVEN] : NOT_PROVEN,
   };
 }

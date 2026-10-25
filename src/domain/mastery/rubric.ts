@@ -43,6 +43,10 @@ export const checkSchema = z.discriminatedUnion("kind", [
   /** The JSON at `path` reports {correct,total,reported}; reported must equal correct/total within tolerance and total >= minTotal. */
   z.object({ ...base, kind: z.literal("ratio_consistent"), path, minTotal: z.number().int().min(1).max(10000), tolerance: z.number().min(0).max(0.5) }),
   z.object({ ...base, kind: z.literal("links"), path, min: z.number().int().min(1).max(10) }),
+  /** Anti-padding: the text at `path` must use at least `min` different words (case and punctuation ignored). Effort only. */
+  z.object({ ...base, kind: z.literal("min_distinct_words"), path, min: z.number().int().min(1).max(2000) }),
+  /** Anti-copy: every non-empty string inside the object (or array) at `path` must differ from the others once normalised, and at least `min` must exist. Effort only. */
+  z.object({ ...base, kind: z.literal("distinct"), path, min: z.number().int().min(2).max(30) }),
 ]);
 export type Check = z.infer<typeof checkSchema>;
 
@@ -71,7 +75,7 @@ export const rubricSchema = z
     if (new Set(ids).size !== ids.length) ctx.addIssue({ code: "custom", message: "criterion ids must be unique" });
     for (const c of r.checks) {
       if (c.independent && !c.required) ctx.addIssue({ code: "custom", message: `independent check ${c.id} must be required` });
-      if (c.independent && (c.kind === "present" || c.kind === "min_words" || c.kind === "sections" || c.kind === "links"))
+      if (c.independent && (c.kind === "present" || c.kind === "min_words" || c.kind === "sections" || c.kind === "links" || c.kind === "min_distinct_words" || c.kind === "distinct"))
         ctx.addIssue({ code: "custom", message: `${c.kind} checks show effort, not correctness, and cannot be independent (${c.id})` });
     }
   });
@@ -231,6 +235,17 @@ function run(c: Check, content: unknown): { passed: boolean; detail: string } {
       if (![correct, total, reported].every(Number.isFinite) || total < c.minTotal || correct < 0 || correct > total) return { passed: false, detail: `needs at least ${c.minTotal} cases with valid counts` };
       const ok = Math.abs(correct / total - reported) <= c.tolerance + 1e-12;
       return { passed: ok, detail: ok ? "reported rate matches the counts" : "reported rate does not match the counts" };
+    }
+    case "min_distinct_words": {
+      const uniq = new Set(normalizeText(asText(v)).split(/\s+/).filter(Boolean));
+      return { passed: uniq.size >= c.min, detail: `${uniq.size} different words, need ${c.min}` };
+    }
+    case "distinct": {
+      const vals = Array.isArray(v) ? v : v && typeof v === "object" ? Object.values(v as Record<string, unknown>) : [];
+      const texts = vals.filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => normalizeText(x));
+      const unique = new Set(texts);
+      const ok = texts.length >= c.min && unique.size === texts.length;
+      return { passed: ok, detail: texts.length < c.min ? `${texts.length} answers, need ${c.min}` : ok ? "every answer is different" : "two answers are the same text" };
     }
     case "links": {
       const raw = Array.isArray(v) ? v : typeof v === "string" ? v.split(/\s+/) : [];
