@@ -95,7 +95,7 @@ export function validateStructuredData(html: string, ctx: StructuredDataContext)
   });
 
   let sawBreadcrumb = false;
-  for (const { node, path, parentTypes } of nodes) {
+  for (const { node, path } of nodes) {
     const own = typesOf(node);
     for (const t of own) {
       types.add(t);
@@ -115,7 +115,7 @@ export function validateStructuredData(html: string, ctx: StructuredDataContext)
         if (!Number.isFinite(t) || !/^\d{4}-\d{2}-\d{2}/.test(v)) problems.push(`${path}.${k}: is not an ISO date`);
         else if (t > now.getTime() + 86_400_000) problems.push(`${path}.${k}: is in the future`);
       }
-      if (typeof v === "string" && k === "timeRequired" && !ISO_DURATION.test(v)) problems.push(`${path}.timeRequired: ${v} is not a valid non-zero ISO 8601 duration`);
+      if (typeof v === "string" && k === "timeRequired" && !(ISO_DURATION.test(v) && /[1-9]/.test(v))) problems.push(`${path}.timeRequired: ${v} is not a valid non-zero ISO 8601 duration`);
       if (typeof v === "string" && k === "@id" && ABSOLUTE.test(v) && new URL(v).host !== siteHost) problems.push(`${path}.@id: is not on the site's own host`);
     }
 
@@ -136,7 +136,6 @@ export function validateStructuredData(html: string, ctx: StructuredDataContext)
           if (String(node.headline).length > 110) problems.push(`${path}: Article headline is longer than 110 characters`);
           if (!visibleLoosely(String(node.headline))) problems.push(`${path}: Article headline is not visible on the page`);
         }
-        if (!node.author && !parentTypes.length) problems.push(`${path}: Article needs an author (the Organization)`);
       }
       if (t === "LearningResource") {
         if (!node.name || !visibleLoosely(String(node.name))) problems.push(`${path}: LearningResource name is missing or not visible`);

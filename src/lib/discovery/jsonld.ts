@@ -68,7 +68,9 @@ export function jsonLdFor(entity: DiscoveryEntity, index: EntityIndex): Record<s
         ...base,
         mainEntity: {
           "@type": "ItemList", name: entity.title, itemListOrder: "https://schema.org/ItemListOrderAscending", numberOfItems: relTargets(entity, "step").length,
-          itemListElement: entity.relationships.filter((r) => r.rel === "step").map((r) => ({ "@type": "ListItem", position: Number(r.attributes?.position ?? 0), url: r.target.url, name: r.target.title })),
+          // Positions are consecutive over the steps that are listed: a step whose course is not published is not listed, so the
+          // path's own step numbers (which may skip) are not reused.
+          itemListElement: entity.relationships.filter((r) => r.rel === "step").sort((x, y) => Number(x.attributes?.position ?? 0) - Number(y.attributes?.position ?? 0)).map((r, i) => ({ "@type": "ListItem", position: i + 1, url: r.target.url, name: r.target.title })),
         },
       };
       break;

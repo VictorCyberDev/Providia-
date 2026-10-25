@@ -58,7 +58,8 @@ export default async function CoursePage({ params, searchParams }: Props) {
               version: course.version,
               provider: { "@type": "Organization", name: "Providia", url: SITE_URL },
               educationalLevel: levelLabelOf(course.level),
-              timeRequired: `PT${Math.round(course.estimatedHours)}H`,
+              // The same figure the page shows ("about N h in total"), not a rounded one.
+              timeRequired: `PT${course.estimatedHours}H`,
               teaches: course.skills.map((s) => skillName(s.skill)),
               dateModified: course.lastReviewed,
             },

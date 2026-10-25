@@ -255,7 +255,8 @@ test.describe("entity index agreement with the discovery contract", () => {
     for (const id of real.paths.keys()) expect(index.byId.get(`path:${id}`)?.canonicalPath).toBe(`/learn/paths/${id}`);
   });
   test("when the types are not live, the index has none of them (so the pages answer notFound)", () => {
-    const off = getEntityIndex({ isLive: liveSwitch(undefined) });
+    // The default is now every built type; "off" is the set that existed before the graph pages.
+    const off = getEntityIndex({ isLive: liveSwitch("programme,opportunity,change,guide") });
     for (const t of ["career", "skill", "competency", "path"] as const) expect(off.byType(t)).toHaveLength(0);
   });
 });

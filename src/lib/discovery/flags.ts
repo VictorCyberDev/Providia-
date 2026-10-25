@@ -34,8 +34,9 @@ export type EntityType = (typeof ENTITY_TYPES)[number];
  *   competency   /skills/competencies/<id>  (/competencies/<id> is a permanent redirect to it)
  *   newsroom     /newsroom/<slug>
  *   edition      /today/<yyyy-mm-dd>  (archived editions; /today itself is a hub)
- *   hub          index pages: /learn, /learn/paths, /careers, /skills, /skills/competencies, /newsroom, /today, /partners, /partners/widgets
+ *   hub          index pages: /learn, /learn/paths, /careers, /skills, /newsroom, /today, /partners, /partners/widgets
  * NOT built: provider (/providers/<slug> has no route yet, so providers are never listed anywhere).
+ * Not a hub: /skills/competencies answers a permanent redirect to /skills (competencies are listed on the skills index), so it is never listed.
  */
 export const BUILT_PAGE_ROUTES: Partial<Record<EntityType, string[]>> = {
   programme: ["src/app/(web)/opportunities/[programme]/page.tsx"],
@@ -52,7 +53,7 @@ export const BUILT_PAGE_ROUTES: Partial<Record<EntityType, string[]>> = {
   edition: ["src/app/(web)/today/[date]/page.tsx"],
   hub: [
     "src/app/(web)/learn/(catalogue)/page.tsx", "src/app/(web)/learn/paths/page.tsx", "src/app/(web)/careers/page.tsx", "src/app/(web)/skills/page.tsx",
-    "src/app/(web)/skills/competencies/page.tsx", "src/app/(web)/newsroom/page.tsx", "src/app/(web)/today/page.tsx", "src/app/(web)/partners/page.tsx", "src/app/(web)/partners/widgets/page.tsx",
+    "src/app/(web)/newsroom/page.tsx", "src/app/(web)/today/page.tsx", "src/app/(web)/partners/page.tsx", "src/app/(web)/partners/widgets/page.tsx",
   ],
 };
 export const BUILT_PAGE_TYPES: readonly EntityType[] = ENTITY_TYPES.filter((t) => BUILT_PAGE_ROUTES[t]);

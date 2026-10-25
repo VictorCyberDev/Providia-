@@ -24,7 +24,6 @@ export const HUB_PATHS = {
   "learn-paths": "/learn/paths",
   careers: "/careers",
   skills: "/skills",
-  competencies: "/skills/competencies",
   newsroom: "/newsroom",
   today: "/today",
   partners: "/partners",
