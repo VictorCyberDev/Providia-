@@ -118,6 +118,7 @@ export function validateInterviewSet(set: InterviewSet, frameworks: CareerFramew
     if (q.redFlags.length < 2 || q.redFlags.some((s) => s.trim().length < 15)) at("needs at least two real red flags");
     if (set.kind === "role") {
       if (!q.skills?.length) at("role questions must name the skills they draw on");
+      else if (!q.skills.some((s) => skills.get(s)?.competency === q.competency)) at(`competency ${q.competency} is not the competency of any listed skill`);
       for (const s of q.skills ?? []) {
         if (!skills.has(s)) at(`unknown skill ${s}`);
         else if (role && !roleSkills.has(s)) at(`skill ${s} is not a requirement of ${set.roleId}`);
@@ -136,7 +137,7 @@ export function validateInterviewSet(set: InterviewSet, frameworks: CareerFramew
       for (const m of c.markers) {
         if (m.label.trim().length < 8 || !m.any.length || m.any.some((a) => a !== a.toLowerCase() || !a.trim())) at(`criterion ${c.id}: marker "${m.label}" needs a label and lower-case stems`);
         // Single-word stems match as prefixes, so very short ones would match unrelated words.
-        if (m.any.some((a) => !a.includes(" ") && a.length < 4)) at(`criterion ${c.id}: marker "${m.label}" has a stem shorter than four characters`);
+        if (m.any.some((a) => !a.includes(" ") && a.length < 4)) at(`criterion ${c.id}: marker "${m.label}" has a stem shorter than four characters: ${m.any.filter((a) => !a.includes(" ") && a.length < 4).join(", ")}`);
       }
     }
     const b = boundsOf(q);
