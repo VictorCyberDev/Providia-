@@ -3,6 +3,7 @@ import { getOpportunities } from "@/data";
 import { FRAMEWORKS } from "@/domain/career/registry";
 import type { CourseOffer } from "@/domain/career/types";
 import { toCareerOpportunity, type CareerOpportunity } from "@/domain/launch/opportunity";
+import { parseCareerBlock } from "@/domain/launch/requirements";
 import { loadCourses } from "@/lib/learn/catalog";
 
 /**
@@ -20,10 +21,16 @@ export function careerOpportunities(source: Opportunity[] = getOpportunities()):
   });
 }
 
-/** What the browser needs to match and plan, without the editorial article, source list or scam signals. */
+/**
+ * What the browser needs to match and plan, without the editorial article or source list. The career block is replaced by its validated
+ * form (skill ids checked against the registry, malformed fields turned into unknown), so the client never re-trusts raw record data.
+ */
 export function slimOpportunity(o: Opportunity): Opportunity {
-  const { article: _article, ...rest } = o;
-  return { ...rest, sources: [], scamSignals: o.scamSignals };
+  const rest: Opportunity = { ...o, sources: [] };
+  delete rest.article;
+  delete rest.career;
+  const parsed = parseCareerBlock(o.career, { knownSkills: skillIds() });
+  return parsed.present ? { ...rest, career: parsed.value } : rest;
 }
 
 /** Published courses as the career domain's CourseOffer (what each can establish and whether it has an assessment, project or simulation). */

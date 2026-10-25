@@ -12,7 +12,12 @@ const SO = "ai.structured-outputs";
 const FORBIDDEN = /probab|chance|likelihood|odds|hire_?score|hiring_?score|admit_?score|selection_?score|acceptance_?rate|percent_?chance/i;
 function keysOf(x: unknown, out: string[] = []): string[] {
   if (Array.isArray(x)) x.forEach((v) => keysOf(v, out));
-  else if (x && typeof x === "object") for (const [k, v] of Object.entries(x)) (out.push(k), keysOf(v, out));
+  else if (x && typeof x === "object") {
+    for (const [k, v] of Object.entries(x)) {
+      out.push(k);
+      keysOf(v, out);
+    }
+  }
   return out;
 }
 

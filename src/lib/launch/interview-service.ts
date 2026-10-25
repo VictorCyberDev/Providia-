@@ -197,7 +197,7 @@ async function summaryOf(deps: InterviewDeps, session: SessionRow): Promise<Sess
     session: viewOf(deps, session, new Set(responses.map((r) => r.questionId))),
     coverage: sessionCoverage(scored.map((a) => a.evaluation!)),
     byCompetency: [...comp].map(([competency, xs]) => ({ competency, label: labels.get(competency) ?? competency, coverage: Math.round((xs.reduce((n, x) => n + x, 0) / xs.length) * 1000) / 1000 })),
-    answers: answers.map(({ competency: _c, ...rest }) => rest),
+    answers: answers.map((a) => ({ questionId: a.questionId, prompt: a.prompt, answer: a.answer, evaluation: a.evaluation, ai: a.ai })),
   };
 }
 
