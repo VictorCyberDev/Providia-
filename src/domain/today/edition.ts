@@ -128,9 +128,11 @@ export function compileNewsroom(input: NewsroomInput): NewsroomResult {
   // table of contents: one row per item page, citing the item's own facts so the headline text is traceable
   const index = items.map((it) => {
     const refs = pool.use(...it.draft.facts);
-    const section = sections.find((s) => s.slugs.includes(it.draft.slug) && !["new_funding", "internships_fellowships"].includes(s.id))!;
+    const member = sections.filter((s) => s.slugs.includes(it.draft.slug));
+    const [primary, ...rest] = member;
     links.push({ path: `/newsroom/${it.draft.slug}`, anchor: it.draft.headline.text, rel: "related" });
-    return row(refs, { section: section.heading, headline: it.draft.headline.text }, { derived: it.draft.headline.derived, path: `/newsroom/${it.draft.slug}` });
+    // `also` lists the other sections the same item belongs to (an item can be both newly verified and fully funded)
+    return row(refs, { section: primary!.heading, also: rest.length ? rest.map((s) => s.heading).join(" | ") : null, headline: it.draft.headline.text }, { derived: it.draft.headline.derived, path: `/newsroom/${it.draft.slug}` });
   });
   if (index.length) blocks.push(block("e-index", "index", "In this edition", index));
 

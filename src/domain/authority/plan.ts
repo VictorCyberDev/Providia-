@@ -65,6 +65,10 @@ export function planAsset(candidate: AssetDraft, existing: readonly ExistingAsse
     return skip([latest.contentHash === contentHash(candidate) ? "unchanged" : "canonical_exists_facts_unchanged"], canonical.slug);
   }
 
+  // A dated publication (an edition, "closing soon" for a date) is unique by its date and the data of that day: two days with the same
+  // wording are two pages with different facts, not keyword duplication.
+  if (candidate.entityKey.startsWith("edition:")) return { decision: "create", reasons: ["dated_publication", `utility:${utility.advantages.join(",")}`], targetSlug: null, changedRefs: [] };
+
   const dup = existing
     .filter((e) => e.status === "active" && e.kind === candidate.kind)
     .map((e) => ({ e, s: similarity(e.headline, candidate.headline.text) }))

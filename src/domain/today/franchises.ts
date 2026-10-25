@@ -1,9 +1,9 @@
 import type { Opportunity } from "@/data/types";
-import { block, claim, draftOf, FactPool, label, row, slugOf } from "@/domain/authority/build";
+import { block, claim, draftOf, FactPool, row, slugOf } from "@/domain/authority/build";
 import { courseFact, demandFact, displayDate, FIELD_LABEL, changeFacts, isoDay, opportunityFacts, pathFact, programmePath, roleFact, simulationFact, skillFact } from "@/domain/authority/facts";
 import { sha256Hex } from "@/domain/authority/tokens";
-import type { AssetDraft, AssetLink, Block, FactSnapshot } from "@/domain/authority/types";
-import type { CareerFramework, Role, Skill } from "@/domain/career/types";
+import type { AssetLink, Block, FactSnapshot } from "@/domain/authority/types";
+import type { CareerFramework, Skill } from "@/domain/career/types";
 import type { CompiledItem, CourseInput, DemandInput, NewsroomInput } from "./types";
 import { WINDOWS } from "./types";
 
@@ -302,8 +302,8 @@ export function compileCareerPathway(input: NewsroomInput): CompiledItem[] {
     if (p) break;
   }
   p ??= paths[hashInt(`path|${input.date}`) % paths.length]!;
-  const reviewed = input.courses.map((c) => isoDay(c.lastReviewed)).filter((x): x is string => Boolean(x)).sort().pop() ?? null;
-  const pf = pathFact(p, reviewed);
+  // A path records no review date of its own, so its fact has none (unknown stays unknown); its fingerprint follows its content.
+  const pf = pathFact(p, null);
   const pool = new FactPool();
   pool.use(pf);
   const rows = p.steps.map((st, i) => {
@@ -365,4 +365,3 @@ export function compileWorkSimulation(input: NewsroomInput): CompiledItem[] {
   return [{ franchise: "work_simulation_spotlight", draft, newsworthy: false }];
 }
 
-export type { AssetDraft, Role };
