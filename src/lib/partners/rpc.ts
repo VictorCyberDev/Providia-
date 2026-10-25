@@ -1,0 +1,79 @@
+/**
+ * The ONE database door of the referral, ambassador, outreach and widget code (M23/M24). It can call a fixed allowlist of SQL functions
+ * (migrations 0075-0079, all service_role-only) and nothing else: no table reads or writes, no other RPC. Two layers: this allowlist in
+ * code, the grants in SQL (clients cannot execute any of them; asserted in tests/sql/partners-*.sql).
+ *
+ * Embed (widget) code gets the even narrower WIDGET_RPC: it can read a key's limits and increment an anonymous counter, nothing else.
+ */
+export interface RpcResult { data: unknown; error: { message: string; code?: string } | null }
+export type Rpc = (fn: string, args: Record<string, unknown>) => Promise<RpcResult>;
+
+export const WIDGET_RPC = ["widget_key_lookup", "widget_record_load"] as const;
+
+export const REFERRAL_RPC = [
+  "referral_link_create", "referral_link_visit", "referral_record_network", "referral_evaluate", "referral_evaluation_candidates", "referral_review",
+  "referral_share_create", "referral_share_view", "referral_share_revoke", "referral_admin_held",
+] as const;
+
+export const AMBASSADOR_RPC = [
+  "ambassador_apply", "ambassador_transition", "ambassador_link_create", "ambassador_dashboard", "ambassador_overview", "ambassador_admin_list",
+  "ambassador_campaign_upsert", "ambassador_resource_save", "ambassador_resource_decide",
+] as const;
+
+export const OUTREACH_RPC = [
+  "partners_ensure_partner", "partners_eligible_targets", "partners_draft_outreach", "partners_approve_outreach", "partners_reject_outreach",
+  "partners_mark_dispatched", "partners_add_suppression", "partners_outreach_queue", "partners_send_preflight",
+] as const;
+
+/** Admin-only key management. Never reachable from the embed routes (those get WIDGET_RPC only). */
+export const WIDGET_ADMIN_RPC = ["widget_key_create", "widget_key_set_status", "widget_key_admin_list"] as const;
+
+export const ALL_PARTNERS_RPC = [...WIDGET_RPC, ...WIDGET_ADMIN_RPC, ...REFERRAL_RPC, ...AMBASSADOR_RPC, ...OUTREACH_RPC] as const;
+
+export function guardRpc(inner: Rpc, allowed: readonly string[]): Rpc {
+  const set = new Set(allowed);
+  return (fn, args) => {
+    if (!set.has(fn)) throw new Error(`partners: rpc ${fn} is not allowed`);
+    return inner(fn, args);
+  };
+}
+
+/** Service-role RPC against the real database. The service key never leaves the server. */
+export async function serviceRpc(): Promise<Rpc> {
+  const { adminDb } = await import("@/lib/collector/db");
+  const db = adminDb();
+  return async (fn, args) => {
+    const { data, error } = await db.rpc(fn, args);
+    return { data, error: error ? { message: error.message, code: error.code } : null };
+  };
+}
+
+export const widgetRpc = async () => guardRpc(await serviceRpc(), WIDGET_RPC);
+export const partnersRpc = async () => guardRpc(await serviceRpc(), ALL_PARTNERS_RPC);
+
+export class PartnersDbError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
+  }
+}
+
+/** Unwrap an RPC result or throw its message. */
+export async function call<T = unknown>(rpc: Rpc, fn: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await rpc(fn, args);
+  if (error) throw new PartnersDbError(error.message, error.code);
+  return data as T;
+}
+
+/** `partners:<code>` and `growth:<code>` raised by the SQL functions -> a stable machine code, or null for anything else. */
+export function businessCode(e: unknown): string | null {
+  const m = /^(?:partners|growth):([a-z_]+)/.exec(e instanceof Error ? e.message : "");
+  return m ? m[1]! : null;
+}
+
+export function statusForCode(code: string): number {
+  if (code === "not_found") return 404;
+  if (code === "bad_transition" || code === "outreach_already_open" || code === "content_changed") return 409;
+  if (code === "link_cap" || code === "share_cap") return 429;
+  if (code === "actor_required" || code === "bad_decision" || code === "bad_mode") return 400;
+  return 422;
+}
