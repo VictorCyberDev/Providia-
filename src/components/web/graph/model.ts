@@ -400,21 +400,24 @@ export function clip(text: string, max = 158): string {
 }
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/** Lead text clipped to leave room for the facts: the counts and the basis statement are never the part that gets cut. */
+const compose = (lead: string, tail: string, max = 158) => (lead.length + 1 + tail.length <= max ? `${lead} ${tail}` : `${clip(lead, Math.max(40, max - tail.length - 1))} ${tail}`);
+
 export function roleMeta(v: RoleView): PageMeta {
   const published = v.publishedCourses.length;
-  const tail = `${plural(v.rows.length, "skill")} (${v.counts.core} core), ${published ? `${plural(published, "published course")}` : "no published course yet"}, ${plural(v.paths.length, "learning path")}. Authored framework, not hiring or salary data.`;
-  return { title: `${v.role.name}: skills, courses and evidence`, description: clip(`${v.role.summary} ${tail}`) };
+  const tail = `${plural(v.rows.length, "skill")} (${v.counts.core} core), ${published ? plural(published, "published course") : "no published course yet"}. Not hiring or salary data.`;
+  return { title: `${v.role.name}: skills, courses and evidence`, description: compose(v.role.summary, tail) };
 }
 export function skillMeta(v: SkillView): PageMeta {
-  const parts = [plural(v.roles.length, "role"), plural(v.courses.length, "published course"), plural(v.prerequisites.length, "prerequisite")];
-  return { title: `${v.skill.name} (${v.skill.id})`, description: clip(`${v.skill.summary} Required by ${parts[0]}; ${parts[1]}; ${parts[2]}.`) };
+  const tail = `Needed by ${plural(v.roles.length, "role")}; ${plural(v.courses.length, "published course")}.`;
+  return { title: `${v.skill.name} (${v.skill.id})`, description: compose(v.skill.summary, tail) };
 }
 export function competencyMeta(v: CompetencyView): PageMeta {
-  return { title: `${v.competency.name}: skills in this competency`, description: clip(`${v.competency.summary} ${plural(v.skills.length, "skill")} and ${plural(v.roles.length, "role")} that use them.`) };
+  return { title: `${v.competency.name}: skills in this competency`, description: compose(v.competency.summary, `${plural(v.skills.length, "skill")}, ${plural(v.roles.length, "role")} use them.`) };
 }
 export function pathMeta(v: PathView): PageMeta {
-  const hrs = v.hours.core > 0 ? ` About ${v.hours.core} hours of core study${v.hours.unknownSteps || v.hours.plannedSteps ? " (partly planned estimates)" : ""}.` : "";
-  return { title: `${v.path.title}: learning path`, description: clip(`${v.path.summary} ${plural(v.steps.length, "step")}, ${plural(v.skillsGained.length, "skill")} built.${hrs}`) };
+  const hrs = v.hours.core > 0 ? `, ${v.hours.unknownSteps || v.hours.plannedSteps ? "about " : ""}${v.hours.core} hours core` : "";
+  return { title: `${v.path.title}: learning path`, description: compose(v.path.summary, `${plural(v.steps.length, "step")}, ${plural(v.skillsGained.length, "skill")} built${hrs}.`) };
 }
 
 export interface Crumb { name: string; path: string }
