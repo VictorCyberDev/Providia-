@@ -58,12 +58,14 @@ export function osPlanFor(o: Opportunity, app: Application, ctx: ApplicationCont
 }
 
 /** What the launch NBA needs to know about one application on a career opportunity. */
-export function nbaApplication(c: CareerOpportunity, app: Application, ctx: ApplicationContext): NbaApplication {
-  let interview = false;
-  try {
-    interview = mentionsInterview(c.o);
-  } catch {
-    interview = false;
+export function nbaApplication(c: CareerOpportunity, app: Application, ctx: ApplicationContext, interviewInProcess?: boolean): NbaApplication {
+  let interview = interviewInProcess ?? false;
+  if (interviewInProcess === undefined) {
+    try {
+      interview = mentionsInterview(c.o);
+    } catch {
+      interview = false;
+    }
   }
   return {
     appId: app.id,
