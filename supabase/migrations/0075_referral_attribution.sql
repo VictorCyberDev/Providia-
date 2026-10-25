@@ -299,14 +299,14 @@ begin
   select * into p from public.profiles where id = p_referred;
   select state into st from public.user_state where user_id = p_referred;
   st := coalesce(st, '{}'::jsonb);
-  if coalesce(p.country, '') <> '' and p.level is not null then v_behaviours := v_behaviours || 'profile_completed'; end if;
-  if jsonb_typeof(st->'saved') = 'array' and jsonb_array_length(st->'saved') >= 1 then v_behaviours := v_behaviours || 'saved_opportunity'; end if;
+  if coalesce(p.country, '') <> '' and p.level is not null then v_behaviours := array_append(v_behaviours, 'profile_completed'); end if;
+  if jsonb_typeof(st->'saved') = 'array' and jsonb_array_length(st->'saved') >= 1 then v_behaviours := array_append(v_behaviours, 'saved_opportunity'); end if;
   if jsonb_typeof(st->'applications') = 'array' and exists (select 1 from jsonb_array_elements(st->'applications') x where x->>'status' in ('in-progress', 'submitted', 'decision')) then
-    v_behaviours := v_behaviours || 'application_started';
+    v_behaviours := array_append(v_behaviours, 'application_started');
   end if;
   if to_regclass('public.learn_enrollments') is not null then
     execute 'select count(*) from public.learn_enrollments where user_id = $1' into n using p_referred;
-    if n >= 1 then v_behaviours := v_behaviours || 'learning_started'; end if;
+    if n >= 1 then v_behaviours := array_append(v_behaviours, 'learning_started'); end if;
   end if;
   perform public.referral_emit(p_referred, 'behaviour', b) from unnest(v_behaviours) b;
 
@@ -322,11 +322,11 @@ begin
     v_consent := coalesce((st->'consents'->'anonImprove'->>'on')::boolean, false);
     if v_consent then
       if jsonb_typeof(st->'applications') = 'array' and exists (select 1 from jsonb_array_elements(st->'applications') x where x->>'status' in ('submitted', 'decision')) then
-        if public.referral_emit(p_referred, 'outcome', 'application_submitted') then v_outcomes := v_outcomes || 'application_submitted'; end if;
+        if public.referral_emit(p_referred, 'outcome', 'application_submitted') then v_outcomes := array_append(v_outcomes, 'application_submitted'); end if;
       end if;
       if to_regclass('public.learn_course_completions') is not null then
         execute 'select count(*) from public.learn_course_completions where user_id = $1' into n using p_referred;
-        if n >= 1 and public.referral_emit(p_referred, 'outcome', 'course_completed') then v_outcomes := v_outcomes || 'course_completed'; end if;
+        if n >= 1 and public.referral_emit(p_referred, 'outcome', 'course_completed') then v_outcomes := array_append(v_outcomes, 'course_completed'); end if;
       end if;
     end if;
   end if;
@@ -417,7 +417,7 @@ begin
   if v_id is not null then return jsonb_build_object('linkId', v_id, 'code', v_code, 'created', false); end if;
   if (select count(*) from public.referral_links where owner_id = p_owner and revoked_at is null) >= v_cap then raise exception 'partners:link_cap' using errcode = 'P0001'; end if;
   loop
-    v_code := substr(encode(gen_random_bytes(8), 'hex'), 1, 10);
+    v_code := substr(replace(gen_random_uuid()::text, '-', ''), 1, 10);
     begin
       insert into public.referral_links (code, owner_id, moment, channel, campaign) values (v_code, p_owner, v_moment, v_channel, v_campaign) returning id into v_id;
       exit;

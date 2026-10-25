@@ -180,7 +180,7 @@ begin
   if v_id is not null then return jsonb_build_object('linkId', v_id, 'code', v_code, 'created', false); end if;
   if (select count(*) from public.referral_links where owner_id = p_user and revoked_at is null) >= v_cap then raise exception 'partners:link_cap' using errcode = 'P0001'; end if;
   loop
-    v_code := substr(encode(gen_random_bytes(8), 'hex'), 1, 10);
+    v_code := substr(replace(gen_random_uuid()::text, '-', ''), 1, 10);
     begin
       insert into public.referral_links (code, owner_id, moment, channel, campaign, ambassador_id) values (v_code, p_user, 'general', v_channel, p_campaign, a.id) returning id into v_id;
       exit;

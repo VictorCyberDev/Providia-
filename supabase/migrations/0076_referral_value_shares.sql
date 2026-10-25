@@ -8,7 +8,7 @@
 --
 -- Claims about the member's own progress are verified by the server before they are stored:
 --   learning_milestone   needs a learn_course_completions row (completed) or a learn_enrollments row (started)
---   application_milestone needs the application to exist in the member's synced state with that status
+--   application_milestone needs the application to exist in the member's synced state (and, when the member chose to share it, with that status)
 --   readiness band       is computed by the server from the evidence ledger (src/lib/referral/shares.ts), never taken from the browser
 -- A claim the server cannot verify is refused, not softened.
 --
@@ -108,7 +108,7 @@ begin
     if v_state is null or jsonb_typeof(v_state->'applications') <> 'array' or not exists (
       select 1 from jsonb_array_elements(v_state->'applications') x
        where x->>'oppId' = p_payload->>'opportunity'
-         and (x->>'status' = p_payload->>'status' or (p_payload->>'status' = 'in-progress' and x->>'status' in ('submitted', 'decision')))
+         and (not (p_payload ? 'status') or x->>'status' = p_payload->>'status' or (p_payload->>'status' = 'in-progress' and x->>'status' in ('submitted', 'decision')))
     ) then raise exception 'partners:claim_unverified' using errcode = 'P0001'; end if;
   end if;
 
@@ -116,7 +116,7 @@ begin
   if n >= v_cap then raise exception 'partners:share_cap' using errcode = 'P0001'; end if;
 
   loop
-    v_token := encode(gen_random_bytes(10), 'hex');
+    v_token := substr(replace(gen_random_uuid()::text, '-', ''), 1, 20);
     begin
       insert into public.referral_shares (token, owner_id, moment, payload, fields, expires_at)
       values (v_token, p_owner, p_moment, p_payload, v_fields, now() + make_interval(days => v_ttl)) returning id into v_id;
@@ -128,7 +128,7 @@ begin
   -- The link belongs to this share, so its attribution is exact: this share, this moment, this channel.
   v_tries := 0;
   loop
-    v_code := substr(encode(gen_random_bytes(8), 'hex'), 1, 10);
+    v_code := substr(replace(gen_random_uuid()::text, '-', ''), 1, 10);
     begin
       insert into public.referral_links (code, owner_id, moment, channel, campaign, share_id) values (v_code, p_owner, p_moment, v_channel, v_campaign, v_id) returning id into v_link;
       exit;

@@ -197,7 +197,7 @@ grant execute on function public.partners_eligible_targets(int) to service_role;
 
 create or replace function public.partners_draft_outreach(p_partner uuid, p_contact bigint, p_channel text, p_topic text, p_utility text, p_subject text, p_body text, p_actor text) returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
-declare v_id uuid; v_key text := 'ptr-' || encode(gen_random_bytes(8), 'hex');
+declare v_id uuid; v_key text := 'ptr-' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 16);
 begin
   if nullif(btrim(p_actor), '') is null then raise exception 'partners:actor_required' using errcode = 'P0001'; end if;
   insert into public.growth_outreach (partner_id, outreach_key, channel, status, topic, utility, contact_id, subject, body, summary)
