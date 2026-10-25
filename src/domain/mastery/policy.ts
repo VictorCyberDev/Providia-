@@ -98,7 +98,8 @@ export function decide(input: PolicyInput): PolicyDecision {
   const reasons: string[] = [];
   if (reviewer && !effective) reasons.push("a learner cannot review their own work; that verdict was ignored");
 
-  if (failedHard.length) {
+  if (failedHard.length || !hardPassed) {
+    if (!hard.length) reasons.push("the rubric has no required checks, so nothing can be accepted");
     reasons.push(...failedHard.map((c) => `required check failed: ${c.label} (${c.detail})`));
     if (effective?.decision === "reject") return { ...base, outcome: "rejected", authority: null, reasons: [...reasons, "a reviewer rejected this submission"] };
     return { ...base, outcome: "needs_revision", authority: null, reasons };

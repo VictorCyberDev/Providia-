@@ -62,3 +62,16 @@ export function publicRubric(r: Simulation["rubric"]) {
     judged: r.judged.map((j) => ({ id: j.id, label: j.label, descriptor: j.descriptor, minScore: j.minScore })),
   };
 }
+
+/** A simulation as a browser may see it: scenario, inputs and fields, with the rubric reduced to its public form. No answer keys. */
+export function publicSimulation(s: Simulation) {
+  const { rubric, ...rest } = s;
+  return { ...rest, rubric: publicRubric(rubric) };
+}
+
+export function publicProject(p: Project) {
+  const { rubric, ...rest } = p;
+  return { ...rest, rubric: publicRubric(rubric) };
+}
+export type PublicSimulation = ReturnType<typeof publicSimulation>;
+export type PublicProject = ReturnType<typeof publicProject>;
