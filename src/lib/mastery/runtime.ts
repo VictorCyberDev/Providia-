@@ -1,4 +1,5 @@
 import { fire, subscribe, type EvidenceListener } from "@/lib/bridge/hooks";
+import { recomputeCareerSafely } from "@/lib/career/recompute";
 import { recordEvidence } from "@/lib/career/evidence-server";
 import { groqJudge } from "./judge";
 import type { MasteryDeps } from "./service";
@@ -21,6 +22,9 @@ export function masteryDeps(): MasteryDeps {
     store: supabaseMasteryStore(),
     record: recordEvidence,
     judge: groqJudge(),
-    onEvidenceChanged: (userId, skills) => fire("mastery", userId, skills),
+    onEvidenceChanged: async (userId, skills) => {
+      await recomputeCareerSafely(userId); // M14.7: accepted work changes the learner's career state
+      await fire("mastery", userId, skills);
+    },
   };
 }

@@ -9,6 +9,8 @@ const securityHeaders = [
 ];
 
 const courseFiles = ["./content/courses/*.json", "./content/paths/*.json"];
+const planFiles = ["./content/courses/_matrix/*.json"];
+const interviewFiles = ["./content/interviews/*.json"];
 const simulationFiles = ["./content/simulations/**/*.json"];
 
 const nextConfig: NextConfig = {
@@ -16,20 +18,33 @@ const nextConfig: NextConfig = {
   // Authored curriculum and simulations are read from disk at request time; trace them into the server bundle.
   outputFileTracingIncludes: {
     // Keys are picomatch route globs, so wildcards (not [param] segments) are used.
-    "/learn/**": courseFiles,
+    "/learn/**": [...courseFiles, ...planFiles],
     "/learn": courseFiles,
-    "/careers/**": courseFiles,
-    "/careers": courseFiles,
-    "/skills/**": courseFiles,
+    "/careers/**": [...courseFiles, ...planFiles, ...simulationFiles],
+    "/careers": [...courseFiles, ...planFiles, ...simulationFiles],
+    "/skills": [...courseFiles, ...planFiles, ...simulationFiles],
+    "/skills/**": [...courseFiles, ...planFiles, ...simulationFiles],
     "/app/learn/**": courseFiles,
-    "/app/career/**": courseFiles,
+    "/app/career/**": [...courseFiles, ...simulationFiles],
     "/api/learn/**": courseFiles,
-    "/api/career/**": courseFiles,
+    "/api/career/**": [...courseFiles, ...simulationFiles],
     "/api/public/**": courseFiles,
     "/sitemap.xml": courseFiles,
     "/sitemaps/**": courseFiles,
     "/app/proof/**": [...simulationFiles, ...courseFiles],
     "/api/mastery/**": [...simulationFiles, ...courseFiles],
+    "/app/launch/**": [...interviewFiles, ...courseFiles],
+    "/api/launch/**": [...interviewFiles, ...courseFiles],
+    "/today": [...courseFiles, ...simulationFiles],
+    "/today/**": [...courseFiles, ...simulationFiles],
+    "/newsroom": [...courseFiles, ...simulationFiles],
+    "/newsroom/**": [...courseFiles, ...simulationFiles],
+    "/app/today": [...courseFiles, ...simulationFiles],
+    "/api/today/**": [...courseFiles, ...simulationFiles],
+    "/api/cron/authority/**": [...courseFiles, ...simulationFiles],
+    "/embed/**": courseFiles,
+    "/partners/**": courseFiles,
+    "/competencies/**": [...courseFiles, ...planFiles, ...simulationFiles],
   },
   // IndexNow needs its key file at the site root; the route answers 404 unless the key matches INDEXNOW_KEY.
   async rewrites() {
@@ -39,7 +54,10 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   async headers() {
     return [
-      { source: "/:path*", headers: securityHeaders },
+      // Every page EXCEPT /embed/** keeps the full set, including X-Frame-Options: DENY. Embed responses set their own
+      // Content-Security-Policy (frame-ancestors etc.), Referrer-Policy and Permissions-Policy in the route handler.
+      { source: "/((?!embed/).*)", headers: securityHeaders },
+      { source: "/embed/:path*", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }] },
       {
         source: "/sw.js",
         headers: [

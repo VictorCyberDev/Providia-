@@ -1,5 +1,6 @@
 import { discover, expire, processQueue, publish } from "@/lib/collector/pipeline";
 import { recheckBatch } from "@/lib/collector/observe";
+import { runCareerIngest } from "@/lib/launch/ingest/runtime";
 import { purgeDeletedAccounts } from "@/lib/accounts";
 import { sendReminderEmails } from "@/lib/reminders";
 import { purgeOldAnalytics } from "@/lib/analytics-server";
@@ -19,7 +20,7 @@ import { purgeOldAnalytics } from "@/lib/analytics-server";
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
-const JOBS = ["discover", "process", "daily", "publish", "emails", "recheck"] as const;
+const JOBS = ["discover", "process", "daily", "publish", "emails", "recheck", "career-ingest"] as const;
 type Job = (typeof JOBS)[number];
 
 async function run(request: Request, { params }: { params: Promise<{ job: string }> }) {
@@ -50,6 +51,9 @@ async function run(request: Request, { params }: { params: Promise<{ job: string
       break;
     case "publish":
       result = { publish: await publish(true) };
+      break;
+    case "career-ingest":
+      result = await runCareerIngest();
       break;
     case "recheck":
       result = await recheckBatch(8, 240_000);

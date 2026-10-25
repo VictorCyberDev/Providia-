@@ -35,7 +35,7 @@ const place = (c) => (c && c !== "XX" ? REGION.of(c) : "Online");
 
 // Opportunity type: from the record when the source states it, otherwise read from the official title (never guessed
 // beyond the words in it). "other" when the title doesn't say.
-const TYPES = new Set(["scholarship", "fellowship", "internship", "competition", "research", "graduate_program", "grant", "other"]);
+const TYPES = new Set(["scholarship", "fellowship", "internship", "competition", "research", "graduate_program", "grant", "apprenticeship", "traineeship", "accelerator", "job", "other"]);
 function typeOf(r) {
   if (TYPES.has(r.type)) return { type: r.type, typeSource: "official" };
   const t = `${r.title ?? ""} ${r.shortTitle ?? ""}`.toLowerCase();
@@ -124,7 +124,7 @@ for (const [f, r] of inputs) {
   if (!r.deadline && !r.deadlineUnconfirmed) { bad("no deadline"); continue; }
   const levels = (r.levels ?? []).filter((l) => LEVELS.has(l));
   const fields = (r.fields ?? []).filter((x) => FIELDS.has(x));
-  if (!levels.length) { bad("no valid levels"); continue; }
+  if (!levels.length && !r.career) { bad("no valid levels"); continue; }
   const funding = FUNDING.has(r.funding) ? r.funding : "partial";
   const requirements = (r.requirements ?? [])
     .filter((q) => DOCS.has(q.doc))
@@ -160,13 +160,14 @@ for (const [f, r] of inputs) {
     ...(r.deadlineNote ? { deadlineNote: r.deadlineNote } : {}),
     badges,
     ...(r.minCgpa && r.minCgpa.value && r.minCgpa.scale ? { minCgpa: r.minCgpa } : {}),
-    eligibility: { countries: r.eligibleCountries === "any" ? "any" : r.eligibleCountries ?? "any", ...(r.eligibilityNote ? { note: r.eligibilityNote } : {}) },
+    eligibility: { countries: r.eligibleCountries === "any" ? "any" : r.eligibleCountries ?? (r.career ? [] : "any"), ...(r.eligibilityNote ? { note: r.eligibilityNote } : {}) },
     requirements,
     ...(r.statementPrompt?.prompt ? { statementPrompt: { prompt: r.statementPrompt.prompt, ...(Number(r.statementPrompt.words) > 0 ? { words: Number(r.statementPrompt.words) } : {}) } } : {}),
     officialUrl: r.officialUrl,
     lastVerified,
     ...typeOf(r),
     verification: verificationOf(r, lastVerified),
+    ...(r.career && typeof r.career === "object" ? { career: r.career } : {}),
     domain,
     scamSignals: [],
     sources: r.sources,

@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { withCareerRecompute } from "@/lib/career/recompute";
 import { ledgerRecorder } from "./career-hook";
 import { isProjectAccepted } from "./project-status";
 import type { LearnDeps } from "./service";
@@ -7,7 +8,7 @@ import { LearnError } from "./types";
 
 /** The production wiring: service-role store, the career ledger, the Mastery project seam and a CSPRNG seed. Server only. */
 export function learnDeps(): LearnDeps {
-  return { store: supabaseStore(), evidence: ledgerRecorder, projectAccepted: isProjectAccepted, newSeed: () => randomBytes(16).toString("hex") };
+  return { store: supabaseStore(), evidence: withCareerRecompute(ledgerRecorder), projectAccepted: isProjectAccepted, newSeed: () => randomBytes(16).toString("hex") };
 }
 
 const STATUS: Record<LearnError["code"], number> = {
