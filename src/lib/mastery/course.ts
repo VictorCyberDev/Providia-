@@ -1,3 +1,4 @@
+import type { Course } from "@/domain/learn/course";
 import { courseTaskId, sanitizeCourseContent } from "@/domain/mastery/course-tasks";
 import { courseBySlug } from "@/lib/learn/source";
 import { courseTaskFor } from "./content";
@@ -19,11 +20,11 @@ export interface CourseSubmitInput {
   enrolled: (userId: string, slug: string, version: string) => Promise<boolean>;
 }
 
-export async function submitCourseWork(deps: MasteryDeps, input: CourseSubmitInput): Promise<Verdict> {
-  const course = courseBySlug(input.courseSlug);
+export async function submitCourseWork(deps: MasteryDeps, input: CourseSubmitInput, lookup: (slug: string) => Course | undefined = courseBySlug): Promise<Verdict> {
+  const course = lookup(input.courseSlug);
   if (!course) throw new MasteryError("not_found", "course not found");
   if (input.expectedVersion && input.expectedVersion !== course.version) throw new MasteryError("conflict", `this course is now at version ${course.version}; submit against the current version`);
-  const task = courseTaskFor(input.kind, courseTaskId(course.slug, course.version));
+  const task = courseTaskFor(input.kind, courseTaskId(course.slug, course.version), lookup);
   if (!task) throw new MasteryError("not_found", input.kind === "course_simulation" ? "this course has no simulation" : "task not found");
   let enrolled = false;
   try {

@@ -6,6 +6,7 @@ import { skillState } from "@/domain/career/evidence";
 import { MAX_ASSESSMENT_ATTEMPTS_PER_DAY, serveItems } from "@/domain/learn/completion";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { AttemptForm, AttemptReview } from "@/components/learn/Assessment";
+import { LecturerPanel } from "@/components/learn/LecturerPanel";
 import { BackendOff, Chip, Notice, PROBLEM_COPY, SignInPrompt, btn } from "@/components/learn/ui";
 import { loadEvidence } from "@/lib/career/evidence-server";
 import { currentLearner, learnBackendReady } from "@/lib/learn/auth";
@@ -108,6 +109,9 @@ export default async function AssessmentPage({ params, searchParams }: Props) {
           {left === 0 && <p className="text-[14px] text-ink-3">You have used all {MAX_ASSESSMENT_ATTEMPTS_PER_DAY} attempts for the last 24 hours. Try again later.</p>}
         </form>
       )}
+
+      {/* The lecturer is present only to say it is unavailable during an attempt: surface="assessment" sends nothing (and the server blocks a live attempt on every surface). */}
+      <LecturerPanel courseSlug={course.slug} lessonId={course.modules[0]!.lessons[0]!.id} surface="assessment" />
 
       {graded.length > 0 && (
         <section aria-labelledby="history" className="flex flex-col gap-3">

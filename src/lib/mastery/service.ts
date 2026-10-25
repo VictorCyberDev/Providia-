@@ -186,6 +186,7 @@ export interface ReviewInput { reviewerId: string; submissionId: string; decisio
 
 /** A human reviewer's verdict. Route handlers must already have passed the admin gate; the service still refuses self-review. */
 export async function reviewSubmission(deps: MasteryDeps, task: LoadedTask, input: ReviewInput): Promise<Verdict> {
+  if (task.retired) throw new MasteryError("conflict", "this course version has been replaced; the work cannot be reviewed against it");
   const sub = await deps.store.getSubmission(input.submissionId);
   if (!sub || sub.taskId !== task.id || sub.taskKind !== task.kind) throw new MasteryError("not_found", "submission not found");
   if (sub.userId === input.reviewerId) throw new MasteryError("forbidden", "you cannot review your own work");
@@ -204,6 +205,7 @@ export async function reviewSubmission(deps: MasteryDeps, task: LoadedTask, inpu
 
 /** The learner asks a human to look at work an automated evaluation marked down. Only routes to a person; never raises a score. */
 export async function requestHumanReview(deps: MasteryDeps, task: LoadedTask, userId: string, submissionId: string): Promise<Verdict> {
+  if (task.retired) throw new MasteryError("conflict", "this course version has been replaced; a review cannot be requested against it");
   const sub = await deps.store.getSubmission(submissionId);
   if (!sub || sub.userId !== userId || sub.taskId !== task.id) throw new MasteryError("not_found", "submission not found");
   const evals = await deps.store.listEvaluations(sub.id);

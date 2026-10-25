@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { checkpointForDisplay, flattenLessons, formatMinutes, lessonNeighbours } from "@/domain/learn/progress";
 import { Checkpoint } from "@/components/learn/Checkpoint";
+import { LecturerPanel } from "@/components/learn/LecturerPanel";
 import { Inline, Prose } from "@/components/learn/Prose";
 import { Chip, PROBLEM_COPY, ProgressBar, btn } from "@/components/learn/ui";
 import { JsonLd } from "@/components/web/JsonLd";
@@ -206,6 +207,17 @@ export default async function LessonPage({ params, searchParams }: Props) {
             ))}
           </ol>
         </details>
+        {/* Client island, signed-in learners only. Server decides integrity (a live assessment attempt blocks it); the page stays server-rendered. */}
+        {viewer.kind === "in" && (
+          <div className="mt-4">
+            <LecturerPanel
+              courseSlug={course.slug}
+              lessonId={lesson.id}
+              checkpointAttempts={(row?.lastAnswers ?? []).flatMap((a, index) => (a.chosen === null ? [] : [{ index, selected: a.chosen }]))}
+              offlineHelp={{ recap: lesson.recap, misconception: lesson.misconception, ...(lesson.workedExample ? { workedExample: lesson.workedExample } : {}) }}
+            />
+          </div>
+        )}
       </aside>
     </article>
   );

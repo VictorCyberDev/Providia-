@@ -6,6 +6,7 @@ import type { LoadedTask } from "./service";
 import { isCourseKind, type TaskKind } from "@/domain/mastery/tasks";
 import { courseProjectTask, courseSimulationTask, parseCourseTaskId } from "@/domain/mastery/course-tasks";
 import { courseBySlug } from "@/lib/learn/source";
+import type { Course } from "@/domain/learn/course";
 
 /**
  * Server-side access to authored mastery content (content/simulations). Files that fail validation are skipped, never half-rendered.
@@ -47,10 +48,10 @@ export const getAssessment = (id: string) => loadAssessments().find((a) => a.id 
  * A course task, built from the course file. The id encodes the course version and the task exists only while the course file is still
  * at that version: an older version cannot be evaluated against content that no longer exists (null, never "close enough").
  */
-export function courseTaskFor(kind: "course_project" | "course_simulation", id: string): LoadedTask | null {
+export function courseTaskFor(kind: "course_project" | "course_simulation", id: string, lookup: (slug: string) => Course | undefined = courseBySlug): LoadedTask | null {
   const ref = parseCourseTaskId(id);
   if (!ref) return null;
-  const course = courseBySlug(ref.slug);
+  const course = lookup(ref.slug);
   if (!course || course.version !== ref.version) return null;
   const def = kind === "course_project" ? courseProjectTask(course) : courseSimulationTask(course);
   return def ? { kind: def.kind, id: def.id, version: def.version, title: def.title, skills: def.skills, rubric: def.rubric, course: def.course } : null;
