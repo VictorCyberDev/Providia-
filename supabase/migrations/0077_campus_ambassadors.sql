@@ -92,6 +92,7 @@ begin
   end if;
   return new;
 end $$;
+revoke all on function public.ambassador_resource_version_guard() from public, anon, authenticated;
 create trigger ambassador_resource_version_guard before update on public.ambassador_resource_versions for each row execute function public.ambassador_resource_version_guard();
 
 -- Status graph and audit log, enforced by the database itself.
@@ -114,6 +115,7 @@ begin
   if new.status = 'paused' then new.paused_at := now(); end if;
   return new;
 end $$;
+revoke all on function public.ambassador_status_guard() from public, anon, authenticated;
 create trigger ambassador_status_guard before insert or update on public.ambassadors for each row execute function public.ambassador_status_guard();
 
 alter table public.referral_links add constraint referral_links_ambassador_fk foreign key (ambassador_id) references public.ambassadors (id) on delete set null;

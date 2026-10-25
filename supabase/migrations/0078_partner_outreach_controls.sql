@@ -144,6 +144,7 @@ begin
   new.updated_at := now();
   return new;
 end $$;
+revoke all on function public.growth_outreach_gate() from public, anon, authenticated;
 grant execute on function public.growth_outreach_gate() to growth_owner, service_role;
 create trigger growth_outreach_gate before insert or update on public.growth_outreach for each row execute function public.growth_outreach_gate();
 
