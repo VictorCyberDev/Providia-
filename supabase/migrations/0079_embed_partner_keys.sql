@@ -68,3 +68,43 @@ begin
 end $$;
 revoke all on function public.widget_record_load(text, text) from public, anon, authenticated;
 grant execute on function public.widget_record_load(text, text) to service_role;
+
+-- ───────────────────────── admin: issue, list and suspend keys ─────────────────────────
+create or replace function public.widget_key_create(p_label text, p_partner uuid, p_origins text[], p_rate int, p_cap int, p_actor text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_key text; v_tries int := 0;
+begin
+  if nullif(btrim(p_actor), '') is null then raise exception 'partners:actor_required' using errcode = 'P0001'; end if;
+  loop
+    v_key := 'pk_' || substr(translate(replace(gen_random_uuid()::text, '-', ''), 'abcdef', 'ghijkl'), 1, 12);
+    begin
+      insert into public.widget_partner_keys (key, label, partner_id, allowed_origins, rate_per_min, daily_cap, created_by)
+      values (v_key, p_label, p_partner, coalesce(p_origins, '{}'), coalesce(p_rate, 60), coalesce(p_cap, 50000), p_actor);
+      exit;
+    exception when unique_violation then
+      v_tries := v_tries + 1; if v_tries > 5 then raise; end if;
+    end;
+  end loop;
+  return jsonb_build_object('key', v_key);
+end $$;
+revoke all on function public.widget_key_create(text, uuid, text[], int, int, text) from public, anon, authenticated;
+grant execute on function public.widget_key_create(text, uuid, text[], int, int, text) to service_role;
+
+create or replace function public.widget_key_set_status(p_key text, p_status text, p_actor text) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if nullif(btrim(p_actor), '') is null then raise exception 'partners:actor_required' using errcode = 'P0001'; end if;
+  update public.widget_partner_keys set status = p_status where key = p_key;
+  return found;
+end $$;
+revoke all on function public.widget_key_set_status(text, text, text) from public, anon, authenticated;
+grant execute on function public.widget_key_set_status(text, text, text) to service_role;
+
+create or replace function public.widget_key_admin_list() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('key', k.key, 'label', k.label, 'status', k.status, 'allowedOrigins', to_jsonb(k.allowed_origins), 'ratePerMin', k.rate_per_min, 'dailyCap', k.daily_cap,
+    'loadsLast30Days', (select coalesce(sum(c.loads), 0) from public.widget_daily_counts c where c.key = k.key and c.day > current_date - 30)) order by k.created_at desc), '[]'::jsonb)
+  from public.widget_partner_keys k
+$$;
+revoke all on function public.widget_key_admin_list() from public, anon, authenticated;
+grant execute on function public.widget_key_admin_list() to service_role;

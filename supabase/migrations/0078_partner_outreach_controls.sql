@@ -260,3 +260,37 @@ begin
 end $$;
 revoke all on function public.partners_add_suppression(text, text, text, text) from public, anon, authenticated;
 grant execute on function public.partners_add_suppression(text, text, text, text) to service_role;
+
+-- The review queue: outreach with its partner, target and approval state. Admin-only (the server checks first).
+create or replace function public.partners_outreach_queue(p_limit int default 100) returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', o.id, 'partner', gp.name, 'providerId', gp.provider_id, 'topic', o.topic, 'utility', o.utility, 'channel', o.channel, 'status', o.status,
+    'approvalState', o.approval_state, 'approvedBy', o.approved_by, 'contentHash', o.content_hash, 'subject', o.subject, 'body', o.body,
+    'contact', (select c.value from public.provider_contacts c where c.id = o.contact_id), 'dispatch', o.dispatch, 'sentAt', o.sent_at, 'createdAt', o.created_at
+  ) order by o.created_at desc), '[]'::jsonb)
+  from (select * from public.growth_outreach order by created_at desc limit least(greatest(p_limit, 1), 500)) o join public.growth_partners gp on gp.id = o.partner_id
+$$;
+revoke all on function public.partners_outreach_queue(int) from public, anon, authenticated;
+grant execute on function public.partners_outreach_queue(int) to service_role;
+
+-- Pre-flight for a send: answers {ok:true, to, channel, subject, body} only when the message is approved for its exact text AND every blocker is clear
+-- (verified target, not suppressed, outside the cool-down, nothing else open). The recipient is revealed only on ok, so a caller cannot read an address
+-- for a message that may not go. Pure read; the database trigger repeats every check when the send is recorded.
+create or replace function public.partners_send_preflight(p_outreach uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare o public.growth_outreach%rowtype; v_block text; v_to text;
+begin
+  select * into o from public.growth_outreach where id = p_outreach;
+  if not found then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
+  if o.status <> 'planned' then return jsonb_build_object('ok', false, 'reason', 'not_planned'); end if;
+  if o.subject is null or o.body is null then return jsonb_build_object('ok', false, 'reason', 'incomplete'); end if;
+  if o.approval_state <> 'approved' or o.approved_hash is null then return jsonb_build_object('ok', false, 'reason', 'not_approved'); end if;
+  if o.approved_hash is distinct from o.content_hash then return jsonb_build_object('ok', false, 'reason', 'content_changed'); end if;
+  v_block := public.partners_outreach_blockers(o.partner_id, o.contact_id, o.channel, o.id);
+  if v_block <> 'ok' then return jsonb_build_object('ok', false, 'reason', v_block); end if;
+  select value into v_to from public.provider_contacts where id = o.contact_id;
+  return jsonb_build_object('ok', true, 'to', v_to, 'channel', o.channel, 'subject', o.subject, 'body', o.body, 'contentHash', o.content_hash);
+end $$;
+revoke all on function public.partners_send_preflight(uuid) from public, anon, authenticated;
+grant execute on function public.partners_send_preflight(uuid) to service_role;

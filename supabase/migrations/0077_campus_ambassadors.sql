@@ -235,3 +235,83 @@ begin
 end $$;
 revoke all on function public.ambassador_dashboard(uuid) from public, anon, authenticated;
 grant execute on function public.ambassador_dashboard(uuid) to service_role;
+
+-- ───────────────────────── what the ambassador page and the admin pages read ─────────────────────────
+-- The ambassador's own overview: their status, the live campaigns, the APPROVED resources (latest approved version of each) and their own links.
+create or replace function public.ambassador_overview(p_user uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare a public.ambassadors%rowtype;
+begin
+  select * into a from public.ambassadors where user_id = p_user;
+  if not found then return jsonb_build_object('applied', false); end if;
+  return jsonb_build_object(
+    'applied', true, 'ambassadorId', a.id, 'status', a.status, 'institution', a.institution, 'appliedAt', a.applied_at,
+    'campaigns', case when a.status = 'active' then coalesce((select jsonb_agg(jsonb_build_object('slug', c.slug, 'name', c.name, 'description', c.description, 'startsOn', c.starts_on, 'endsOn', c.ends_on) order by c.created_at) from public.ambassador_campaigns c where c.status = 'live'), '[]'::jsonb) else '[]'::jsonb end,
+    'resources', case when a.status = 'active' then coalesce((
+      select jsonb_agg(jsonb_build_object('slug', r.slug, 'kind', r.kind, 'title', r.title, 'version', v.version, 'body', v.body, 'assetUrl', v.asset_url) order by r.created_at)
+      from public.ambassador_resources r
+      join lateral (select * from public.ambassador_resource_versions x where x.resource_id = r.id and x.status = 'approved' order by x.version desc limit 1) v on true
+    ), '[]'::jsonb) else '[]'::jsonb end,
+    'links', coalesce((select jsonb_agg(jsonb_build_object('code', l.code, 'channel', l.channel, 'campaign', l.campaign) order by l.created_at) from public.referral_links l where l.ambassador_id = a.id and l.revoked_at is null), '[]'::jsonb)
+  );
+end $$;
+revoke all on function public.ambassador_overview(uuid) from public, anon, authenticated;
+grant execute on function public.ambassador_overview(uuid) to service_role;
+
+create or replace function public.ambassador_admin_list(p_status text default null) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'status', a.status, 'institution', a.institution, 'country', a.country, 'motivation', a.motivation, 'appliedAt', a.applied_at, 'decidedBy', a.decided_by, 'note', a.note) order by a.applied_at desc), '[]'::jsonb)
+  from public.ambassadors a where p_status is null or a.status = p_status
+$$;
+revoke all on function public.ambassador_admin_list(text) from public, anon, authenticated;
+grant execute on function public.ambassador_admin_list(text) to service_role;
+
+create or replace function public.ambassador_campaign_upsert(p_slug text, p_name text, p_description text, p_status text, p_starts date, p_ends date, p_actor text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_id uuid;
+begin
+  if nullif(btrim(p_actor), '') is null then raise exception 'partners:actor_required' using errcode = 'P0001'; end if;
+  insert into public.ambassador_campaigns (slug, name, description, status, starts_on, ends_on, created_by)
+  values (p_slug, p_name, coalesce(p_description, ''), coalesce(p_status, 'draft'), p_starts, p_ends, p_actor)
+  on conflict (slug) do update set name = excluded.name, description = excluded.description, status = excluded.status, starts_on = excluded.starts_on, ends_on = excluded.ends_on
+  returning id into v_id;
+  return jsonb_build_object('campaignId', v_id);
+end $$;
+revoke all on function public.ambassador_campaign_upsert(text, text, text, text, date, date, text) from public, anon, authenticated;
+grant execute on function public.ambassador_campaign_upsert(text, text, text, text, date, date, text) to service_role;
+
+-- New text is always a NEW draft version of the resource (approved versions never change).
+create or replace function public.ambassador_resource_save(p_slug text, p_kind text, p_title text, p_body text, p_asset_url text, p_actor text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_id uuid; v_ver int;
+begin
+  if nullif(btrim(p_actor), '') is null then raise exception 'partners:actor_required' using errcode = 'P0001'; end if;
+  insert into public.ambassador_resources (slug, kind, title) values (p_slug, p_kind, p_title)
+  on conflict (slug) do update set title = excluded.title returning id into v_id;
+  select coalesce(max(version), 0) + 1 into v_ver from public.ambassador_resource_versions where resource_id = v_id;
+  insert into public.ambassador_resource_versions (resource_id, version, body, asset_url) values (v_id, v_ver, p_body, nullif(p_asset_url, ''));
+  return jsonb_build_object('resourceId', v_id, 'version', v_ver);
+end $$;
+revoke all on function public.ambassador_resource_save(text, text, text, text, text, text) from public, anon, authenticated;
+grant execute on function public.ambassador_resource_save(text, text, text, text, text, text) to service_role;
+
+create or replace function public.ambassador_resource_decide(p_slug text, p_version int, p_decision text, p_actor text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_id uuid;
+begin
+  if nullif(btrim(p_actor), '') is null then raise exception 'partners:actor_required' using errcode = 'P0001'; end if;
+  select id into v_id from public.ambassador_resources where slug = p_slug;
+  if v_id is null then raise exception 'partners:not_found' using errcode = 'P0001'; end if;
+  if p_decision = 'approve' then
+    update public.ambassador_resource_versions set status = 'approved', approved_by = p_actor, approved_at = now() where resource_id = v_id and version = p_version and status = 'draft';
+    if not found then raise exception 'partners:bad_transition' using errcode = 'P0001'; end if;
+  elsif p_decision = 'retire' then
+    update public.ambassador_resource_versions set status = 'retired' where resource_id = v_id and version = p_version and status in ('draft', 'approved');
+    if not found then raise exception 'partners:bad_transition' using errcode = 'P0001'; end if;
+  else
+    raise exception 'partners:bad_decision' using errcode = 'P0001';
+  end if;
+  return jsonb_build_object('resourceId', v_id, 'version', p_version, 'decision', p_decision);
+end $$;
+revoke all on function public.ambassador_resource_decide(text, int, text, text) from public, anon, authenticated;
+grant execute on function public.ambassador_resource_decide(text, int, text, text) to service_role;

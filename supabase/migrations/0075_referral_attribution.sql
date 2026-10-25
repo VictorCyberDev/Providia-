@@ -470,3 +470,13 @@ begin
 end $$;
 revoke all on function public.my_referral_progress() from public, anon;
 grant execute on function public.my_referral_progress() to authenticated;
+
+-- ───────────────────────── admin review queue ─────────────────────────
+-- Held accounts for a human to release or reject. Admin-only (the server checks ADMIN_EMAILS first). Internal ids only: no email, no name.
+create or replace function public.referral_admin_held(p_limit int default 100) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('referredId', referred_id, 'referrerId', referrer_id, 'reason', reason, 'channel', channel, 'campaign', campaign, 'signedUpAt', signed_up_at) order by signed_up_at desc), '[]'::jsonb)
+  from (select * from public.referral_attributions where status = 'held' order by signed_up_at desc limit least(greatest(p_limit, 1), 500)) h
+$$;
+revoke all on function public.referral_admin_held(int) from public, anon, authenticated;
+grant execute on function public.referral_admin_held(int) to service_role;
