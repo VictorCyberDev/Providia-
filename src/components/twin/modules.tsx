@@ -321,7 +321,7 @@ export function ApplicationsList({ state, limit = 3, detail }: { state: TwinStat
       ) : (
         <>
           <p className="pv-meta mb-3">
-            {plural(counts.inProgress, "in progress")} · {counts.submitted} submitted{counts.decided ? ` · ${counts.decided} decided` : ""}
+            {counts.inProgress} in progress ·{counts.submitted} submitted{counts.decided ? ` · ${counts.decided} decided` : ""}
           </p>
           <ul className="divide-y divide-line">
             {items.slice(0, detail ? 50 : limit).map((a) => (
