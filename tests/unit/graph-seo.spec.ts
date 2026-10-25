@@ -8,7 +8,8 @@ import { entityJsonLd, graphMetadata } from "../../src/components/web/graph/seo"
 
 const g = getGraph();
 const all = getEntityIndex({ isLive: liveSwitch("all") });
-const none = getEntityIndex({ isLive: liveSwitch(undefined) });
+// Only the types that existed before the graph pages: a graph page must then degrade links to them to plain text.
+const none = getEntityIndex({ isLive: liveSwitch("programme,opportunity,change,guide") });
 
 const metas: Array<{ id: string; meta: PageMeta }> = [
   ...[...g.roles.keys()].map((id) => ({ id: `career:${id}`, meta: roleMeta(roleView(g, id)!) })),

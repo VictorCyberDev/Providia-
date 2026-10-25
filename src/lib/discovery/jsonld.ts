@@ -81,7 +81,7 @@ export function jsonLdFor(entity: DiscoveryEntity, index: EntityIndex): Record<s
 /** Safe for a <script type="application/ld+json"> body: "<" can never close the tag, U+2028/9 never break parsers. */
 export const serializeJsonLd = (node: unknown) => JSON.stringify(node).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 
-const FORBIDDEN_KEYS = new Set([
+export const FORBIDDEN_KEYS = new Set([
   "aggregateRating", "review", "reviews", "rating", "ratingValue", "offers", "price", "priceCurrency", "award", "awards", "accreditation", "accreditedBy",
   "hasCredential", "educationalCredentialAwarded", "occupationalCredentialAwarded", "estimatedSalary", "baseSalary", "salaryCurrency", "sponsor", "funder", "funding",
   "hasCourseInstance", "employmentType",

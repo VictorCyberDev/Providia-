@@ -9,7 +9,9 @@ import type { LiveSwitch } from "./flags";
  *
  * Idempotency and dedup: a URL is submitted only when its meaningful-content hash differs from the last hash recorded
  * as successfully submitted. A hash is recorded only after the endpoint answers 200/202, so a failed batch is retried
- * on the next run and a repeated run submits nothing. Only entities with their own page, in a live type, are eligible.
+ * on the next run and a repeated run submits nothing. Only entities with their own page, in a live type, whose page asks to be
+ * indexed are eligible (a noindex page is never submitted). Every type with an own page is covered, so a changed course, lesson,
+ * learning path, career, skill, newsroom item, archived edition or index page is resubmitted when what a searcher sees changes.
  */
 export const INDEXNOW_ENDPOINT = "https://api.indexnow.org/IndexNow";
 export const INDEXNOW_MAX_URLS = 10_000;
@@ -21,12 +23,17 @@ export const validIndexNowKey = (key: string | undefined | null): key is string 
 /** Key file URL is at the site root, which the spec requires for it to cover every URL on the host. */
 export const keyLocation = (siteUrl: string, key: string) => `${siteUrl}/${key}.txt`;
 
-/** Hash of what makes a page meaningfully different to a searcher: text, recorded dates, attributes (a cycle closing is a real change) and relationships. Ordering is normalised. */
+/**
+ * Hash of what makes a page meaningfully different to a searcher: text, recorded dates, attributes (a cycle closing is a real
+ * change; a course version, lesson count or path step count changing is one too) and relationships (a path gaining a step, a
+ * skill gaining a course). Ordering is normalised. Timestamps of the evaluation (the build, the run) are never part of it.
+ */
 export function contentHash(e: DiscoveryEntity): string {
   const stable = {
     t: e.title,
     s: e.summary,
     u: e.updatedAt,
+    i: e.indexable,
     a: Object.keys(e.attributes).sort().map((k) => [k, e.attributes[k]]),
     r: e.relationships.map((r) => `${r.rel}>${r.target.id}`).sort(),
   };
@@ -43,7 +50,7 @@ export function planSubmission(index: EntityIndex, isLive: LiveSwitch, known: Ma
   const seen = new Set<string>();
   const out: Array<{ url: string; hash: string }> = [];
   for (const e of index.entities) {
-    if (!e.hasOwnPage || !isLive(e) || seen.has(e.canonicalUrl)) continue;
+    if (!e.hasOwnPage || !e.indexable || !isLive(e) || seen.has(e.canonicalUrl)) continue;
     seen.add(e.canonicalUrl);
     const hash = contentHash(e);
     if (known.get(e.canonicalUrl) !== hash) out.push({ url: e.canonicalUrl, hash });
@@ -71,7 +78,7 @@ export async function submitIndexNow(args: {
   if (!validIndexNowKey(key)) return { status: "not_configured", planned: 0, submitted: 0, batches: 0, detail: "INDEXNOW_KEY is missing or invalid" };
   const host = new URL(index.siteUrl).host;
   if (/^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(host)) return { status: "not_configured", planned: 0, submitted: 0, batches: 0, detail: "site URL is not a public host" };
-  const eligible = index.entities.filter((e) => e.hasOwnPage && isLive(e)).map((e) => e.canonicalUrl);
+  const eligible = index.entities.filter((e) => e.hasOwnPage && e.indexable && isLive(e)).map((e) => e.canonicalUrl);
   const known = await store.lastHashes([...new Set(eligible)]);
   const plan = planSubmission(index, isLive, known);
   if (!plan.length) return { status: "nothing_to_submit", planned: 0, submitted: 0, batches: 0 };

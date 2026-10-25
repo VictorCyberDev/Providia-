@@ -1,11 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { API_PREFIX, MAX_PAGE_SIZE, RATE_LIMIT, checkRateLimit, clientKey, handleApiRequest, parseListQuery, rateLimitHeaders, serializeEntity, tooManyRequests, type RateLimitState } from "../../src/lib/discovery/api";
 import { buildEntityIndex, liveSwitch } from "../../src/lib/discovery/entities";
+import { everyTypeLive } from "../../src/lib/discovery/flags";
 import { contentHash, memoryStore, planSubmission, submitIndexNow, validIndexNowKey, keyLocation, INDEXNOW_ENDPOINT } from "../../src/lib/discovery/indexnow";
 import { opp, testSource } from "../../src/lib/discovery/testing";
 
 const SITE = "https://providia.test";
-const all = liveSwitch("all");
+const all = everyTypeLive;
+const legacyOnly = liveSwitch("programme,opportunity,change,guide");
 const idx = () => buildEntityIndex(testSource(), { isLive: all, siteUrl: SITE });
 const headers = (h: Record<string, string> = {}) => ({ get: (n: string) => h[n.toLowerCase()] ?? null });
 const call = (path: string, h: Record<string, string> = {}, isLive = all, index = idx()) => {
@@ -23,7 +25,7 @@ test.describe("public read API v1", () => {
     expect(body.version).toBe("v1");
     expect(body.openapi).toBe(`${SITE}/api/public/v1/openapi.json`);
     expect(body.collections.find((c) => c.name === "courses")!.count).toBe(2);
-    const limited = call(API_PREFIX, {}, liveSwitch(undefined)).body as typeof body;
+    const limited = call(API_PREFIX, {}, legacyOnly).body as typeof body;
     expect(limited.collections.map((c) => c.name).sort()).toEqual(["changes", "guides", "opportunities", "programmes"]);
   });
 
@@ -72,7 +74,8 @@ test.describe("public read API v1", () => {
 
   test("updated_since filters by the recorded date and drops unknown dates", () => {
     expect((call(`${API_PREFIX}/learning-paths`).body as Page).data).toHaveLength(1);
-    expect((call(`${API_PREFIX}/learning-paths?updated_since=2000-01-01`).body as Page).data).toHaveLength(0);
+    expect((call(`${API_PREFIX}/learning-paths?updated_since=2000-01-01`).body as Page).data).toHaveLength(1);
+    expect((call(`${API_PREFIX}/learning-paths?updated_since=2027-01-01`).body as Page).data).toHaveLength(0);
     expect((call(`${API_PREFIX}/courses?updated_since=2026-09-22`).body as Page).data.map((d) => d.id)).toEqual(["course:rag-advanced"]);
   });
 
@@ -91,7 +94,7 @@ test.describe("public read API v1", () => {
   });
 
   test("collections that are not live answer 404 rather than pointing at pages that do not exist", () => {
-    const live = liveSwitch(undefined);
+    const live = legacyOnly;
     const index = buildEntityIndex(testSource(), { isLive: live, siteUrl: SITE });
     expect(call(`${API_PREFIX}/courses`, {}, live, index).status).toBe(404);
     expect(call(`${API_PREFIX}/skills/ai.rag-pipelines`, {}, live, index).status).toBe(404);

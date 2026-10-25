@@ -2,8 +2,10 @@ import type { DiscoveryEntity, EntityIndex } from "./entities";
 import type { EntityType, LiveSwitch } from "./flags";
 
 /**
- * Public feeds. Each feed is a pure selection over the canonical entity index, rendered as JSON Feed 1.1 and, for the
- * dated opportunity feeds, Atom. Dates are the entities' recorded `updatedAt`; no publication date is invented.
+ * Public feeds. Each feed is a pure selection over the canonical entity index, rendered as JSON Feed 1.1 and as Atom 1.0.
+ * Dates are the entities' recorded `updatedAt`; no publication date is invented. Atom requires a date on every entry, so an
+ * entity with no recorded date is left out of the Atom file (it stays in the JSON file, undated). Only entities whose page
+ * asks to be indexed are selected, so a feed never advertises a page that is noindex.
  */
 export interface FeedDef {
   slug: string;
@@ -18,10 +20,11 @@ export const FEEDS: FeedDef[] = [
   { slug: "new-opportunities", title: "Newly verified opportunities", description: "Opportunities whose official page Providia checked and confirmed in the last 14 days.", requires: ["programme"], atom: true },
   { slug: "changed-opportunities", title: "Changed opportunities", description: "Re-checks in the last 60 days that found a field different on the official page.", requires: ["change"], atom: true },
   { slug: "closing-soon", title: "Opportunities closing soon", description: "Open opportunities with a recorded deadline in the next 14 days, earliest first.", requires: ["programme"], atom: true },
-  { slug: "careers", title: "Careers", description: "Career roles in Providia's authored career framework.", requires: ["career"], atom: false },
-  { slug: "skills", title: "Skills", description: "Skills in Providia's authored career framework.", requires: ["skill"], atom: false },
-  { slug: "courses", title: "Course metadata", description: "Public metadata for Providia courses.", requires: ["course"], atom: false },
-  { slug: "learning-paths", title: "Learning paths", description: "Ordered sequences of Providia courses mapped to roles.", requires: ["path"], atom: false },
+  { slug: "careers", title: "Careers", description: "Career roles in Providia's authored career framework.", requires: ["career"], atom: true },
+  { slug: "skills", title: "Skills", description: "Skills in Providia's authored career framework.", requires: ["skill"], atom: true },
+  { slug: "courses", title: "Course metadata", description: "Public metadata for Providia courses, newest review first.", requires: ["course"], atom: true },
+  { slug: "learning-paths", title: "Learning paths", description: "Ordered sequences of Providia courses mapped to roles.", requires: ["path"], atom: true },
+  { slug: "newsroom", title: "Newsroom", description: "Newly checked opportunities, recorded changes and closing deadlines, each linked to its official source.", requires: ["newsroom"], atom: true },
 ];
 
 export interface FeedItem {
@@ -39,6 +42,8 @@ const day = (v: string | null) => (v ? v.slice(0, 10) : "");
 const item = (e: DiscoveryEntity, extra?: Record<string, unknown>): FeedItem => ({ id: e.id, url: e.canonicalUrl, title: e.title, summary: e.summary, updatedAt: e.updatedAt, type: e.type, ...(extra ? { extra } : {}) });
 const byUpdatedDesc = (a: DiscoveryEntity, b: DiscoveryEntity) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "") || a.id.localeCompare(b.id);
 const MAX_ITEMS = 100;
+
+const listed = (index: EntityIndex, type: EntityType) => index.byType(type).filter((e) => e.hasOwnPage && e.indexable);
 
 function currentCycle(index: EntityIndex, programme: DiscoveryEntity) {
   const id = programme.relationships.find((r) => r.rel === "currentCycle")?.target.id;
@@ -77,10 +82,11 @@ export function selectFeedItems(slug: string, index: EntityIndex): FeedItem[] {
       const since = addDays(today, -60);
       return index.byType("change").filter((c) => day(c.updatedAt) >= since).sort(byUpdatedDesc).slice(0, MAX_ITEMS).map((c) => item(c, { field: c.attributes.field }));
     }
-    case "careers": return index.byType("career").sort(byUpdatedDesc).slice(0, MAX_ITEMS).map((e) => item(e));
-    case "skills": return index.byType("skill").sort(byUpdatedDesc).slice(0, MAX_ITEMS).map((e) => item(e));
-    case "courses": return index.byType("course").sort(byUpdatedDesc).slice(0, MAX_ITEMS).map((e) => item(e, { level: e.attributes.level, estimatedHours: e.attributes.estimatedHours })).slice(0, MAX_ITEMS);
-    case "learning-paths": return index.byType("path").sort((a, b) => a.id.localeCompare(b.id)).slice(0, MAX_ITEMS).map((e) => item(e));
+    case "careers": return listed(index, "career").sort(byUpdatedDesc).slice(0, MAX_ITEMS).map((e) => item(e));
+    case "skills": return listed(index, "skill").sort(byUpdatedDesc).slice(0, MAX_ITEMS).map((e) => item(e));
+    case "courses": return listed(index, "course").sort(byUpdatedDesc).slice(0, MAX_ITEMS).map((e) => item(e, { level: e.attributes.level, estimatedHours: e.attributes.estimatedHours, lessonCount: e.attributes.lessonCount }));
+    case "learning-paths": return listed(index, "path").sort(byUpdatedDesc).slice(0, MAX_ITEMS).map((e) => item(e, { stepCount: e.attributes.stepCount }));
+    case "newsroom": return listed(index, "newsroom").sort(byUpdatedDesc).slice(0, MAX_ITEMS).map((e) => item(e, { franchise: e.attributes.franchise }));
     default: return [];
   }
 }
@@ -91,6 +97,7 @@ export function renderJsonFeed(def: FeedDef, items: FeedItem[], siteUrl: string)
     title: `Providia: ${def.title}`,
     description: def.description,
     home_page_url: siteUrl,
+    authors: [{ name: "Providia", url: siteUrl }],
     feed_url: `${siteUrl}/feeds/${def.slug}.json`,
     language: "en",
     items: items.map((i) => ({
@@ -112,5 +119,5 @@ export function renderAtomFeed(def: FeedDef, items: FeedItem[], siteUrl: string,
   const dated = items.filter((i) => i.updatedAt);
   const updated = atomDate(dated.map((i) => i.updatedAt!).sort().pop() ?? today);
   const entries = dated.map((i) => `<entry><id>${esc(i.id.includes(":") ? `${siteUrl}/#${i.id}` : i.id)}</id><title>${esc(i.title)}</title><link rel="alternate" href="${esc(i.url)}"/><updated>${esc(atomDate(i.updatedAt!))}</updated><summary>${esc(i.summary)}</summary></entry>`);
-  return `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><id>${esc(`${siteUrl}/feeds/${def.slug}.atom`)}</id><title>${esc(`Providia: ${def.title}`)}</title><subtitle>${esc(def.description)}</subtitle><link rel="self" href="${esc(`${siteUrl}/feeds/${def.slug}.atom`)}"/><link rel="alternate" href="${esc(siteUrl)}"/><updated>${esc(updated)}</updated>${entries.join("")}</feed>`;
+  return `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><id>${esc(`${siteUrl}/feeds/${def.slug}.atom`)}</id><title>${esc(`Providia: ${def.title}`)}</title><subtitle>${esc(def.description)}</subtitle><link rel="self" href="${esc(`${siteUrl}/feeds/${def.slug}.atom`)}"/><link rel="alternate" href="${esc(siteUrl)}"/><author><name>Providia</name><uri>${esc(siteUrl)}</uri></author><updated>${esc(updated)}</updated>${entries.join("")}</feed>`;
 }

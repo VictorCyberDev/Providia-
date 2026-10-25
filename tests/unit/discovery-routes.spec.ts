@@ -9,7 +9,7 @@ import { GET as entitySitemap } from "../../src/app/sitemaps/entities/[segment]/
 import { GET as keyFile } from "../../src/app/api/indexnow/key/[key]/route";
 import { POST as indexnow } from "../../src/app/api/indexnow/route";
 
-/** Calls the real route handlers (default flags: only already-live entity types) against the shipped catalogue. */
+/** Calls the real route handlers (default flags: every built entity type) against the shipped catalogue. */
 const req = (path: string, headers: Record<string, string> = {}) => new Request(`http://localhost:3000${path}`, { headers });
 const p = <T,>(v: T) => ({ params: Promise.resolve(v) });
 
@@ -35,9 +35,12 @@ test.describe("discovery route handlers", () => {
     expect(item.status).toBe(200);
     expect(((await item.json()) as { data: { id: string } }).data.id).toBe(body.data[0].id);
 
-    const notLive = await apiList(req("/api/public/v1/courses", { "x-real-ip": "198.51.100.1" }), p({ collection: "courses" }));
+    // providers have no page, so the collection is not published and answers a problem+json 404
+    const notLive = await apiList(req("/api/public/v1/providers", { "x-real-ip": "198.51.100.1" }), p({ collection: "providers" }));
     expect(notLive.status).toBe(404);
     expect(notLive.headers.get("content-type")).toContain("application/problem+json");
+    const courses = await apiList(req("/api/public/v1/courses", { "x-real-ip": "198.51.100.1" }), p({ collection: "courses" }));
+    expect(courses.status).toBe(200);
   });
 
   test("the API rate-limits a single client", async () => {
@@ -63,20 +66,20 @@ test.describe("discovery route handlers", () => {
     const atom = await feed(req("/feeds/new-opportunities.atom"), p({ feed: "new-opportunities.atom" }));
     expect(atom.status).toBe(200);
     expect(await atom.text()).toContain("<feed xmlns=\"http://www.w3.org/2005/Atom\">");
-    for (const f of ["courses.json", "careers.atom", "nope.json", "closing-soon.xml", "../x.json"]) expect((await feed(req(`/feeds/${f}`), p({ feed: f }))).status, f).toBe(404);
+    for (const f of ["nope.json", "closing-soon.xml", "../x.json", "providers.json"]) expect((await feed(req(`/feeds/${f}`), p({ feed: f }))).status, f).toBe(404);
   });
 
   test("entity sitemap index and chunks: only live types, unknown segments 404", async () => {
     const xml = await (await entitySitemapIndex()).text();
     expect(xml).toContain("<sitemapindex");
-    expect(xml).toContain("/sitemaps/entities/programme-1.xml");
-    expect(xml).not.toContain("course-1.xml");
-    const chunk = await entitySitemap(req("/x"), p({ segment: "programme-1.xml" }));
+    expect(xml).toContain("/sitemaps/entities/course-1.xml");
+    expect(xml).not.toContain("provider-1.xml");
+    const chunk = await entitySitemap(req("/x"), p({ segment: "course-1.xml" }));
     expect(chunk.status).toBe(200);
     const body = await chunk.text();
     expect(body).toContain("<urlset");
-    expect(body.match(/<loc>/g)!.length).toBeGreaterThan(2);
-    expect((await entitySitemap(req("/x"), p({ segment: "course-1.xml" }))).status).toBe(404);
+    expect(body.match(/<loc>/g)!.length).toBeGreaterThan(0);
+    expect((await entitySitemap(req("/x"), p({ segment: "provider-1.xml" }))).status).toBe(404);
     expect((await entitySitemap(req("/x"), p({ segment: "../../etc/passwd" }))).status).toBe(404);
   });
 

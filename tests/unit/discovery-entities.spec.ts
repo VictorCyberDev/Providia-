@@ -1,26 +1,35 @@
 import { expect, test } from "@playwright/test";
-import { buildEntityIndex, ENTITY_TYPES, liveSwitch, parseEntityId, parseLiveEntities, canonicalPathFor, slugify, DEFAULT_LIVE } from "../../src/lib/discovery/entities";
+import { buildEntityIndex, liveSwitch, parseEntityId, parseLiveEntities, canonicalPathFor, slugify, DEFAULT_LIVE } from "../../src/lib/discovery/entities";
+import { BUILT_PAGE_TYPES, everyTypeLive } from "../../src/lib/discovery/flags";
 import { relatedLinks } from "../../src/lib/discovery/related-links";
 import { opp, testSource, TEST_TODAY } from "../../src/lib/discovery/testing";
 import { loadDiscoverySource } from "../../src/lib/discovery/source";
 
 const SITE = "https://providia.test";
-const all = liveSwitch("all");
+const all = everyTypeLive;
 const build = (isLive = all, overrides = {}) => buildEntityIndex(testSource(overrides), { isLive, siteUrl: SITE });
 
 test.describe("discovery flags and URL scheme", () => {
-  test("default live set is only the entity types whose pages already exist", () => {
+  test("default live set is every entity type whose page is built, and never a type without a page", () => {
     expect([...parseLiveEntities(undefined).live].sort()).toEqual([...DEFAULT_LIVE].sort());
-    expect(parseLiveEntities("").live.has("course")).toBe(false);
+    expect([...DEFAULT_LIVE].sort()).toEqual([...BUILT_PAGE_TYPES].sort());
+    for (const t of ["course", "lesson", "path", "career", "skill", "competency", "newsroom", "edition", "hub", "programme", "guide"] as const) expect(parseLiveEntities("").live.has(t), t).toBe(true);
+    expect(parseLiveEntities("").live.has("provider")).toBe(false); // /providers/<slug> has no page yet
   });
   test("all, explicit, additive and subtractive forms; unknown tokens are reported, not guessed", () => {
-    expect(parseLiveEntities("all").live.size).toBe(ENTITY_TYPES.length);
+    expect(parseLiveEntities("all").live.size).toBe(BUILT_PAGE_TYPES.length);
     expect([...parseLiveEntities("course,path").live].sort()).toEqual(["course", "path"]);
     expect(parseLiveEntities("+course").live.has("programme")).toBe(true);
     expect(parseLiveEntities("+course").live.has("course")).toBe(true);
     expect(parseLiveEntities("-guide").live.has("guide")).toBe(false);
     expect(parseLiveEntities("-guide").live.has("programme")).toBe(true);
     expect(parseLiveEntities("course, banana").unknown).toEqual(["banana"]);
+    // the environment can narrow the set but can never switch on a type that has no page
+    const unbuilt = parseLiveEntities("+provider,+course");
+    expect(unbuilt.live.has("provider")).toBe(false);
+    expect(unbuilt.unbuilt).toEqual(["provider"]);
+    expect(parseLiveEntities("provider").live.size).toBe(0);
+    expect(liveSwitch("all")({ type: "provider" })).toBe(false);
   });
   test("canonical paths follow the documented scheme and skill ids are verbatim", () => {
     expect(canonicalPathFor("course", "rag-basics")).toBe("/learn/rag-basics");
@@ -60,7 +69,7 @@ test.describe("canonical entity index", () => {
   test("updatedAt is the recorded date and unknown stays unknown", () => {
     const idx = build();
     expect(idx.byId.get("programme:alpha")!.updatedAt).toBe("2026-10-18");
-    expect(idx.byId.get("path:ai-engineer-path")!.updatedAt).toBeNull();
+    expect(idx.byId.get("path:ai-engineer-path")!.updatedAt).toBe("2026-09-25"); // latest review among its published courses
     expect(idx.entities.filter((e) => e.updatedAt === TEST_TODAY)).toHaveLength(0);
   });
 
@@ -133,11 +142,12 @@ test.describe("canonical entity index", () => {
     expect(idx.byId.get("programme:alpha")!.relationships.some((r) => r.rel === "provider")).toBe(false);
   });
 
-  test("default flags expose no curriculum, career or provider entities (their pages do not exist yet)", () => {
+  test("default flags expose every built type and no provider entities (the provider page does not exist yet)", () => {
     const idx = buildEntityIndex(testSource(), { isLive: liveSwitch(undefined), siteUrl: SITE });
     const types = new Set(idx.entities.map((e) => e.type));
-    for (const t of ["course", "path", "career", "skill", "competency", "provider"] as const) expect(types.has(t)).toBe(false);
-    expect(types.has("programme")).toBe(true);
+    for (const t of ["course", "path", "career", "skill", "competency", "programme"] as const) expect(types.has(t), t).toBe(true);
+    expect(types.has("provider")).toBe(false);
+    expect(idx.byId.get("programme:alpha")!.relationships.some((r) => r.rel === "provider")).toBe(false);
   });
 
   test("a malformed key cannot become a URL", () => {
@@ -173,7 +183,7 @@ test.describe("semantic internal links", () => {
 test.describe("real catalogue", () => {
   test("the shipped catalogue builds a consistent index under default and full flags", () => {
     const source = loadDiscoverySource("2026-10-25");
-    for (const isLive of [liveSwitch(undefined), all]) {
+    for (const isLive of [liveSwitch(undefined), liveSwitch("programme,guide"), all]) {
       const idx = buildEntityIndex(source, { isLive, siteUrl: SITE });
       expect(idx.byType("programme").length).toBeGreaterThan(0);
       expect(new Set(idx.entities.map((e) => e.id)).size).toBe(idx.entities.length);

@@ -1,11 +1,22 @@
 import { API_PREFIX, COLLECTIONS, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, RATE_LIMIT } from "./api";
 import { ENTITY_TYPES, type LiveSwitch } from "./flags";
 
+/** What the {id} of a collection is, so a client can build a URL without guessing. */
+export const ID_NOTES: Record<string, string> = {
+  lessons: "<course-slug>.<lesson-id>, for example ai-fundamentals.rules-versus-learning",
+  today: "the edition date, YYYY-MM-DD",
+  skills: "the skill id verbatim, for example ai.rag-pipeline-design",
+  competencies: "the competency id verbatim",
+  opportunities: "the cycle id (a cycle has no page of its own; its url is its programme page)",
+  changes: "<cycle-id>.<field>.<date>",
+};
+
 /** OpenAPI 3.0.3 document for /api/public/v1, generated from the same collection table the handlers use, and only for live collections. */
 export function buildOpenApi(siteUrl: string, isLive: LiveSwitch) {
   const live = Object.entries(COLLECTIONS).filter(([, type]) => isLive({ type }));
   const problemRef = { $ref: "#/components/schemas/Problem" };
   const problem = (description: string) => ({ description, content: { "application/problem+json": { schema: problemRef } } });
+  const notModified = { description: "The record has not changed since the ETag in If-None-Match." };
   const common = {
     "400": problem("A parameter is invalid."),
     "429": { ...problem("Rate limit exceeded."), headers: { "Retry-After": { schema: { type: "integer" }, description: "Seconds until the window resets." } } },
@@ -26,6 +37,7 @@ export function buildOpenApi(siteUrl: string, isLive: LiveSwitch) {
         ],
         responses: {
           "200": { description: `A page of ${type} records.`, content: { "application/json": { schema: { $ref: "#/components/schemas/EntityPage" } } } },
+          "304": notModified,
           ...common,
         },
       },
@@ -35,9 +47,10 @@ export function buildOpenApi(siteUrl: string, isLive: LiveSwitch) {
         operationId: `get_${name.replace(/-/g, "_")}`,
         summary: `Get one ${type} by its key`,
         description: `The key is the part of the stable id after "${type}:".`,
-        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$" } }],
+        parameters: [{ name: "id", in: "path", required: true, description: ID_NOTES[name] ?? "The key of the record: the part of its stable id after the type.", schema: { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$" } }],
         responses: {
           "200": { description: "The record.", content: { "application/json": { schema: { type: "object", properties: { data: { $ref: "#/components/schemas/Entity" } } } } } },
+          "304": notModified,
           "404": problem("No such record."),
           ...common,
         },
@@ -59,12 +72,13 @@ export function buildOpenApi(siteUrl: string, isLive: LiveSwitch) {
         Problem: { type: "object", required: ["type", "title", "status", "detail"], properties: { type: { type: "string" }, title: { type: "string" }, status: { type: "integer" }, detail: { type: "string" } } },
         Entity: {
           type: "object",
-          required: ["id", "type", "url", "title", "summary", "updated_at", "updated_basis", "provenance", "relationships", "attributes"],
+          required: ["id", "type", "url", "has_own_page", "indexable", "title", "summary", "updated_at", "updated_basis", "provenance", "relationships", "attributes"],
           properties: {
             id: { type: "string", description: "Stable, never reused: <type>:<key>.", example: "programme:example-programme" },
             type: { type: "string", enum: [...ENTITY_TYPES] },
             url: { type: "string", format: "uri", description: "Canonical URL of the page that represents this entity." },
             has_own_page: { type: "boolean", description: "False for cycles and change records, which canonicalise to their programme page." },
+            indexable: { type: "boolean", description: "True when the page at url exists and asks to be indexed by search engines. False for pages that render but are noindex (a thin page, a no-news edition, today's edition, which is the /today page) and for records with no page of their own." },
             api_url: { type: "string", format: "uri" },
             title: { type: "string" },
             summary: { type: "string" },

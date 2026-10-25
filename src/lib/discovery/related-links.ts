@@ -22,6 +22,7 @@ const HEADINGS: Record<string, string> = {
   teachesSkill: "Skills taught",
   forCareer: "Careers this supports",
   partOfPath: "Learning paths",
+  course: "Course",
   step: "Courses in this path",
   buildsSkill: "Skills built",
   coursesFor: "Courses for this career",

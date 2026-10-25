@@ -21,9 +21,12 @@ export const COLLECTIONS: Record<string, EntityType> = {
   skills: "skill",
   competencies: "competency",
   courses: "course",
+  lessons: "lesson",
   "learning-paths": "path",
   guides: "guide",
   changes: "change",
+  newsroom: "newsroom",
+  today: "edition",
 };
 export const COLLECTION_ALIASES: Record<string, string> = { roles: "careers" };
 export const collectionNameFor = (type: EntityType) => Object.entries(COLLECTIONS).find(([, t]) => t === type)?.[0];
@@ -46,6 +49,7 @@ export function serializeEntity(e: DiscoveryEntity, siteUrl: string) {
     type: e.type,
     url: e.canonicalUrl,
     has_own_page: e.hasOwnPage,
+    indexable: e.hasOwnPage && e.indexable,
     api_url: collection ? `${siteUrl}${API_PREFIX}/${collection}/${encodeURIComponent(e.key)}` : null,
     title: e.title,
     summary: e.summary,

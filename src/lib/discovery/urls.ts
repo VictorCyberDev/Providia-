@@ -12,18 +12,38 @@ import type { EntityType } from "./flags";
  *   skill        /skills/<skill-id>                   skill ids are used verbatim, e.g. /skills/ai.rag-pipelines
  *   competency   /skills/competencies/<competency-id>
  *   course       /learn/<course-slug>
+ *   lesson       /learn/<course-slug>/<lesson-id>   key is "<course-slug>.<lesson-id>" (slugs and lesson ids never contain a dot)
  *   path         /learn/paths/<path-id>
  *   guide        /guides/<slug>
+ *   newsroom     /newsroom/<slug>
+ *   edition      /today/<yyyy-mm-dd>                 key is the date
+ *   hub          one of HUB_PATHS, keyed by name (an index page; not an entity of the knowledge graph)
  */
+export const HUB_PATHS = {
+  learn: "/learn",
+  "learn-paths": "/learn/paths",
+  careers: "/careers",
+  skills: "/skills",
+  competencies: "/skills/competencies",
+  newsroom: "/newsroom",
+  today: "/today",
+  partners: "/partners",
+  "partner-widgets": "/partners/widgets",
+} as const;
+export type HubKey = keyof typeof HUB_PATHS;
+export const isHubKey = (key: string): key is HubKey => Object.prototype.hasOwnProperty.call(HUB_PATHS, key);
+
 export const PATH_PREFIX = {
   programme: "/opportunities/",
-  provider: "/providers/",
   career: "/careers/",
   skill: "/skills/",
   competency: "/skills/competencies/",
   course: "/learn/",
+  lesson: "/learn/",
   path: "/learn/paths/",
   guide: "/guides/",
+  newsroom: "/newsroom/",
+  edition: "/today/",
 } as const;
 
 /** A key is a slug or a dotted id. Anything else cannot become a canonical URL. */
@@ -45,6 +65,16 @@ export function canonicalPathFor(type: EntityType, key: string, programmeSlug?: 
     if (!programmeSlug) throw new Error(`${type} needs a programme slug`);
     return `${PATH_PREFIX.programme}${programmeSlug}`;
   }
+  if (type === "lesson") {
+    const dot = key.indexOf(".");
+    if (dot < 1 || dot === key.length - 1) throw new Error("lesson key must be <course>.<lesson>");
+    return `${PATH_PREFIX.lesson}${key.slice(0, dot)}/${key.slice(dot + 1)}`;
+  }
+  if (type === "hub") {
+    if (!isHubKey(key)) throw new Error(`unknown hub ${key}`);
+    return HUB_PATHS[key];
+  }
+  if (type === "provider") return `/providers/${key}`;
   return `${PATH_PREFIX[type]}${key}`;
 }
 
