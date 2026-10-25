@@ -57,6 +57,7 @@ create table if not exists public.learn_course_certificates (
   name_public boolean not null default false,
   course_title text not null,
   skills jsonb not null default '[]'::jsonb,
+  completed_at timestamptz not null,
   issued_at timestamptz not null default now(),
   status text not null default 'valid' check (status in ('valid', 'revoked')),
   revoked_at timestamptz,
@@ -95,7 +96,7 @@ create trigger learn_revocation_no_update before update on public.learn_certific
 create or replace function public.learn_cert_guard() returns trigger language plpgsql set search_path = pg_catalog, public as $$
 begin
   if new.certificate_id <> old.certificate_id or new.user_id <> old.user_id or new.slug <> old.slug or new.version <> old.version or new.completion_id <> old.completion_id
-     or new.learner_name <> old.learner_name or new.course_title <> old.course_title or new.skills <> old.skills or new.issued_at <> old.issued_at then
+     or new.learner_name <> old.learner_name or new.course_title <> old.course_title or new.skills <> old.skills or new.issued_at <> old.issued_at or new.completed_at <> old.completed_at then
     raise exception 'a certificate cannot be edited; revoke it and issue a new one';
   end if;
   if old.status = 'revoked' and new.status <> 'revoked' then raise exception 'a revoked certificate cannot be reinstated'; end if;
@@ -169,8 +170,8 @@ begin
     tries := tries + 1;
     new_id := public.learn_mint_certificate_id();
     begin
-      insert into public.learn_course_certificates (certificate_id, user_id, slug, version, completion_id, learner_name, name_public, course_title, skills)
-      values (new_id, p_user, p_slug, p_version, cid, btrim(p_name), coalesce(p_name_public, false), v.title, p_skills);
+      insert into public.learn_course_certificates (certificate_id, user_id, slug, version, completion_id, learner_name, name_public, course_title, skills, completed_at)
+      values (new_id, p_user, p_slug, p_version, cid, btrim(p_name), coalesce(p_name_public, false), v.title, p_skills, (select completed_at from public.learn_course_completions where id = cid));
       exit;
     exception when unique_violation then
       if exists (select 1 from public.learn_course_certificates where user_id = p_user and slug = p_slug and version = p_version) then
@@ -212,9 +213,9 @@ grant execute on function public.learn_revoke_certificate(text,text,text) to ser
 
 -- What the public verification page may see. The name is returned only with consent; the revocation reason is never returned.
 create or replace function public.learn_lookup_certificate(p_certificate_id text)
-returns table (certificate_id text, status text, course_title text, course_slug text, course_version text, issued_at timestamptz, revoked_at timestamptz, learner_name text, name_public boolean, skills jsonb)
+returns table (certificate_id text, status text, course_title text, course_slug text, course_version text, completed_at timestamptz, issued_at timestamptz, revoked_at timestamptz, learner_name text, name_public boolean, skills jsonb)
 language sql stable security definer set search_path = pg_catalog, public as $$
-  select c.certificate_id, c.status, c.course_title, c.slug, c.version, c.issued_at, c.revoked_at, case when c.name_public then c.learner_name end, c.name_public, c.skills
+  select c.certificate_id, c.status, c.course_title, c.slug, c.version, c.completed_at, c.issued_at, c.revoked_at, case when c.name_public then c.learner_name end, c.name_public, c.skills
   from public.learn_course_certificates c where c.certificate_id = p_certificate_id
 $$;
 revoke all on function public.learn_lookup_certificate(text) from public, anon, authenticated;

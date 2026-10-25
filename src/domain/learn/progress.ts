@@ -38,6 +38,18 @@ export function lessonNeighbours(course: CourseShape, lessonId: string): { curre
   return { current: all[i]!, previous: all[i - 1] ?? null, next: all[i + 1] ?? null };
 }
 
+// ----- what a page may show before an attempt -----
+
+export interface DisplayQuestion {
+  question: string;
+  choices: string[];
+}
+
+/** The ONLY projection of a checkpoint that pages use: questions and choices. No `answer`, no `explanation`. */
+export function checkpointForDisplay(lesson: Pick<LessonShape, "checkpoint">): DisplayQuestion[] {
+  return lesson.checkpoint.map((q) => ({ question: q.question, choices: [...q.choices] }));
+}
+
 // ----- scoring a lesson's checkpoint (server side) -----
 
 export type CheckpointRejection = "not-an-array" | "wrong-length" | "bad-choice";

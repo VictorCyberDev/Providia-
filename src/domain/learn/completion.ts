@@ -271,13 +271,14 @@ export interface PublicCertificateView {
   courseTitle: string;
   courseSlug: string;
   courseVersion: string;
+  completedAt: string;
   issuedAt: string;
   revokedAt: string | null;
   learnerName: string | null;
   skills: CertificateSkill[];
 }
 
-export function publicCertificateView(row: { certificate_id: string; status: string; course_title: string; course_slug: string; course_version: string; issued_at: string; revoked_at: string | null; learner_name: string | null; name_public: boolean; skills: unknown }): PublicCertificateView {
+export function publicCertificateView(row: { certificate_id: string; status: string; course_title: string; course_slug: string; course_version: string; completed_at: string; issued_at: string; revoked_at: string | null; learner_name: string | null; name_public: boolean; skills: unknown }): PublicCertificateView {
   const skills = Array.isArray(row.skills) ? (row.skills as unknown[]).filter((s): s is CertificateSkill => typeof s === "object" && s !== null && typeof (s as CertificateSkill).skill === "string" && ((s as CertificateSkill).basis === "assessed" || (s as CertificateSkill).basis === "covered")) : [];
   return {
     id: row.certificate_id,
@@ -285,6 +286,7 @@ export function publicCertificateView(row: { certificate_id: string; status: str
     courseTitle: row.course_title,
     courseSlug: row.course_slug,
     courseVersion: row.course_version,
+    completedAt: row.completed_at,
     issuedAt: row.issued_at,
     revokedAt: row.revoked_at,
     learnerName: row.name_public && row.learner_name ? row.learner_name : null,
