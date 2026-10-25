@@ -94,7 +94,7 @@ const OPEN_RE = [
   /\bapplications?\s+(?:are\s+|is\s+)open(?!\s+(?:on|from|in|soon|later))\b/i,
   /\bthe\s+call\s+is\s+open\b/i,
 ];
-const NEGATED = /\b(?:not|never|will\s+be|until|before|once|when|if)\s+(?:\w+\s+){0,2}$/i;
+const NEGATED = /\b(?:not|never|no\s+longer|will\s+be|until|before|once|when|if)\s+(?:\w+\s+){0,2}$/i;
 
 function phraseHit(text: string, res: RegExp[]): string | null {
   for (const re of res) {

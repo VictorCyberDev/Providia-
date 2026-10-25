@@ -10,8 +10,10 @@ import { purgeOldAnalytics } from "@/lib/analytics-server";
  *   process:  confirm queued posts on their official pages and save listings (about 6-10 per call)
  *   daily:    retire closed listings, rebuild the site if anything changed, delete accounts past their grace period,
  *             send deadline reminder emails (and the weekly digest on Mondays)
- *   recheck:  fetch the official pages of the most urgent live listings, record each as an M3 source snapshot, and advance
- *             a listing's last-verified date only when its deadline is still on the page
+ *   recheck:  fetch the known official pages of the most urgent live listings through the SSRF-safe fetcher
+ *             (src/lib/sources/safe-fetch.ts), record each as an M3 source snapshot with observed facts, change events,
+ *             fact-level review flags and source health (public.source_record_recheck), and advance a listing's last-verified
+ *             date only when its deadline is still on the page and nothing material changed. Never verifies a cycle.
  *   emails:   reminder emails only; ?digest=1 sends the digest too (for testing)
  */
 export const maxDuration = 300;

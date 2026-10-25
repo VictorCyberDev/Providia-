@@ -85,7 +85,7 @@ export function explainProvenance(input: ProvenanceInput): CycleProvenance {
 
     // Latest evidence row per source for this fact (append-only history: the newest row speaks for that source).
     const evRows = input.evidence.filter((e) => e.factKey === factKey).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id - a.id);
-    const supersededIds = new Set(input.evidence.map((e) => e.supersededBy).filter((x): x is number => typeof x === "number"));
+    const supersededIds = new Set(input.evidence.filter((e) => typeof e.supersededBy === "number").map((e) => e.id));
     const currentEv = evRows.filter((e) => !supersededIds.has(e.id) && e.evidenceStatus !== "superseded");
     const latestPerSource = new Map<number, ProvEvidence>();
     for (const e of currentEv) if (!latestPerSource.has(e.sourceId)) latestPerSource.set(e.sourceId, e);

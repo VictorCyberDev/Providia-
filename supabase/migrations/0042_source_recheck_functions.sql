@@ -53,7 +53,10 @@ begin
   if v_source_id is not null then
     select h.health_state, h.consecutive_failures, h.last_known_good_snapshot_id into v_h_state, v_h_failures, v_h_lkg
       from public.source_health h where h.source_id = v_source_id;
-    v_found_health := found;
+    v_found_health := true;
+    -- Consecutive failures are always counted from the snapshots themselves (also for sources observed before 0041).
+    select count(*) into v_h_failures from public.opportunity_source_snapshots s
+     where s.source_id = v_source_id and s.id > coalesce((select max(a.id) from public.opportunity_source_snapshots a where a.source_id = v_source_id and a.available), 0);
   end if;
   select st.strict_verified, st.verified_fact_keys, st.editorial_state into v_strict, v_vkeys, v_editorial
     from public.opportunity_cycle_editorial_state st where st.cycle_id = p_cycle_id;
@@ -81,7 +84,7 @@ begin
     'strictVerified', coalesce(v_strict, false),
     'verifiedFactKeys', to_jsonb(coalesce(v_vkeys, '{}'::text[])),
     'editorialState', v_editorial,
-    'health', case when not v_found_health then null else pg_catalog.jsonb_build_object('state', v_h_state, 'consecutiveFailures', v_h_failures) end,
+    'health', case when not v_found_health then null else pg_catalog.jsonb_build_object('state', coalesce(v_h_state, 'healthy'), 'consecutiveFailures', v_h_failures) end,
     'lastKnownGoodSnapshotId', v_h_lkg,
     'previousFacts', v_prev_facts,
     'previousAmbiguous', v_prev_ambiguous
