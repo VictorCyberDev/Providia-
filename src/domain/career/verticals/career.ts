@@ -1,9 +1,143 @@
-import type { CareerFramework } from "../types";
+import type { CareerFramework, Importance, Level, Role, RoleRequirement, Skill } from "../types";
 
-/** Skill, competency and role framework for the "Career and Opportunity Mastery" school. Authored in the framework workstream. */
+/** Compact constructors keep the authored data readable. They add no logic. */
+const s = (slug: string, name: string, competency: string, summary: string, prerequisites: string[], related: string[]): Skill => ({
+  id: `career.${slug}`,
+  name,
+  summary,
+  competency,
+  prerequisites: prerequisites.map((p) => `career.${p}`),
+  related: related.map((p) => `career.${p}`),
+});
+
+const q = (slug: string, importance: Importance, target: Level, why: string): RoleRequirement => ({ skill: `career.${slug}`, importance, target, why });
+
+const role = (id: string, name: string, family: string, summary: string, requirements: RoleRequirement[]): Role => ({ id, name, family, summary, requirements });
+
+/**
+ * Skill, competency and role framework for the "Career and Opportunity Mastery" school.
+ * An authored framework: skills describe observable competence, prerequisites describe true learning dependency.
+ */
 export const framework: CareerFramework = {
-  info: { vertical: "career", version: "0.0.0", basis: "pending authoring", reviewedOn: "2026-10-25" },
-  competencies: [],
-  skills: [],
-  roles: [],
+  info: {
+    vertical: "career",
+    version: "1.0.0",
+    basis:
+      "Authored by Providia from engineering and professional practice in job searching, independent work, and scholarship, fellowship, grant and study applications. It is a competency framework, not labour-market data: it is not derived from employer job postings, salaries, hiring outcomes or funder award statistics, and it makes no claim about demand, pay or the chance of any application succeeding. Role requirements describe what the work asks a person to be able to do, with the level of evidence Providia can establish (course assessments and accepted projects),. The framework is versioned and carries its review date.",
+    reviewedOn: "2026-10-25",
+  },
+  competencies: [
+    { id: "career-strategy", name: "Career strategy", summary: "Choosing a direction, understanding the gap between where you are and where you want to be, and planning concrete steps instead of reacting." },
+    { id: "professional-proof", name: "Professional proof of work", summary: "Producing artifacts and profiles that let a stranger check what you can do: portfolio, code repositories, CV and professional presence." },
+    { id: "job-search", name: "Job search and interviewing", summary: "Running a job search as a system, performing in technical and behavioural interviews, and comparing offers on facts." },
+    { id: "independent-work", name: "Remote and independent work", summary: "Working effectively without a shared office and selling your own work as a freelancer, including pricing and contracts." },
+    { id: "opportunity-discovery", name: "Opportunity discovery and vetting", summary: "Finding scholarships and similar opportunities, judging whether you are eligible, and recognising scams before they cost you money or data." },
+    { id: "application-writing", name: "Application writing", summary: "Managing an application from deadline to submission and writing the documents funders ask for: statements, letters, fellowship and grant applications." },
+    { id: "academic-pathways", name: "Academic and research pathways", summary: "Planning a research proposal, applying to study abroad, and preparing for the interviews that selection panels hold." },
+  ],
+  skills: [
+    s("career-strategy", "Career strategy", "career-strategy", "Setting a realistic direction from your interests, skills and constraints, and writing it down as goals with a time frame and checkpoints, including how AI tools change the work you are aiming at.", [], ["skills-gap-planning"]),
+    s("skills-gap-planning", "Skills gap planning", "career-strategy", "Comparing the skills a target role or programme asks for with the evidence you hold, and turning each gap into a specific learning or proof task with an order and a deadline.", ["career-strategy"], ["career-strategy", "portfolio-building"]),
+    s("portfolio-building", "Portfolio building", "professional-proof", "Selecting and presenting a small set of projects that show the work you want to be hired or commissioned for, each with the problem, your role, the result and how a reader can verify it.", ["career-strategy"], ["github-portfolio", "freelancing"]),
+    s("github-portfolio", "GitHub portfolio", "professional-proof", "Keeping public repositories readable and honest: clear README files, runnable setup, meaningful commit history, a pinned selection, and no secrets or copied code passed off as your own.", ["portfolio-building"], ["portfolio-building", "technical-interviews"]),
+    s("cv-writing", "CV and resume writing", "professional-proof", "Writing a CV that is accurate, scannable and tailored to the role or programme, with achievements stated through what you did and what changed rather than lists of duties.", ["career-strategy"], ["linkedin-presence", "personal-statements"]),
+    s("linkedin-presence", "LinkedIn presence", "professional-proof", "Maintaining a professional profile that matches your CV, states what you do and what you are looking for, and gives visitors evidence they can open, without exaggeration.", ["cv-writing"], ["cv-writing", "professional-networking"]),
+    s("professional-networking", "Professional networking", "professional-proof", "Starting and keeping useful professional relationships through specific, respectful messages, informational conversations and follow-up, without treating people as a means to a referral.", ["linkedin-presence"], ["linkedin-presence", "job-search-systems"]),
+    s("job-search-systems", "Job search systems", "job-search", "Running a job search as a tracked process: sourcing roles, tailoring applications, recording stages and follow-ups, and reviewing what is and is not working each week.", ["cv-writing"], ["professional-networking", "offer-evaluation"]),
+    s("offer-evaluation", "Offer evaluation", "job-search", "Comparing job offers on facts you can check: the written terms, responsibilities, growth, working conditions and the questions you still need answered before you accept or negotiate.", ["job-search-systems"], ["job-search-systems", "scam-detection"]),
+    s("technical-interviews", "Technical interviews", "job-search", "Preparing for and performing in technical screens: explaining your reasoning aloud, solving problems under time limits, discussing past projects and handling questions you cannot answer.", ["job-search-systems"], ["behavioural-interviews", "github-portfolio"]),
+    s("behavioural-interviews", "Behavioural interviews", "job-search", "Answering questions about past situations with true, structured stories that show your actions and what you learned, drawn from a prepared bank of real examples.", ["cv-writing"], ["technical-interviews", "scholarship-interviews"]),
+    s("remote-work-readiness", "Remote work readiness", "independent-work", "Working reliably away from a shared office: written communication, availability across time zones, self-managed focus, a workable setup, and security habits for working on your own devices.", ["career-strategy"], ["freelancing", "professional-networking"]),
+    s("freelancing", "Freelancing", "independent-work", "Finding clients, scoping a piece of work, delivering it and handling the relationship, so that independent work is repeatable rather than a series of favours.", ["portfolio-building", "remote-work-readiness"], ["freelance-pricing-contracts", "portfolio-building"]),
+    s("freelance-pricing-contracts", "Freelance pricing and contracts", "independent-work", "Pricing work from your costs and the value delivered, writing down scope, payment terms and revisions, and knowing what to check before signing an agreement.", ["freelancing"], ["freelancing", "scam-detection"]),
+    s("finding-scholarships", "Finding scholarships", "opportunity-discovery", "Searching for scholarships and similar funding systematically, tracing each listing back to its original provider, and keeping a shortlist with deadlines and requirements.", [], ["eligibility-assessment", "scam-detection"]),
+    s("eligibility-assessment", "Eligibility assessment", "opportunity-discovery", "Reading an opportunity's published criteria and deciding from your own documents whether you qualify, are borderline, or do not, while keeping unknown criteria marked as unknown.", ["finding-scholarships"], ["finding-scholarships", "application-management"]),
+    s("scam-detection", "Scam detection", "opportunity-discovery", "Recognising fake scholarships, job offers and client requests by checking the sender, the source, fees, urgency and requests for personal data, and verifying through an independent channel.", ["finding-scholarships"], ["offer-evaluation", "freelance-pricing-contracts"]),
+    s("application-management", "Application management", "application-writing", "Running an application from first read to submission: reading the instructions, listing every required document, setting an internal deadline, and keeping versions and confirmations.", ["eligibility-assessment"], ["scholarship-applications", "recommendation-letters"]),
+    s("scholarship-applications", "Scholarship applications", "application-writing", "Completing a scholarship application that answers the funder's actual criteria, with evidence for each claim and answers tailored to the provider's stated purpose.", ["eligibility-assessment", "application-management"], ["personal-statements", "fellowship-applications"]),
+    s("personal-statements", "Personal statements", "application-writing", "Writing a truthful, specific statement of purpose that connects your experience, motivation and plans, supported by concrete examples, within the stated length and prompt.", ["application-management"], ["scholarship-applications", "research-proposals"]),
+    s("recommendation-letters", "Recommendation letters", "application-writing", "Choosing referees, asking early and giving them what they need, and, when you write a letter, describing what you observed first-hand rather than generic praise.", ["application-management"], ["fellowship-applications", "application-management"]),
+    s("fellowship-applications", "Fellowship applications", "application-writing", "Applying to fellowships, where the selection looks at a plan, leadership or impact and fit with the programme, by building a coherent application from statement, references and project plan.", ["scholarship-applications", "personal-statements"], ["grant-applications", "scholarship-interviews"]),
+    s("grant-applications", "Grant applications", "application-writing", "Writing a grant application with a defined need, objectives, activities, budget and measures of success, and following the funder's format and rules exactly.", ["scholarship-applications"], ["research-proposals", "fellowship-applications"]),
+    s("research-proposals", "Research proposals", "academic-pathways", "Framing a research question, reviewing what is already known, choosing a feasible method and planning the work, so a reader can judge whether the project can be done.", ["personal-statements"], ["grant-applications", "international-study-applications"]),
+    s("international-study-applications", "International study applications", "academic-pathways", "Applying to universities abroad: matching programmes to your profile, meeting admission, language, document and visa requirements, and sequencing deadlines across several applications.", ["scholarship-applications", "personal-statements"], ["research-proposals", "scholarship-applications"]),
+    s("scholarship-interviews", "Scholarship interviews", "academic-pathways", "Preparing for selection-panel interviews: explaining your motivation and plans clearly, discussing your application honestly, and answering unexpected questions calmly.", ["behavioural-interviews", "personal-statements"], ["behavioural-interviews", "fellowship-applications"]),
+  ],
+  roles: [
+    role("early-career-job-seeker", "Early-career job seeker", "Job search", "Someone looking for a first or early role who needs a direction, credible proof of work, a CV and profile, a managed search, and interview skills.", [
+      q("career-strategy", "core", "assessed", "A search without a target role produces scattered applications; the plan decides which roles are worth applying to."),
+      q("skills-gap-planning", "important", "assessed", "Compares what target roles ask for with the evidence you hold so learning time goes to real gaps."),
+      q("cv-writing", "core", "demonstrated", "The CV is the first document an employer reads, and a produced, reviewed CV is stronger evidence than knowing the rules."),
+      q("linkedin-presence", "important", "assessed", "Many recruiters and contacts check a profile before replying, so it has to match the CV and point to evidence."),
+      q("job-search-systems", "core", "demonstrated", "A tracked search with follow-ups prevents missed deadlines and shows which channels actually produce replies."),
+      q("behavioural-interviews", "core", "assessed", "Most interview processes include questions about past situations that need prepared, true examples."),
+      q("technical-interviews", "important", "assessed", "Technical roles usually include a screen where reasoning has to be explained aloud under time pressure."),
+      q("portfolio-building", "important", "demonstrated", "Without work history, a portfolio is the main way to show what you can do."),
+      q("github-portfolio", "supporting", "assessed", "For software-related roles, a readable repository is something an interviewer can open and check."),
+      q("professional-networking", "supporting", "assessed", "Specific, respectful outreach opens conversations that applications alone do not."),
+      q("offer-evaluation", "supporting", "assessed", "A first offer is easier to judge when you know which written terms and conditions to check."),
+      q("scam-detection", "supporting", "assessed", "Early-career seekers are common targets for fake job offers that ask for fees or personal documents."),
+    ]),
+    role("scholarship-applicant", "Scholarship applicant", "Scholarships", "Someone applying for scholarships who must find genuine funding, judge eligibility, avoid scams, and submit complete, truthful applications.", [
+      q("finding-scholarships", "core", "demonstrated", "Funding has to be found at its original provider; a maintained shortlist is the base for everything else."),
+      q("eligibility-assessment", "core", "assessed", "Applying where you clearly do not qualify wastes the scarce time before a deadline."),
+      q("scholarship-applications", "core", "demonstrated", "A finished application answering the funder's criteria is the work itself, not knowledge about it."),
+      q("personal-statements", "core", "demonstrated", "Most scholarships ask for a statement, and a specific, truthful one has to be written and revised to be useful."),
+      q("recommendation-letters", "important", "assessed", "Referees need early notice and the right information, which is a skill the applicant controls."),
+      q("application-management", "important", "demonstrated", "Missing documents and late submissions end applications that would otherwise be eligible."),
+      q("scholarship-interviews", "important", "assessed", "Shortlisted candidates are often interviewed by a panel and need to explain their application clearly."),
+      q("scam-detection", "important", "assessed", "Fake scholarships that charge fees or collect identity documents target exactly this group."),
+      q("career-strategy", "supporting", "practised", "A clear direction makes the choice of what to study and fund easier to explain."),
+      q("international-study-applications", "supporting", "assessed", "Many scholarships fund study abroad and come with admission and visa steps."),
+    ]),
+    role("fellowship-applicant", "Fellowship applicant", "Fellowships", "Someone applying to fellowships, where selection weighs a plan, leadership or impact, references and fit with the programme.", [
+      q("fellowship-applications", "core", "demonstrated", "The role is defined by producing a coherent fellowship application with a plan and a case for fit."),
+      q("personal-statements", "core", "demonstrated", "The statement carries the argument for why this person and this plan belong in the programme."),
+      q("recommendation-letters", "core", "assessed", "Fellowships usually rely on strong references, and the applicant chooses and briefs the referees."),
+      q("finding-scholarships", "important", "assessed", "Fellowships have to be located and traced to their provider like any other funding."),
+      q("eligibility-assessment", "important", "assessed", "Fellowships often have narrow criteria on stage, nationality or field that must be checked first."),
+      q("application-management", "important", "assessed", "Several documents from several people must arrive together before a single deadline."),
+      q("scholarship-interviews", "important", "assessed", "Final selection is often a panel interview about the plan and motivation."),
+      q("career-strategy", "important", "assessed", "A fellowship is judged against a longer direction, so the applicant needs one."),
+      q("research-proposals", "supporting", "assessed", "Many fellowships ask for a project plan that is written like a short proposal."),
+      q("scam-detection", "supporting", "assessed", "Fake programmes also copy the name of real fellowships to collect fees or documents."),
+    ]),
+    role("research-degree-applicant", "Research degree applicant", "Graduate study", "Someone applying for a master's or doctoral programme abroad who needs a proposal, statements, references, funding and a managed set of applications.", [
+      q("research-proposals", "core", "demonstrated", "Research programmes judge whether the applicant can frame a feasible question, so a produced proposal is the evidence."),
+      q("personal-statements", "core", "demonstrated", "The statement of purpose explains academic background and fit with a supervisor or department."),
+      q("international-study-applications", "core", "demonstrated", "Admission, language, document and visa requirements differ by country and must be sequenced."),
+      q("recommendation-letters", "core", "assessed", "Academic references are central to graduate admission and take time for referees to write."),
+      q("scholarship-applications", "important", "assessed", "Funding for graduate study is usually applied for in parallel with admission."),
+      q("finding-scholarships", "important", "assessed", "Programme and external funding both have to be located and checked at the source."),
+      q("application-management", "important", "assessed", "Several programmes with different documents and deadlines have to be tracked together."),
+      q("scholarship-interviews", "important", "assessed", "Admission and funding interviews ask the applicant to defend the proposal and plan."),
+      q("grant-applications", "supporting", "assessed", "Research funding is applied for in grant format, which is a related skill to proposal writing."),
+      q("eligibility-assessment", "supporting", "assessed", "Programmes and funding list criteria that must be read against your own documents."),
+      q("scam-detection", "supporting", "assessed", "Agents and fake programmes charging for admission or visas are a known risk for applicants abroad."),
+    ]),
+    role("independent-freelancer", "Independent freelancer", "Independent work", "Someone selling their own skills to clients, who needs proof of work, a way to find clients, sound pricing and contracts, and protection from bad clients.", [
+      q("freelancing", "core", "demonstrated", "Finding, scoping and delivering client work is the job itself, so it has to be shown in a real scoped engagement."),
+      q("freelance-pricing-contracts", "core", "assessed", "Unclear price and scope are the usual cause of unpaid or endless work."),
+      q("portfolio-building", "core", "demonstrated", "Clients choose a stranger on evidence of similar work they can open."),
+      q("remote-work-readiness", "important", "assessed", "Most freelance work is delivered remotely, across time zones, in writing."),
+      q("linkedin-presence", "important", "assessed", "A profile is often how a potential client checks you before replying."),
+      q("professional-networking", "important", "assessed", "Referrals and repeat clients depend on relationships kept up over time."),
+      q("career-strategy", "important", "assessed", "The freelancer has to choose a niche and direction instead of taking any work."),
+      q("scam-detection", "important", "assessed", "Fake clients who overpay, ask for free work or move chats off-platform are common."),
+      q("github-portfolio", "supporting", "assessed", "For software-related work, public repositories are part of the evidence clients can check."),
+      q("grant-applications", "supporting", "practised", "Some independent work is funded by grants, which uses a different kind of application."),
+    ]),
+    role("remote-worker", "Remote worker", "Remote work", "Someone seeking or doing a remote employee role, who needs to work reliably at a distance, find and evaluate remote jobs, and interview well.", [
+      q("remote-work-readiness", "core", "demonstrated", "Employers of remote staff look for written communication and self-management that can be shown, not claimed."),
+      q("job-search-systems", "core", "assessed", "Remote roles attract many applicants, so a tracked and tailored search matters."),
+      q("cv-writing", "core", "assessed", "The CV must show remote-relevant results such as independent delivery and written communication."),
+      q("behavioural-interviews", "important", "assessed", "Remote hiring leans on structured questions about how you work without supervision."),
+      q("linkedin-presence", "important", "assessed", "Remote recruiters usually first meet candidates through an online profile."),
+      q("professional-networking", "important", "assessed", "Remote teams often hire through people they have already met online."),
+      q("offer-evaluation", "important", "assessed", "Remote offers differ in contract type, hours, equipment and location rules that must be read."),
+      q("scam-detection", "important", "assessed", "Fake remote job offers that ask for equipment purchases or personal documents are widespread."),
+      q("technical-interviews", "supporting", "practised", "Remote technical roles often include a screen conducted over video."),
+      q("career-strategy", "supporting", "assessed", "A direction decides which remote roles are worth pursuing."),
+    ]),
+  ],
 };
