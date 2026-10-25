@@ -91,6 +91,9 @@ const EXAMPLE = ["for example", "for instance", "such as", "e.g", "like when", "
 
 const NUMBER = /\b\d+(?:[.,]\d+)?\s?(?:%|percent|x\b|ms|seconds?|minutes?|hours?|days?|weeks?|months?|years?|users?|people|students?|members?|tickets?|requests?|documents?|records?|rows?|queries|cases?)?/g;
 
+const NUMBER_WORD = /\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|hundred|thousand|dozen|half)\s+[a-z]{3,}/g;
+const STOPWORDS = new Set(["the", "and", "to", "of", "a", "in", "i", "we", "it", "that", "is", "for", "on", "with", "as", "was", "my", "so", "because", "then", "this", "be", "are", "at", "by", "an", "or", "from", "would", "will", "can", "not", "but", "if", "have", "has", "had", "you", "our", "me", "they", "their", "when", "what", "which", "there", "were", "do", "did", "how", "more", "than", "also", "into", "about"]);
+
 function namedThings(answer: string): number {
   // Capitalised words that do not start a sentence, and tokens with digits, underscores or internal capitals: tools, products, people, places.
   const found = new Set<string>();
@@ -107,22 +110,17 @@ function namedThings(answer: string): number {
 
 /* ---------------- evaluation ---------------- */
 
-function criterion(c: RubricCriterion, norm: string, tokens: string[]): { result: CriterionResult; hitTokens: Set<string> } {
+function criterion(c: RubricCriterion, norm: string, tokens: string[]): CriterionResult {
   const matched: string[] = [];
   const missing: string[] = [];
-  const hitStems: string[] = [];
   for (const m of c.markers) {
     const hit = matches(m.any, norm, tokens);
-    if (hit) {
-      matched.push(m.label);
-      hitStems.push(hit);
-    } else missing.push(m.label);
+    if (hit) matched.push(m.label);
+    else missing.push(m.label);
   }
   const coverage = c.markers.length ? matched.length / c.markers.length : 0;
   const level: CriterionLevel = coverage >= STRONG_AT ? "strong" : coverage >= ADEQUATE_AT ? "adequate" : "weak";
-  const hitTokens = new Set<string>();
-  for (const s of hitStems) for (const part of s.split(" ")) for (const t of tokens) if (t.startsWith(part)) hitTokens.add(`${tokens.indexOf(t)}:${t}`);
-  return { result: { id: c.id, label: c.label, weight: c.weight, coverage: Math.round(coverage * 1000) / 1000, level, descriptor: c.descriptors[level], matched, missing }, hitTokens };
+  return { id: c.id, label: c.label, weight: c.weight, coverage: Math.round(coverage * 1000) / 1000, level, descriptor: c.descriptors[level], matched, missing };
 }
 
 export function evaluateAnswer(q: InterviewQuestion, rawAnswer: string): InterviewEvaluation {
@@ -134,8 +132,7 @@ export function evaluateAnswer(q: InterviewQuestion, rawAnswer: string): Intervi
   const flags: string[] = [];
   const advice: string[] = [];
 
-  const evaluated = q.rubric.map((c) => criterion(c, norm, tokens));
-  const criteria = evaluated.map((e) => e.result);
+  const criteria = q.rubric.map((c) => criterion(c, norm, tokens));
   const totalWeight = criteria.reduce((n, c) => n + c.weight, 0) || 1;
   const content = criteria.reduce((n, c) => n + c.weight * c.coverage, 0) / totalWeight;
 
@@ -143,12 +140,13 @@ export function evaluateAnswer(q: InterviewQuestion, rawAnswer: string): Intervi
   const first = (norm.match(/\b(?:i|i'm|i've|i'll|i'd|my|me)\b/g) ?? []).length;
   const collective = (norm.match(/\b(?:we|we're|we've|our|us)\b/g) ?? []).length;
   const weOnly = collective >= 3 && first < 2;
-  const numbers = (answer.match(NUMBER) ?? []).filter((n) => /\d/.test(n)).length;
+  const numbers = (answer.match(NUMBER) ?? []).filter((n) => /\d/.test(n)).length + (norm.match(NUMBER_WORD) ?? []).length;
   const named = namedThings(answer);
-  const specificOk = numbers > 0 || named >= 2;
+  // One bare number is too easy to add for show ("100"); specificity needs at least two concrete signals.
+  const specificOk = numbers + Math.min(named, 3) >= 2;
   const reasoning = has(norm, tokens, REASONING);
   const example = has(norm, tokens, EXAMPLE);
-  const star = q.format === "star" ? { situation: has(norm, tokens, SITUATION), task: has(norm, tokens, TASK), action: ACTION.test(norm), result: has(norm, tokens, RESULT) || numbers > 0 && /\b(?:by|to|from)\b/.test(norm) } : undefined;
+  const star = q.format === "star" ? { situation: has(norm, tokens, SITUATION), task: has(norm, tokens, TASK), action: ACTION.test(norm), result: has(norm, tokens, RESULT) || (numbers > 1 && /\b(?:by|to|from)\b/.test(norm)) } : undefined;
   const ownershipOk = first >= (q.format === "star" ? 3 : 2) && !weOnly;
 
   let shape: number;
@@ -177,16 +175,19 @@ export function evaluateAnswer(q: InterviewQuestion, rawAnswer: string): Intervi
     }
   }
   if (words >= 15) {
-    const hit = new Set<number>();
-    for (const e of evaluated) for (const k of e.hitTokens) hit.add(Number(k.split(":")[0]));
-    if (hit.size / words > 0.45) {
+    // Prose is full of function words; a keyword list is not. Marker-word density is the second signal.
+    const stop = tokens.filter((t) => STOPWORDS.has(t)).length / words;
+    const stems = q.rubric.flatMap((c) => c.markers.flatMap((m) => m.any)).flatMap((a) => a.split(" ")).filter((a) => a.length >= 4);
+    const markerish = tokens.filter((t) => stems.some((st) => t.startsWith(st))).length / words;
+    if (stop < 0.12 || markerish > 0.5) {
       flags.push("The answer reads as a list of keywords rather than an explanation; coverage is capped.");
       score = Math.min(score, 0.3);
     }
   }
   score = Math.round(Math.min(1, Math.max(0, score)) * 1000) / 1000;
 
-  // Advice, from what is missing, most heavily weighted criterion first.
+  // Advice, most useful first: whose actions, then structure, then missing content.
+  if (weOnly) advice.push("You mostly said “we”. The interviewer is judging you, so say what you personally did.");
   for (const c of [...criteria].sort((a, b) => b.weight - a.weight)) {
     if (c.level !== "strong" && c.missing.length) advice.push(`${c.label}: ${c.level === "weak" ? "add" : "also cover"} ${c.missing.slice(0, 2).join("; ")}.`);
   }
@@ -196,7 +197,6 @@ export function evaluateAnswer(q: InterviewQuestion, rawAnswer: string): Intervi
     if (!star.action) advice.push("Describe what you did, step by step, using “I”.");
     if (!star.result) advice.push("Finish with the result, with a number if you can, and what you learned.");
   }
-  if (weOnly) advice.push("You mostly said “we”. The interviewer is judging you, so say what you personally did.");
   if (!specificOk) advice.push("Add something concrete: a number, a tool, a date, a name of a thing you used.");
   if (q.format !== "star" && !reasoning) advice.push("Explain why, not only what: use “because”, “instead of” or name the trade-off.");
 

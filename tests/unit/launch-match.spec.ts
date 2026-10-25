@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
+import type { RequiredLevel } from "../../src/domain/launch";
 import { assessCareerMatch, assessQualification, careerLifecycle, careerRules, compareMatches, emptyFacts, emptyRequirements, isOpenState, parseCareerBlock, toCareerOpportunity, type CareerRequirements } from "../../src/domain/launch";
 import { FRAMEWORKS } from "../../src/domain/career/registry";
 import { opp, career, profile, intel, levelEv, known, TODAY } from "./launch-fixture";
 
-const skills = (...s: Array<[string, "hard" | "preferred", string]>) => known(s.map(([skill, strength, level]) => ({ skill, strength, level })));
+const skills = (...s: Array<[string, "hard" | "preferred", string]>) => known(s.map(([skill, strength, level]) => ({ skill, strength, level: level as RequiredLevel })));
 const PY = "ai.python-for-ai";
 const API = "ai.api-and-json-handling";
 const SO = "ai.structured-outputs";

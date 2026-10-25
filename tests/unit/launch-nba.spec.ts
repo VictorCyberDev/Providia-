@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { RequiredLevel } from "../../src/domain/launch";
 import { diagnose } from "../../src/domain/career/diagnosis";
 import type { CourseOffer } from "../../src/domain/career/types";
 import { assessCareerMatch, emptyFacts, emptyInterviewState, mergedFramework, nextBestLaunchAction, type CareerMatch, type CareerOpportunity, type CareerProfile, type LaunchNbaInput, type NbaEnrollment } from "../../src/domain/launch";
@@ -9,7 +10,7 @@ import { opp, career, profile, levelEv, known, TODAY } from "./launch-fixture";
 const PY = "ai.python-for-ai";
 const API = "ai.api-and-json-handling";
 const SO = "ai.structured-outputs";
-const skills = (...s: Array<[string, "hard" | "preferred", string]>) => known(s.map(([skill, strength, level]) => ({ skill, strength, level })));
+const skills = (...s: Array<[string, "hard" | "preferred", string]>) => known(s.map(([skill, strength, level]) => ({ skill, strength, level: level as RequiredLevel })));
 
 const catalog: CourseOffer[] = [
   { slug: "python-for-ai", title: "Python for AI", published: true, skills: [{ skill: PY, upTo: "assessed" }], hasAssessment: true, hasProject: true, hasSimulation: false },
