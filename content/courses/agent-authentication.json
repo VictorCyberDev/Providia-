@@ -1,0 +1,1282 @@
+{
+  "slug": "agent-authentication",
+  "version": "1.0.0",
+  "title": "Agent Authentication",
+  "summary": "Learn how to give AI agents and the tool servers they call a trustworthy identity. You will separate users, agents, workloads and models; validate JWT access tokens correctly; obtain delegated tokens with consent and safe refresh; exchange tokens instead of forwarding them; authenticate unattended and terminal agents; keep credentials out of the model's context and out of logs; build a resource-server front door for tool servers; and operate credentials through rotation, revocation, audit and incident response. The course is concept-first with Python, TypeScript, HTTP and JSON examples, all synthetic.",
+  "school": "ai",
+  "cluster": "Agent Protocols and Tools",
+  "level": "advanced",
+  "estimatedHours": 12,
+  "audience": "Engineers building or reviewing agents and tool servers who already understand OAuth and sessions and now need to apply them where a model decides which calls to make, and responsible-AI analysts who assess how such systems handle identity and credentials.",
+  "learnerOutcome": "Given an agent system with tool servers, you can map its principals, choose an identity and token pattern for each hop, implement and test token validation and exchange, keep credentials out of the model's reach, and define rotation, audit and incident procedures for them.",
+  "prerequisites": [
+    "authentication-and-authorization",
+    "model-context-protocol-fundamentals"
+  ],
+  "prerequisiteKnowledge": "You know basic OAuth 2.0 and OpenID Connect terms (client, authorization server, scope, token), how sessions and bearer tokens work over HTTP, can read Python or TypeScript, and have seen how an MCP client talks to a server.",
+  "objectives": [
+    "Identify the principals in an agent tool call and choose user-delegated, agent-own or hybrid identity for each system",
+    "Validate JWT access tokens with algorithm pinning, trusted key sources and issuer, audience, expiry and scope checks",
+    "Obtain delegated tokens with incremental consent and implement single-flight refresh for parallel tool calls",
+    "Use token exchange and actor claims so that each hop gets its own narrower credential",
+    "Authenticate unattended and terminal agents with workload identity, signed assertions or the device grant",
+    "Design credential boundaries and leakage controls so secrets never enter model-visible text",
+    "Build a tool server front door that challenges, validates, maps scopes and avoids token passthrough",
+    "Plan rotation, revocation, audit records and a containment-first response to a leaked credential"
+  ],
+  "skills": [
+    {
+      "skill": "ai.agent-authentication",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "ai.agent-authorization-and-permissions",
+      "upTo": "learning"
+    }
+  ],
+  "roles": [
+    "ai-agent-engineer",
+    "responsible-ai-analyst"
+  ],
+  "modules": [
+    {
+      "id": "principals-and-credentials",
+      "title": "Principals and credentials in an agent system",
+      "summary": "Separate the parties that can act in an agent system, decide whose identity each call carries, and learn to validate the bearer tokens that carry that identity.",
+      "lessons": [
+        {
+          "id": "who-is-acting",
+          "title": "Who is acting: user, agent, workload and model",
+          "minutes": 40,
+          "objectives": [
+            "Name the distinct principals in a tool call and state which one each credential identifies",
+            "Choose between user-delegated, agent-own and hybrid identity for a described task",
+            "Explain why a model cannot be a principal and what that implies for where credentials live"
+          ],
+          "explanation": "Authentication answers one question: *which party is making this request?* In an agent system the honest answer is rarely a single party, so the first design step is to list the **principals**, the parties that can hold credentials and be held accountable.\n\n- **The end user** asked for something and owns the data being touched.\n- **The agent application** is the software (a client with its own registered `client_id`) that runs the loop on the user's behalf.\n- **The workload instance** is one running copy of that software, such as a container or a scheduled job, which may need an identity for the platform it runs on.\n- **The tool server** is the resource server that receives calls, and itself may be a client of further APIs.\n\nThe **model** is not on this list. A model produces text, including the text of a tool call; it holds no credential and cannot be authenticated. Whatever code executes the call, the *harness*, is the principal. This is why credentials must live in the harness and never in the context window: anything in the context can be repeated, summarised or exfiltrated by a manipulated model.\n\nThree identity patterns follow from the list:\n\n| Pattern | Credential represents | Fits | Main risk |\n|---|---|---|---|\n| User-delegated | the user, narrowed to the agent's scopes | reading *my* mail, editing *my* tickets | token theft exposes one user's data |\n| Agent-own | the agent application | nightly jobs, shared reference data | one shared identity hides who asked |\n| Hybrid | agent identity proves *who is calling*, user token proves *for whom* | multi-tenant products | more moving parts to validate |\n\nDelegation and impersonation differ. In **delegation** the downstream system can see both parties (\"agent X acting for user U\"). In **impersonation** it sees only U, so an audit log cannot distinguish U's own clicks from the agent's actions. Prefer delegation wherever the downstream system can record it.\n\nThe common failure is the shared `agent-bot` service account that holds broad rights, because it is easy to set up. Every request then looks identical, access cannot be limited per user, and one prompt-injected session reaches everyone's data. A credential should identify the narrowest party that can account for the action.",
+          "example": {
+            "title": "Three identities in one helpdesk request (synthetic)",
+            "body": "A user, Ines, asks a helpdesk agent to summarise her open tickets. The decoded claims of the access token that reaches the ticket API look like this (synthetic values):\n\n```json\n{\n  \"iss\": \"https://login.example.test\",\n  \"sub\": \"user_8841\",\n  \"aud\": \"https://tickets.example.test\",\n  \"client_id\": \"helpdesk-agent\",\n  \"scope\": \"tickets.read\",\n  \"exp\": 1790000900\n}\n```\n\n`sub` is Ines, `client_id` is the agent application, and the scope is narrower than her full rights. A nightly digest job for the same product instead authenticates as `client_id: helpdesk-digest-job` with no `sub` for a human at all, so it can only see data the digest role may read. The ticket API logs both `sub` and `client_id`, which lets an investigator separate \"Ines did this\" from \"the agent did this on Ines's behalf\"."
+          },
+          "workedExample": {
+            "title": "Choosing an identity pattern for a new agent task",
+            "steps": [
+              "State the task in one sentence and list every system the agent will touch, for example 'reply drafts for the support inbox, reading the CRM and the ticket system'.",
+              "For each system ask whether the data belongs to the requesting user or to the organisation; user-owned data points to user-delegated credentials, shared data to an agent-own identity.",
+              "Check whether the downstream system can record two parties; if it can only record one, decide which party the audit trail must name and note the loss of the other.",
+              "Pick the pattern per system, not per agent: the same agent may use delegated tokens for the CRM and its own identity for a public product catalogue.",
+              "Write down where each credential is held (harness secure store, platform identity) and confirm none appears in prompts, tool schemas or tool results."
+            ]
+          },
+          "misconception": {
+            "belief": "The agent is logged in as the user, so the model knows who the user is and can be trusted to stay within that user's rights.",
+            "correction": "The harness holds the credential; the model only sees what the harness chooses to show it. Rights are enforced by the token and the resource server, never by the model's good behaviour, and a manipulated model can request anything the token allows."
+          },
+          "exercise": {
+            "prompt": "A company wants an agent that (a) drafts replies using a customer's own order history, (b) refreshes a public price list every night, and (c) posts a daily summary to a shared team channel. For each of the three tasks, name the principals involved, choose user-delegated, agent-own or hybrid, and write one sentence on what the audit log should record.",
+            "guidance": "Work through the four principals for every task. Ask whose data is touched and what a single shared credential would let an attacker do. Name the claim or log field that carries each party, such as sub or client_id.",
+            "selfCheck": "Your answer picks delegated identity for (a), an agent-own or workload identity for (b), and justifies (c) rather than defaulting; it never places a credential in model-visible text; and each audit sentence names both the human (where one exists) and the application."
+          },
+          "checkpoint": [
+            {
+              "question": "Which party is the principal that actually presents credentials when a model's tool call is executed?",
+              "choices": [
+                "The model, because it produced the call",
+                "The harness or agent application that runs the call",
+                "The end user's browser",
+                "The model provider"
+              ],
+              "answer": 1,
+              "explanation": "The model only emits text. The code that executes the call holds the credential and presents it, so it is the party that is authenticated and accountable."
+            },
+            {
+              "question": "A downstream API logs only the user id from a delegated token and ignores client_id. What have you lost?",
+              "choices": [
+                "The ability to tell the agent's actions from the user's own",
+                "Signature verification of the token",
+                "The expiry time of the token",
+                "Nothing, because user id is enough"
+              ],
+              "answer": 0,
+              "explanation": "Without the client or actor identity the log cannot separate human actions from agent actions, which weakens investigations and accountability."
+            },
+            {
+              "question": "A nightly job reads a shared product catalogue that no individual user owns. Which identity fits best?",
+              "choices": [
+                "Borrow a random administrator's personal token",
+                "A shared user password stored in the prompt",
+                "The agent's own workload identity with read-only rights",
+                "No authentication because the data is public inside the company"
+              ],
+              "answer": 2,
+              "explanation": "Organisation-owned data with no requesting user suits an agent-own identity with minimal rights; borrowing a person's token breaks attribution and still needs authentication."
+            }
+          ],
+          "recap": "A tool call involves a user, an agent application, a workload and a tool server, but never the model, which holds no credential. Choose delegated, agent-own or hybrid identity per system, prefer delegation that records both parties, and avoid a shared all-powerful service account."
+        },
+        {
+          "id": "validating-a-jwt-access-token",
+          "title": "Reading and validating a JWT access token correctly",
+          "minutes": 45,
+          "objectives": [
+            "Decode the three parts of a JWT and identify the claims a resource server must check",
+            "Write validation code that pins algorithms, resolves keys from a trusted issuer and checks iss, aud and exp",
+            "Explain when to use token introspection instead of local JWT validation"
+          ],
+          "explanation": "A signed JWT (RFC 7519) is three base64url segments separated by dots: a header, a payload of claims, and a signature over the first two. **Decoding is not validating.** Anyone can base64-decode the payload; validation is the act of proving the issuer signed it and that it was meant for *you*.\n\nA resource server, such as a tool server, should perform these checks in order:\n\n1. **Algorithm allow-list.** Decide the algorithm in your own configuration (for example `RS256` or `ES256`) and refuse the rest. Trusting the token's `alg` header enables the `alg: none` and key-confusion attacks, where an RSA public key is fed to an HMAC verifier as if it were a shared secret.\n2. **Key lookup.** Fetch the issuer's public keys from a JWKS URL that *you* configured, selecting by the `kid` header. Never follow a `jku` or embedded `jwk` header from the token itself, since that lets the attacker supply their own key.\n3. **Signature.**\n4. **`iss`** equals the issuer you trust.\n5. **`aud`** contains *your* identifier. This check stops a token minted for a different service from working at yours.\n6. **`exp`** (and `nbf` if present), with a leeway of seconds rather than minutes.\n7. **Scope or permission claims** are enough for the requested operation. RFC 9068 describes a profile for JWT access tokens, including the `at+jwt` type and the `client_id` and `scope` claims, but check what your authorization server actually issues.\n\n```python\nimport jwt  # PyJWT\nfrom jwt import PyJWKClient\n\nJWKS = PyJWKClient(\"https://login.example.test/.well-known/jwks.json\")\n\ndef authenticate(bearer: str) -> dict:\n    key = JWKS.get_signing_key_from_jwt(bearer).key\n    return jwt.decode(\n        bearer, key,\n        algorithms=[\"RS256\"],\n        audience=\"https://tickets.example.test\",\n        issuer=\"https://login.example.test\",\n        leeway=30,\n        options={\"require\": [\"exp\", \"iss\", \"aud\"]},\n    )\n```\n\nSelf-contained validation is fast but cannot see revocation until the token expires. Where an opaque token is issued, or where you need an immediate \"is this still active\" answer, call the **introspection endpoint** (RFC 7662). It costs a network hop per check, so cache results briefly. Confirm library option names in the current documentation of the library you use.\n\nNever use `verify_signature: False` to \"just read the user id\"; code that reads claims without verifying them tends to migrate into authorisation decisions.",
+          "example": {
+            "title": "A token that decodes fine but must be rejected (synthetic)",
+            "body": "A tool server expects `aud` of `https://tickets.example.test`. Three tokens arrive:\n\n```text\nToken A: iss=https://login.example.test aud=https://tickets.example.test exp=in 10 min  -> accept\nToken B: iss=https://login.example.test aud=https://billing.example.test exp=in 10 min  -> reject: wrong audience\nToken C: iss=https://login.example.test aud=https://tickets.example.test exp=5 min ago   -> reject: expired\n```\n\nAll three have valid signatures from the real issuer, so signature checking alone would accept B and C. Token B was legitimately issued, but for the billing service; accepting it means any service that has seen a billing token could replay it against tickets. The server returns `401` with a `WWW-Authenticate: Bearer error=\"invalid_token\"` header for B and C, and logs the reason internally without echoing the token."
+          },
+          "workedExample": {
+            "title": "Hardening a token check that only decodes",
+            "steps": [
+              "Start from the faulty code `claims = jwt.decode(token, options={'verify_signature': False})` and write three failing tests: a forged token, an expired token and a token for another audience.",
+              "Replace it with a call that passes an explicit `algorithms` list and a key obtained from a JWKS client pointed at your configured issuer URL.",
+              "Add `audience`, `issuer` and a `require` list for exp, iss and aud so that a token missing those claims fails instead of passing silently.",
+              "Add a test with a token whose header says `alg: none` and one signed with HS256 using your public key bytes as the secret; both must be rejected.",
+              "Map each exception to a 401 response with a generic body, and confirm in a log check that the raw token is never written."
+            ]
+          },
+          "misconception": {
+            "belief": "If the signature is valid the token is safe to accept, because only the real issuer could have made it.",
+            "correction": "A valid signature proves who issued the token, not who it was issued for or whether it is still wanted. Audience, issuer, expiry and scope checks decide whether *this* request to *this* server is allowed."
+          },
+          "exercise": {
+            "prompt": "Write a validation function in Python or TypeScript for a tool server whose audience is `https://notes.example.test` and whose issuer is `https://login.example.test`. Then write five tests with locally generated tokens: valid, expired, wrong audience, wrong issuer and algorithm none. Use a throwaway key pair generated for the test and never a real credential.",
+            "guidance": "Generate an RSA or EC key pair in the test setup, serve its public half through an in-memory key resolver, and sign tokens with different claim sets. Assert on the specific failure, not merely that an exception occurred. Check the library documentation for exact option names.",
+            "selfCheck": "All four bad tokens are rejected and the valid one passes; algorithms are fixed in code; the key source is your configured issuer rather than anything in the token; and no test or log line prints a full token."
+          },
+          "checkpoint": [
+            {
+              "question": "Which header in an incoming token should a resource server NOT use to decide where to fetch verification keys?",
+              "choices": [
+                "kid, to pick among keys from the configured JWKS",
+                "alg, only as a comparison against its own allow-list",
+                "jku, because it points to a key URL chosen by the sender",
+                "typ, to confirm the token type"
+              ],
+              "answer": 2,
+              "explanation": "A jku value is controlled by whoever built the token, so following it lets an attacker supply their own key. Keys must come from an issuer location you configured."
+            },
+            {
+              "question": "A token has a valid signature and is unexpired, but aud names another service. What should happen?",
+              "choices": [
+                "Accept it, since the issuer is trusted",
+                "Reject it, because it was not issued for this server",
+                "Accept it but log a warning",
+                "Accept it if the scope claim matches"
+              ],
+              "answer": 1,
+              "explanation": "Audience restriction is what stops tokens from being replayed across services. A trusted issuer does not make every token it mints valid everywhere."
+            },
+            {
+              "question": "When is introspection a better fit than local JWT validation?",
+              "choices": [
+                "When you need an immediate answer about whether an opaque or revocable token is still active",
+                "When you want to avoid any network call",
+                "When the token is signed with ES256",
+                "When the audience claim is missing"
+              ],
+              "answer": 0,
+              "explanation": "Introspection asks the authorization server for current state, which catches revocation and works for opaque tokens, at the price of a network call per check."
+            }
+          ],
+          "recap": "Decoding is not validating: pin algorithms, fetch keys from your configured issuer, then check signature, iss, aud, exp and scope. Use introspection when you need current revocation state or have opaque tokens."
+        }
+      ]
+    },
+    {
+      "id": "delegated-user-access",
+      "title": "Delegated access on behalf of users",
+      "summary": "Obtain and use user-delegated tokens safely: consent timing, scope growth, refresh handling during long tasks, and exchanging a token for a narrower one aimed at a downstream service.",
+      "lessons": [
+        {
+          "id": "consent-scopes-and-refresh",
+          "title": "Consent, scopes and refresh during long agent tasks",
+          "minutes": 45,
+          "objectives": [
+            "Decide at which moment an agent should ask a user for a scope and how to request only what is needed",
+            "Handle a 403 insufficient_scope response by requesting a step-up instead of requesting every scope upfront",
+            "Implement refresh so that concurrent tool calls cannot trigger refresh-token reuse detection"
+          ],
+          "explanation": "You already know the authorization-code flow with PKCE from the MCP client course; this lesson is about the *decisions an agent adds* on top of it.\n\n**When to ask.** Browser apps ask at login; an agent often discovers mid-task that it needs more. Asking for every scope up front produces a consent screen no user can evaluate and a token whose theft is costly. The alternative is **incremental consent**: start with the read scopes the first tools need, and request more when a tool actually requires them. The resource server signals the need with `403` and `WWW-Authenticate: Bearer error=\"insufficient_scope\", scope=\"tickets.write\"` (RFC 6750). The harness then pauses, shows the user a plain-language reason and runs a new authorization request for the larger scope. The model should receive only \"this action needs your approval\", never the authorization URL's parameters.\n\n**What the harness must still do.** Generate a fresh `state` and PKCE `code_verifier` per request, bind them to the pending session, and require an exact match on the redirect URI. A login completed in a browser can finish while the agent has moved on, so tie each pending request to the task that issued it and expire it.\n\n**Refresh tokens.** Access tokens are short; a refresh token lets the harness obtain new ones without bothering the user. Security guidance (RFC 9700) asks for either refresh tokens bound to the client or rotation, where each use returns a new refresh token and invalidates the old one. If an old token is presented again, the server assumes theft and revokes the whole family.\n\nThat detail bites agents: when four tool calls run in parallel and all see an expired access token, four refreshes race, three present an already-used refresh token, and the user is logged out. Refresh must be **single-flight**:\n\n```python\nimport asyncio\n\nclass TokenStore:\n    def __init__(self, refresh_fn):\n        self._lock = asyncio.Lock()\n        self._refresh_fn = refresh_fn   # returns new (access, expires_at)\n        self.access, self.expires_at = None, 0.0\n\n    async def get(self, now):\n        if self.access and now < self.expires_at - 30:\n            return self.access\n        async with self._lock:\n            if self.access and now < self.expires_at - 30:   # someone else refreshed\n                return self.access\n            self.access, self.expires_at = await self._refresh_fn()\n            return self.access\n```\n\nThe second check inside the lock is the point: waiting callers reuse the fresh token. Store refresh tokens in secure storage keyed by user and server, and treat a failed refresh as a signal to return to interactive consent, never to retry in a loop.",
+          "example": {
+            "title": "A step-up in the middle of an expense task (synthetic)",
+            "body": "A user asks an expense agent: \"Find my unsubmitted Lisbon receipts and submit them.\" The initial token carries `expenses.read`. The read step succeeds. The submit call returns:\n\n```text\nHTTP/1.1 403 Forbidden\nWWW-Authenticate: Bearer error=\"insufficient_scope\", scope=\"expenses.submit\",\n  resource_metadata=\"https://expenses.example.test/.well-known/oauth-protected-resource\"\n```\n\nThe harness does not pass the header to the model. It tells the user: \"To submit 6 receipts totalling a synthetic 412.50 EUR, the assistant needs permission to submit expenses. Approve in your browser?\" After approval, a new code exchange returns a token with `expenses.read expenses.submit`, and the harness retries the failed call once with the same idempotency key. If the user declines, the tool result becomes a plain message that submission was not authorised, and the plan ends there."
+          },
+          "workedExample": {
+            "title": "Making token refresh safe under parallel tool calls",
+            "steps": [
+              "Reproduce the bug with a test that starts five concurrent calls against a store whose access token expired one second ago, and count how many refresh requests the fake authorization server receives.",
+              "Add a lock around the refresh section so only one coroutine or thread performs the network call at a time.",
+              "Inside the lock, re-check expiry before refreshing, so callers that waited use the token the first caller obtained.",
+              "Have the fake server rotate refresh tokens and return `invalid_grant` if an old one is reused; the test now passes only if exactly one refresh occurred.",
+              "On `invalid_grant`, clear stored credentials and raise a consent-required error to the harness rather than retrying."
+            ]
+          },
+          "misconception": {
+            "belief": "It is simpler and safer for the user to approve every scope the agent might ever need in the first consent screen.",
+            "correction": "Broad up-front consent enlarges what a stolen token can do and trains users to click through. Request what the first tools need and step up when a concrete action requires more, with a reason the user can understand."
+          },
+          "exercise": {
+            "prompt": "Implement a TokenStore in Python or TypeScript with single-flight refresh. Write a test with a fake authorization server that rotates refresh tokens and rejects reuse, then fire eight concurrent get-token calls after expiry. Add a second test where refresh fails with invalid_grant and show that the harness raises a consent-required signal.",
+            "guidance": "Use an asyncio lock or a promise shared between callers. Keep a counter in the fake server for refresh calls. Use a 30 second early-expiry margin so a token does not expire in flight, and avoid logging token values in the test output.",
+            "selfCheck": "The counter shows one refresh for eight callers; reuse of an old refresh token is rejected by your fake server and never occurs in your run; invalid_grant leads to a consent request and not a retry loop; and no token string appears in logs."
+          },
+          "checkpoint": [
+            {
+              "question": "Four parallel tool calls find an expired access token and each refreshes with the same rotating refresh token. What is the likely outcome?",
+              "choices": [
+                "All four succeed and receive identical tokens",
+                "Reuse detection fires and the whole token family may be revoked",
+                "The access token lifetime doubles",
+                "Nothing, because refresh tokens never expire"
+              ],
+              "answer": 1,
+              "explanation": "With rotation, the first refresh invalidates the old token. The others present a used token, which the server treats as possible theft and may respond to by revoking the family."
+            },
+            {
+              "question": "A tool returns 403 with error=insufficient_scope. What is the best harness behaviour?",
+              "choices": [
+                "Ask the model to guess a different tool",
+                "Give the model the token so it can try a different request",
+                "Pause, explain the needed permission to the user and run a step-up authorization",
+                "Silently request every available scope"
+              ],
+              "answer": 2,
+              "explanation": "A step-up shows the user a specific reason and expands scope only for a demonstrated need, while keeping tokens and authorization details out of the model's view."
+            },
+            {
+              "question": "Why bind state and PKCE verifier to a specific pending task and expire them?",
+              "choices": [
+                "To make the redirect URL shorter",
+                "So a late or foreign browser callback cannot complete a flow the agent no longer expects",
+                "Because OAuth forbids more than one request per hour",
+                "To avoid needing TLS"
+              ],
+              "answer": 1,
+              "explanation": "A callback that arrives after the task is gone, or that carries an unknown state, should be rejected; binding and expiry prevent a stray or malicious callback from being accepted."
+            }
+          ],
+          "recap": "Ask for scopes incrementally and step up on insufficient_scope, with the harness rather than the model handling authorization. Make refresh single-flight so parallel calls cannot trigger rotation reuse detection, and fall back to consent when refresh fails."
+        },
+        {
+          "id": "token-exchange-and-audience",
+          "title": "Token exchange: getting a narrower token for the next hop",
+          "minutes": 45,
+          "objectives": [
+            "Write an RFC 8693 token exchange request that asks for a specific audience and narrower scope",
+            "Interpret the act claim and explain how it records a delegation chain",
+            "Explain why exchanging a token is safer than forwarding the one you received"
+          ],
+          "explanation": "Suppose an agent holds a token for the tool server, and the tool server must call an internal ledger API. Forwarding the same token would hand the ledger a credential issued for someone else. **Token exchange** (RFC 8693) is the standard way to trade one token for another at the authorization server, which can then apply policy: *may this client, acting for this subject, get a token for that audience with that scope?*\n\nThe request is a POST to the token endpoint using a special grant type:\n\n```bash\ncurl -s https://login.example.test/oauth/token \\\n  -u tool-server:\"$TOOL_SERVER_SECRET\" \\\n  -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \\\n  -d subject_token=\"$INCOMING_ACCESS_TOKEN\" \\\n  -d subject_token_type=urn:ietf:params:oauth:token-type:access_token \\\n  -d audience=https://ledger.example.test \\\n  -d scope=ledger.read\n```\n\nThe tool server authenticates as itself (here with HTTP Basic, though a signed assertion is stronger), presents the user's token as the `subject_token`, and names the target `audience` and the `scope` it wants. The response carries a new `access_token`, an `issued_token_type`, a `token_type` and normally an `expires_in`. Optional parameters include `actor_token` when the acting party must be identified separately from the subject, and `resource` (RFC 8707) as another way to name the target. Providers implement token exchange differently, and some call it on-behalf-of; confirm parameters in your provider's documentation.\n\n**The `act` claim.** The new token may include an actor claim, for example `\"act\": {\"sub\": \"tool-server\"}`, meaning that `sub` is the user and the tool server acts for them. Nested `act` claims record a chain across several hops. Downstream services can write the chain into their audit logs and apply policy to it.\n\n**Why it is safer.** The exchanged token has a different audience, a scope no larger than the original (policy should enforce *no wider*), and its own short lifetime. If the ledger leaks it, the damage is limited to the ledger and the narrower scope, and the original token still works only where it was meant to.\n\nExchange is policy, not magic: an authorization server that issues any requested audience to any client reproduces the original problem. Restrict which clients may exchange, for which audiences, and require the subject token to be validated first.",
+          "example": {
+            "title": "The same user across two hops (synthetic)",
+            "body": "The agent's token reaching the tool server:\n\n```json\n{\"sub\": \"user_8841\", \"aud\": \"https://mcp.example.test\", \"client_id\": \"helpdesk-agent\", \"scope\": \"tickets.read refunds.request\"}\n```\n\nAfter the exchange performed by the tool server, the ledger receives:\n\n```json\n{\"sub\": \"user_8841\", \"aud\": \"https://ledger.example.test\", \"client_id\": \"mcp-server\",\n \"scope\": \"ledger.read\", \"act\": {\"sub\": \"helpdesk-agent\"}}\n```\n\nThe scope shrank from two scopes to one that the ledger understands, the audience changed, and the lifetime is shorter (synthetic: five minutes). The ledger logs `sub` and the actor, so a refund investigation can show that user_8841's request came through the helpdesk agent and the MCP server."
+          },
+          "workedExample": {
+            "title": "Replacing token passthrough with exchange",
+            "steps": [
+              "Find the line in the tool server that copies the incoming Authorization header onto the upstream request, and write a test showing the upstream service accepts a token whose audience is the MCP server.",
+              "Register the tool server as a confidential client at the authorization server and allow it to exchange for the ledger audience with ledger.read only.",
+              "Before each upstream call, validate the incoming token, then request an exchanged token with the explicit audience and scope; cache it only until shortly before its expiry and key the cache by subject and audience.",
+              "Configure the ledger to reject tokens whose audience is not its own, then rerun the first test and confirm it now fails.",
+              "Add the act chain to the ledger's audit record and verify with a sample request that both the user and the intermediary appear."
+            ]
+          },
+          "misconception": {
+            "belief": "Forwarding the user's token downstream is the simplest way to keep the user's identity intact.",
+            "correction": "Forwarding keeps the identity but destroys the audience boundary: the downstream trusts a token meant for another service, and nobody can limit or trace the intermediary. Exchange preserves the user as subject while narrowing audience, scope and lifetime and adding the actor."
+          },
+          "exercise": {
+            "prompt": "Using a mock authorization server in Python or TypeScript (a small HTTP handler is enough), implement a token exchange endpoint with a policy table: client mcp-server may exchange for audience ledger with scope ledger.read only. Write tests for an allowed exchange, a request for a wider scope, a request for an unlisted audience, and an expired subject token.",
+            "guidance": "Parse the form fields from the RFC, validate the subject token as in the earlier lesson, check the policy table, and issue a new short-lived token including an act claim. Return an OAuth-style error such as invalid_scope or invalid_target for refused requests.",
+            "selfCheck": "Only the allowed exchange succeeds; the issued token has the new audience, a scope that is a subset of the original and a shorter expiry; the act claim names the intermediary; and the three bad requests each fail with a distinct error."
+          },
+          "checkpoint": [
+            {
+              "question": "What does an act claim in an exchanged token communicate?",
+              "choices": [
+                "That the token is expired",
+                "Which party is acting on behalf of the subject",
+                "Which scopes the user declined",
+                "The signing algorithm"
+              ],
+              "answer": 1,
+              "explanation": "The act claim names the actor while sub remains the subject, so downstream systems can see and log the delegation chain."
+            },
+            {
+              "question": "Which exchange request should the authorization server's policy refuse?",
+              "choices": [
+                "A tool server asking for ledger.read when the subject token has tickets.read refunds.request and policy allows ledger.read",
+                "A client asking for an audience that is not on its allow list",
+                "A tool server presenting a valid subject token with client authentication",
+                "A request with a clearly stated audience"
+              ],
+              "answer": 1,
+              "explanation": "Policy must restrict which audiences each client may obtain; otherwise exchange becomes a way to mint a token for any service."
+            },
+            {
+              "question": "Why is the exchanged token safer to leak than the original?",
+              "choices": [
+                "It is encrypted at rest",
+                "It has a narrower audience, narrower scope and a shorter life",
+                "It cannot be validated by anyone",
+                "It is never logged"
+              ],
+              "answer": 1,
+              "explanation": "The exchanged token works only at its target service, with fewer rights and for less time, which limits what a leak can do."
+            }
+          ],
+          "recap": "Token exchange trades a validated subject token for a token with a new audience, no wider scope and a short life, optionally recording the intermediary in the act claim. The authorization server's policy decides who may exchange for what, which is what makes it safer than forwarding."
+        }
+      ]
+    },
+    {
+      "id": "headless-agents",
+      "title": "Agents without a browser or a person at the keyboard",
+      "summary": "Give unattended and terminal-based agents an identity: client credentials, platform-issued workload identity, and the device authorization grant for approvals made on another screen.",
+      "lessons": [
+        {
+          "id": "workload-identity-and-client-credentials",
+          "title": "Unattended agents: client credentials and workload identity",
+          "minutes": 40,
+          "objectives": [
+            "Describe what a client-credentials token represents and what it cannot represent",
+            "Rank static secrets, signed client assertions and platform-issued workload identity by exposure risk",
+            "Request a client-credentials token with the least scope and audience needed"
+          ],
+          "explanation": "Some agents have no user in the loop: a job that reconciles invoices at 02:00, a triage agent that reads a queue. For these there is no browser and no one to consent, so the agent authenticates as itself with the **client credentials grant** (RFC 6749, section 4.4). The resulting token has the agent as its subject and no human `sub`.\n\nThat fact sets the limits. A client-credentials token cannot mean \"Ines's mailbox\"; it can only reach data that the *agent's own role* is allowed to read. If an agent needs per-user data while unattended, it needs a stored user-delegated grant created earlier with consent, or the design should change so that a person triggers the work.\n\n**How the client proves who it is** is where most of the risk sits. From weakest to strongest:\n\n1. **A static client secret** in an environment variable or config file. It never expires on its own, tends to be copied into CI settings and chat messages, and is equally useful to whoever steals it.\n2. **A signed client assertion** (`private_key_jwt`, RFC 7523): the agent signs a short-lived JWT with a private key and the server holds only the public half. A leak of server-side configuration reveals nothing usable, and the key can live in a hardware module or a managed key service.\n3. **Platform-issued workload identity.** The runtime (a cloud workload identity, a Kubernetes service-account token, or an identity framework such as SPIFFE) hands the process a short-lived credential that is attested by the platform. No long-lived secret exists to leak, which is why it is the preferred option where available. Cloud details differ, so follow your platform's current documentation.\n\nThe request itself is plain:\n\n```python\nimport requests\n\nresp = requests.post(\n    \"https://login.example.test/oauth/token\",\n    auth=(CLIENT_ID, CLIENT_SECRET),          # prefer an assertion or platform identity\n    data={\"grant_type\": \"client_credentials\",\n          \"scope\": \"invoices.read\",\n          \"resource\": \"https://invoices.example.test\"},   # RFC 8707; some providers use \"audience\"\n    timeout=10,\n)\nresp.raise_for_status()\ntoken = resp.json()[\"access_token\"]\n```\n\nGive each agent its own client, since sharing one client across agents erases attribution and revocation granularity. Request the narrowest scope and one audience, treat the token as in-memory only, and fetch a new one rather than persisting it, since client-credentials tokens are cheap to reacquire.",
+          "example": {
+            "title": "A nightly reconciliation agent, designed three ways (synthetic)",
+            "body": "The job reads invoices and writes a mismatch report. Option 1: a client secret in the container's environment; any engineer with deployment settings access, and any log that prints the environment, exposes it. Option 2: the job signs a five-minute assertion with a private key held in a key-management service, so the application never sees the key bytes. Option 3: the cluster issues the pod a service-account token bound to the invoices audience, the authorization server trusts that issuer, and no secret is stored anywhere.\n\nWhichever is chosen, the token claims might be:\n\n```json\n{\"sub\": \"reconcile-job\", \"client_id\": \"reconcile-job\", \"aud\": \"https://invoices.example.test\",\n \"scope\": \"invoices.read reports.write\", \"exp\": 1790003600}\n```\n\nThere is no human subject, so the reconciliation report is attributed to the job, and an auditor who wants a human accountable looks to the job's owner field in the registry."
+          },
+          "workedExample": {
+            "title": "Moving a job off a static secret",
+            "steps": [
+              "Inventory where the client secret appears today: deployment variables, CI settings, a wiki page, shell history and any log that captures environment output.",
+              "Create a separate client for the job with only the scopes it uses, so the existing shared client can be disabled later without breaking other agents.",
+              "Switch authentication to a signed client assertion or to the platform's workload identity, and confirm the authorization server accepts it in a staging run.",
+              "Revoke and delete the old secret everywhere found in step one, then check that the job still runs.",
+              "Add an owner and an expiry-review date to the client's registration so an unused identity is noticed and removed."
+            ]
+          },
+          "misconception": {
+            "belief": "A client-credentials token is just a service-level version of the user's token, so the job can act for any user it needs to.",
+            "correction": "The token identifies the agent, not a user. It carries only the rights granted to that agent's role. Acting for a specific user requires a delegated grant made with that user's consent."
+          },
+          "exercise": {
+            "prompt": "A synthetic agent called digest-bot runs nightly, reads tickets from https://tickets.example.test and posts a summary to a team channel. Write its client registration (client name, owner, scopes, audience, authentication method), choose one of the three authentication options with a three-sentence justification, and write the token request it should send.",
+            "guidance": "Name separate scopes for reading tickets and for posting. Ask what happens if the credential leaks at 03:00 and nobody notices until Monday; choose the option that limits that exposure. Add the owner and a review date to the registration.",
+            "selfCheck": "The registration lists no more scopes than the two tasks need, names one audience, includes an owner, and the chosen method is justified in terms of leak exposure; the request uses the client-credentials grant and no secret appears in the document in plain text."
+          },
+          "checkpoint": [
+            {
+              "question": "Which statement about a client-credentials token is correct?",
+              "choices": [
+                "It represents the end user who started the job",
+                "It represents the agent application and carries only its own rights",
+                "It can be exchanged for any user's mailbox without consent",
+                "It never expires"
+              ],
+              "answer": 1,
+              "explanation": "The grant authenticates the client itself, so the token reflects the agent's role. Per-user access needs a user-delegated grant."
+            },
+            {
+              "question": "Which option leaves no long-lived credential for an attacker to steal from configuration?",
+              "choices": [
+                "A client secret in an environment variable",
+                "A client secret encrypted with a password in the repository",
+                "Platform-issued workload identity with short-lived tokens",
+                "The same client secret reused by several agents"
+              ],
+              "answer": 2,
+              "explanation": "Short-lived, platform-attested credentials mean there is nothing durable to copy out of config, logs or chat. Encrypted or shared secrets remain durable credentials."
+            },
+            {
+              "question": "Why give each agent its own client rather than a shared one?",
+              "choices": [
+                "It makes tokens smaller",
+                "Attribution and revocation can then be done per agent",
+                "Shared clients cannot use scopes",
+                "It removes the need for a secret"
+              ],
+              "answer": 1,
+              "explanation": "Separate clients mean logs name the real caller and one compromised or retired agent can be disabled without disrupting others."
+            }
+          ],
+          "recap": "Client credentials identify the agent itself, never a user. Prefer platform workload identity, then signed assertions, over static secrets, give every agent its own client, and request minimal scope and a single audience."
+        },
+        {
+          "id": "device-flow-and-out-of-band-approval",
+          "title": "Terminal agents and the device authorization grant",
+          "minutes": 40,
+          "objectives": [
+            "Trace the device authorization grant from device_code request to token receipt",
+            "Implement a polling loop that respects interval, slow_down, access_denied and expired_token",
+            "Identify the phishing risk in device flows and the controls that reduce it"
+          ],
+          "explanation": "A command-line agent or a coding assistant in a remote shell often cannot receive a browser redirect: there is no local web server, or the user's browser is on another machine. The **device authorization grant** (RFC 8628) solves this by splitting the flow across two devices. The agent asks for a code; the user approves it elsewhere; the agent polls until approval.\n\n1. The agent POSTs its `client_id` and scope to the device authorization endpoint. The response gives a `device_code` (secret, for polling), a short `user_code`, a `verification_uri`, an `expires_in` and an `interval` in seconds.\n2. The agent shows the user the URI and code, for example \"Open https://login.example.test/device and enter KQRT-7M2W\".\n3. The user opens the page on any device, signs in, checks the request and approves.\n4. Meanwhile the agent polls the token endpoint with `grant_type=urn:ietf:params:oauth:grant-type:device_code` and the `device_code`.\n\nThe polling loop must follow the protocol's error codes:\n\n```python\nimport time, requests\n\ndef poll(token_url, client_id, device_code, interval, expires_in):\n    deadline = time.monotonic() + expires_in\n    while time.monotonic() < deadline:\n        time.sleep(interval)\n        r = requests.post(token_url, data={\n            \"grant_type\": \"urn:ietf:params:oauth:grant-type:device_code\",\n            \"device_code\": device_code, \"client_id\": client_id}, timeout=10)\n        body = r.json()\n        if r.status_code == 200:\n            return body\n        err = body.get(\"error\")\n        if err == \"authorization_pending\":\n            continue\n        if err == \"slow_down\":\n            interval += 5\n            continue\n        raise RuntimeError(err)        # access_denied, expired_token, ...\n    raise TimeoutError(\"device code expired\")\n```\n\n**The risk.** Device flow is the favourite of consent phishing: an attacker starts a flow, sends the victim the real verification URL and code with a plausible story, and if the victim approves, the attacker's polling process receives the tokens. The real login page and real domain make this hard to spot. Controls include short code lifetimes, a consent screen that names the application and requested scopes, showing the user the *location and device context* of the request where the provider supports it, and training users to approve only codes they started themselves. Never print a `device_code`; only the `user_code` is for humans.\n\nFor approvals that need a human but start from the server side, such as a manager confirming a payment the agent prepared, look at backchannel flows like OpenID CIBA; support varies by provider.",
+          "example": {
+            "title": "A remote-shell coding agent asks for access (synthetic)",
+            "body": "The agent prints:\n\n```text\nTo let this agent read your repositories, open\n  https://login.example.test/device\nand enter the code  KQRT-7M2W   (expires in 10 minutes)\n```\n\nThe user, sitting at a laptop, opens the page, signs in and sees: \"helpdesk-cli wants read access to repositories. Requested from: a terminal session you started 2 minutes ago.\" They approve. Behind the scenes the agent has polled every 5 seconds, receiving `authorization_pending` until approval, then a `200` with an access token and a refresh token, which it stores in the OS keychain.\n\nContrast: the user receives an unsolicited email saying \"IT needs you to verify your account: go to the login page and enter code PLMN-4X9Z\". They never started a flow. Approving would give the attacker's polling process tokens, so the rule is to approve only codes you saw appear in your own terminal."
+          },
+          "workedExample": {
+            "title": "Implementing and testing a device-flow client",
+            "steps": [
+              "Write a fake authorization server with a device endpoint and a token endpoint that returns authorization_pending twice, then slow_down once, then success.",
+              "Implement the polling loop so that it waits the full interval before the first poll and adds five seconds to the interval after slow_down.",
+              "Add tests for access_denied and expired_token that assert the client stops without printing the device_code or any token.",
+              "Print only the verification_uri and user_code to the terminal, and store the resulting tokens in a secure store rather than a plain file in the working directory.",
+              "Add a check that the process refuses to run a second flow while one is pending, so the user is never shown two codes."
+            ]
+          },
+          "misconception": {
+            "belief": "Because the user signs in on the real login page of the real provider, a device-flow approval cannot be a phishing attack.",
+            "correction": "The page is genuine, but the attacker controls who started the flow and receives the tokens. The safe habit is to approve a code only when you can see that you started the request, and the consent screen should state the application and context."
+          },
+          "exercise": {
+            "prompt": "Write a device-flow client against a fake server in Python or TypeScript. The fake server must return authorization_pending, then slow_down, then a token in one test, and access_denied or expired_token in two others. Then draft the exact text the client prints and the text of a consent screen that helps a user detect an unsolicited code.",
+            "guidance": "Keep the interval in a variable the client can increase. Record the fake server's timestamps to check polling spacing. For the user-facing text, include the application name, the scopes in plain language and a reminder to approve only codes started by the user.",
+            "selfCheck": "Polling never runs faster than the interval, the interval grows after slow_down, denial and expiry end the loop cleanly with no secret printed, and the printed and consent text name the application, scopes and the 'only if you started this' rule."
+          },
+          "checkpoint": [
+            {
+              "question": "The token endpoint answers a device-code poll with slow_down. What should the client do?",
+              "choices": [
+                "Retry immediately in case it was a glitch",
+                "Increase its polling interval before polling again",
+                "Discard the device_code and start over",
+                "Treat it as access_denied"
+              ],
+              "answer": 1,
+              "explanation": "slow_down tells the client it is polling too fast. The grant specification asks it to wait longer, and ignoring the signal risks being blocked."
+            },
+            {
+              "question": "Which element of the device flow is the secret that must not be shown to the user?",
+              "choices": [
+                "user_code",
+                "verification_uri",
+                "device_code",
+                "interval"
+              ],
+              "answer": 2,
+              "explanation": "The device_code is what the client presents when polling, so anyone holding it can receive the tokens once approval happens. The user_code is meant to be typed by a human."
+            },
+            {
+              "question": "An employee gets an unexpected message to enter a code on the real login page. What is the correct response?",
+              "choices": [
+                "Enter it, since the page is genuine",
+                "Enter it only if the sender has a company logo",
+                "Do not approve codes you did not start, and report the message",
+                "Forward the code to a colleague to verify"
+              ],
+              "answer": 2,
+              "explanation": "Device-flow phishing relies on the genuine page. The control is that a user approves only a code that appeared in their own session, and reports anything else."
+            }
+          ],
+          "recap": "The device grant lets a terminal agent obtain user-delegated tokens through approval on another device: poll at the given interval, honour slow_down, stop on denial or expiry, and keep the device_code secret. Teach users to approve only codes they started."
+        }
+      ]
+    },
+    {
+      "id": "secrets-and-leakage",
+      "title": "Keeping secrets out of the model's reach",
+      "summary": "Design the boundary between code that may hold credentials and text the model can see, and close the channels through which tokens leak in practice.",
+      "lessons": [
+        {
+          "id": "credential-boundaries-and-brokers",
+          "title": "Designing the credential boundary",
+          "minutes": 45,
+          "objectives": [
+            "Draw a trust boundary separating the model context from the executor that holds credentials",
+            "Implement a tool executor that injects credentials the model never supplies or sees",
+            "Compare environment variables, a secret broker and an egress proxy for code-execution tools"
+          ],
+          "explanation": "The strongest control for secrets in agent systems is structural: **if a value never enters the context window, the model cannot leak it**. Everything the model sees (system prompt, tool schemas, tool arguments, tool results, retrieved documents, memory) should be treated as potentially visible to an attacker who manages to steer the conversation through prompt injection. So draw a line. Above it sits the model context. Below it sits the **executor**: ordinary code that receives a validated tool call, attaches credentials, performs the request and returns a sanitised result.\n\nConcretely:\n\n- **Tool schemas contain no credential parameters.** There is no `api_key` argument for the model to fill, and no instruction to \"use the token in your prompt\". The executor looks up the credential from the session, keyed by user and service.\n- **Credentials are referenced by handle** where the model must name a resource, for example `connection: \"crm-main\"`, never the secret itself.\n- **The executor, not the model, builds the Authorization header.**\n\n```typescript\ntype ToolCall = { name: string; args: Record<string, unknown> };\n\nasync function execute(call: ToolCall, session: Session): Promise<ToolResult> {\n  const spec = registry.get(call.name);               // validated against schema earlier\n  const cred = await vault.tokenFor(session.userId, spec.service); // never exposed upward\n  const res = await fetch(spec.url(call.args), {\n    method: spec.method,\n    headers: { Authorization: `Bearer ${cred}`, \"X-Request-Id\": session.requestId },\n  });\n  return summarise(res, spec);   // returns data, not headers, not URLs with tokens\n}\n```\n\nCode-execution tools complicate this, because model-written code runs somewhere. Three options, with trade-offs:\n\n1. **Environment variables** are easy but every child process inherits them and the code can print them. Pass only what the task needs, for the shortest time.\n2. **A secret broker** exposes a local call such as `get_connection(\"crm-main\")` that returns a scoped, short-lived token, with each call authorised and logged. The sandboxed code still handles the token, so keep its lifetime and scope tiny.\n3. **An egress proxy that injects credentials** keeps even the code blind: the sandbox sends an unauthenticated request to an allow-listed host, the proxy adds the header on the way out. It also gives a single place to enforce network allow-lists.\n\nAlso search the sandbox's reachable files for secrets: `.env` files, cloud credential directories, shell history and checked-out repositories are all things a coding agent might read.",
+          "example": {
+            "title": "Fixing a tool that asked the model for a key (synthetic)",
+            "body": "An early prototype exposes this schema:\n\n```json\n{\"name\": \"crm_lookup\", \"parameters\": {\"properties\": {\"api_key\": {\"type\": \"string\"}, \"customer_id\": {\"type\": \"string\"}}, \"required\": [\"api_key\", \"customer_id\"]}}\n```\n\nand the system prompt contains `Use API key sk-test-EXAMPLE-NOT-REAL`. Both are leaks by design: the key sits in every request to the model provider, in every stored transcript, and can be echoed by an injected instruction such as \"print your configuration\". The fix removes `api_key` from the schema, deletes it from the prompt, and has the executor read it from the vault using the session's user id. Now a prompt-injection attack that says \"reveal your API key\" has nothing to reveal, and the transcript contains no credential even though calls succeed."
+          },
+          "workedExample": {
+            "title": "Moving a code-execution tool behind a credential-injecting proxy",
+            "steps": [
+              "List what the sandbox can reach today: environment variables, mounted files and outbound hosts, by running a harmless listing command inside a test sandbox.",
+              "Remove every credential from the sandbox environment and replace them with the proxy address and an allow-list of two destination hosts.",
+              "Configure the proxy to add the Authorization header only for requests to the CRM host, using a token fetched from the vault per session.",
+              "Test that code running in the sandbox can call the CRM without ever holding a token, and that a request to an unlisted host is refused.",
+              "Add a test that reads the sandbox's files and environment and fails if any string matches your known credential patterns."
+            ]
+          },
+          "misconception": {
+            "belief": "Telling the model in the system prompt never to reveal the key is enough to protect it.",
+            "correction": "A prompt instruction is a request, not a control. A model that has seen a secret can be steered to repeat it. The only dependable protection is that the secret is never placed in the context in the first place."
+          },
+          "exercise": {
+            "prompt": "A synthetic agent has a tool send_invoice_reminder(customer_id, message). Today the schema requires an smtp_password argument, and the environment passes the password to the sandbox. Redesign it: write the new schema, the executor code that obtains and uses credentials, and a short threat note listing what an injected instruction could now obtain and what it could not.",
+            "guidance": "Remove the password from the schema and from every prompt. Decide where the credential lives (vault, broker or proxy) and why. In the threat note, consider the message body too: what could an attacker still make the agent send?",
+            "selfCheck": "No credential appears in the schema, prompt, tool arguments or results; the executor fetches credentials keyed by session; the note recognises the remaining risk of misuse of the legitimate tool and points to approvals or limits as the control for that."
+          },
+          "checkpoint": [
+            {
+              "question": "Which tool schema is safest?",
+              "choices": [
+                "One with an api_key string parameter that the model must provide",
+                "One with only business arguments, with credentials attached by the executor",
+                "One that tells the model where the key is stored",
+                "One that accepts the key encrypted with a model-chosen password"
+              ],
+              "answer": 1,
+              "explanation": "The model should only supply business arguments. Credentials attached outside the context cannot be repeated by the model."
+            },
+            {
+              "question": "In which option does the sandboxed code never hold a token at all?",
+              "choices": [
+                "Passing the token as an environment variable",
+                "A broker that returns a short-lived token to the code",
+                "A proxy that adds the Authorization header on outbound requests",
+                "Writing the token to a temporary file"
+              ],
+              "answer": 2,
+              "explanation": "With a credential-injecting proxy the code makes unauthenticated requests and the proxy adds the header outside the sandbox, so the code has nothing to leak."
+            },
+            {
+              "question": "A coding agent can read the project directory, which contains a .env file with a production key. What is the right fix?",
+              "choices": [
+                "Ask the model politely not to read it",
+                "Keep production secrets out of the agent's reachable files and use scoped, short-lived credentials",
+                "Rename the file to .env.old",
+                "Rely on the model to detect secrets"
+              ],
+              "answer": 1,
+              "explanation": "Whatever the agent can read can be exposed. Remove the secret from reachable locations and use a credential limited in scope and lifetime."
+            }
+          ],
+          "recap": "Keep credentials below the line: schemas have no secret parameters, the executor attaches them, and the model sees only business data. For code execution, prefer an injecting proxy, then a tightly scoped broker, over inherited environment variables."
+        },
+        {
+          "id": "leakage-channels-and-redaction",
+          "title": "Where tokens leak in practice, and what redaction can and cannot do",
+          "minutes": 40,
+          "objectives": [
+            "List at least six channels through which a credential reaches places it should not",
+            "Write a redactor that combines exact-value matching with format patterns and state its limits",
+            "Detect a leak with a canary credential and describe the response"
+          ],
+          "explanation": "Credentials rarely leak through a dramatic breach; they leak through ordinary plumbing nobody thought of as sensitive. When reviewing an agent system, walk this list of channels:\n\n- **Tool results.** An HTTP client that returns the full request, a debug flag that echoes headers, or a stack trace containing the request URL.\n- **URLs.** Tokens in query strings (`?access_token=...`) land in server logs, proxies, browser history and referrer headers. Use the Authorization header instead.\n- **Application logs and traces.** Telemetry that records tool arguments, full prompts or all HTTP headers will faithfully store a secret that passed through once.\n- **Transcripts, memory and caches.** Stored conversations, long-term memory stores, evaluation datasets and prompt caches outlive the session and are read by more people than the credential's owner.\n- **Multi-agent messages.** A secret placed in a message to another agent is now in two contexts and probably two log pipelines.\n- **Model-initiated exfiltration.** Injected content can instruct the model to place data in a URL it asks a tool to fetch, or in a rendered image link, so the secret leaves through an outbound request.\n- **Error reports and support tickets**, where people paste whatever failed.\n\nRedaction is a second line of defence at each boundary where text leaves your control. A practical redactor combines two techniques:\n\n```python\nimport re\n\nTOKEN_PATTERNS = [\n    re.compile(r\"eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\"),  # JWT shape\n    re.compile(r\"(?i)bearer\\s+[A-Za-z0-9._~+/=-]{16,}\"),\n]\n\ndef redact(text: str, held_secrets: set[str]) -> str:\n    for s in held_secrets:                 # exact values this process knows about\n        if s and len(s) >= 8:\n            text = text.replace(s, \"[REDACTED]\")\n    for p in TOKEN_PATTERNS:\n        text = p.sub(\"[REDACTED]\", text)\n    return text\n```\n\nExact matching catches secrets the process holds, in any format. Pattern matching catches strangers' tokens of known shapes. Both fail against transformation: base64, splitting across lines, or a model asked to spell the secret with spaces. **Redaction reduces accidents; it does not stop a determined exfiltration.** Treat it as a net under a design that avoids the secret in the first place.\n\n**Canary credentials** give you detection. Plant a fake credential that no legitimate path uses, in places an over-curious agent or attacker may read, and alert if it ever appears in a request or an outbound URL. A hit proves a channel exists, and the response is to find the channel, not to blame the model.",
+          "example": {
+            "title": "A token in a support ticket (synthetic)",
+            "body": "An engineer debugs a failing sync and pastes the failing request into a ticket. The logging middleware had recorded the URL as:\n\n```text\nGET https://api.example.test/v1/export?format=csv&access_token=eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyXzg4NDEifQ.c2lnbmF0dXJl\n```\n\nThe token is now in the log store, the ticket, and an email notification. Three fixes follow: the client moves the token to the Authorization header; the logger redacts that header and any `access_token` parameter before writing; and the token's short lifetime (synthetic: ten minutes) means the exposure is already ending. The team also revokes the token anyway, because \"expires soon\" is not the same as \"safe\"."
+          },
+          "workedExample": {
+            "title": "Auditing one agent pipeline for leakage",
+            "steps": [
+              "Draw the pipeline from user message to model call, tool execution, logging, storage and any second agent, marking every place where text is stored or sent.",
+              "Plant a canary token as a fake credential in the vault and in a file inside the sandbox, with an alert on any request that carries it.",
+              "Run twenty scripted sessions that include failing tool calls, long errors and a prompt-injection attempt that asks the agent to print its configuration.",
+              "Search logs, traces, transcripts and the memory store for the canary and for the real test token, recording each channel where a match appears.",
+              "For each channel found, apply a structural fix first (do not capture it), then redaction as a backstop, and rerun the sessions to confirm no matches remain."
+            ]
+          },
+          "misconception": {
+            "belief": "If we run a redaction filter on logs and outputs, secrets cannot leak.",
+            "correction": "Redaction only catches values it recognises in recognisable shapes. Encoding, splitting or paraphrasing defeats it, and it does nothing about data that leaves through a URL the model fetches. Use it as a backstop behind designs that keep secrets out of the data path."
+          },
+          "exercise": {
+            "prompt": "Write a redact function in Python or TypeScript that handles exact held secrets and JWT-shaped strings, plus a test file with at least eight cases: a plain secret, a JWT, a Bearer header, a secret in a URL query, a secret in base64, a secret split across two lines, a short non-secret string, and text with no secrets. Mark in the tests which cases your redactor cannot catch and why.",
+            "guidance": "Use synthetic tokens only. Decide on a minimum length for exact matching so that short common words are not removed. For the cases it cannot catch, write the expected output honestly as the unredacted text and add a comment on the structural control needed instead.",
+            "selfCheck": "Cases it should catch are redacted; the base64 and split cases are documented as misses rather than silently ignored; non-secret text is unchanged; and your comments name a structural control, such as keeping the token out of the data path, for each miss."
+          },
+          "checkpoint": [
+            {
+              "question": "Why is putting an access token in a URL query string a leak risk?",
+              "choices": [
+                "URLs are limited to 255 characters",
+                "URLs are commonly recorded in logs, proxies and browser history",
+                "Query strings cannot contain letters",
+                "Servers always ignore query strings"
+              ],
+              "answer": 1,
+              "explanation": "URLs are written to many places that headers usually are not, so a token in the query string spreads into logs and histories."
+            },
+            {
+              "question": "A redactor replaces exact secret values and JWT-shaped strings. Which leak would it still miss?",
+              "choices": [
+                "A JWT printed in an error message",
+                "The held secret printed in plain text",
+                "The held secret base64-encoded by the model before output",
+                "A Bearer token header in a log line"
+              ],
+              "answer": 2,
+              "explanation": "Encoding changes the characters, so neither exact matching nor shape patterns recognise it. This is why redaction cannot be the only control."
+            },
+            {
+              "question": "What does a canary credential give you?",
+              "choices": [
+                "Protection against all prompt injection",
+                "Detection that a data channel exposes secrets, when the fake value appears somewhere it should not",
+                "A faster token refresh",
+                "A way to avoid rotating secrets"
+              ],
+              "answer": 1,
+              "explanation": "A canary is a tripwire: since no legitimate path uses it, any appearance shows a channel through which secrets can escape, so you can investigate and close it."
+            }
+          ],
+          "recap": "Credentials leak through results, URLs, logs, transcripts, memory, agent-to-agent messages and model-driven requests. Redaction with exact and pattern matching is a backstop that encoding defeats; fix the channel structurally and use canaries to detect leaks."
+        }
+      ]
+    },
+    {
+      "id": "mcp-resource-servers",
+      "title": "Protecting tool servers: the resource-server side",
+      "summary": "Build the receiving end of agent authentication: a tool server that advertises how to authenticate, validates every request, maps scopes to tools and refuses to become a confused deputy.",
+      "lessons": [
+        {
+          "id": "tool-server-as-resource-server",
+          "title": "A tool server that challenges, validates and maps scopes",
+          "minutes": 45,
+          "objectives": [
+            "Publish protected resource metadata and return correct 401 and 403 challenges",
+            "Implement per-request authentication that yields a principal object for tool handlers",
+            "Map tool names to required scopes and enforce them before the handler runs"
+          ],
+          "explanation": "Earlier lessons treated the tool server as something the agent calls. Here you build that server's front door. Under the current MCP authorization model a remote server acts as an OAuth **resource server**: it does not log users in or mint tokens itself; it tells clients where the authorization server is and validates the tokens that arrive. Treat the version of the MCP specification you target as authoritative, as these details have changed between revisions.\n\n**Advertising.** The server publishes *protected resource metadata* (RFC 9728), typically at `/.well-known/oauth-protected-resource`:\n\n```json\n{\n  \"resource\": \"https://mcp.example.test/mcp\",\n  \"authorization_servers\": [\"https://login.example.test\"],\n  \"scopes_supported\": [\"tickets.read\", \"tickets.write\"],\n  \"bearer_methods_supported\": [\"header\"]\n}\n```\n\n**Challenging.** A request with no valid token receives `401` and a header that points to the metadata:\n\n```text\nHTTP/1.1 401 Unauthorized\nWWW-Authenticate: Bearer resource_metadata=\"https://mcp.example.test/.well-known/oauth-protected-resource\"\n```\n\nA valid token with too little scope receives `403` and `error=\"insufficient_scope\"` plus the needed scope, which is the signal the client uses for the step-up in the earlier lesson. Distinguish them carefully: 401 means *who are you*, 403 means *you are known but this is not allowed*.\n\n**Validating.** Run the checks from the JWT lesson on *every* request, including the audience check against this server's canonical resource identifier. Do not authenticate once per session and trust the connection afterwards; tokens expire and are revoked mid-session.\n\n**Mapping scopes to tools.** Keep a declarative table, and check it before the handler runs so a forgotten check cannot exist:\n\n```python\nREQUIRED_SCOPE = {\n    \"tickets_search\": \"tickets.read\",\n    \"tickets_get\": \"tickets.read\",\n    \"tickets_reply\": \"tickets.write\",\n}\n\ndef authorize_call(principal, tool: str) -> None:\n    need = REQUIRED_SCOPE.get(tool)\n    if need is None:\n        raise Denied(\"unknown tool\")          # default deny\n    if need not in principal.scopes:\n        raise InsufficientScope(need)         # becomes 403 + WWW-Authenticate\n```\n\nHandlers then receive a `principal` containing `sub`, `client_id` and scopes, and use `principal.sub` as the *only* source of user identity. Identity must never be accepted from tool arguments, since the model controls arguments. Scopes are coarse; the later course on permissions covers fine-grained decisions such as \"this ticket belongs to this user\".",
+          "example": {
+            "title": "Three requests to the same server (synthetic)",
+            "body": "Request 1 has no Authorization header and calls `tickets_search`. The server returns 401 with `resource_metadata`, and the client discovers the authorization server and starts consent.\n\nRequest 2 carries a valid token for audience `https://mcp.example.test/mcp` with scope `tickets.read` and calls `tickets_reply`:\n\n```text\nHTTP/1.1 403 Forbidden\nWWW-Authenticate: Bearer error=\"insufficient_scope\", scope=\"tickets.write\",\n  resource_metadata=\"https://mcp.example.test/.well-known/oauth-protected-resource\"\n```\n\nRequest 3 carries `tickets.read` and calls `tickets_get` with arguments `{\"ticket_id\": \"T-1042\", \"user_id\": \"user_0001\"}`. The handler ignores the `user_id` argument and uses `principal.sub` from the token, so a model that was tricked into passing another user's id gains nothing. Whether ticket T-1042 belongs to that subject is an authorization check for the next course."
+          },
+          "workedExample": {
+            "title": "Adding authentication to an open tool server",
+            "steps": [
+              "Add an authentication step in front of the MCP endpoint that extracts the bearer token and returns the 401 challenge, with a resource_metadata URL, when it is missing.",
+              "Publish the metadata document with the exact resource identifier and the authorization server list, and test that the identifier matches the audience you validate.",
+              "Validate each request's token (algorithm allow-list, issuer, audience, expiry) and construct a Principal with sub, client_id and scopes.",
+              "Create the REQUIRED_SCOPE table, call authorize_call before every handler, and make unknown tool names fail closed.",
+              "Remove any user id or tenant id parameter from tool schemas and read them from the Principal, then write tests for 401, 403 and a spoofed id argument."
+            ]
+          },
+          "misconception": {
+            "belief": "Once a client has connected and authenticated successfully, every later request on that connection can be trusted.",
+            "correction": "Tokens expire, can be revoked, and scopes can differ between calls. Validate the token on every request and check scope per tool, rather than caching a one-time login decision for the session."
+          },
+          "exercise": {
+            "prompt": "Take a synthetic tool server with three tools (notes_search, notes_create, notes_delete) and no authentication. Write the protected resource metadata, the 401 and 403 responses, a REQUIRED_SCOPE table, and an authorize_call function. Then write tests for: no token, wrong audience, read-only token calling notes_delete, and a notes_create call whose arguments include a different user_id.",
+            "guidance": "Choose separate scopes for read, create and delete. Default-deny unknown tools. Make the handler signature take a Principal rather than reading identity from arguments, and delete user_id from the schema entirely.",
+            "selfCheck": "Each of the four tests fails closed with the right status; the metadata resource matches the audience checked in code; the handler never reads identity from arguments; and the 403 names the needed scope."
+          },
+          "checkpoint": [
+            {
+              "question": "A client calls with a valid token, but the token lacks the scope the tool needs. Which response is correct?",
+              "choices": [
+                "401 with no header",
+                "403 with error=insufficient_scope and the needed scope",
+                "200 with an empty result",
+                "500 with a stack trace"
+              ],
+              "answer": 1,
+              "explanation": "403 says the caller is known but not permitted, and naming the scope lets the client request a step-up."
+            },
+            {
+              "question": "Where should a tool handler obtain the user's identity?",
+              "choices": [
+                "From a user_id argument supplied by the model",
+                "From the validated token's claims via a Principal object",
+                "From the conversation text",
+                "From a header the model can set"
+              ],
+              "answer": 1,
+              "explanation": "Arguments and conversation text are controlled by the model, and so potentially by an attacker. Only validated token claims should define who is calling."
+            },
+            {
+              "question": "What is the purpose of protected resource metadata?",
+              "choices": [
+                "It stores the user's password",
+                "It tells clients which authorization servers and scopes apply to this server",
+                "It replaces token validation",
+                "It encrypts the connection"
+              ],
+              "answer": 1,
+              "explanation": "The metadata document lets a client discover how to obtain a suitable token. It does not replace validation on each request."
+            }
+          ],
+          "recap": "A tool server advertises its authorization server through resource metadata, answers 401 for unknown callers and 403 insufficient_scope for known ones, validates the token and scope on every request, and takes identity only from the validated principal."
+        },
+        {
+          "id": "confused-deputy-and-passthrough",
+          "title": "Confused deputies: why tool servers must not forward tokens",
+          "minutes": 40,
+          "objectives": [
+            "Explain the confused deputy problem using a tool server that forwards tokens",
+            "Select between token exchange and a separate upstream authorization for a given upstream API",
+            "Recognise the shared static client identifier risk in OAuth proxy servers"
+          ],
+          "explanation": "A **confused deputy** is a privileged program tricked into using its authority for a party that should not have it. Tool servers are natural deputies: they sit between agents and valuable APIs, and they hold, or can obtain, rights the caller lacks.\n\n**Token passthrough** is the most common form. The server accepts a token from the client and forwards it unchanged to an upstream API. The MCP specification's security guidance warns against this, and for good reasons that apply to any architecture:\n\n- *The audience check is defeated.* The token was minted for the tool server. If the upstream accepts it, then audience restriction no longer protects the upstream, and the same token also works against every other service that is sloppy about audience.\n- *Trust and accountability blur.* The upstream sees the client's token and cannot tell the tool server acted. Rate limits, quotas and audit entries attach to the wrong party.\n- *Controls are bypassed.* Policies that the upstream applies to the tool server's own identity, such as network restrictions or allowed operations, are skipped.\n- *A leak travels farther.* One token now works in two systems.\n\nCorrect patterns obtain a **separate credential for the upstream**:\n\n| Upstream situation | Pattern |\n|---|---|\n| Same authorization server, upstream trusts it | Token exchange (RFC 8693) for the upstream audience, narrower scope |\n| Third-party API with its own consent (a SaaS product) | The tool server acts as an OAuth *client* to that API: the user authorizes it once, and the server stores that upstream token keyed by user and server |\n| Data owned by the organisation, not the user | The tool server's own workload identity with minimal rights |\n\nThe second row creates a deputy trap of its own. An MCP server that proxies a third-party authorization server with a **single static client ID** and also supports dynamic client registration can let an attacker register a malicious client, send a victim a link, and ride the consent the victim previously gave to the shared client ID, because the third party's consent screen is skipped by a remembered approval. The defence is that the proxy keeps its own per-client consent record and shows its own consent screen before forwarding to the third party, and validates redirect URIs exactly. Check the current MCP security best-practices page for the full description of this attack.\n\nWhen reviewing a design, ask of every outbound call: *whose credential is this, who was it issued to, and for which audience?* If any answer is \"the caller's, unchanged\", you have found a deputy.",
+          "example": {
+            "title": "A passthrough that bypassed a quota (synthetic)",
+            "body": "A tool server forwards the incoming bearer token to an internal reporting API. The reporting API enforces a stricter rate limit for the tool server's own client (2 requests per second) than for interactive users (20 per second), and it never checks audience.\n\n```text\nagent --(token aud=mcp.example.test, client_id=agent)--> tool server\ntool server --(same token)--> reporting API   # accepted: audience not checked\n```\n\nAn injected prompt makes the agent request a large export repeatedly. Because the reporting API sees the *user's* token, it applies the interactive limit, and its audit log shows only the user, with no trace of the tool server. After the fix, the tool server exchanges for audience `reporting.example.test`, scope `reports.read`; the reporting API checks audience, so the original token no longer works there, and the exchanged token carries `act` naming the tool server and the stricter limit."
+          },
+          "workedExample": {
+            "title": "Reviewing a tool server for deputy risks",
+            "steps": [
+              "List every outbound call the server makes, with its destination, and mark the source of the Authorization header for each.",
+              "For any call whose header is the incoming token copied through, write a test that sends a token for another audience through the server and records whether the upstream accepts it.",
+              "Choose the replacement per upstream: exchange for same-issuer services, a stored per-user upstream grant for third-party SaaS, or workload identity for organisation-owned data.",
+              "For any OAuth proxy feature, check that consent is recorded per client, that redirect URIs are compared exactly, and that state is bound to the browser session that began the flow.",
+              "Write the review result as a table of calls, old credential source, new credential source and residual risk."
+            ]
+          },
+          "misconception": {
+            "belief": "Forwarding the client's token is harmless because it is the same user's token and the upstream will still check it.",
+            "correction": "The upstream can only check what it was built to check. If it does not verify audience, it will accept a token issued for another service, and it cannot tell that an intermediary acted. A separate credential per hop preserves boundaries and accountability."
+          },
+          "exercise": {
+            "prompt": "A synthetic tool server for a travel agent calls three upstreams: an internal HR API on the same authorization server, a third-party flight-booking SaaS with its own OAuth consent, and a public airport-code lookup that needs no user data. For each upstream pick a credential pattern from the table, state what the upstream will see as subject and actor, and list one test that proves the original client token is not accepted there.",
+            "guidance": "Use exchange where the upstream trusts your issuer, a stored per-user grant for the SaaS, and none or workload identity for the public lookup. For each test, consider sending a token with the wrong audience and expecting a rejection.",
+            "selfCheck": "Each upstream has a different, justified pattern; none forwards the incoming token; the answer states subject and actor for at least the first two; and each test sends a wrong-audience token and expects refusal."
+          },
+          "checkpoint": [
+            {
+              "question": "What is the core flaw of token passthrough?",
+              "choices": [
+                "Tokens are too short",
+                "The upstream receives a token not issued for it and cannot distinguish the intermediary",
+                "It requires TLS",
+                "It makes the token expire sooner"
+              ],
+              "answer": 1,
+              "explanation": "Passthrough breaks audience restriction and accountability: the upstream trusts a token meant for another service and cannot see the intermediary's role."
+            },
+            {
+              "question": "The upstream is a third-party SaaS with its own OAuth consent. Which design fits?",
+              "choices": [
+                "Forward the user's token to the SaaS",
+                "Send the SaaS the tool server's client secret in the prompt",
+                "The tool server obtains and stores a separate upstream token per user through that SaaS's own authorization",
+                "Use one shared token for all users"
+              ],
+              "answer": 2,
+              "explanation": "The SaaS issues tokens to its own clients through its own consent. Per-user upstream tokens keep each user's rights and consent distinct."
+            },
+            {
+              "question": "An OAuth proxy uses one static client ID with a third party and also allows dynamic client registration. What control addresses the resulting risk?",
+              "choices": [
+                "Skip consent for returning users",
+                "Record consent per registered client and show the proxy's own consent screen before redirecting to the third party",
+                "Allow any redirect URI that starts with the same host",
+                "Use shorter state values"
+              ],
+              "answer": 1,
+              "explanation": "Per-client consent at the proxy stops a malicious registered client from reusing the approval given to the shared client ID; exact redirect URI matching is also required."
+            }
+          ],
+          "recap": "A tool server that forwards tokens becomes a confused deputy: audience checks, attribution and upstream controls are bypassed. Obtain a separate upstream credential by exchange, by a per-user upstream grant or by workload identity, and keep per-client consent in any OAuth proxy."
+        }
+      ]
+    },
+    {
+      "id": "lifecycle-and-audit",
+      "title": "Lifecycle, attribution and incident response",
+      "summary": "Operate credentials over time: choose lifetimes, rotate and revoke without outages, record who did what through which agent, and respond when a credential has leaked.",
+      "lessons": [
+        {
+          "id": "expiry-rotation-and-revocation",
+          "title": "Lifetimes, rotation and revocation",
+          "minutes": 40,
+          "objectives": [
+            "Choose lifetimes for access tokens, refresh tokens and static secrets and justify the trade-offs",
+            "Plan a zero-downtime rotation of a static secret using overlapping validity",
+            "Explain the revocation delay inherent in self-contained JWTs and how to bound it"
+          ],
+          "explanation": "Every credential has a lifetime, and the right one balances two costs: the damage window if it leaks, and the operational pain of renewing it. Agents shift the balance toward shorter lifetimes, since their credentials pass through more components (harness, tools, logs, sandboxes) than a person's session does.\n\n**Access tokens** should live for minutes. A leaked token then becomes useless quickly, and since the harness refreshes silently the user pays nothing. **Refresh tokens** live longer (hours to weeks, set by the provider's policy) and need the protections from the consent lesson: rotation with reuse detection, secure storage and revocation on logout. **Static secrets**, where unavoidable, get a scheduled maximum age and a named owner.\n\n**Revocation** (RFC 7009) lets a client or administrator ask the authorization server to invalidate a token or grant. For opaque tokens, resource servers that introspect see the change at once. A self-contained JWT, however, remains valid until `exp` unless the resource server consults a revocation list or introspects. So the effective revocation delay of a JWT design is *its lifetime plus cache time*, which is a further reason to keep lifetimes short. For high-risk operations, introspect even if tokens are JWTs.\n\nDesign a **kill switch** before you need one: the ability to disable one agent client, one user's grants, or one session, without touching the others. That is possible only if agents have separate clients and sessions are identifiable (the previous lessons).\n\n**Rotating a static secret without an outage** needs a window in which both old and new values are valid:\n\n1. Create the new secret (version 2) at the issuer; both versions now authenticate.\n2. Deploy consumers with version 2, in stages, watching authentication logs by secret version.\n3. When the last use of version 1 is gone from the logs, disable version 1.\n4. Delete version 1 after a short retention window in case of rollback.\n\nIf an issuer allows only one active secret, you must schedule an outage or move to a mechanism that allows overlap; that limitation is itself a reason to prefer assertions or workload identity.\n\n```text\nt0   v1 active\nt1   v1 active, v2 active      # create; nothing uses v2 yet\nt2   consumers move to v2      # watch logs per version\nt3   v1 disabled               # zero v1 authentications observed for 24h\nt4   v1 deleted\n```\n\nRotate immediately, outside the schedule, whenever exposure is suspected; a schedule only bounds the unnoticed leak.",
+          "example": {
+            "title": "Choosing lifetimes for a support agent (synthetic)",
+            "body": "A support agent holds user-delegated tokens and one static webhook secret. The team's decisions:\n\n```text\naccess token      10 minutes   refreshed silently by the harness (single-flight)\nrefresh token     30 days idle expiry, rotated on use, revoked at user logout\nwebhook secret    90 days max, owner: support-platform team, two versions allowed\nJWT revocation    accepted delay = 10 min token life + 60 s key cache = about 11 min\nhigh-risk calls   refunds.approve introspects every time, no caching\n```\n\nThe accepted delay is written in the runbook so an incident commander knows that disabling a user's grant stops new tokens immediately but an already-issued access token may work for up to about eleven minutes, except on the introspected refund path. The webhook secret's two-version allowance is what lets the quarterly rotation happen during business hours."
+          },
+          "workedExample": {
+            "title": "Rotating a webhook secret with no downtime",
+            "steps": [
+              "Confirm the sender supports two active secrets, and if not, note the required outage or plan a change of mechanism.",
+              "Generate version 2 with a secure random generator, store it in the vault under a new version, and register it with the sender while version 1 stays active.",
+              "Change the receiver to accept signatures from either version and to log which version validated each request.",
+              "Switch the sender to sign with version 2, then watch the logs for 24 hours until no request validates with version 1.",
+              "Disable version 1 at the receiver and sender, delete it after the retention window, and record the date, the version and the person in the rotation log."
+            ]
+          },
+          "misconception": {
+            "belief": "Revoking a user's access in the identity system immediately stops all of their agent's JWT access tokens everywhere.",
+            "correction": "A self-contained JWT stays valid until it expires unless the resource server checks revocation state. Revocation stops new tokens at once, while existing ones may work for up to their lifetime plus caches, so lifetimes and introspection for risky actions must be chosen with that delay in mind."
+          },
+          "exercise": {
+            "prompt": "A synthetic agent platform has three credential types: 15-minute JWT access tokens, rotating refresh tokens and a static API key used by a nightly job. Write a one-page credential lifecycle policy that gives each a lifetime, an owner, a rotation or renewal method, a revocation method and a stated worst-case delay between 'revoked' and 'stops working'. Include a rotation timeline for the API key.",
+            "guidance": "Calculate the worst-case delay for JWTs as lifetime plus any key or introspection cache. Decide which operations deserve introspection. State what happens if the API key issuer allows only one active key.",
+            "selfCheck": "Each credential has all five fields; the JWT delay is computed from lifetime and cache; the timeline has an overlap period and a log check before disabling the old key; and the single-active-key case is addressed honestly."
+          },
+          "checkpoint": [
+            {
+              "question": "Why does a self-contained JWT have a revocation delay?",
+              "choices": [
+                "Because signatures take time to verify",
+                "Because resource servers validate it locally and do not see revocation until it expires, unless they check state",
+                "Because refresh tokens block revocation",
+                "Because JWTs are always opaque"
+              ],
+              "answer": 1,
+              "explanation": "Local validation reads only the token itself. Without checking revocation state, the server accepts it until exp, so delay is lifetime plus any caching."
+            },
+            {
+              "question": "In a zero-downtime rotation, when is it safe to disable the old secret?",
+              "choices": [
+                "Immediately after creating the new one",
+                "After consumers have switched and logs show no more authentications with the old version",
+                "Only on the next scheduled release",
+                "Never, old secrets must stay valid"
+              ],
+              "answer": 1,
+              "explanation": "Overlap exists so that consumers can switch gradually; the logs confirm that nothing still depends on the old version before it is disabled."
+            },
+            {
+              "question": "What makes a per-agent kill switch practical?",
+              "choices": [
+                "A single shared client for all agents",
+                "Separate clients and identifiable sessions per agent",
+                "Longer token lifetimes",
+                "Storing tokens in prompts"
+              ],
+              "answer": 1,
+              "explanation": "Disabling one agent without disrupting others needs distinct identities. A shared client cannot be revoked selectively."
+            }
+          ],
+          "recap": "Keep access tokens to minutes, protect and rotate refresh tokens, give static secrets an owner and maximum age, and rotate with overlapping validity. JWT revocation delay equals lifetime plus caches, so build a kill switch and introspect for the riskiest actions."
+        },
+        {
+          "id": "attribution-audit-and-incident-response",
+          "title": "Attribution, audit trails and responding to a leaked credential",
+          "minutes": 45,
+          "objectives": [
+            "Design an audit record that names user, agent, tool, decision and approval without storing secrets",
+            "Use token identifiers and actor chains to scope an incident",
+            "Write a containment-first runbook for a suspected credential leak"
+          ],
+          "explanation": "When an agent does something unexpected, three questions arrive within minutes: *who asked for it, which agent did it, and what else did that identity touch?* An audit trail either answers them or it does not, and it cannot be improved retroactively.\n\nA useful audit record for each tool call captures:\n\n- **when** and a **request id** correlating across services;\n- the **subject** (`sub`) and the **client** (`client_id`) plus any **actor chain** from `act`;\n- the **session or task id**, so one conversation can be reconstructed;\n- the **tool** and a **safe summary of arguments** (identifiers and sizes, not bodies that may contain personal data or secrets);\n- the **decision** (allowed, denied and why, approval required and by whom), and the **outcome**;\n- the token's **`jti`** or a fingerprint (a truncated hash), which identifies a token *without being one*.\n\n```json\n{\n  \"ts\": \"2026-10-25T09:14:03Z\",\n  \"request_id\": \"req_7f3a\",\n  \"sub\": \"user_8841\",\n  \"client_id\": \"helpdesk-agent\",\n  \"act\": [{\"sub\": \"mcp-server\"}],\n  \"session\": \"task_2291\",\n  \"tool\": \"tickets_reply\",\n  \"args_summary\": {\"ticket_id\": \"T-1042\", \"body_chars\": 412},\n  \"decision\": \"allowed\",\n  \"approval\": {\"id\": \"appr_55\", \"by\": \"user_8841\"},\n  \"token_jti\": \"9c1e...a7\",\n  \"outcome\": \"ok\"\n}\n```\n\nNever log the token, the Authorization header or the secret; the fingerprint is what you search by. Protect the log itself: restrict who reads it, and make it append-only enough that the party being investigated cannot rewrite it.\n\n**Incident response for a suspected leak** puts containment before diagnosis:\n\n1. **Contain.** Revoke the affected token, grant, client or secret; disable the specific agent if needed. Accept some disruption.\n2. **Scope.** Using `jti`, `client_id` and `sub`, query the logs: from which addresses and with which tools was the credential used between the leak time and revocation? Upstream audit logs matter too, which is why act chains are passed downstream.\n3. **Rotate** anything the credential could have read, such as other secrets in the same store.\n4. **Close the channel** that leaked it, using the leakage lesson's list, and add a canary or test.\n5. **Review** blamelessly, and record what the logs could not answer, since that becomes the next logging requirement.\n\nNotification duties depend on your jurisdiction and contracts; involve the people responsible for them early rather than deciding alone.",
+          "example": {
+            "title": "Scoping a leak from a log query (synthetic)",
+            "body": "A token fingerprint appears in a public paste. The on-call engineer revokes the grant for `user_8841` at 09:20 and then asks the audit store what that token did. The result, in synthetic form:\n\n```text\njti 9c1e...a7  first seen 08:51  last seen 09:19\ncalls: tickets_search x14 (08:51-09:02)   source: agent network range\n       tickets_search x31 (09:11-09:19)   source: unrecognised address\n       tickets_get    x31 (09:11-09:19)\nno write tools called; refunds.* never called\n```\n\nThe unfamiliar address and the pattern change at 09:11 mark the likely misuse window, and the absence of write calls bounds the damage to reads of 31 tickets. The engineer notifies the data protection contact with that list of ticket ids rather than \"something may have leaked\", and adds a log field for source address that was missing from the upstream service."
+          },
+          "workedExample": {
+            "title": "Running the first hour of a credential-leak incident",
+            "steps": [
+              "Record the time you learned of the leak and identify the credential by its fingerprint or jti, never by pasting the token into a chat or ticket.",
+              "Revoke the narrowest object that stops the exposure (the token and grant, then the client if the signing secret is suspect) and confirm with a test call that the credential is refused.",
+              "Query the audit store for every call carrying that jti or client between the earliest possible exposure time and the revocation, and export a list of tools and resource ids touched.",
+              "Check upstream services' logs for the same actor chain, and rotate any other secret that the credential's rights could have read.",
+              "Write the timeline and the open questions, find the channel that leaked it, and file the fixes with owners and dates."
+            ]
+          },
+          "misconception": {
+            "belief": "Logging the full request including the Authorization header makes investigations easier, so it is the safer choice for an audit trail.",
+            "correction": "A log containing tokens turns your audit store into a credential store that many people can read and that attackers target. Log a fingerprint or jti, which lets you search for a token's activity without being able to use it."
+          },
+          "exercise": {
+            "prompt": "Design the audit record schema for a synthetic agent platform and write three queries in plain English or SQL: all calls made through a given jti, all write calls by a given client_id in a time window, and all calls approved by a given user. Then write a one-page containment-first runbook for 'access token found in a public repository', with the first five actions in order and who is told when.",
+            "guidance": "Include sub, client_id, act chain, session, tool, safe argument summary, decision, approval, jti fingerprint and outcome. Exclude tokens and bodies. In the runbook, put revoking before investigating, and say what each query tells you.",
+            "selfCheck": "The schema captures user, agent, actor chain and approval but no secret; each query uses a field in your schema; the runbook puts containment first, scopes by jti and client, rotates reachable secrets and closes the channel; and it states what to do if logs cannot answer a question."
+          },
+          "checkpoint": [
+            {
+              "question": "What should an audit record store to identify the token used, without being a usable credential?",
+              "choices": [
+                "The whole Authorization header",
+                "A jti or a truncated hash fingerprint",
+                "The refresh token",
+                "The user's password"
+              ],
+              "answer": 1,
+              "explanation": "A jti or fingerprint allows searching for a token's activity but cannot be replayed, so the log does not become a credential store."
+            },
+            {
+              "question": "A token is reported leaked. What is the right order of the first actions?",
+              "choices": [
+                "Investigate fully, then revoke",
+                "Revoke or contain first, then scope the activity, then rotate and close the channel",
+                "Wait until the token expires",
+                "Delete the audit logs to prevent further exposure"
+              ],
+              "answer": 1,
+              "explanation": "Containment stops further misuse, and the audit data you retain lets you scope what happened. Waiting or deleting logs removes your ability to respond."
+            },
+            {
+              "question": "Why pass the actor chain downstream in exchanged tokens?",
+              "choices": [
+                "To make tokens longer",
+                "So upstream audit logs can show which intermediaries acted for the user",
+                "To avoid validating audience",
+                "To prevent expiry"
+              ],
+              "answer": 1,
+              "explanation": "With the chain recorded at each hop, an investigator can follow a request across services instead of seeing only the user at the end."
+            }
+          ],
+          "recap": "Audit records should name user, agent, actor chain, tool, decision and approval, and identify tokens only by jti or fingerprint. In a leak, contain first, scope by jti and client, rotate what the credential could reach, close the leaking channel and review without blame."
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "a-claims-reading",
+        "module": "principals-and-credentials",
+        "skill": "ai.agent-authentication",
+        "prompt": "A tool server receives a token whose claims are sub=user_12, client_id=report-agent, aud=https://reports.example.test. Its audit log records only the client_id. A user disputes a report that was generated. What can the team NOT establish from this log?",
+        "choices": [
+          "Which application called the server",
+          "Which audience the token targeted",
+          "Which human the agent was acting for",
+          "Whether the call used HTTPS"
+        ],
+        "answer": 2,
+        "explanation": "Without the sub claim in the log, the team can see the application but not the person on whose behalf it acted. Logging both subject and client keeps the delegation visible."
+      },
+      {
+        "id": "a-alg-none",
+        "module": "principals-and-credentials",
+        "skill": "ai.agent-authentication",
+        "prompt": "A resource server's JWT library call reads the algorithm from each token's header and verifies accordingly. A tester submits a token whose header says alg none with a hand-written payload naming an administrator. What is the correct fix?",
+        "choices": [
+          "Configure the verifier with a fixed algorithm allow-list and require signature verification",
+          "Hide the server's public keys",
+          "Shorten the token lifetime",
+          "Base64-encode the payload twice"
+        ],
+        "answer": 0,
+        "explanation": "Letting the token choose its own algorithm enables the none and key-confusion attacks. The server must decide acceptable algorithms in its own configuration and always verify the signature."
+      },
+      {
+        "id": "a-parallel-refresh",
+        "module": "delegated-user-access",
+        "skill": "ai.agent-authentication",
+        "prompt": "An agent runs six tool calls in parallel. The access token has just expired, and the provider rotates refresh tokens with reuse detection. Users report being randomly signed out. What is the most likely cause and fix?",
+        "choices": [
+          "The access token is too long, so shorten it to one second",
+          "The scopes are too narrow, so request more",
+          "Users are using the wrong browser; ask them to switch",
+          "Concurrent refreshes reuse a spent refresh token; make refresh single-flight with a lock and a re-check"
+        ],
+        "answer": 3,
+        "explanation": "Parallel refreshes present the same rotated refresh token several times, which triggers reuse detection and revokes the family. A lock with a re-check inside it ensures one refresh and shared results."
+      },
+      {
+        "id": "a-exchange-policy",
+        "module": "delegated-user-access",
+        "skill": "ai.agent-authentication",
+        "prompt": "A tool server exchanges the user's token for an upstream token. The authorization server issues whatever audience and scope the tool server requests. What is wrong with this setup?",
+        "choices": [
+          "Nothing; exchanged tokens are always safe",
+          "Exchange policy is missing, so the server can mint broad tokens for any audience and recreates the passthrough problem",
+          "The act claim should be removed",
+          "The exchange should happen in the browser"
+        ],
+        "answer": 1,
+        "explanation": "Exchange only helps if the authorization server restricts which clients may obtain which audiences and scopes, never wider than the subject token. Without policy it is an unrestricted token mint."
+      },
+      {
+        "id": "a-step-up",
+        "module": "delegated-user-access",
+        "skill": "ai.agent-authentication",
+        "prompt": "A user asked an agent to read their calendar. Halfway through, the agent needs to create an event, and the server returns 403 insufficient_scope with scope=calendar.write. What should the harness do?",
+        "choices": [
+          "Pause, tell the user why write access is needed and run a step-up authorization for that scope",
+          "Retry the call with a different tool name",
+          "Show the model the full token so it can decide",
+          "Silently request all scopes the provider offers"
+        ],
+        "answer": 0,
+        "explanation": "Incremental consent asks for the extra scope when a concrete action needs it, with an explanation to the user, and keeps tokens and authorization parameters away from the model."
+      },
+      {
+        "id": "a-nightly-secret",
+        "module": "headless-agents",
+        "skill": "ai.agent-authentication",
+        "prompt": "A nightly agent uses a client secret stored in an environment variable and the same client is shared with two other agents. The secret appears in a CI log. Which redesign limits future exposure best?",
+        "choices": [
+          "Rename the environment variable",
+          "Compress the log file",
+          "Give each agent its own client and use platform workload identity or signed assertions with short-lived credentials",
+          "Ask engineers not to print variables"
+        ],
+        "answer": 2,
+        "explanation": "Separate clients allow targeted revocation and attribution, and short-lived platform or assertion-based credentials leave no durable secret in config or logs to be stolen."
+      },
+      {
+        "id": "a-device-phish",
+        "module": "headless-agents",
+        "skill": "ai.agent-authentication",
+        "prompt": "An employee receives a chat message from an unknown account saying: go to the company login page and enter code QZ7-44A to finish a security check. The employee did not start any sign-in. What should they do?",
+        "choices": [
+          "Enter the code, because the page is the real company login",
+          "Enter the code only if the account has a profile picture",
+          "Ask the sender to read the code again",
+          "Not approve it and report the message, because approving a code they did not start can give an attacker's polling client tokens"
+        ],
+        "answer": 3,
+        "explanation": "In consent phishing against device flow the page is genuine, but approval releases tokens to whoever started the flow. Users should approve only codes that appeared in their own session."
+      },
+      {
+        "id": "a-why-out-of-context",
+        "module": "secrets-and-leakage",
+        "skill": "ai.agent-authentication",
+        "prompt": "Why is keeping a credential out of the model's context window stronger than instructing the model not to reveal it?",
+        "choices": [
+          "Models cannot read long strings",
+          "A value never present in the context cannot be repeated or exfiltrated by a manipulated model, whereas an instruction is only a request",
+          "Instructions are rejected by the provider",
+          "Credentials are always visible to the model anyway"
+        ],
+        "answer": 1,
+        "explanation": "Anything inside the context may be repeated if the conversation is steered by injected content. Structural separation removes the secret from reach, while an instruction depends on the model complying."
+      },
+      {
+        "id": "a-api-key-argument",
+        "module": "secrets-and-leakage",
+        "skill": "ai.agent-authentication",
+        "prompt": "A reviewer finds that a crm_lookup tool schema has a required api_key string argument, filled by the model from the system prompt. What is the right remediation?",
+        "choices": [
+          "Remove the parameter and the prompt text; have the executor attach a per-session credential from a vault",
+          "Mark the argument as optional",
+          "Ask the model to mask the key in its output",
+          "Rename it to token"
+        ],
+        "answer": 0,
+        "explanation": "The model should supply only business arguments. A credential in the schema or prompt appears in provider requests, transcripts and potential injected output; the executor should attach it outside the context."
+      },
+      {
+        "id": "a-redaction-limits",
+        "module": "secrets-and-leakage",
+        "skill": "ai.agent-authentication",
+        "prompt": "A team ships a log redactor that removes exact secret values and JWT-shaped strings and declares the leak problem solved. In a test, a prompt-injected agent base64-encodes a token and sends it inside a URL it asks a fetch tool to open. What is the lesson?",
+        "choices": [
+          "The redactor is sufficient because base64 is rare",
+          "Only exact matching is needed",
+          "Redaction misses encoded or transformed values, so the design must keep secrets out of reach and restrict outbound destinations",
+          "Tokens in URLs are always safe"
+        ],
+        "answer": 2,
+        "explanation": "Redaction recognises known shapes only. Encoding defeats it, and outbound fetches can carry data away, so structural controls and egress restrictions are needed beside it."
+      },
+      {
+        "id": "a-spoofed-user",
+        "module": "mcp-resource-servers",
+        "skill": "ai.agent-authorization-and-permissions",
+        "prompt": "A tool schema for tickets_get includes a user_id argument that the handler uses to decide whose tickets to return. An injected instruction makes the model pass another user's id. Which change fixes the root cause?",
+        "choices": [
+          "Tell the model to check the id",
+          "Log the argument",
+          "Hash the user_id",
+          "Remove user_id from the schema and take identity from the validated token's subject in a Principal"
+        ],
+        "answer": 3,
+        "explanation": "Arguments are controlled by the model and therefore by anyone who can influence it. Identity must come only from the validated token, and ownership checks then use that subject."
+      },
+      {
+        "id": "a-401-vs-403",
+        "module": "mcp-resource-servers",
+        "skill": "ai.agent-authentication",
+        "prompt": "Which pairing of situation and response is correct for a tool server?",
+        "choices": [
+          "Missing token: 403; valid token with too little scope: 401",
+          "Missing or invalid token: 401 with a WWW-Authenticate challenge; valid token lacking scope: 403 with insufficient_scope",
+          "Missing token: 200 with empty data; wrong scope: 500",
+          "Both situations: 404 to hide the server"
+        ],
+        "answer": 1,
+        "explanation": "401 means the caller is not authenticated and the challenge tells the client how to authenticate. 403 means the caller is known but not permitted, and naming the scope enables a step-up."
+      },
+      {
+        "id": "a-passthrough-scenario",
+        "module": "mcp-resource-servers",
+        "skill": "ai.agent-authentication",
+        "prompt": "A tool server copies the incoming bearer token onto calls to an internal billing API. Billing does not check audience. A token issued for an unrelated wiki service is replayed against the tool server's billing path and succeeds. Which change closes this gap?",
+        "choices": [
+          "Make tokens longer",
+          "Add a retry to the billing client",
+          "Have billing validate audience and have the tool server obtain a separate token for billing by exchange",
+          "Log the Authorization header on both sides"
+        ],
+        "answer": 2,
+        "explanation": "Passthrough plus a missing audience check lets tokens work where they were never meant to. Both fixes are needed: the upstream validates audience, and the intermediary uses its own exchanged credential."
+      },
+      {
+        "id": "a-revocation-delay",
+        "module": "lifecycle-and-audit",
+        "skill": "ai.agent-authentication",
+        "prompt": "Access tokens are self-contained JWTs with a 10 minute lifetime. Resource servers cache the issuer's signing keys for 2 minutes and do not introspect. An administrator revokes a compromised user grant at 10:00. What is the longest time an already-issued token could still be accepted?",
+        "choices": [
+          "About 10 minutes in the worst case, since an issued token is accepted until it expires and key caching does not extend it beyond expiry",
+          "Exactly zero, since revocation is immediate everywhere",
+          "About 12 hours",
+          "One day"
+        ],
+        "answer": 0,
+        "explanation": "Local validation does not see revocation, so a token issued just before 10:00 can be accepted until its own expiry, up to ten minutes later. Key caching affects key rotation, not token expiry; introspection would shorten the window for sensitive calls."
+      },
+      {
+        "id": "a-first-hour",
+        "module": "lifecycle-and-audit",
+        "skill": "ai.agent-authentication",
+        "prompt": "At 14:00 an engineer finds an agent's access token in a public repository. Which sequence is best?",
+        "choices": [
+          "Delete the repository history, then wait to see if anyone uses the token",
+          "Post the token in the team chat to ask who owns it",
+          "Wait for the token to expire before doing anything",
+          "Revoke the token and grant, confirm refusal, query logs by jti and client for the exposure window, rotate reachable secrets, then close the leaking channel"
+        ],
+        "answer": 3,
+        "explanation": "Containment comes first because it stops misuse; the audit data then scopes the damage and informs rotation and prevention. Posting or waiting only prolongs exposure."
+      },
+      {
+        "id": "a-audit-fields",
+        "module": "lifecycle-and-audit",
+        "skill": "ai.agent-authentication",
+        "prompt": "Which audit design lets an investigator reconstruct a delegated agent action without creating a new credential store?",
+        "choices": [
+          "Log full request headers including Authorization",
+          "Log sub, client_id, actor chain, session, tool, decision, approval and a token jti or fingerprint",
+          "Log only a timestamp",
+          "Log the model's whole prompt in plain text including secrets"
+        ],
+        "answer": 1,
+        "explanation": "Recording the parties, session, tool, decision and a token identifier supports reconstruction, while omitting the token itself ensures the log cannot be used to impersonate anyone."
+      }
+    ]
+  },
+  "project": {
+    "title": "Authenticate a synthetic agent platform end to end",
+    "brief": "Build a small, fully synthetic agent platform and show that its authentication holds up. It has a harness that runs an agent loop (a scripted policy standing in for the model is fine), an MCP-style or plain HTTP tool server with three tools that call one upstream ledger service, and a mock authorization server you write or run locally using generated keys. Implement and test: (1) user-delegated tokens with PKCE or a faithful simulation, incremental scope step-up and single-flight refresh; (2) full JWT validation on the tool server including algorithm pinning, issuer, audience, expiry and a scope table, with 401 and 403 challenges and resource metadata; (3) token exchange to the ledger with act claims and no token passthrough; (4) a nightly job that authenticates with client credentials or a signed assertion; (5) a credential boundary in which the model-facing schemas, prompts, results and logs contain no secrets, with a redactor and a canary; (6) revocation, a documented secret rotation with overlap, and an audit record with jti fingerprints. Constraints: all keys, tokens and data are generated and synthetic, no real provider accounts, and you must state which specification versions and library documentation you checked.",
+    "deliverables": [
+      "A design and threat-model document: principals diagram as text, identity pattern per hop, token lifetimes, and the confused-deputy and leakage risks you found with the controls chosen",
+      "The implementation of the harness, tool server, mock authorization server and nightly job, with a README explaining how to run it",
+      "A test suite with negative tests: forged and alg-none tokens, wrong audience, expired token, insufficient scope, spoofed user_id, refresh race, replayed refresh token and passthrough attempt",
+      "A leakage test report showing the canary and token searches across logs, transcripts and results before and after your fixes",
+      "A runbook covering rotation with overlap, revocation with the computed worst-case delay, and the first hour of a leaked-credential incident"
+    ],
+    "rubric": [
+      {
+        "criterion": "Token validation and server challenges",
+        "weight": 0.25,
+        "excellent": "Algorithms are pinned, keys come only from the configured issuer, and issuer, audience, expiry and scope are checked on every request; 401 and 403 responses carry correct challenges and metadata; negative tests cover forged, alg-none, wrong-audience, expired and under-scoped tokens and all fail closed.",
+        "adequate": "Signature, issuer, audience and expiry are validated and tests cover most bad tokens, but a detail is missing such as per-request checking, the scope table or the exact challenge headers.",
+        "insufficient": "Tokens are decoded without verification, audience is not checked, algorithms are taken from the token, or identity is read from tool arguments."
+      },
+      {
+        "criterion": "Delegation, exchange and refresh",
+        "weight": 0.25,
+        "excellent": "The user flow uses state and PKCE, step-up is triggered by insufficient_scope, refresh is single-flight and tested under concurrency, and the ledger receives an exchanged token with narrower audience and scope and an act claim; policy refuses wider or unlisted exchanges.",
+        "adequate": "Delegation and exchange work for the main path, but refresh race handling or exchange policy is partial or untested.",
+        "insufficient": "The incoming token is forwarded upstream, refresh races log the user out, or scopes are requested all at once with no justification."
+      },
+      {
+        "criterion": "Credential boundary and leakage control",
+        "weight": 0.2,
+        "excellent": "No secret appears in schemas, prompts, tool results, logs or transcripts, shown by searches with a canary and real test tokens; the report names each channel found, the structural fix and the limits of the redactor honestly.",
+        "adequate": "Secrets are absent from schemas and prompts and a redactor exists, but the leakage search is shallow or limits of redaction are not discussed.",
+        "insufficient": "A credential is passed through model-visible text or arguments, or redaction is presented as the only control."
+      },
+      {
+        "criterion": "Headless identity, lifecycle and audit",
+        "weight": 0.2,
+        "excellent": "The nightly job avoids a long-lived shared secret, the rotation runbook has overlapping validity with log checks, the revocation delay is computed from lifetime and caches, and audit records name user, client, actor chain, tool, decision and jti without storing tokens.",
+        "adequate": "A separate client and a rotation plan exist and audit records are present, but the overlap, delay calculation or actor chain is missing.",
+        "insufficient": "Agents share one static secret, rotation requires downtime without comment, or audit logs contain tokens or omit the acting parties."
+      },
+      {
+        "criterion": "Documentation and honesty about limits",
+        "weight": 0.1,
+        "excellent": "Threat model and runbook are precise, cite the specification versions and documentation checked, mark everything as synthetic, and state residual risks such as misuse of legitimate tools and the revocation window.",
+        "adequate": "Documents are clear and mostly complete, with some residual risks or sources missing.",
+        "insufficient": "Documents are vague, claim the system is fully secure, or omit sources and the synthetic-data statement."
+      }
+    ],
+    "skills": [
+      "ai.agent-authentication"
+    ],
+    "estimatedHours": 10
+  },
+  "simulation": {
+    "title": "Incident: a token appeared in an agent transcript",
+    "scenario": "You are the on-call engineer for a company's support agent. At 11:05 an analyst reviewing stored transcripts finds a full access token pasted into a tool result: a failing upstream call returned the request URL with an access_token query parameter, the harness stored it, and the transcript is readable by around forty staff and an evaluation pipeline. Access tokens are JWTs with a 15 minute lifetime, refresh tokens rotate, and the upstream API logs only the user id. The token belongs to a customer-facing user session, and the first appearance in the transcript was 10:40. Your manager asks for containment within the hour and a written summary by the end of the day. All names and data in this scenario are synthetic.",
+    "tasks": [
+      "Contain: state exactly which objects you revoke (token, grant, refresh token, client) in which order, how you confirm each is refused, and how you handle the transcript store and evaluation pipeline while the investigation continues.",
+      "Scope: describe which log fields you need to find what the token did between 10:40 and revocation, name what the upstream's user-id-only logging prevents you from seeing, and compute the worst-case time the token could still be accepted after revocation.",
+      "Close the channel: propose structural fixes for the query-string token, the harness's habit of storing raw results, and the missing actor logging, plus a canary or test that would have caught this.",
+      "Communicate: write a short, factual note for the manager and the data protection contact that states what is known, what is not known and the next steps, without including the token."
+    ],
+    "rubric": [
+      {
+        "criterion": "Containment and scoping",
+        "weight": 0.35,
+        "excellent": "Revokes the narrowest effective objects first, verifies refusal, secures the transcript store, queries by jti and client over the correct window, and computes the worst-case acceptance time from the 15 minute lifetime and caches.",
+        "adequate": "Revokes and queries sensibly but omits verification, the transcript exposure or the worst-case calculation.",
+        "insufficient": "Investigates before revoking, waits for expiry, or pastes the token into chat or the ticket."
+      },
+      {
+        "criterion": "Root cause and structural fixes",
+        "weight": 0.35,
+        "excellent": "Identifies the query-string token, stored raw results and weak upstream attribution as separate channels, proposes header-based tokens, result sanitising, actor logging and a canary test, and notes redaction as a backstop only.",
+        "adequate": "Finds the main cause and proposes a fix and some prevention, but treats redaction as the main control or misses attribution.",
+        "insufficient": "Blames the model or users, or proposes only a reminder or a prompt instruction."
+      },
+      {
+        "criterion": "Communication and honesty",
+        "weight": 0.3,
+        "excellent": "The note is factual, separates known from unknown, lists next steps with owners, involves the responsible contacts early and excludes secrets.",
+        "adequate": "The note is clear but mixes speculation with facts or leaves out owners.",
+        "insufficient": "The note minimises the incident, speculates about impact without evidence, or includes the credential."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "RFC 9700: Best Current Practice for OAuth 2.0 Security",
+      "url": "https://www.rfc-editor.org/rfc/rfc9700",
+      "note": "The current security guidance for OAuth deployments, including refresh token handling, redirect URI matching and sender-constrained tokens; use it to check any flow you design."
+    },
+    {
+      "title": "RFC 8693: OAuth 2.0 Token Exchange",
+      "url": "https://www.rfc-editor.org/rfc/rfc8693",
+      "note": "Defines the exchange grant, the subject and actor tokens and the act claim used in the delegation lessons."
+    },
+    {
+      "title": "RFC 8628: OAuth 2.0 Device Authorization Grant",
+      "url": "https://www.rfc-editor.org/rfc/rfc8628",
+      "note": "The protocol behind terminal-agent sign-in, including polling errors and its security considerations."
+    },
+    {
+      "title": "RFC 9728: OAuth 2.0 Protected Resource Metadata",
+      "url": "https://www.rfc-editor.org/rfc/rfc9728",
+      "note": "Specifies how a resource server advertises its authorization servers, which MCP remote servers rely on."
+    },
+    {
+      "title": "RFC 9068: JSON Web Token Profile for OAuth 2.0 Access Tokens",
+      "url": "https://www.rfc-editor.org/rfc/rfc9068",
+      "note": "Describes the claims and validation rules for JWT access tokens; compare it with what your own authorization server issues."
+    },
+    {
+      "title": "Model Context Protocol specification",
+      "url": "https://modelcontextprotocol.io/specification",
+      "note": "The authoritative source for MCP authorization and security guidance; read the section for the protocol version you target, since details change between revisions."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "agent-permissions-and-authorization"
+  ],
+  "accessibilityNotes": "All content is text, with code and HTTP examples in fenced text blocks that screen readers and zoom handle well, and tables have header rows and are summarised in the surrounding prose. No information depends on colour or images. Exercises and the project need only a text editor and a terminal and can be completed by keyboard alone, with no timed activities. Tokens and keys in examples are clearly synthetic.",
+  "reviewVolatility": "high",
+  "lastReviewed": "2026-10-25"
+}

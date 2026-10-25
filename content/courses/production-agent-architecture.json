@@ -1,0 +1,1475 @@
+{
+  "slug": "production-agent-architecture",
+  "version": "1.0.0",
+  "title": "Production Agent Architecture",
+  "summary": "Learn to turn an agent prototype into a system that can be operated for years. You will model each task as a durable run with a state machine and event log, replay and resume work without repeating model calls, run it on leased workers with fencing and fair capacity sharing, release changes through manifests, canaries and kill switches, and operate it with SLOs, cost attribution, runbooks, tenant isolation and a recovery plan. The course ends with a project in which you build and demonstrate a crash-tolerant worker and document the architecture for a reviewer.",
+  "school": "ai",
+  "cluster": "AI Agents",
+  "level": "advanced",
+  "estimatedHours": 24,
+  "audience": "AI engineers and backend developers who have built agents that call tools, have studied agent reliability, observability and memory, and now need to design the surrounding system so that agents run safely, repeatably and affordably for many users.",
+  "learnerOutcome": "You will be able to design and document a production architecture for an agent service, covering durable run state, queue and worker behaviour, capacity limits, versioned releases, service objectives, cost control, tenant isolation and recovery, and demonstrate its crash behaviour with a working prototype.",
+  "prerequisites": [
+    "reliable-ai-agents",
+    "agent-observability",
+    "agent-memory"
+  ],
+  "prerequisiteKnowledge": "Reliable-agent techniques such as validation, retries, deadlines, idempotent actions and journaling; tracing and metrics for agent runs; agent memory stores; Python or TypeScript; basic SQL including transactions and indexes; basic HTTP and queue concepts.",
+  "objectives": [
+    "Model an agent task as a durable run with a closed state set, transition rules and compare-and-set updates",
+    "Design an append-only event log and a replay mechanism that resumes runs without repeating recorded model or tool calls",
+    "Implement leased queue workers with fencing so stale workers cannot corrupt a run",
+    "Estimate concurrency and throughput from arrival rate, duration and provider limits, and design fair sharing across tenants",
+    "Define release manifests and stage changes with shadow, canary and kill-switch controls using sound sample-size reasoning",
+    "Set SLIs, SLOs, error budgets, cost attribution and runbooks for an agent service",
+    "Specify tenant isolation, credential handling, recovery objectives, reconciliation and deletion for an agent system"
+  ],
+  "skills": [
+    {
+      "skill": "ai.production-agent-architecture",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "ai.agent-reliability",
+      "upTo": "assessed"
+    },
+    {
+      "skill": "ai.agent-observability",
+      "upTo": "assessed"
+    }
+  ],
+  "roles": [
+    "ai-agent-engineer",
+    "ai-engineer-generalist"
+  ],
+  "modules": [
+    {
+      "id": "runs-and-boundaries",
+      "title": "Runs, components and interfaces",
+      "summary": "Treat each agent task as a persisted run with a state machine, separate the system into components along seams that matter, and expose the run through an interface that is honest about asynchrony.",
+      "lessons": [
+        {
+          "id": "run-as-durable-job",
+          "title": "A run is a durable job, not a request",
+          "minutes": 45,
+          "objectives": [
+            "Explain why an agent task must be persisted as a run record rather than held in a request handler",
+            "Define a closed run state set with an explicit transition table and mark terminal states",
+            "Write a compare-and-set transition that is safe when two actors race"
+          ],
+          "explanation": "An agent run fails the moment you treat it like a web request. A request is born when a connection opens and dies when it closes, but a run may need 40 seconds of model calls, ten minutes of slow tool latency, or two days waiting for a manager's approval. Gateways cut connections after a configured idle timeout, browsers close, and every deploy restarts processes. Anything held only in a process's memory is lost on each of those events.\n\nThe fix is to make the **run** the unit of work and persist it from its first moment. A run is a database record with an identity and a lifecycle:\n\n- `id`, `tenant_id` and the original `input`\n- `state`, one value from a small closed set\n- `manifest_id`, the version of prompt, model and tools it executes under (module 4)\n- `deadline_at`, after which the run is failed rather than left open\n- `version`, an integer that increases on every change\n\nThe `state` field is a **state machine**: a fixed set of states plus a table of permitted transitions. Writing the table down forces decisions that otherwise get made by accident. Is `waiting` different from `running`? Yes, because a waiting run holds no worker. Can a `failed` run become `running` again? In this design no. A retry creates a new attempt or a new run, so terminal states are absorbing and history stays honest.\n\n```ts\ntype RunState = \"queued\" | \"running\" | \"waiting\" | \"succeeded\" | \"failed\" | \"cancelled\";\n\nconst ALLOWED: Record<RunState, RunState[]> = {\n  queued:    [\"running\", \"cancelled\"],\n  running:   [\"waiting\", \"succeeded\", \"failed\", \"cancelled\", \"queued\"], // queued = lease expired, re-queue\n  waiting:   [\"queued\", \"cancelled\", \"failed\"],                         // failed = wait deadline passed\n  succeeded: [], failed: [], cancelled: [],\n};\n```\n\nEvery transition is a compare-and-set against the stored version, so two actors, such as a worker finishing and a user cancelling, cannot both win:\n\n```sql\nUPDATE runs SET state = 'cancelled', version = version + 1, updated_at = now()\nWHERE id = $1 AND version = $2 AND state IN ('queued', 'running', 'waiting');\n```\n\nIf the update touches zero rows the caller lost the race and must re-read the run and decide again. Never replace this with a read followed by a blind write.\n\nTypical failure modes are boolean flags such as `is_done` and `is_error` that permit impossible combinations, free-text status strings spelled differently in two code paths, and in-memory queues that silently drop runs on restart. A closed enum, a transition table and compare-and-set remove all three.",
+          "example": {
+            "title": "Refund agent loses its run during a deploy",
+            "body": "A synthetic support agent handles refund requests. Run run_4172 for tenant acme-shop is mid-task (state running, version 6) when a deploy replaces the worker pod. In the request-handler design the customer's chat spinner just stops and nothing records that a refund lookup was already done. In the run-record design the row still says running, the lease (lesson 7) expires, a reaper moves it running -> queued (version 7), and another worker picks it up. The customer's client, polling GET /runs/run_4172, sees the state go running -> queued -> running and never an error."
+          },
+          "misconception": {
+            "belief": "If the model call finishes in a few seconds, a plain request-response endpoint is fine and a run record is overengineering.",
+            "correction": "Typical latencies are not the problem; the tail is. One slow tool, one provider retry, one deploy or one human approval turns a three-second task into one that outlives its connection. Design for the worst realistic duration, and a persisted run is cheap insurance because the record is a few small writes."
+          },
+          "exercise": {
+            "prompt": "Take an agent you know (or invent a vendor-invoice dispute agent). Write its run state set, a transition table showing which states may follow which, and name the actor allowed to trigger each transition (API, worker, reaper, user, timer). Then write the single SQL statement that moves a run from queued to running only if nobody else has taken it.",
+            "guidance": "Start from the events: submitted, claimed, needs approval, approved, completed, errored, cancelled, lease expired. Map each event to a transition, then check that every non-terminal state has at least one way out. Use a version column in your WHERE clause.",
+            "selfCheck": "Your table has no state with an outgoing edge from a terminal state, every transition names its actor, and your SQL includes both the expected state and the expected version in the WHERE clause. You can state what the caller must do when zero rows are updated."
+          },
+          "checkpoint": [
+            {
+              "question": "Why should a run in the waiting state not hold a worker process?",
+              "choices": [
+                "A run can wait for days, so holding a worker would waste capacity and the wait must survive restarts",
+                "Workers cannot execute more than one run at a time under any design",
+                "The waiting state exists only to make dashboards look tidy",
+                "Model providers charge for idle worker connections"
+              ],
+              "answer": 0,
+              "explanation": "Waits for approvals, timers or webhooks are unbounded and must be stored as data. Parking the run frees capacity and lets the wait outlive deploys."
+            },
+            {
+              "question": "Two actors read run version 6. A worker marks it succeeded while a user cancels it. What makes only one succeed?",
+              "choices": [
+                "Whichever request arrived first holds a lock until the user closes the page",
+                "The database orders them by timestamp and merges the changes",
+                "Both issue an UPDATE guarded by version = 6, so the second finds zero matching rows",
+                "The cancel always wins because cancellation has higher priority by definition"
+              ],
+              "answer": 2,
+              "explanation": "Compare-and-set on the version means exactly one UPDATE matches. The loser must re-read, see the new state, and decide again."
+            },
+            {
+              "question": "What is the main purpose of marking succeeded, failed and cancelled as terminal states?",
+              "choices": [
+                "They stop the database from deleting old rows",
+                "They make history trustworthy because a finished run is never reopened; retries become new attempts",
+                "They guarantee the agent output was correct",
+                "They reduce the number of tokens spent per run"
+              ],
+              "answer": 1,
+              "explanation": "Absorbing terminal states keep the audit trail honest and keep concurrency rules simple. They say nothing about output quality."
+            }
+          ],
+          "recap": "A run is a persisted record with a closed state set, an explicit transition table and compare-and-set updates. That record, not a process or a connection, is what survives deploys, crashes and long waits.",
+          "workedExample": {
+            "title": "Modelling states for an invoice-dispute agent",
+            "steps": [
+              "List the real events: dispute submitted, worker claims it, agent asks a finance analyst to approve a credit, analyst approves or rejects, credit issued, customer cancels, deadline passes.",
+              "Choose states that differ in who holds responsibility: queued (nobody), running (a worker), waiting (a human or timer), plus terminals succeeded, failed, cancelled.",
+              "Write the transition table and, for each edge, the allowed actor. Only the reaper may move running -> queued, and only the timer may move waiting -> failed.",
+              "Mark terminal states with no outgoing edges and confirm every non-terminal state has an exit, otherwise you have designed a run that can get stuck forever.",
+              "Implement each edge as UPDATE ... WHERE id = $1 AND version = $2 AND state = <expected>, and define the caller's behaviour on zero rows: re-read, then retry or abandon."
+            ]
+          }
+        },
+        {
+          "id": "components-and-seams",
+          "title": "Components and the seams between them",
+          "minutes": 45,
+          "objectives": [
+            "Name the core components of a production agent system and state what each one owns",
+            "Justify a seam by a difference in failure mode, scaling, trust or rate of change",
+            "Keep orchestration workers stateless between steps by moving all state to the store"
+          ],
+          "explanation": "Draw the system as boxes and you will usually find six. The **API** accepts work and answers status questions. **Orchestrator workers** run the agent loop: build a prompt, call the model, decide what happens next. A **model gateway** is the one place that talks to model providers. **Tool executors** perform side effects. The **state store** holds run records and the event log. A **scheduler** wakes timers and requeues expired leases. In a first version these can all be modules in one deployable. What matters is that the seams between them are explicit interfaces, because seams are where you will later split, scale or secure things.\n\nA seam earns its place when the two sides differ in one of four ways:\n\n1. **Failure mode.** Provider calls fail with rate limits and overload; your database fails differently. Separating them lets each have its own timeout and retry policy.\n2. **Scaling.** Workers scale with concurrent runs, while the gateway scales with provider throughput limits.\n3. **Trust.** Tool executors hold credentials and touch customer systems. The model only proposes calls; it should never hold secrets.\n4. **Rate of change.** Prompts and policies change weekly, executors change rarely.\n\nThe gateway is the highest-value seam. Centralising model access gives you one place for credentials, provider-specific retry rules, per-tenant rate limiting, token accounting, model routing and redaction. Without it, every worker re-implements these slightly differently.\n\n```ts\ninterface ModelGateway {\n  complete(req: {\n    runId: string; stepKey: string; manifestId: string;\n    messages: Message[]; tools: ToolSpec[];\n    maxOutputTokens: number; deadlineMs: number;\n  }): Promise<{ message: Message; usage: Usage; finish: \"stop\" | \"tool_calls\" | \"length\" }>;\n}\n```\n\nThe rule that makes workers cheap to operate is that they are **stateless between steps**. After every step, everything needed to continue has been written to the store, so any worker can pick the run up. The common violation is keeping the conversation in a process-local object, or using sticky routing so a user always hits the same instance. It works in testing and fails the first time an instance is replaced.\n\nThe trade-off is cost. Each network seam adds latency and a new way to fail. A modular monolith with clean interfaces and one database is a defensible start; split a seam when you can name the failure, load or trust reason, not because a diagram looks more serious with more boxes.",
+          "example": {
+            "title": "Where a refund tool lives",
+            "body": "Synthetic scenario: an agent for a retailer can call issue_refund(order_id, amount). Version one has the worker call the payments API directly using an API key in its environment. During a prompt-injection test a crafted product review makes the model propose a refund for a different order. Because the key sits in the same process as the model loop, the only defence is the prompt. Version two moves issue_refund into a tool executor that receives (run_id, tool_call_id, args), looks up the run's tenant and order ownership in the store, enforces a per-run refund cap, and only then uses a credential the worker never sees. The seam is justified by trust, not by fashion."
+          },
+          "misconception": {
+            "belief": "More services means a more production-ready architecture, so each component should be its own deployed service from day one.",
+            "correction": "Production readiness comes from explicit contracts, durable state and operable failure handling, not from service count. Every network hop adds latency, partial failure and deployment coupling. Split along a seam when failure mode, scaling, trust or change rate differ and you can say which."
+          },
+          "exercise": {
+            "prompt": "Sketch the components for a document-review agent that reads uploaded contracts, may email a lawyer for sign-off, and stores findings. List each component, what it owns, and what it must never own. Then pick two seams and justify each by naming which of the four differences (failure mode, scaling, trust, rate of change) applies.",
+            "guidance": "Write the text diagram as arrows between boxes. For each box give one sentence of ownership and one 'never' (for example: the worker never holds the email credential). Check that no box needs memory of a previous step that is not in the store.",
+            "selfCheck": "Every box has an ownership sentence and a never rule; each chosen seam cites a specific difference rather than 'cleaner'; and you can point to where the conversation state lives so that killing any worker mid-run loses nothing."
+          },
+          "checkpoint": [
+            {
+              "question": "Which reason best justifies putting a tool executor behind its own interface?",
+              "choices": [
+                "It makes prompts shorter by hiding tool names from the model",
+                "It holds customer credentials and enforces checks the model cannot be trusted to enforce",
+                "It lets the model call tools faster than a direct function call",
+                "It removes the need for a state store"
+              ],
+              "answer": 1,
+              "explanation": "A trust boundary is a strong reason for a seam. The model proposes; the executor authorises and acts with credentials the loop never sees."
+            },
+            {
+              "question": "A team keeps each user's conversation in a worker's memory and routes users to the same worker. What is the architectural problem?",
+              "choices": [
+                "Sticky routing is slower than round-robin in every possible case",
+                "Memory cannot hold more than a few messages",
+                "Replacing or crashing that worker loses the run, so workers are no longer interchangeable",
+                "It prevents the model from using tools"
+              ],
+              "answer": 2,
+              "explanation": "Stateless-between-steps workers let any instance resume any run. Process-local state ties a run's survival to one process."
+            },
+            {
+              "question": "What is the strongest argument for a central model gateway?",
+              "choices": [
+                "Credentials, rate limits, retries, token accounting and routing are implemented once instead of per worker",
+                "It guarantees the model's answers are correct",
+                "It removes provider outages",
+                "It lets workers skip writing events to the store"
+              ],
+              "answer": 0,
+              "explanation": "A gateway centralises cross-cutting concerns. It does nothing for answer quality or provider availability, and it does not replace durable state."
+            }
+          ],
+          "recap": "Name the components, give each an owner and a never-rule, and add a seam only where failure mode, scaling, trust or rate of change really differ. Keep workers stateless between steps so any of them can continue any run."
+        },
+        {
+          "id": "interfaces-for-long-work",
+          "title": "Interfaces for work that outlives the connection",
+          "minutes": 45,
+          "objectives": [
+            "Design an asynchronous run API with creation, status, event streaming, webhook and cancellation behaviour",
+            "Make run creation safe to retry with a client-supplied idempotency key",
+            "Return machine-readable errors and honest cancellation semantics"
+          ],
+          "explanation": "Once runs are durable jobs, the public interface must say so. HTTP has a status for this: **202 Accepted** means the request was accepted for processing and has not completed (RFC 9110 defines it). The response should point to a status resource, so the client can ask later.\n\n```http\nPOST /v1/runs HTTP/1.1\nIdempotency-Key: 7c1f0e52-3b8a-4f8e-9d0a-1d2b3c4d5e6f\nContent-Type: application/json\n\n{\"agent\": \"claims-triage\", \"input\": {\"claim_id\": \"CLM-1042\"}}\n\nHTTP/1.1 202 Accepted\nLocation: /v1/runs/run_4172\nRetry-After: 2\n\n{\"id\": \"run_4172\", \"state\": \"queued\"}\n```\n\nThe **idempotency key** matters because networks lose responses. If the client times out after sending that POST, it cannot know whether a run exists. Resending without a key creates a second run, and for an agent that sends emails or issues refunds a duplicate run is a duplicate side effect. The server stores `(tenant, key) -> run_id` with a unique constraint and returns the original run on a repeat. Reuse of a key with a different body should be rejected, not silently accepted. The header is a widely used convention; an IETF draft exists for it, so check its current status before depending on exact semantics.\n\nClients then have three ways to learn progress, each with a trade-off:\n\n- **Polling** `GET /v1/runs/{id}` is simplest and works everywhere, at the cost of latency and wasted requests. Use backoff, and document any `Retry-After` hint you send on status responses, since RFC 9110 defines that header for 503 and redirects and its use on 202 is a convention.\n- **Server-sent events** stream run events over one HTTP response. Give each event an id equal to its sequence number so a reconnecting client sends `Last-Event-ID` and resumes without gaps.\n- **Webhooks** push terminal events to a client URL. Sign the payload, retry with backoff, and let receivers deduplicate by event id, since delivery is at-least-once.\n\n**Cancellation** is a request, not an instant. `POST /v1/runs/{id}/cancel` sets a cancel flag and returns the current state; the worker notices between steps and aborts in-flight calls where it can. Tool calls already completed are not undone, and the response must say so, otherwise users assume cancel means rollback.\n\nFor errors, return a structured body such as RFC 9457 problem details with a stable `type` URI, so clients can branch on machine-readable fields rather than parsing message text.",
+          "example": {
+            "title": "A retried POST that must not double-book",
+            "body": "Synthetic scenario: a travel assistant creates a run to rebook a flight. The mobile client sends POST /v1/runs with Idempotency-Key k-91 and loses signal before the 202 arrives. On reconnect it sends the identical request again. The server's unique index on (tenant_id, idempotency_key) finds the existing row and returns 202 with Location /v1/runs/run_77, the same run. A buggy variant that generated keys per attempt would have created run_78 and rebooked the flight twice. A second client bug sends k-91 with a different destination; the server returns 422 with problem type https://api.example.test/problems/idempotency-key-reuse."
+          },
+          "misconception": {
+            "belief": "If the client closes the connection or hits cancel, the agent stops immediately and nothing it did remains.",
+            "correction": "Closing a connection does not stop a durable run, which is the point of durability, and cancel only sets a flag that workers check at safe points. Side effects that already happened stay happened. If cancel must undo work, you need explicit compensation steps, and the API should report what was and was not reversed."
+          },
+          "exercise": {
+            "prompt": "Write the API contract for a run-based agent: the create request and 202 response, the status payload with states, an SSE event format with ids, a webhook payload with a signature header and event id, and the cancel endpoint. Include one problem-details error for a reused idempotency key. Then write what the server must store to enforce the key.",
+            "guidance": "Use real HTTP text in a fenced block. Keep states identical to your run state machine from lesson 1. For SSE, write two example events with `id:` lines. For the key, specify the unique constraint and what happens when the body differs.",
+            "selfCheck": "The 202 response carries a Location header; SSE ids are monotonic sequence numbers; the webhook can be deduplicated by id; cancel documents that finished tool calls are not rolled back; and the idempotency key store has a unique constraint and a defined response for a mismatched body."
+          },
+          "checkpoint": [
+            {
+              "question": "What does an HTTP 202 Accepted response tell the client?",
+              "choices": [
+                "The work finished successfully and the body contains the final result",
+                "The request was invalid but the server will fix it",
+                "The client must resend the request after two seconds",
+                "The request was accepted for processing, which is not complete, so it should check a status resource later"
+              ],
+              "answer": 3,
+              "explanation": "202 signals asynchronous processing. A Location header pointing to a status resource gives the client a place to look."
+            },
+            {
+              "question": "Why store an idempotency key with a unique constraint on (tenant, key)?",
+              "choices": [
+                "It encrypts the request body at rest",
+                "A retried create request returns the existing run instead of starting a duplicate with duplicate side effects",
+                "It lets the server cache model responses across tenants",
+                "It guarantees the run will succeed on the first attempt"
+              ],
+              "answer": 1,
+              "explanation": "Responses get lost, so clients retry creation. The unique key lets the server recognise the retry and return the original run."
+            },
+            {
+              "question": "A webhook receiver sometimes gets the same terminal event twice. What is the right design response?",
+              "choices": [
+                "Include a stable event id so receivers can deduplicate, since delivery is at-least-once",
+                "Remove retries so duplicates are impossible",
+                "Ask receivers to ignore every event after the first one they ever received",
+                "Send each webhook only once and assume the network is reliable"
+              ],
+              "answer": 0,
+              "explanation": "Retried delivery is necessary for reliability and produces duplicates. Stable ids make receivers idempotent."
+            }
+          ],
+          "recap": "Expose runs as 202 plus a status resource, make creation idempotent with a key, offer polling, event streaming and signed webhooks, and describe cancellation honestly as a flag with no rollback."
+        }
+      ]
+    },
+    {
+      "id": "durable-state-and-execution",
+      "title": "Durable state and execution",
+      "summary": "Design the event log that is the system of record, replay runs without repeating model calls, and evolve schemas and behaviour safely while runs are in flight.",
+      "lessons": [
+        {
+          "id": "event-log-design",
+          "title": "What to write down at every step",
+          "minutes": 50,
+          "objectives": [
+            "Design an append-only run event table with per-run sequence numbers",
+            "Rebuild run state by folding events and decide when a snapshot is worth taking",
+            "Keep large and sensitive payloads out of hot rows using references and redaction at write time"
+          ],
+          "explanation": "Reliable-agent work introduced the idea of a journal. This lesson is about designing one that you can operate for years: its schema, its size and its privacy cost.\n\nThe core structure is an **append-only event log** per run. Events are facts about what happened, never edits of earlier facts:\n\n```sql\nCREATE TABLE run_events (\n  run_id      text        NOT NULL,\n  seq         integer     NOT NULL,          -- 1,2,3... per run\n  type        text        NOT NULL,          -- 'model.requested', 'tool.completed', ...\n  schema_ver  smallint    NOT NULL DEFAULT 1,\n  at          timestamptz NOT NULL DEFAULT now(),\n  payload     jsonb       NOT NULL,\n  payload_ref text,                          -- object-store key for big content\n  PRIMARY KEY (run_id, seq)\n);\n```\n\nThe composite primary key does two jobs. It gives a total order within a run, and it acts as optimistic concurrency: if two workers both try to append seq 14, one insert fails, and the loser knows it lost the run.\n\nWhich events? At minimum: `run.created`, `model.requested`, `model.responded` (with usage and finish reason), `tool.requested`, `tool.completed`, `wait.started`, `signal.received`, `run.completed`. The ordering rule that makes recovery possible is **write intent before acting**. Append `tool.requested` with a deterministic `tool_call_id` before the side effect and `tool.completed` after. On recovery, a requested event with no completed event means the effect may or may not have happened, which is exactly the case idempotency keys and reconciliation exist for.\n\nState is then a **fold** over events:\n\n```python\ndef fold(events):\n    s = {\"messages\": [], \"pending_tools\": {}, \"state\": \"running\"}\n    for e in events:\n        if e.type == \"model.responded\":\n            s[\"messages\"].append(e.payload[\"message\"])\n        elif e.type == \"tool.requested\":\n            s[\"pending_tools\"][e.payload[\"tool_call_id\"]] = e.payload\n        elif e.type == \"tool.completed\":\n            s[\"pending_tools\"].pop(e.payload[\"tool_call_id\"], None)\n            s[\"messages\"].append(e.payload[\"tool_message\"])\n    return s\n```\n\nFolding a 10-event run is instant; folding 3,000 events is not. Take a **snapshot** (folded state plus last seq) every N events or when the run goes to waiting, and fold only the tail. Snapshots are a cache and can always be rebuilt.\n\nTwo costs surprise teams. First, payload size: a screenshot or a fetched document should live in object storage under a content hash, with the event storing only the key and byte count. Second, the log is a copy of user data. Redact or tokenise sensitive fields before they are written, because \"we will clean it later\" rarely survives contact with a backlog.",
+          "example": {
+            "title": "A claims-triage run's first eight events",
+            "body": "Synthetic log for run_4172 (events abbreviated): 1 run.created {claim_id: CLM-1042, manifest: claims-triage@2026-10-21.3}; 2 model.requested {step: model:0, input_tokens: 1840}; 3 model.responded {finish: tool_calls, calls: [lookup_policy]}; 4 tool.requested {tool_call_id: tc_a1, tool: lookup_policy}; 5 tool.completed {tool_call_id: tc_a1, payload_ref: blobs/sha256-9e1c..., bytes: 48211}; 6 model.requested {step: model:1}; 7 model.responded {finish: tool_calls, calls: [draft_letter]}; 8 tool.requested {tool_call_id: tc_a2, tool: draft_letter}. The worker dies after event 8. Recovery folds events 1-8, sees tc_a2 requested but not completed, and handles it with the idempotent path rather than assuming either outcome."
+          },
+          "misconception": {
+            "belief": "An event log is just verbose application logging, so it can be sampled, rotated aggressively and rebuilt from traces if needed.",
+            "correction": "Logs are for humans and are lossy by design. The event log is the system of record that recovery, replay and audit depend on, so it must be complete, ordered and transactionally written. Traces and metrics are derived views you may sample; the run log is not."
+          },
+          "exercise": {
+            "prompt": "Design the event table and event types for an agent that reads a customer email, queries a CRM, drafts a reply and waits for a human to approve it. Write the DDL, list your event types with one payload example each, write a fold function that returns the messages list and the set of tool calls with no completion, and state your snapshot rule and why.",
+            "guidance": "Use seq as part of the primary key. Decide which payloads go to object storage. Mark any field that contains personal data and say where redaction happens. Test your fold mentally on a log that ends in a tool.requested event.",
+            "selfCheck": "Your schema orders events per run and rejects duplicate seq; intent is written before side effects; your fold identifies the uncompleted tool call; large payloads are referenced by key; and your snapshot rule names a concrete trigger such as every 50 events or on entering waiting."
+          },
+          "checkpoint": [
+            {
+              "question": "What does the primary key (run_id, seq) provide beyond uniqueness?",
+              "choices": [
+                "Automatic encryption of each payload",
+                "Faster model responses through caching",
+                "A per-run ordering and optimistic concurrency, because a second append of the same seq fails",
+                "Compression of events older than a day"
+              ],
+              "answer": 2,
+              "explanation": "Two workers appending the same sequence number cannot both succeed, which detects a lost lease and gives a total order inside a run."
+            },
+            {
+              "question": "Why write tool.requested before executing the tool?",
+              "choices": [
+                "If the worker dies mid-call, recovery can see that an effect may have happened and use an idempotent path",
+                "It lets the tool run in parallel with the model",
+                "It makes the tool result smaller",
+                "It removes the need for tool timeouts"
+              ],
+              "answer": 0,
+              "explanation": "Intent-before-effect leaves evidence of an in-doubt call. Without it, recovery cannot distinguish never started from started and lost."
+            },
+            {
+              "question": "A tool returns a 5 MB document. What is the best way to log it?",
+              "choices": [
+                "Put the full document in the event payload so everything is in one place",
+                "Store it in object storage by content hash and put the key and byte count in the event",
+                "Drop it, since tool results are never needed for recovery",
+                "Truncate it to 200 characters and continue the run with the truncated version"
+              ],
+              "answer": 1,
+              "explanation": "Large payloads bloat hot rows and slow folds. A reference preserves the data for recovery while keeping the event small."
+            }
+          ],
+          "recap": "An append-only event table keyed by run and sequence number is the system of record. Write intent before effects, fold events to rebuild state, snapshot as a cache, and keep big and sensitive payloads out of the hot path."
+        },
+        {
+          "id": "replay-without-reasking",
+          "title": "Replay without re-asking the model",
+          "minutes": 50,
+          "objectives": [
+            "Explain the durable-execution pattern of deterministic orchestration around recorded activity results",
+            "Implement a step helper that returns a recorded result on replay and converges when two workers race",
+            "Identify sources of nondeterminism in orchestration code that break replay"
+          ],
+          "explanation": "When a worker resumes a run, it has two options. It can load folded state and continue from the next step, or it can **replay**: run the orchestration code again from the top, but whenever the code reaches a step that was already recorded, return the recorded result instead of doing the work. Replay is the idea behind durable-execution engines, and understanding it lets you either use one or build a small version of it with intent.\n\nThe pattern splits code into two kinds. **Orchestration code** decides what to do next: loops, branches, step counts. It must be deterministic given the recorded results. **Activities** are the nondeterministic or side-effecting calls: model requests, tool calls, reading the clock, generating ids. An agent loop fits this naturally, because the model's choice of next action is an activity result. Once recorded, replay will make the same choice without asking again.\n\n```python\ndef durable_step(run_id, key, fn):\n    rec = store.get_result(run_id, key)\n    if rec is not None:\n        return rec.value                       # replay: no model call, no side effect\n    value = fn()                               # first execution\n    store.put_result_if_absent(run_id, key, value)   # UNIQUE (run_id, key)\n    return store.get_result(run_id, key).value       # converge on the winner\n\ndef run_agent(run_id, manifest):\n    messages = load_input(run_id)\n    for turn in range(manifest.max_turns):\n        reply = durable_step(run_id, f\"model:{turn}\", lambda: gateway.complete(messages))\n        messages.append(reply.message)\n        if not reply.tool_calls:\n            return reply.text\n        for call in reply.tool_calls:\n            res = durable_step(run_id, f\"tool:{turn}:{call.id}\",\n                               lambda: execute(call, idempotency_key=f\"{run_id}:{call.id}\"))\n            messages.append(tool_message(call.id, res))\n```\n\nNotice the last two lines of `durable_step`. If two workers race (a zombie after a lease expiry, say), both may run `fn`, but only one insert wins and both continue with the same value. That is why side-effecting tools still need idempotency keys: a crash between `fn()` and the insert re-executes the call, so the guarantee is at-least-once execution with exactly-once recording.\n\nReplay breaks when orchestration is not deterministic. Calling `datetime.now()`, `random`, iterating a set in unspecified order, reading a feature flag, or changing the loop's code between deploys can make the replayed path diverge from the recorded one. The fixes are to wrap such reads as recorded steps and to version orchestration code with the run's manifest.\n\nBuild or adopt? Hand-rolled is fine for one agent with a few step kinds; a mature engine pays off when you need timers, signals, versioning and visibility across many workflows. Confirm current features in each engine's documentation.",
+          "example": {
+            "title": "Resuming after a crash between two tool calls",
+            "body": "Synthetic run run_4172 has recorded model:0, tool:0:tc_a1 and model:1, and crashed while executing tool:1:tc_a2 (draft_letter, an idempotent internal tool). A new worker starts run_agent. Replay executes the loop from turn 0: durable_step finds model:0 and returns the recorded reply without calling the provider, finds tool:0:tc_a1 and returns its recorded result, finds model:1, then reaches tool:1:tc_a2 with no record and executes it, passing idempotency key run_4172:tc_a2. The provider is never billed twice for the first two model calls, and the messages list rebuilt in memory is identical to the one the dead worker had."
+          },
+          "misconception": {
+            "belief": "To resume a run, you should call the model again with the saved conversation, since the model will produce essentially the same answer.",
+            "correction": "Models sample, and even at low temperature outputs can vary across calls and provider versions. A second answer may choose a different tool or arguments, so replaying by re-asking can branch the run away from the one whose side effects already happened. Record the first answer and reuse it."
+          },
+          "exercise": {
+            "prompt": "Implement durable_step and a small agent loop in Python against an in-memory dict store using a scripted fake gateway that returns a fixed sequence of replies. Write a test that raises an exception inside the second tool call, then resumes and asserts that the gateway was called exactly as many times as there were distinct model steps, not more.",
+            "guidance": "Use a counter inside the fake gateway to count calls. Simulate the crash with a one-shot exception flag. Make put_result_if_absent return silently when the key exists. After the resume, assert that the final messages equal those of an uninterrupted run.",
+            "selfCheck": "The resumed run makes zero extra model calls for recorded steps; the final output equals an uninterrupted run; your helper reads back the stored value after the insert; and you can point to two lines in your loop that would break replay if they read the clock or a random value directly."
+          },
+          "checkpoint": [
+            {
+              "question": "In a replay-based design, which call should be recorded as an activity rather than executed inline?",
+              "choices": [
+                "The for loop that counts turns",
+                "The model request, because its output can differ between calls",
+                "An addition of two integers already in memory",
+                "The comparison of the turn counter to max_turns"
+              ],
+              "answer": 1,
+              "explanation": "Model calls are nondeterministic and costly, so they are recorded. Pure computation over recorded values is safe to rerun."
+            },
+            {
+              "question": "Why does durable_step re-read the stored value after put_result_if_absent?",
+              "choices": [
+                "To validate the result against the JSON schema",
+                "To refresh the lease on the run",
+                "To compress the value before returning it",
+                "If another worker won the race, both continue with the same recorded result"
+              ],
+              "answer": 3,
+              "explanation": "With a unique key only one write wins. Returning the stored winner keeps racing workers consistent."
+            },
+            {
+              "question": "A crash happens after a tool call succeeds but before its result is recorded. What protects the real world on replay?",
+              "choices": [
+                "An idempotency key derived from run id and tool call id, so the repeat call is recognised",
+                "Nothing is needed, because replay never executes unrecorded steps",
+                "The model will remember it already called the tool",
+                "The database will roll back the external system automatically"
+              ],
+              "answer": 0,
+              "explanation": "Recording gives at-least-once execution. The tool or its executor must deduplicate with a stable key to avoid duplicate effects."
+            }
+          ],
+          "recap": "Durable execution means deterministic orchestration plus recorded activity results. Replay returns recorded model and tool outputs, converges racing workers on one result, and relies on idempotency keys for effects that may have run twice.",
+          "workedExample": {
+            "title": "Tracing a resume through the loop",
+            "steps": [
+              "Start from the stored results for run_4172: model:0, tool:0:tc_a1, model:1. No record exists for tool:1:tc_a2.",
+              "Run the loop from turn 0 and note that the first durable_step call finds a record and returns it, so the gateway is not contacted.",
+              "Follow the same lookup for tool:0:tc_a1 and model:1, rebuilding the messages list in the same order as the dead worker did.",
+              "Reach tool:1:tc_a2, find no record, execute it with idempotency key run_4172:tc_a2, insert the result with put_result_if_absent and read it back.",
+              "Count the provider calls made by the resumed worker, which should be zero for steps already recorded, and confirm the final text matches what an uninterrupted run would produce."
+            ]
+          }
+        },
+        {
+          "id": "evolving-state-in-flight",
+          "title": "Evolving state while runs are in flight",
+          "minutes": 45,
+          "objectives": [
+            "Version event payloads and write upcasters that let new code read old events",
+            "Sequence a schema change as expand then contract so old and new workers coexist",
+            "Decide whether in-flight runs finish on the old manifest or migrate"
+          ],
+          "explanation": "Short web requests meet new code on their next call. Runs do not. A run that started Monday and waits for approval until Thursday will be resumed by whatever code is deployed Thursday, reading events written by Monday's code. That is a distributed-systems problem inside a single database, and ignoring it gives you the least pleasant class of production bug: runs that worked yesterday and crash on resume today.\n\nStart by stamping every event with `schema_ver`, as in the previous lessons, and treat the event shape as a published contract. Three rules keep that contract safe:\n\n1. **Readers are liberal, writers are conservative.** New code must read every version still inside your retention window. Old code may encounter a newer event during a rolling deploy, so it should ignore unknown fields rather than crash.\n2. **Never reinterpret an old field.** Adding `is_error` is fine. Changing `result` from a string to an object under the same name is not; introduce a new field or a new version.\n3. **Never rename or delete an event type that old runs may still contain.**\n\nUpcasting is the pattern for handling versions: convert old payloads to the newest shape at read time, in one place.\n\n```python\ndef upcast(e):\n    if e.type == \"tool.completed\" and e.schema_ver == 1:\n        # v1: {\"result\": \"<text>\"}   ->   v2: {\"content\": \"<text>\", \"is_error\": false}\n        p = e.payload\n        e.payload = {\"content\": p[\"result\"], \"is_error\": False, \"tool_call_id\": p[\"tool_call_id\"]}\n        e.schema_ver = 2\n    return e\n```\n\nBusiness logic then only knows the latest shape. Upcasters are tested with real archived samples of each old version.\n\nFor changes that touch both a table and code, use **expand then contract**. First deploy code that can read both old and new shapes (expand). Then switch writers to the new shape. Only when no run with the old shape can exist should you delete the compatibility path (contract). Deploying the writer before every reader is ready is how a rolling deploy corrupts runs.\n\nBehavioural changes need a policy too. A prompt or tool change in the middle of a run can contradict decisions already recorded. The default is to **pin** each run to its manifest (module 4) so it finishes on the version it began with. Migrate in-flight runs only when the old version is unsafe, and then do it explicitly, as a recorded event, for example `manifest.changed`, with a test that the new manifest accepts the old history.",
+          "example": {
+            "title": "A tool result gains an error flag",
+            "body": "Synthetic change: in version 1 of the claims agent a tool.completed payload was {\"tool_call_id\": \"tc_a1\", \"result\": \"Policy P-88 covers water damage\"}. The team wants failures to be visible to the model, so version 2 uses {\"tool_call_id\", \"content\", \"is_error\"}. Deploy plan: step 1, ship workers whose reader runs upcast() and understands both versions but still writes version 1. Step 2, once all instances are on step 1, flip the writer to version 2 behind a flag. Step 3, after the longest allowed run lifetime (14 days in this system) has passed with no version 1 events being written, remove the version 1 branch. A run that began on step 0 and resumes in week two still folds correctly."
+          },
+          "misconception": {
+            "belief": "Because replay returns recorded results, changing the code or schema cannot affect old runs, so migrations can ignore in-flight work.",
+            "correction": "Replay needs old events to be readable by new code, and the orchestration code path must still reach the same step keys. A renamed event type, a changed payload shape or a reordered loop can make resume crash or diverge. Treat in-flight runs as live clients of the old contract until they finish or are migrated deliberately."
+          },
+          "exercise": {
+            "prompt": "A tool.completed event currently stores {\"tool_call_id\": ..., \"result\": ...} as version 1. Design version 2 that adds a structured error object and a duration in milliseconds, write the upcaster from v1 to v2 in Python, list three archived v1 sample payloads you would keep as test fixtures, and write the three-step expand/contract deploy plan with the condition that triggers the final removal.",
+            "guidance": "Decide your longest run lifetime first (including waits) because it sets how long v1 must stay readable. Make the upcaster pure: same input, same output. Include a fixture for a v1 event missing an optional field.",
+            "selfCheck": "Your v2 does not change the meaning of any v1 field; the upcaster is a pure function with tests on old fixtures; the plan deploys readers before writers; and the removal condition is time-based or count-based on the maximum run lifetime, not 'when it feels safe'."
+          },
+          "checkpoint": [
+            {
+              "question": "What is the safest order for a rolling deploy that introduces a new event payload shape?",
+              "choices": [
+                "Switch writers first so new data appears quickly, then fix readers",
+                "Deploy all instances at once during the quietest hour so versions never mix",
+                "Delete old runs before the deploy so only the new shape exists",
+                "Ship readers that understand both shapes first, then switch writers, then remove old support later"
+              ],
+              "answer": 3,
+              "explanation": "During a rolling deploy old and new code coexist. Readers must tolerate both shapes before any writer produces the new one."
+            },
+            {
+              "question": "Why is changing the meaning of an existing field, such as result from string to object, dangerous?",
+              "choices": [
+                "Old events still hold the old meaning, so new code misreads them and replay can crash or diverge",
+                "JSON does not allow objects in fields that used to hold strings",
+                "It makes the database slower",
+                "It forces the model to use a different tool"
+              ],
+              "answer": 0,
+              "explanation": "Persisted events live as long as runs and retention. A field's meaning must stay stable; new meaning needs a new field or schema version."
+            },
+            {
+              "question": "What is the sensible default for a long-running run when a new manifest is released?",
+              "choices": [
+                "Move it to the new manifest automatically at its next step",
+                "Let it finish on the manifest it started with, and migrate only deliberately and with a recorded event",
+                "Cancel and restart every in-flight run",
+                "Let each worker choose whichever manifest it has locally"
+              ],
+              "answer": 1,
+              "explanation": "Pinning keeps behaviour consistent with history already recorded. Migration is a decision, not a side effect of a deploy."
+            }
+          ],
+          "recap": "Runs outlive deploys, so event shapes are long-lived contracts. Version payloads, upcast on read, expand before contracting, and pin each run to its manifest unless you migrate it on purpose."
+        }
+      ]
+    },
+    {
+      "id": "queues-workers-and-capacity",
+      "title": "Queues, workers and capacity",
+      "summary": "Execute runs with leased workers that tolerate duplicate execution, size the system from the real bottleneck, share capacity fairly across tenants, and park long waits without holding resources.",
+      "lessons": [
+        {
+          "id": "leases-and-fencing",
+          "title": "Leases, heartbeats and fencing tokens",
+          "minutes": 50,
+          "objectives": [
+            "Implement a queue claim with a lease using row locking that skips locked rows",
+            "Explain why at-least-once delivery produces duplicate execution and how fencing prevents stale writes",
+            "Choose lease and heartbeat durations from observed step latency"
+          ],
+          "explanation": "Queues for agent work share one uncomfortable fact: you cannot know whether a worker that stopped answering has died or is merely slow. A model call that takes 90 seconds looks identical, from outside, to a crashed process. So queue systems use **leases**. A worker claims a run and receives the right to execute it until `lease_expires_at`. It extends the lease with periodic **heartbeats**. If heartbeats stop, a reaper puts the run back in the queue. Delivery is therefore **at-least-once**: a run may be executed by more than one worker over its life, and sometimes by two at the same moment.\n\nA database queue is enough for many systems. With PostgreSQL the claim looks like this (check your version's documentation for the locking clause):\n\n```sql\nUPDATE runs\nSET state = 'running', lease_owner = $1,\n    lease_expires_at = now() + interval '60 seconds',\n    lease_epoch = lease_epoch + 1\nWHERE id = (\n  SELECT id FROM runs\n  WHERE state = 'queued' AND run_after <= now()\n  ORDER BY priority DESC, created_at\n  LIMIT 1\n  FOR UPDATE SKIP LOCKED\n)\nRETURNING id, lease_epoch;\n```\n\n`SKIP LOCKED` lets many workers poll concurrently without blocking each other. The `lease_epoch` is the key to safety, because it is a **fencing token**: a number that only increases each time the run is claimed. Consider the failure that leases alone cannot prevent. Worker A stalls for two minutes in a garbage collection pause, its lease expires, worker B claims the run (epoch 4), and then A wakes up and tries to append an event. Without fencing, A's late write lands and the run's history forks. With fencing, every write carries the epoch it believes it holds and the store rejects stale ones:\n\n```sql\nINSERT INTO run_events (run_id, seq, type, payload)\nSELECT $1, $2, $3, $4\nWHERE EXISTS (SELECT 1 FROM runs WHERE id = $1 AND lease_epoch = $5 AND lease_owner = $6);\n```\n\nIf zero rows are inserted, the worker has lost the run and must stop immediately, without cleanup that touches shared state.\n\nDuration choices follow measurement. Set the heartbeat interval well under the lease, commonly a third, and the lease longer than a few missed heartbeats. Run the heartbeat on its own timer so it keeps going during a long model call, but tie it to the worker's real progress: a heartbeat thread that survives while the main loop is deadlocked will hold the run forever. Pair it with a per-step deadline that fails the step when the loop makes no progress.\n\nFencing protects the store, not the outside world. A zombie's tool call may already have reached an external API, which is why idempotency keys from lesson 5 remain necessary.",
+          "example": {
+            "title": "A paused worker comes back after its lease expired",
+            "body": "Synthetic timeline for run_4172. 10:00:00 worker w-3 claims it (epoch 3, lease until 10:01:00) and starts a 40-second model call. 10:00:20 the container is frozen for 100 seconds by the host. 10:01:05 the reaper sees an expired lease and re-queues it. 10:01:06 worker w-7 claims it (epoch 4) and replays recorded steps. 10:02:00 w-3 thaws, its model call returns, and it tries to append seq 9 with epoch 3. The guarded INSERT matches zero rows because the stored epoch is 4, so w-3 abandons the run. w-7's seq 9 is the only seq 9. The external side effects from w-3's tool calls, if any, are covered by idempotency keys."
+          },
+          "misconception": {
+            "belief": "A lease guarantees that only one worker is processing a run at a time, which is why duplicate execution cannot happen.",
+            "correction": "A lease is a time-bounded claim, not a mutual-exclusion guarantee. Clocks pause, processes freeze and networks partition, so two workers can both believe they hold a run. Safety comes from fencing tokens checked at the store plus idempotent effects outside it, with the lease only making duplicates rare."
+          },
+          "exercise": {
+            "prompt": "Write the SQL for claiming, heartbeating, completing and reaping runs for a Postgres-style queue (columns: state, lease_owner, lease_expires_at, lease_epoch, attempt). Then write the guarded append that rejects a stale epoch. Finally, choose a lease and heartbeat interval for a system whose model calls have a p99 of 45 seconds and justify them in two sentences.",
+            "guidance": "Remember that heartbeat and completion must also be fenced by epoch and owner. In the reaper, increment attempt and move runs that exceed a maximum attempt count to failed, not back to queued. Justify the lease against both slow calls and the time you can afford to wait before a dead worker's run is recovered.",
+            "selfCheck": "Heartbeat, complete and append statements all include lease_epoch and lease_owner in the WHERE clause; the reaper increments attempt and has a cap; and your durations satisfy heartbeat well below lease, with the lease comfortably above the heartbeat interval but not so large that recovery takes longer than your product tolerates."
+          },
+          "checkpoint": [
+            {
+              "question": "What makes a stale worker's late write harmless?",
+              "choices": [
+                "The store checks the fencing token (lease epoch) and rejects writes from an older claim",
+                "The stale worker notices its own lease expired by reading its local clock",
+                "The model provider cancels requests from unhealthy workers",
+                "The queue guarantees that only one worker ever receives a run"
+              ],
+              "answer": 0,
+              "explanation": "Local clocks and self-awareness cannot be trusted after a pause. The authoritative store compares tokens and refuses the stale write."
+            },
+            {
+              "question": "Why can a heartbeat thread that is independent of the work loop be dangerous?",
+              "choices": [
+                "Heartbeats consume the model provider's tokens",
+                "It prevents the database from using indexes",
+                "It can keep the lease alive while the work loop is deadlocked, so the run is never recovered",
+                "It forces the lease to expire immediately"
+              ],
+              "answer": 2,
+              "explanation": "Liveness of a helper thread is not progress. Combine heartbeats with a step deadline so a stuck loop loses its lease."
+            },
+            {
+              "question": "What does FOR UPDATE SKIP LOCKED let many workers do in a database-backed queue?",
+              "choices": [
+                "Process the same run in parallel for speed",
+                "Poll for work concurrently without waiting on rows another worker is already claiming",
+                "Skip the lease and heartbeat logic entirely",
+                "Guarantee exactly-once execution of every run"
+              ],
+              "answer": 1,
+              "explanation": "SKIP LOCKED avoids lock contention between pollers. It is a claiming aid and does not remove the need for leases or idempotency."
+            }
+          ],
+          "recap": "Leases make dead workers recoverable, but they cannot rule out duplicates. Add fencing tokens at the store, tie heartbeats to real progress, and keep external effects idempotent."
+        },
+        {
+          "id": "capacity-and-fairness",
+          "title": "Capacity, rate limits and fairness",
+          "minutes": 50,
+          "objectives": [
+            "Estimate concurrency from arrival rate and duration using Little's law",
+            "Identify the true bottleneck when provider token limits bind before worker capacity",
+            "Design admission control, per-tenant limits and priority lanes that stop one tenant starving the rest"
+          ],
+          "explanation": "Teams size agent systems by counting workers. The binding constraint is usually elsewhere. Two relationships do most of the work.\n\n**Little's law** says that on average, the number of runs in the system equals the arrival rate times the average time each run spends there: `L = lambda x W`. If runs arrive at 2 per second and take 45 seconds on average, about 90 are in flight. That estimate gives you concurrency to provision for connection pools, memory and database rows, and it works at any scale. It also warns you: if duration doubles because a provider slows down, in-flight runs double with no change in traffic.\n\nThe second constraint is your **provider limit**, commonly expressed in requests or tokens per minute per account or model. Suppose, with synthetic numbers, a limit of 400,000 tokens per minute and an average model call of 6,000 tokens in plus out. That allows about 66 calls per minute. An agent that makes 8 calls per run can finish at most about 8 runs per minute, whatever the worker count. Adding workers then only lengthens queues. The right response is to cut tokens per call, cut calls per run, route simple steps to cheaper models after testing them, or get a higher limit.\n\nBecause the provider limit is shared, enforce it yourself rather than discovering it through errors. A **token bucket** in the gateway admits work at a sustained rate with limited bursts:\n\n```python\nclass TokenBucket:\n    def __init__(self, rate_per_s, burst):\n        self.rate, self.capacity = rate_per_s, burst\n        self.tokens, self.t = burst, time.monotonic()\n    def try_take(self, n):\n        now = time.monotonic()\n        self.tokens = min(self.capacity, self.tokens + (now - self.t) * self.rate)\n        self.t = now\n        if self.tokens >= n:\n            self.tokens -= n\n            return True\n        return False\n```\n\nSharing capacity needs policy. A **per-tenant concurrency cap** stops one tenant's batch import from filling every slot. **Round-robin or weighted scheduling across tenants** gives each queue a turn. **Priority lanes** reserve capacity for interactive runs so a backlog of overnight jobs cannot delay a user who is waiting.\n\nFinally, decide what happens at overload. An unbounded queue turns overload into hours of latency and stale work. **Admission control** rejects or defers new work early, with a 429 and a Retry-After, while there is still room to say no. Queue age, not queue length, is the signal to watch.",
+          "example": {
+            "title": "Why more workers did not help",
+            "body": "Synthetic incident. A document agent makes 8 model calls per run at about 6,000 tokens each, so 48,000 tokens per run. The account limit is 400,000 tokens per minute, so the ceiling is about 8.3 runs per minute. Monday a customer uploads 600 documents. The team scales workers from 10 to 40. Provider 429 errors rise, retries add more traffic, and the median run time climbs from 45 seconds to 6 minutes. A correct response: keep workers at 10, cap that tenant at 3 concurrent runs, put the bulk job in a low-priority lane with a token budget, and tell the customer the batch will take roughly 600 / 8.3 = 72 minutes at full capacity, less with the lane reserved for interactive work."
+          },
+          "misconception": {
+            "belief": "If a system is slow under load, adding more workers or autoscaling the worker pool will always increase throughput.",
+            "correction": "Throughput is limited by the scarcest shared resource, which for agents is often the model provider's token limit, a database, or a tool API. More workers beyond that point add contention, retries and cost without raising completed runs. Measure which resource saturates first and scale or conserve that one."
+          },
+          "exercise": {
+            "prompt": "A synthetic agent system gets 90 runs per hour of interactive work and occasionally a 1,000-run batch from one tenant. Each run averages 5 model calls of 5,000 tokens, p50 duration 30 seconds. The provider limit is 300,000 tokens per minute. Compute average concurrency with Little's law, the maximum sustainable runs per minute from the token limit, and how long the batch takes if it may use at most half the capacity. Then design the tenant cap and lanes.",
+            "guidance": "Convert tokens per minute to calls per minute first, then to runs per minute. For Little's law use arrival rate per second times 30. For the batch, remember the interactive lane's reservation. State what the API returns when the batch tenant exceeds its cap.",
+            "selfCheck": "Your arithmetic shows each intermediate number; you correctly identify the token limit as the ceiling and not workers; the lane design reserves capacity for interactive traffic; and overload behaviour is explicit, such as a 429 with Retry-After for new batch submissions or a bounded queue with age alerts."
+          },
+          "checkpoint": [
+            {
+              "question": "Runs arrive at 3 per second and average 20 seconds each. Roughly how many runs are in flight?",
+              "choices": [
+                "About 6, because you divide the duration by the arrival rate",
+                "About 23, because you add the arrival rate to the duration",
+                "About 60, because arrival rate times average duration gives the number in the system",
+                "About 1, because workers process one run at a time"
+              ],
+              "answer": 2,
+              "explanation": "Little's law: L = lambda x W = 3 x 20 = 60. Dividing or adding gives meaningless units."
+            },
+            {
+              "question": "Token limit allows 66 calls per minute and each run needs 8 calls. What does adding workers do beyond that point?",
+              "choices": [
+                "It lengthens queues and raises rate-limit errors without increasing completed runs per minute",
+                "It linearly raises throughput up to the number of workers",
+                "It lowers the number of calls each run needs",
+                "It raises the provider's token limit automatically"
+              ],
+              "answer": 0,
+              "explanation": "Throughput is capped near 66 / 8 which is about 8 runs a minute. Extra workers contend for the same budget."
+            },
+            {
+              "question": "Why prefer per-tenant concurrency caps plus priority lanes over a single shared FIFO queue?",
+              "choices": [
+                "FIFO queues cannot store more than 100 runs",
+                "Lanes guarantee that all runs finish in under a minute",
+                "Caps make the provider rate limit disappear",
+                "A single FIFO lets one large submitter delay everyone, while caps and lanes protect others' latency"
+              ],
+              "answer": 3,
+              "explanation": "Shared FIFO has head-of-line blocking from big tenants and batch work. Fair scheduling bounds the damage any one tenant can do."
+            }
+          ],
+          "recap": "Estimate load with Little's law, find the real bottleneck, usually the provider limit, and enforce it yourself. Share capacity with tenant caps and priority lanes, and reject early rather than queue forever.",
+          "workedExample": {
+            "title": "From a token limit to a customer promise",
+            "steps": [
+              "Convert the limit: 400,000 tokens per minute divided by 6,000 tokens per call gives about 66 calls per minute.",
+              "Convert calls to runs: 66 calls per minute divided by 8 calls per run gives a ceiling near 8.3 runs per minute.",
+              "Apply the batch: 600 documents divided by 8.3 runs per minute is about 72 minutes if the batch could use all capacity.",
+              "Reserve capacity for interactive work, say half, and recompute: about 4.1 runs per minute for the batch gives roughly 145 minutes.",
+              "Turn the number into policy: cap the tenant's concurrency, put the batch in a low-priority lane, and tell the customer a realistic window with progress visible through the run API."
+            ]
+          }
+        },
+        {
+          "id": "parking-runs-and-waits",
+          "title": "Parking runs: timers, approvals and external events",
+          "minutes": 45,
+          "objectives": [
+            "Model a wait as stored data with a correlation key, a deadline and a timeout outcome",
+            "Handle a signal that arrives before the wait is recorded",
+            "Propagate cancellation to queued, waiting and in-flight work"
+          ],
+          "explanation": "Some of the most valuable agent steps are waits: a person must approve a payment, a vendor webhook confirms delivery, or the agent should check back tomorrow. The naive implementation sleeps in a worker or holds a connection. That wastes capacity, fails at the next deploy, and cannot scale to thousands of waiting runs. The architectural answer is to **park** the run: write a wait record, move the run to `waiting`, release the worker, and let an external event or timer wake it.\n\nA wait is data:\n\n```sql\nCREATE TABLE run_waits (\n  run_id          text PRIMARY KEY,\n  kind            text NOT NULL,          -- 'approval' | 'timer' | 'webhook'\n  correlation_key text NOT NULL,          -- e.g. 'approval:run_4172:step7'\n  deadline_at     timestamptz NOT NULL,\n  on_timeout      text NOT NULL           -- 'fail' | 'escalate' | 'resume_with_default'\n);\nCREATE UNIQUE INDEX ON run_waits (correlation_key);\n```\n\nWaking happens through a **signal**: an API call such as `POST /signals/{correlation_key}` that validates who sent it, appends a `signal.received` event, and moves the run from `waiting` to `queued` with a compare-and-set. A scheduler scans for `deadline_at <= now()` and applies `on_timeout`. Every wait needs a deadline. A wait with no deadline is a leak that shows up months later as thousands of runs nobody remembers.\n\nThe subtle bug is the **early signal**. Approval webhooks are fast; a human can click Approve in the instant between the agent deciding to ask and the worker committing the wait. If the signal handler finds no wait record and discards the event, the run later parks forever. Defend with ordering: always append `signal.received` to the log regardless, and when entering a wait, check the log for a matching signal first and continue if one exists.\n\n```python\ndef enter_wait(run, key, deadline):\n    if events.has_signal(run.id, key):          # early signal\n        return \"resume\"\n    waits.insert(run.id, key, deadline)\n    runs.cas_state(run.id, \"running\", \"waiting\")  # fails if cancelled meanwhile\n    return \"parked\"\n```\n\n**Cancellation** must reach everywhere work can sit. A queued run is moved straight to cancelled. A waiting run has its wait deleted. A running run gets a cancel flag that the loop checks between steps, and a deadline or abort signal passed into in-flight model and tool calls. Tool effects that completed stay completed, and the final event should list them so the person can see what happened.",
+          "example": {
+            "title": "An approval that arrives too early",
+            "body": "Synthetic scenario: an agent drafting a 4,200 credit note must obtain approval from a finance manager through a chat message with an Approve button. The agent decides at 14:00:00.100 that approval is needed and posts the message. The manager, already looking at the channel, clicks Approve at 14:00:00.400. The worker is still writing the wait record at 14:00:00.600. A handler that only updates existing waits finds nothing and drops the click. The correct handler appends signal.received (correlation key approval:run_4172:step7) to the event log first. When enter_wait then checks the log it finds the signal, returns resume, and the run continues without parking. The deadline for this approval is 24 hours with on_timeout set to escalate to the finance lead."
+          },
+          "misconception": {
+            "belief": "To wait for a human, the worker should poll or sleep for the response, since the run is still conceptually in progress.",
+            "correction": "A sleeping worker consumes a slot, dies on deploy and loses the wait. Waiting is a state of the run, not an activity of a process. Persist a wait record with deadline and timeout behaviour, free the worker, and wake the run by signal or timer."
+          },
+          "exercise": {
+            "prompt": "Design the wait and signal machinery for an agent that asks a manager for approval, expecting a response within 24 hours and escalating after that. Write the wait table, the signal endpoint's behaviour step by step including authentication of the sender, the early-signal handling, the timeout scan, and the cancel behaviour for each run state.",
+            "guidance": "Use a correlation key that includes run and step so a stale approval cannot satisfy a later wait. Decide what the signal handler does if the wait already timed out. List exactly which statements use compare-and-set.",
+            "selfCheck": "Your design stores a deadline and an on_timeout for every wait; early signals are logged and checked on entry; stale or duplicate signals are rejected or ignored safely; and cancellation is defined separately for queued, waiting and running runs."
+          },
+          "checkpoint": [
+            {
+              "question": "Why must every wait have a deadline?",
+              "choices": [
+                "Model providers disconnect idle waits after a minute",
+                "Without one, runs that never receive their signal stay parked indefinitely and accumulate unnoticed",
+                "A deadline makes the approval faster",
+                "Deadlines stop the run from being cancelled"
+              ],
+              "answer": 1,
+              "explanation": "A wait is a promise that something will happen. The deadline and on_timeout define what happens if it does not."
+            },
+            {
+              "question": "A signal arrives before the run has written its wait record. What is the robust handling?",
+              "choices": [
+                "Always append the signal to the event log and have the entry to wait check the log first",
+                "Discard the signal because the run is not waiting yet",
+                "Ask the user to click Approve again",
+                "Keep the signal in memory of the API instance until the wait appears"
+              ],
+              "answer": 0,
+              "explanation": "Persisting the signal first removes the race. Memory on one API instance is lost on restart and may be on the wrong instance."
+            },
+            {
+              "question": "A user cancels a run that is in the waiting state. What should happen?",
+              "choices": [
+                "Wait for the deadline and then cancel it",
+                "Resume the run so the agent can decide whether to stop",
+                "Remove the wait record and move the run to cancelled with a compare-and-set, with no worker involved",
+                "Ignore the cancel until a worker next claims the run"
+              ],
+              "answer": 2,
+              "explanation": "A waiting run holds no worker, so cancellation can be a pure state change. Delaying it leaves a run the user thinks is dead."
+            }
+          ],
+          "recap": "Park waits as data with correlation keys and deadlines, wake runs by signal or timer, protect against early signals through the log, and define cancellation for every state a run can be in."
+        }
+      ]
+    },
+    {
+      "id": "release-engineering",
+      "title": "Release engineering for agents",
+      "summary": "Define what counts as a release, pin runs to immutable manifests, and roll out changes through shadow, canary and kill-switch controls with gates sized from real sample arithmetic.",
+      "lessons": [
+        {
+          "id": "the-release-unit",
+          "title": "The release unit: manifests and version pinning",
+          "minutes": 45,
+          "objectives": [
+            "List every component that changes agent behaviour and belongs in a release manifest",
+            "Pin each run to an immutable manifest and record it on the run",
+            "Plan a provider model deprecation as an ordinary release"
+          ],
+          "explanation": "Ask which version of the agent handled a failed run, and many teams discover they cannot answer. The prompt lives in a database row someone edited, the model name is a floating alias, a tool schema changed last week, and the code is whatever was deployed. Behaviour in an agent comes from the combination of all of these, so the unit you release, test, roll back and debug must be the combination: a **manifest**.\n\nA manifest is an immutable, versioned document:\n\n```json\n{\n  \"manifest_id\": \"claims-triage@2026-10-21.3\",\n  \"code_revision\": \"git:4be91c2\",\n  \"model\": { \"provider\": \"example-provider\", \"id\": \"pinned-model-snapshot-id\", \"temperature\": 0.2, \"max_output_tokens\": 1500 },\n  \"prompts\": { \"system\": \"sha256:a41f...\", \"policy_snippets\": \"sha256:77c0...\" },\n  \"tools\": [\n    { \"name\": \"lookup_policy\", \"contract\": \"v3\", \"timeout_ms\": 8000 },\n    { \"name\": \"draft_letter\",  \"contract\": \"v1\", \"timeout_ms\": 20000 }\n  ],\n  \"limits\": { \"max_turns\": 12, \"max_tokens_per_run\": 120000 },\n  \"guardrails\": \"policy@2026-10-14\",\n  \"eval_report\": \"evals/claims-triage/2026-10-21.3.json\"\n}\n```\n\nFour properties make it useful. It is **immutable**: changing a prompt creates a new manifest id. It is **content-addressed** where possible: prompts are referenced by hash so identical text is provably identical. It is **recorded on every run** at creation, so any trace, support ticket or cost report can name the exact version. And it is **linked to evidence**, an evaluation report generated for exactly this manifest, so a release without evidence is visible as such.\n\nPin the model to a specific snapshot identifier when the provider offers one. A floating alias such as a \"latest\" name can change behaviour overnight, producing a regression with no commit, no review and no rollback. If a provider offers only aliases, record the version identifiers it returns in responses and treat any change in them as an event worth alerting on. Naming and availability differ across providers, so confirm in current documentation.\n\nProvider **deprecation** is a certainty over any multi-year horizon. Treat it as a normal release: create a manifest with the replacement model, run the evaluation suite, shadow and canary it (next lesson), and migrate on your schedule rather than at the provider's cut-off date. Track deprecation announcements for each model you use, with an owner and a calendar date.\n\nPinning is not about freezing forever. It is about making change deliberate, observable and reversible.",
+          "example": {
+            "title": "Bisecting a regression to one line of the manifest",
+            "body": "Synthetic scenario: the claims agent's escalation rate rose from roughly 11% to 17% of runs over three days. Because every run records manifest_id, the team groups runs by manifest and finds the increase begins exactly with claims-triage@2026-10-21.3. Diffing it against 2026-10-14.1 shows two changes: the policy snippet hash and the lookup_policy contract moving from v2 to v3, which now returns paragraphs instead of clause numbers. Reverting only the contract in a new manifest, 2026-10-24.1, runs through the evaluation suite and restores the escalation rate. Without a manifest on each run, the same investigation would have been guesswork across a prompt table, a deploy log and a chat thread."
+          },
+          "misconception": {
+            "belief": "A good prompt is all that defines the agent version, so tracking prompt versions in a prompt registry is enough.",
+            "correction": "Prompt text is one input. The model snapshot, decoding parameters, tool contracts and descriptions, limits, guardrail policy and code all steer behaviour, and a change in any can produce a regression. Version them as one manifest, or you will be unable to say which combination produced a given run."
+          },
+          "exercise": {
+            "prompt": "Write a manifest for a support agent that uses two tools and a retrieval step, including the model snapshot reference, prompts by hash, tool contracts, limits, guardrail version and an evaluation report path. Then write the one-page procedure for handling a provider deprecation notice for the model it uses: owner, timeline, evidence required and rollout steps.",
+            "guidance": "Make every field immutable once published. State what happens to in-flight runs. In the procedure, include the date you would start, the evaluation gate, and the condition under which you would ask the provider for an extension or switch models earlier.",
+            "selfCheck": "Your manifest changes id whenever any behaviour-affecting field changes; it names a pinned model; the run record stores manifest_id; the deprecation procedure includes evidence (evaluation results) before migration; and it assigns a named owner and dates."
+          },
+          "checkpoint": [
+            {
+              "question": "Why should a manifest be immutable once published?",
+              "choices": [
+                "Runs and reports name it as evidence, so changing it in place makes past behaviour impossible to reproduce",
+                "Immutable files are faster to read from storage",
+                "Providers refuse requests for manifests that change",
+                "It stops the model from changing its answers"
+              ],
+              "answer": 0,
+              "explanation": "A reference is only meaningful if what it points to never changes. A new version needs a new id."
+            },
+            {
+              "question": "What is the main risk of using a floating model alias in production?",
+              "choices": [
+                "Aliases are always more expensive",
+                "Aliases cannot be used with tools",
+                "Behaviour can change without any change in your repository, review process or rollback path",
+                "The model stops accepting system prompts"
+              ],
+              "answer": 2,
+              "explanation": "A silent change in the underlying model is a release you did not make. Pinned identifiers or alerting on returned versions restore control."
+            },
+            {
+              "question": "A provider announces retirement of your pinned model in 90 days. What is the strongest plan?",
+              "choices": [
+                "Wait until the old model stops working and then switch in an emergency",
+                "Create a manifest with the replacement, run evaluations, shadow then canary it, and migrate well before the date",
+                "Swap the model name in the current manifest in place",
+                "Switch all traffic immediately without evaluation since the new model is newer"
+              ],
+              "answer": 1,
+              "explanation": "A migration is a release and needs the same evidence and staged rollout, with margin before the deadline."
+            }
+          ],
+          "recap": "The release unit is a manifest covering code, model snapshot, prompts, tools, limits and guardrails. Make it immutable, record it on every run, link evidence to it, and treat deprecations as ordinary releases."
+        },
+        {
+          "id": "safe-rollout",
+          "title": "Shadowing, canaries and kill switches",
+          "minutes": 50,
+          "objectives": [
+            "Choose between shadow, canary and full rollout for a given kind of change",
+            "Set a rollout gate that accounts for small sample sizes",
+            "Define kill-switch behaviour for new runs, in-flight runs and side effects"
+          ],
+          "explanation": "Agent changes are risky in a way that ordinary code changes often are not: the same input can behave differently, failures can be subtle rather than crashes, and the effects can be irreversible. Staged rollout turns that risk into a series of small, observable bets.\n\n**Shadow mode** runs the candidate manifest on a copy of live inputs while the current manifest handles the real response. The candidate's side-effecting tools are replaced by dry-run versions that record the intended call without executing it. You compare decisions, cost and latency without exposure. Shadow costs extra tokens and cannot test things that depend on the real effect, such as how a customer reacts, but it is the safest first look at a new model or prompt.\n\n**Canary** sends a small share of real runs to the candidate. Assign the manifest at run creation, by a stable hash of run or tenant id, and stick to it. Per-tenant assignment keeps one customer's experience consistent and makes comparison clean; per-run assignment gives faster statistics.\n\nGates need arithmetic, not hope. Suppose 2,000 runs a day and a 5% canary: 100 runs a day. Zero failures in 100 runs does not prove a 0% failure rate. A useful rule of thumb, the rule of three, says that with zero failures in n independent trials, the 95% upper confidence bound on the failure rate is about 3/n. For n = 100 that is roughly 3%. If your tolerance is 1%, you need about 300 clean runs, and for rare-but-severe events you may need far more or a different control, such as a stricter tool policy. Check guardrail metrics that move quickly (error rate, escalation rate, cost per run, queue wait) and pre-write the thresholds that stop the rollout.\n\n```yaml\nrollout:\n  candidate: claims-triage@2026-10-21.3\n  stages: [ {share: 0.05, min_runs: 300}, {share: 0.25, min_runs: 600}, {share: 1.0} ]\n  halt_if:\n    - metric: run_failure_rate    # compared to baseline manifest over the same window\n      worse_by: 0.02\n    - metric: cost_per_succeeded_run\n      worse_by_ratio: 1.3\n  kill_switch: flag/claims-triage/use-baseline\n```\n\nA **kill switch** is a flag that routes new runs to the baseline manifest within seconds, without a deploy. Decide ahead what it does to in-flight runs: usually they finish on their pinned manifest, but a dangerous tool may need to be disabled everywhere at once. Rollback is not undo. Emails sent and records changed by the bad version remain, so keep a query that lists affected runs by manifest and time.",
+          "example": {
+            "title": "A canary that looked clean and was not",
+            "body": "Synthetic scenario: a new prompt for the claims agent is canaried to 5% of traffic, about 100 runs per day. After one day, 0 of 100 canary runs failed against a baseline of 2 of 1,900. The product owner wants to proceed. The engineer computes the rule-of-three bound: with zero failures in 100 runs the failure rate could still be about 3%, higher than the baseline's roughly 0.1%. The agreed gate was at least 300 runs and a cost check. Day two reaches 310 runs with 1 failure and cost per succeeded run 1.6 times baseline, which exceeds the pre-set 1.3 ratio, so the rollout halts. The cost regression, not failures, caught a prompt that caused extra tool calls."
+          },
+          "misconception": {
+            "belief": "If the canary shows no errors in its first day, the change is safe to roll out to everyone.",
+            "correction": "Absence of observed errors in a small sample is weak evidence, and agents often regress in quality or cost without producing errors at all. Decide the sample size and the metrics before starting, include cost and escalation as guard metrics, and treat rare severe failures as needing additional controls rather than more canary hours."
+          },
+          "exercise": {
+            "prompt": "Write a rollout plan for replacing the model in a claims agent that processes about 4,000 runs per day. Choose shadow, canary and ramp stages, with shares and minimum run counts. Define at least four halt conditions with numeric thresholds and the baseline they compare to. Describe the kill switch and what happens to in-flight runs, and write the query you would run to list runs affected by the candidate.",
+            "guidance": "Use the rule of three to size your first canary for a 1% tolerance. Say which tools run in dry-run during shadow. Include both a failure metric and a cost metric, and pick a window. State who has authority to pull the switch.",
+            "selfCheck": "Your first stage has at least about 300 runs before any decision; halt conditions are numeric and compared with a baseline over the same window; dry-run tooling is specified for shadow; the kill switch affects new runs within seconds; and your query selects by manifest id and time range."
+          },
+          "checkpoint": [
+            {
+              "question": "A 5% canary has handled 40 runs with no failures. What can you conclude?",
+              "choices": [
+                "The failure rate is exactly zero and the rollout can finish",
+                "Very little, because 0 failures in 40 runs is consistent with a failure rate of several percent",
+                "The failure rate is below 0.1%",
+                "The canary should be restarted with a different random seed"
+              ],
+              "answer": 1,
+              "explanation": "The rule of three gives about 3/40 which is 7.5% as the 95% upper bound. Small samples cannot demonstrate low rates."
+            },
+            {
+              "question": "What is the purpose of dry-run tools in shadow mode?",
+              "choices": [
+                "To record what the candidate would have done without executing real side effects",
+                "To make the candidate answer faster than the baseline",
+                "To hide the candidate's cost from billing",
+                "To test the provider's rate limits"
+              ],
+              "answer": 0,
+              "explanation": "Shadow compares decisions on live inputs safely. Real effects from a candidate that is not yet trusted would defeat the point."
+            },
+            {
+              "question": "After a kill switch routes new runs back to the baseline, what is still true?",
+              "choices": [
+                "All effects are automatically reverted by the switch",
+                "In-flight runs are always deleted",
+                "Side effects already caused by the candidate remain and need identifying through run records",
+                "The candidate's runs vanish from the event log"
+              ],
+              "answer": 2,
+              "explanation": "Rollback changes future behaviour only. Query by manifest id to find affected runs and decide on remediation."
+            }
+          ],
+          "recap": "Use shadow for safe observation and canary for real exposure, size gates with honest statistics, include cost and escalation metrics, and remember a kill switch changes the future without undoing the past."
+        }
+      ]
+    },
+    {
+      "id": "operating-in-production",
+      "title": "Operating agents in production",
+      "summary": "Turn telemetry into objectives and budgets, control cost with attribution rather than guesses, and run the system with symptom-based alerts, runbooks and incident reviews.",
+      "lessons": [
+        {
+          "id": "slos-and-run-telemetry",
+          "title": "SLIs, SLOs and run-level telemetry",
+          "minutes": 50,
+          "objectives": [
+            "Define SLIs that separate infrastructure success from task outcome",
+            "Compute an error budget and burn rate from an SLO",
+            "Structure a trace so one run is a root span with step spans carrying attributes you can query"
+          ],
+          "explanation": "The observability course taught you to capture traces. Operating a system needs a further step: deciding which numbers mean it is healthy, and how much unhealthiness you will tolerate.\n\nAn **SLI** (service level indicator) is a measured ratio of good events to valid events. An **SLO** is the target for it over a window. The **error budget** is what is left: 1 minus the SLO. Say the SLO is that 97% of runs reach `succeeded` within 10 minutes, measured over 28 days. If 60,000 runs arrive in the window, the budget is 3% of 60,000, which is 1,800 runs that may be bad before the objective is missed. **Burn rate** is how fast you spend it: a burn rate of 1 uses the budget exactly over the window, 10 means it is gone in a tenth of the time. Alerting on burn rate pages people for fast burns and ticket-queues slow ones.\n\nAgents need a distinction that ordinary services can skip. A run can reach `succeeded` and still be wrong. So define at least two layers:\n\n- **Technical success**: the run reached a terminal success state inside its time target.\n- **Outcome success**: a downstream signal says the result was accepted, such as no human override, no reopened ticket, or a sampled review passing a rubric.\n\nOther useful SLIs: queue wait (time from created to first claimed), time to first event for streaming clients, tool error rate by tool, escalation rate to humans, steps per run (a drift detector), and cost per succeeded run.\n\nTraces make these queryable. Make one run a root span and each model or tool call a child. Use a consistent attribute namespace:\n\n```python\nfrom opentelemetry import trace\ntracer = trace.get_tracer(\"agent.worker\")\n\nwith tracer.start_as_current_span(\"agent.step\") as span:\n    span.set_attribute(\"agent.run_id\", run_id)\n    span.set_attribute(\"agent.manifest_id\", manifest_id)\n    span.set_attribute(\"agent.tenant_id\", tenant_id)\n    span.set_attribute(\"agent.step_key\", \"model:3\")\n    span.set_attribute(\"agent.input_tokens\", usage.input)\n    span.set_attribute(\"agent.output_tokens\", usage.output)\n    span.set_attribute(\"agent.finish_reason\", reply.finish)\n```\n\nOpenTelemetry has been developing generative-AI semantic conventions, and attribute names have been changing, so check the current specification and decide whether to adopt its names or keep your own with a mapping layer.\n\nTwo cautions. Content, such as prompts and tool outputs, is sensitive and large, so keep it in the event log with access controls and put identifiers and counts on spans. And sample traces by outcome, keeping every failed or slow run and a small share of healthy ones, so storage stays affordable without losing the interesting cases.",
+          "example": {
+            "title": "An error-budget burn that pages at the right time",
+            "body": "Synthetic numbers for the claims agent. SLO: 97% of runs succeed within 10 minutes over 28 days; about 2,143 runs per day gives 60,000 per window and a 1,800-run budget. On Tuesday at 09:00 a provider incident starts and 40% of runs exceed 10 minutes. Runs arrive at about 89 per hour, so the bad-run rate is 36 per hour. The budget would last 1,800 / 36 = 50 hours, but the allowed bad-run rate is only 3% of 89, about 2.7 per hour, so the burn rate is 36 / 2.7, about 13. A burn rate of 13 triggers a page within minutes. A slow leak of 3.5% bad runs has a burn rate near 1.2 and creates a ticket instead of waking anyone."
+          },
+          "misconception": {
+            "belief": "If the run state is succeeded and no errors were logged, the agent worked, so uptime and error rate are enough to monitor it.",
+            "correction": "Agents fail quietly. A run can finish cleanly with a wrong refund amount, an unnecessary escalation or a polite refusal. Monitor outcome indicators alongside technical ones, such as human overrides and sampled quality reviews, and watch drift signals like steps per run and cost per success."
+          },
+          "exercise": {
+            "prompt": "For a customer-support agent with 30,000 runs in a 28-day window, define five SLIs (include one outcome SLI and one cost or efficiency SLI), set an SLO for two of them, compute their error budgets in runs, and compute the burn rate if 1,200 bad runs occur in the first 3 days. Then write the span attributes you would add to each model and tool call and say which content you keep out of traces.",
+            "guidance": "Budget = (1 - SLO) x total runs. Expected burn over 3 days is budget x 3/28. Burn rate is actual bad runs divided by the expected number over the same period. Decide your sampling rule explicitly, for example keep 100% of failures and 5% of successes.",
+            "selfCheck": "Your SLIs are ratios with a clear good and valid definition; at least one is an outcome SLI; the arithmetic is shown; the burn rate is greater than 1 only if your numbers say so; and spans carry ids and counts while content stays in access-controlled storage."
+          },
+          "checkpoint": [
+            {
+              "question": "An SLO is 99% over 30 days and the system serves 100,000 runs. What is the error budget?",
+              "choices": [
+                "99,000 bad runs, which is 99% of 100,000",
+                "100 bad runs, which is 0.1% of 100,000",
+                "Zero, because any bad run misses the SLO",
+                "1,000 bad runs, which is 1% of 100,000"
+              ],
+              "answer": 3,
+              "explanation": "The budget is (1 - 0.99) x 100,000 = 1,000. It is the number of failures the objective tolerates."
+            },
+            {
+              "question": "Why add an outcome SLI to a technical success SLI for an agent?",
+              "choices": [
+                "A run can finish cleanly with a wrong or rejected result, which technical success alone would miss",
+                "Outcome SLIs are cheaper to compute than technical ones",
+                "Technical success cannot be measured for agents",
+                "Outcome SLIs replace the need for a state machine"
+              ],
+              "answer": 0,
+              "explanation": "Agents can fail without errors. Overrides, reopens and sampled review pass rates observe the result instead of just the process."
+            },
+            {
+              "question": "Which trace sampling approach keeps cost down while preserving diagnosis ability?",
+              "choices": [
+                "Sample every run uniformly at 1% regardless of outcome",
+                "Keep only the traces for the fastest runs",
+                "Keep every failed or slow run and sample a small share of healthy runs",
+                "Disable tracing in production and rely on logs"
+              ],
+              "answer": 2,
+              "explanation": "Failures and slow runs are the ones you will investigate. Outcome-aware sampling keeps them while bounding volume."
+            }
+          ],
+          "recap": "Turn telemetry into targets: SLIs as good-over-valid ratios, SLOs and error budgets, burn-rate alerts, an outcome layer above technical success, and traces that carry ids and counts rather than content.",
+          "workedExample": {
+            "title": "Computing a burn rate during a provider incident",
+            "steps": [
+              "Set the SLO: 97% of runs succeed within 10 minutes over 28 days, with about 60,000 runs in the window, so the budget is 1,800 bad runs.",
+              "Convert the incident to rates: 89 runs per hour and 40% bad gives about 36 bad runs per hour.",
+              "Compute the allowed rate: 3% of 89 runs per hour is about 2.7 bad runs per hour if the budget is spent evenly.",
+              "Divide actual by allowed: 36 / 2.7 is a burn rate of about 13, which is fast enough to page.",
+              "Compare with a slow leak of 3.5% bad runs, whose burn rate is about 1.2, and decide it needs a ticket and not a page."
+            ]
+          }
+        },
+        {
+          "id": "cost-attribution-and-budgets",
+          "title": "Cost attribution and budgets",
+          "minutes": 45,
+          "objectives": [
+            "Record token usage per model call so cost can be attributed by tenant, feature and manifest",
+            "Compute cost per succeeded run and explain why it differs from cost per run",
+            "Design budget enforcement with soft and hard thresholds at admission and during a run"
+          ],
+          "explanation": "Per-run limits stop a single runaway loop. Production also needs answers to questions a limit cannot give: which tenant is expensive, which feature, which manifest, and is the trend moving? That is **cost attribution**, and it begins with writing usage down at the moment it happens.\n\nEvery `model.responded` event should carry token counts (input, output, and cached input where the provider reports it), the model identifier, the manifest id, tenant, and a feature tag. Do not store a dollar figure at that moment. Prices change and providers revise their schedules, so store the raw quantities and compute cost later from a **versioned price table** keyed by model and effective date. Check your provider's current price page for the numbers. This course uses synthetic units only.\n\n```sql\nSELECT tenant_id, manifest_id,\n       sum(input_tokens  * p.input_per_mtok  / 1e6 +\n           output_tokens * p.output_per_mtok / 1e6) AS cost_units,\n       count(DISTINCT run_id) AS runs\nFROM model_usage u JOIN price_table p\n  ON p.model = u.model AND u.at >= p.effective_from AND u.at < p.effective_to\nWHERE u.at >= date_trunc('day', now())\nGROUP BY 1, 2;\n```\n\nThe metric that matters to the business is **cost per succeeded run**: total spend including failed and cancelled runs, divided by successful ones. With 1,000 runs, 880 successes and 4,400 units spent, cost per run is 4.4 but cost per succeeded run is 5.0. A change that raises success from 88% to 92% at the same spend lowers it to about 4.8, which is a saving the plain average hides.\n\nBudgets are enforced at two points. At **admission**, check the tenant's remaining daily or monthly allowance before creating the run, and reject or defer with a clear error. **During a run**, the orchestrator checks cumulative tokens against the manifest's per-run limit before each model call. Use two thresholds: a soft limit (say 80%) that alerts a human and may switch the tenant to a cheaper path, and a hard limit that stops new work.\n\nLevers for lowering cost, in rough order of safety: reduce wasted steps found in traces, cache stable prompt prefixes where the provider supports it, compress long tool outputs, and route easy steps to smaller models. Routing and compression change quality, so they ship through the rollout process of the previous module with cost and outcome metrics watched together.\n\nFinally, alert on anomalies relative to a baseline, such as tokens per run for a manifest rising 30% overnight, because a prompt change that causes one extra tool call per run is invisible in errors and obvious in spend.",
+          "example": {
+            "title": "Why the cheap manifest was not cheap",
+            "body": "Synthetic comparison of two manifests over 1,000 runs each, in synthetic cost units. Manifest A: total spend 3,900, 840 succeeded runs, cost per succeeded run 4.64. Manifest B uses a smaller model: total spend 2,600, but only 640 succeeded, so cost per succeeded run is 4.06. Each failed run needs an estimated 5 units of staff time to finish by hand: 160 failures for A is 800 units, 360 failures for B is 1,800. With staff time included, A costs (3,900 + 800) / 840, about 5.6, per succeeded run, while B costs (2,600 + 1,800) / 640, about 6.9. The attribution query grouped by manifest_id made the comparison possible; the unit-cost-per-token comparison alone would have recommended B."
+          },
+          "misconception": {
+            "belief": "The cheapest model per token gives the cheapest agent, so cost control means choosing the model with the lowest price list.",
+            "correction": "Total cost depends on tokens per run, calls per run, retries, failures and downstream human work, not only on unit price. A cheaper model that needs more steps or fails more often can cost more per successful outcome. Measure cost per succeeded run with failures and escalations included."
+          },
+          "exercise": {
+            "prompt": "Using synthetic prices of 3 units per million input tokens and 15 units per million output tokens, compute the cost of a run with 9 model calls averaging 4,000 input and 500 output tokens. Then compute cost per succeeded run for 2,000 runs with 1,700 successes. Finally design the admission-time and in-run budget checks for a tenant with a 10,000-unit monthly allowance, with soft and hard thresholds and the exact error returned.",
+            "guidance": "Cost per call = input x 3/1,000,000 + output x 15/1,000,000. Multiply by calls per run, then by runs. Divide total spend by successes. For budgets, say who is alerted at the soft limit and what changes at the hard limit.",
+            "selfCheck": "You show the arithmetic step by step; you divide total spend (including failures) by successful runs; your soft threshold triggers a human alert while the hard threshold blocks new runs; and your error response names the reason and a retry or contact path."
+          },
+          "checkpoint": [
+            {
+              "question": "Why store raw token counts on events rather than computed prices?",
+              "choices": [
+                "Token counts compress better than dollar amounts",
+                "Prices change over time, so cost should be computed later from a versioned price table",
+                "Providers forbid logging prices",
+                "Prices never change so either choice is the same"
+              ],
+              "answer": 1,
+              "explanation": "Raw quantities stay true forever; prices are a time-varying lookup. Versioning the table keeps old reports reproducible."
+            },
+            {
+              "question": "1,000 runs cost 4,400 units and 880 succeed. What is cost per succeeded run?",
+              "choices": [
+                "5.0 units, which is 4,400 divided by 880",
+                "4.4 units, which is 4,400 divided by 1,000",
+                "0.2 units, which is 880 divided by 4,400",
+                "3.9 units, which is 4,400 minus 880 divided by 1,000"
+              ],
+              "answer": 0,
+              "explanation": "Failed runs still spend money, so the denominator is successes. Using total runs hides the cost of failure."
+            },
+            {
+              "question": "A manifest change makes tokens per run rise 30% overnight with no errors. Which control catches it?",
+              "choices": [
+                "The run failure rate alert",
+                "The provider's rate limit",
+                "An anomaly alert comparing tokens per run per manifest against its baseline",
+                "A longer lease duration"
+              ],
+              "answer": 2,
+              "explanation": "Quiet regressions show in usage, not errors. Baseline comparison on tokens and cost per manifest surfaces them."
+            }
+          ],
+          "recap": "Attribute cost by recording raw usage per call, price it from a versioned table, judge changes by cost per succeeded run, and enforce budgets at admission and in the loop with soft and hard thresholds."
+        },
+        {
+          "id": "alerts-runbooks-incidents",
+          "title": "Alerts, runbooks and agent incidents",
+          "minutes": 50,
+          "objectives": [
+            "Write symptom-based alerts and a query that finds stuck runs",
+            "Handle poison runs with attempt caps, a failed-with-reason state and a replay decision",
+            "Write a runbook and a blameless review structure that uses manifest and event-log evidence"
+          ],
+          "explanation": "The wrong alert asks about causes: CPU above 80%, queue length above 500. The right alert asks about symptoms people care about: runs are not finishing, they are finishing wrongly, or they are costing too much. Cause metrics belong on dashboards for diagnosis. Page on symptoms, preferably as burn rate against your SLOs from the previous lessons.\n\nAgent systems have a characteristic silent failure: **stuck runs**. Nothing errors; a run simply stops advancing. Causes include an expired lease that the reaper missed, a wait whose signal never came, a worker that crashed between two writes, or a tool call that hangs without a timeout. Detect them directly:\n\n```sql\n-- running with a dead lease\nSELECT id, tenant_id, lease_owner, lease_expires_at\nFROM runs\nWHERE state = 'running' AND lease_expires_at < now() - interval '2 minutes';\n\n-- waiting past deadline with no timeout applied\nSELECT w.run_id, w.kind, w.deadline_at\nFROM run_waits w JOIN runs r ON r.id = w.run_id\nWHERE r.state = 'waiting' AND w.deadline_at < now() - interval '5 minutes';\n\n-- queued too long\nSELECT count(*) FROM runs\nWHERE state = 'queued' AND created_at < now() - interval '10 minutes';\n```\n\nAlert when any of these counts is non-zero beyond a short grace period. They are simple, cheap and catch whole categories of bugs.\n\nSome runs fail every time. A **poison run** might contain input that crashes a parser or drives the model into a loop. Retrying forever burns money and blocks capacity. Cap attempts; after the cap, move the run to `failed` with `reason = 'max_attempts'`, keep its full event log, and surface it in a review queue. This is a dead-letter pattern. After a fix ships, decide how to replay: **resume** (same manifest, recorded results reused, good when a bug was in infrastructure) or **rerun** on a new manifest as a new run linked to the old (good when the behaviour itself was wrong). Make the choice explicit and recorded.\n\nA **runbook** is the page an on-call engineer opens at 3 a.m. For each alert it states: what the alert means, how to confirm it (a query or dashboard), the first safe mitigation (for example the kill switch from module 4, reducing a tenant's concurrency, or pausing one tool), who to escalate to, and how to know it is resolved. Test runbooks in drills.\n\nAfter an incident, write a blameless review. Agents give you unusually good evidence: the manifest diff, the event log of an affected run and the trace. Ask which signal should have fired earlier, and which control would have limited the harm.",
+          "example": {
+            "title": "A quiet pile-up of stuck runs",
+            "body": "Synthetic incident. On a Thursday afternoon support reports that customers are waiting for credit notes. No alert fired: error rates were normal and CPU was low. The stuck-run query shows 214 runs in waiting with deadline_at more than 5 minutes past, all with kind approval. The cause: a deployment two hours earlier changed the timer scheduler's database role, and it silently lost permission to update runs, logging a warning nobody watched. Mitigation from the runbook: restore permission, let the scheduler apply on_timeout (escalate) to the 214 runs, and confirm the stuck count falls to zero. Follow-ups: alert on the stuck-wait query, add a scheduler heartbeat metric, and add a test that the scheduler can write to runs after migrations."
+          },
+          "misconception": {
+            "belief": "Retries and a dead-letter queue are enough, so a failed run can be put back in the queue until it eventually succeeds.",
+            "correction": "Unlimited retries of a deterministic failure spend money and capacity forever, and can repeat unsafe side effects. Cap attempts, park the run with a reason and its full evidence, and decide deliberately whether to resume it, rerun it on a new manifest, or close it with a human decision."
+          },
+          "exercise": {
+            "prompt": "Write alerts and a runbook for the symptom 'runs are stuck in waiting'. Include the detection query, thresholds, a grace period, the first mitigation, the escalation path and the resolution check. Add the poison-run policy: attempt cap, final state and reason, who reviews, and the rule for choosing resume versus rerun. Finish with a five-line incident review template that uses manifest and event-log evidence.",
+            "guidance": "Pick thresholds that you can defend: a short grace for expected scheduler lag, and a non-zero count that pages only if it persists. In the runbook, name a safe mitigation that does not make things worse, and say how you verify recovery with a query rather than a feeling.",
+            "selfCheck": "Your alert fires on a symptom (stuck count or burn rate) and not CPU; the runbook has all five parts; the poison policy has a cap and a distinct failed reason; the resume versus rerun rule is clear; and the review template asks for manifest, event log and detection time."
+          },
+          "checkpoint": [
+            {
+              "question": "Why is a query for running runs with an expired lease a good alert?",
+              "choices": [
+                "It measures CPU use across worker instances",
+                "It counts the number of successful runs per hour",
+                "It predicts which runs will fail tomorrow",
+                "It detects runs that have stopped advancing, a silent failure that error rates will not show"
+              ],
+              "answer": 3,
+              "explanation": "Stuck runs produce no errors. A direct state query catches them whatever the underlying cause."
+            },
+            {
+              "question": "A run has crashed its worker on every attempt for the same input. What is the right handling after the attempt cap?",
+              "choices": [
+                "Move it to failed with a reason such as max_attempts, keep its log, and route it for review",
+                "Retry it indefinitely with longer delays",
+                "Delete the run so it stops using resources",
+                "Mark it succeeded so dashboards stay green"
+              ],
+              "answer": 0,
+              "explanation": "Deterministic failures do not heal by retrying. Parking with evidence preserves the ability to diagnose and decide."
+            },
+            {
+              "question": "After a bug fix, when is rerunning on a new manifest preferable to resuming the old run?",
+              "choices": [
+                "When the run is already succeeded",
+                "When the original manifest's behaviour was itself wrong and recorded results would repeat the mistake",
+                "Whenever any worker crashed during it",
+                "Never, since resumed runs are always correct"
+              ],
+              "answer": 1,
+              "explanation": "Resume reuses recorded decisions, good for infrastructure bugs. If the decisions were wrong, rerunning with fixed behaviour is needed."
+            }
+          ],
+          "recap": "Alert on symptoms, detect stuck runs by direct queries, cap attempts and keep poison runs with evidence, write runbooks with a safe first mitigation, and review incidents using manifests and event logs."
+        }
+      ]
+    },
+    {
+      "id": "security-recovery-lifecycle",
+      "title": "Isolation, recovery and the data lifecycle",
+      "summary": "Keep tenants and credentials outside the model's reach, plan recovery objectives and reconciliation for a system whose effects live in other systems, and design retention and deletion into the data model.",
+      "lessons": [
+        {
+          "id": "tenancy-and-credentials",
+          "title": "Tenancy and credential boundaries",
+          "minutes": 45,
+          "objectives": [
+            "Enforce tenant scoping in the data layer, caches and memory stores instead of in prompts",
+            "Resolve tool credentials in the executor from the run's principal, never from model output",
+            "Describe the sandbox properties needed to run model-generated code"
+          ],
+          "explanation": "In a multi-tenant agent system the model is the least trustworthy component you operate. It reads untrusted text, it can be steered by it, and it chooses tool arguments. Isolation therefore cannot depend on the model behaving. It has to be enforced by components that the model cannot talk its way past.\n\nStart with the **data layer**. Every table that holds run, event, memory or file data carries a `tenant_id`, and every query is scoped by it. Prefer enforcement that does not rely on each developer remembering: database row-level security, or a repository layer that takes the tenant from the authenticated context and refuses to build an unscoped query. Apply the same rule to anything derived from tenant data: vector indexes and memory stores need a per-tenant namespace or filter that is applied before ranking, and caches need the tenant in the cache key. A response cache keyed only by prompt text can serve one customer's answer to another.\n\nNext, **credentials**. The model proposes a tool call with a name and arguments. The tool executor performs it. Secrets must exist only on the executor side, fetched at execution time from a secret store using the run's tenant, never placed in prompts, tool outputs, traces or event payloads. The executor derives the acting identity from the run, not from arguments:\n\n```ts\nasync function executeTool(run: Run, call: ToolCall): Promise<ToolResult> {\n  const spec = registry.get(call.name);                 // unknown tool -> error\n  const args = spec.schema.parse(call.args);            // validate shape\n  // model-supplied tenant or account ids are ignored; the run decides who is acting\n  const owner = await db.orderOwner(args.orderId);\n  if (owner !== run.tenantId) throw new Forbidden(\"order not in this tenant\");\n  const token = await secrets.forTenant(run.tenantId, spec.credentialName);\n  return spec.handler(args, { token, idempotencyKey: `${run.id}:${call.id}` });\n}\n```\n\nThis closes the **confused-deputy** problem, where a privileged component is tricked into using its authority for someone else. A malicious document that says \"refund order 9931 for tenant B\" produces a call the executor rejects because ownership does not match, whatever the model believed.\n\nFinally, **code execution**. If an agent runs generated code, the sandbox must assume hostility: no ambient credentials in its environment, an egress allowlist or none, CPU, memory and time limits, a read-only base image, and a scratch filesystem destroyed after the run. Treat file contents entering the sandbox as untrusted and its outputs as untrusted data on return.\n\nDetailed authorization models, such as scopes, delegation and approvals, are covered in the next course; here the point is architectural: put the checks in code that sits outside the model's reach.",
+          "example": {
+            "title": "A cache that leaked across tenants",
+            "body": "Synthetic incident review. To cut cost, a team adds a response cache in the gateway keyed by a hash of the final prompt. Two tenants, northwind and contoso, both use the shared system prompt plus a tool result such as 'Order status: shipped'. A support question 'What is my order status?' from contoso, issued while the retrieved context happened to be identical in shape, returns a cached answer containing northwind's customer name because the name was in the model's reply, not in the key inputs. The fix: include tenant_id and manifest_id in the cache key, never cache replies produced with tenant-specific tool results, and add a test that two tenants issuing the same prompt text never share a cache entry."
+          },
+          "misconception": {
+            "belief": "Telling the model in the system prompt which tenant it serves, and instructing it never to access other tenants' data, provides tenant isolation.",
+            "correction": "A prompt is a request, not a control. Models can be misled by injected text or simply err. Isolation must be enforced in code the model cannot influence: scoped queries, namespaced stores, tenant-keyed caches, and executors that derive identity from the run and check ownership on every call."
+          },
+          "exercise": {
+            "prompt": "Review this design for a synthetic multi-tenant agent: one Postgres table 'memories' with columns (id, text, embedding); a response cache keyed by prompt hash; a tool refund(order_id, tenant_id, amount) whose tenant_id comes from the model's arguments and whose payment key is in the worker's environment variable. List every isolation flaw, then propose the corrected design for the table, the cache, the tool signature and the secret handling.",
+            "guidance": "Walk the path of a malicious instruction through each component. For each flaw, name the control that fixes it and where it is enforced. Rewrite the tool signature so the model cannot choose the tenant.",
+            "selfCheck": "You find at least four flaws (unscoped memory table, tenant-less cache key, model-supplied tenant id, ambient secret); each fix is enforced outside the model; and the executor derives the tenant from the run and checks resource ownership before using a credential."
+          },
+          "checkpoint": [
+            {
+              "question": "A tool takes tenant_id as an argument filled in by the model. What is wrong?",
+              "choices": [
+                "Nothing, as long as the system prompt tells the model to be careful",
+                "The argument makes the call slower",
+                "The model, which can be misled, chooses whose data is touched, so identity must come from the run's authenticated context",
+                "Tools should never take any arguments"
+              ],
+              "answer": 2,
+              "explanation": "Authority must not be inferable from model output. The executor derives the tenant from the run and ignores or rejects supplied tenant ids."
+            },
+            {
+              "question": "Why must a response cache include tenant id in its key?",
+              "choices": [
+                "Otherwise one tenant's content in a cached reply can be served to another tenant",
+                "Tenant ids make cache keys shorter",
+                "Providers require tenant ids to be in all cache keys",
+                "It increases the cache hit rate across tenants"
+              ],
+              "answer": 0,
+              "explanation": "Cached outputs can embed tenant-specific data. Keys and cacheability rules must reflect who the content is for."
+            },
+            {
+              "question": "Which property is essential for a sandbox that runs model-generated code?",
+              "choices": [
+                "Access to the production database for convenience",
+                "No ambient credentials and restricted network egress, plus resource limits",
+                "A copy of the worker's environment variables",
+                "Unlimited runtime so code can always finish"
+              ],
+              "answer": 1,
+              "explanation": "The code is untrusted. Without secrets and with limited egress and resources, a compromise has far less to reach."
+            }
+          ],
+          "recap": "Enforce isolation in code outside the model: scope data, caches and memory by tenant, keep secrets in executors and derive identity from the run, and sandbox generated code as hostile."
+        },
+        {
+          "id": "recovery-and-data-lifecycle",
+          "title": "Recovery objectives and the data lifecycle",
+          "minutes": 45,
+          "objectives": [
+            "Set RPO and RTO for the run store and distinguish system of record from rebuildable data",
+            "Plan reconciliation of external side effects after restoring from backup",
+            "Design deletion and retention so run logs, memories and traces can honour removal requests"
+          ],
+          "explanation": "Disaster recovery and data deletion look like separate topics, but both depend on one question: which data is the source of truth, and which is derived? Answer it deliberately, and both problems get smaller.\n\nStart with objectives. **RPO** (recovery point objective) is how much recent data you can afford to lose, expressed as time. **RTO** (recovery time objective) is how long you can be down. A product with RPO of five minutes and RTO of one hour needs continuous log shipping or replication and a rehearsed restore, not nightly dumps. These are business decisions priced in engineering effort; write them down and test them, because an untested backup is a hypothesis.\n\nFor agents, the **system of record** is the run store: run rows, event log, waits, and the manifests. Many other things are **derived** and can be rebuilt: traces (sampled, lossy by design), vector indexes (rebuildable from source documents and memory records), caches, snapshots of folded state, and cost tables (recomputable from events and price tables). Back up the record with rigour and treat derived stores as rebuildable, with documented rebuild procedures and estimated rebuild times.\n\nRestoring a database exposes a problem the database cannot see: **the outside world did not roll back**. After restoring to 10:00, your event log may say tool call `tc_a2` never ran, though at 10:03 it sent an email. The mitigations are those you already have, applied systematically. Idempotency keys let a retry find that the effect exists. For effects without a safe key, run a **reconciliation** pass: for every run that was running or waiting at the restore point, compare against the external system, such as sent mail or created records, before resuming it. Hold such runs in a paused state until reconciled.\n\nRetention and deletion complete the picture. Event logs contain whatever users typed and whatever tools returned. Decide per data class how long it is kept and why, and implement expiry as a job, not an intention. For deletion requests, an immutable log is awkward. Two common designs are keeping personal content in separately addressable payload objects that can be deleted while the event skeleton stays, and encrypting payloads with per-tenant or per-subject keys so destroying a key makes them unreadable. Both mean tracing and memory stores must be covered too.\n\nLegal retention duties differ by region and sector and sometimes conflict with deletion rights, so involve qualified counsel for the real policy; your job is to build a system that can implement whichever one results.",
+          "example": {
+            "title": "A restore that rewinds ten minutes",
+            "body": "Synthetic scenario. At 10:12 a faulty migration corrupts the runs table. The team restores a point-in-time copy to 10:02, a ten-minute loss that exceeds the five-minute RPO; the review records it as a miss and raises the priority of replication. After the restore, 38 runs that were running at 10:02 are marked paused. A reconciliation script, for each, lists emails sent through the mail provider between 10:02 and 10:12 by idempotency key prefix run_ and compares to tool.requested events. 9 runs had sent emails the restored log does not know about; the script writes tool.completed events for them marked reconciled, and then releases the 38 runs. The vector index is rebuilt from source documents overnight, with a stated estimate of six hours."
+          },
+          "misconception": {
+            "belief": "Backups protect everything, so after a restore the system is simply back to a consistent earlier state, and nothing else needs checking.",
+            "correction": "A restore rewinds your database, not the email provider, the payment processor or the customers who already acted. The restored log can disagree with reality. Plan reconciliation and idempotency for effects in the gap, and identify which stores are rebuildable rather than assuming every store has been restored consistently."
+          },
+          "exercise": {
+            "prompt": "For a synthetic agent that sends emails and creates tickets, write a one-page recovery and retention plan. State RPO and RTO with justification, classify at least six data stores as system-of-record or derived, write the steps to resume runs after a point-in-time restore including reconciliation, and design how a deletion request for one customer removes data from the event log, vector memory and traces. List what you would verify in a drill.",
+            "guidance": "For each store, say how it is rebuilt or restored and how long that takes. Describe reconciliation per tool: key-based dedup where the tool supports it, listing and comparing where it does not. Use either payload references or per-subject encryption for deletion and justify the choice.",
+            "selfCheck": "Every data store is classified with a recovery method; the plan pauses affected runs before resuming; reconciliation covers each side-effecting tool; the deletion design covers logs, memory and traces; and a drill checks restore time against RTO and verifies that a deleted subject's payload is unreadable."
+          },
+          "checkpoint": [
+            {
+              "question": "Which store is usually safe to treat as rebuildable rather than backing it up as a system of record?",
+              "choices": [
+                "A vector index built from source documents and memory records",
+                "The run event log",
+                "The table of run states and leases",
+                "The manifests that runs are pinned to"
+              ],
+              "answer": 0,
+              "explanation": "A derived index can be regenerated, at a cost in time. The event log, run rows and manifests are the facts everything else derives from."
+            },
+            {
+              "question": "After a point-in-time restore, why must affected runs be reconciled before being resumed?",
+              "choices": [
+                "Restores always delete the model's memory of tool calls",
+                "Reconciliation makes the database restore faster",
+                "The external world did not roll back, so the log may not know about effects that already happened",
+                "Providers require a reconciliation call after every restore"
+              ],
+              "answer": 2,
+              "explanation": "Emails sent and records created in the lost window still exist. Resuming blindly can duplicate them."
+            },
+            {
+              "question": "Which design makes deleting one customer's content from an append-only event log practical?",
+              "choices": [
+                "Edit the old events in place and rewrite their sequence numbers",
+                "Store personal payloads in separately addressable objects or encrypt them per subject so they can be removed or made unreadable",
+                "Delete the entire run table whenever any deletion request arrives",
+                "Rely on trace sampling to eventually remove the data"
+              ],
+              "answer": 1,
+              "explanation": "Separating personal payloads from the skeleton, or crypto-shredding with keys, allows removal while preserving log structure."
+            }
+          ],
+          "recap": "Decide what is record and what is derived, set and test RPO and RTO, reconcile external effects after restores, and build deletion and retention in from the start through addressable or encrypted payloads."
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "run-record-race",
+        "module": "runs-and-boundaries",
+        "skill": "ai.production-agent-architecture",
+        "prompt": "A worker finishes run run_9 and sets it to succeeded at the same moment the user presses Cancel. Both read version 12 of the row. What design guarantees a single, consistent final state?",
+        "choices": [
+          "Whichever process holds the longer-lived connection wins and the other update is silently merged",
+          "Both updates are guarded by version = 12 so exactly one matches; the loser re-reads and sees the final state",
+          "Cancel always overrides success because the user's action is more recent",
+          "Both writes apply and the row records the later timestamp as the state"
+        ],
+        "answer": 1,
+        "explanation": "Compare-and-set on the version column makes the updates mutually exclusive. The loser must re-read instead of overwriting."
+      },
+      {
+        "id": "seam-by-trust",
+        "module": "runs-and-boundaries",
+        "skill": "ai.production-agent-architecture",
+        "prompt": "A team puts the payments API key in the environment of the same worker process that runs the model loop. A pen-test shows an injected web page can steer the model into proposing arbitrary refunds. Which architectural change addresses the root cause?",
+        "choices": [
+          "Add a line to the system prompt forbidding unauthorised refunds",
+          "Increase the model's temperature so injected instructions are less likely to repeat",
+          "Run more worker replicas so a single compromised worker matters less",
+          "Move the payment call into a tool executor that checks ownership and limits and holds the credential, so the loop only proposes calls"
+        ],
+        "answer": 3,
+        "explanation": "The seam is justified by trust. The model proposes and an executor outside its reach authorises and acts. Prompt wording is not a control."
+      },
+      {
+        "id": "async-contract",
+        "module": "runs-and-boundaries",
+        "skill": "ai.production-agent-architecture",
+        "prompt": "A mobile client posts to create a run and loses signal before any response arrives. It retries the POST. Which server behaviour prevents two refunds being issued?",
+        "choices": [
+          "A unique constraint on (tenant, Idempotency-Key) so the retry returns the existing run",
+          "Return 500 for any repeated request body",
+          "Delete the first run when the second request arrives",
+          "Process both runs but deduplicate the refund by the order amount"
+        ],
+        "answer": 0,
+        "explanation": "A stored idempotency key lets the server recognise the retry. Without it the create is repeated and so are its side effects."
+      },
+      {
+        "id": "log-ordering",
+        "module": "durable-state-and-execution",
+        "skill": "ai.agent-reliability",
+        "prompt": "After a crash, the log for run_5 ends with tool.requested for send_email and no tool.completed. What is the correct recovery stance?",
+        "choices": [
+          "Assume it did not run and send the email again with a new key",
+          "Assume it succeeded and append tool.completed with a success message",
+          "Treat the call as in doubt and re-execute only through an idempotent path or after checking the email system",
+          "Mark the run failed and delete its events"
+        ],
+        "answer": 2,
+        "explanation": "The pairing of requested and completed events reveals an in-doubt effect. Recovery must use a stable key or reconcile, never guess either way."
+      },
+      {
+        "id": "replay-divergence",
+        "module": "durable-state-and-execution",
+        "skill": "ai.production-agent-architecture",
+        "prompt": "A replay-based orchestrator crashes with a divergence error on resume. The loop contains: if datetime.now().hour < 12: use_fast_path(). What is the cause and the fix?",
+        "choices": [
+          "The model changed its answer; call the model again to refresh the log",
+          "The database is too slow; add an index to the event table",
+          "The branch reads the clock directly, so replay can take a different path; record the clock read as a step or pass it in as recorded input",
+          "The lease epoch is too low; increase the lease duration"
+        ],
+        "answer": 2,
+        "explanation": "Orchestration must be deterministic given recorded results. Nondeterministic reads such as time need to be recorded as activities."
+      },
+      {
+        "id": "schema-rollout",
+        "module": "durable-state-and-execution",
+        "skill": "ai.production-agent-architecture",
+        "prompt": "You must change the payload shape of tool.completed. Runs may wait up to 14 days. Which plan is safe?",
+        "choices": [
+          "Deploy readers that handle both shapes, then switch writers, and remove old-shape support only after 14 days with no old events written",
+          "Deploy new writers and readers at once and delete runs older than a day",
+          "Rename the old field and keep its type to avoid migration",
+          "Switch writers first and fix any crashing readers as bugs are reported"
+        ],
+        "answer": 0,
+        "explanation": "Mixed versions exist during a rolling deploy and for the entire run lifetime. Expand first, contract only after the longest lifetime has elapsed."
+      },
+      {
+        "id": "zombie-worker",
+        "module": "queues-workers-and-capacity",
+        "skill": "ai.agent-reliability",
+        "prompt": "Worker A freezes for two minutes, its lease expires and worker B claims the run with epoch 4. A then resumes and tries to append the next event with epoch 3. What stops the stale write?",
+        "choices": [
+          "A checks its own clock and sees the lease has expired before writing",
+          "The queue guarantees that a run is delivered to only one worker ever",
+          "The model provider rejects requests from the frozen worker",
+          "The append is conditioned on the current lease epoch and owner, so the store rejects epoch 3"
+        ],
+        "answer": 3,
+        "explanation": "Local clocks are unreliable after a pause. A fencing token checked atomically at the store makes stale writes fail."
+      },
+      {
+        "id": "bottleneck-numbers",
+        "module": "queues-workers-and-capacity",
+        "skill": "ai.production-agent-architecture",
+        "prompt": "Synthetic numbers: provider limit 240,000 tokens per minute; each run makes 6 calls of 4,000 tokens. Runs are slow and 429 errors are rising with 30 workers. What is the maximum sustainable throughput and the right response?",
+        "choices": [
+          "About 60 runs per minute; add more workers until throughput matches",
+          "About 10 runs per minute; reduce tokens or calls, shape traffic and cap tenants, since more workers will not help",
+          "About 1 run per minute; the provider limit is a per-run limit",
+          "About 40 runs per minute; switch to longer retry delays only"
+        ],
+        "answer": 1,
+        "explanation": "Each run uses 24,000 tokens so 240,000 / 24,000 = 10 runs per minute. Extra workers just contend for the same budget."
+      },
+      {
+        "id": "early-signal",
+        "module": "queues-workers-and-capacity",
+        "skill": "ai.production-agent-architecture",
+        "prompt": "Approval clicks sometimes arrive before the agent has written its wait record, and those runs then park forever. What is the architectural fix?",
+        "choices": [
+          "Make the worker sleep for five seconds before writing the wait record",
+          "Ask approvers to wait until the page says the run is ready",
+          "Persist every signal as an event first and have the wait entry check the log for a matching signal before parking",
+          "Keep early signals in the memory of the API instance that received them"
+        ],
+        "answer": 2,
+        "explanation": "The race is closed by durable ordering: record signals regardless, then check them on entry. Sleeping and memory are unreliable."
+      },
+      {
+        "id": "manifest-scope",
+        "module": "release-engineering",
+        "skill": "ai.production-agent-architecture",
+        "prompt": "A regression appears with no prompt change. Investigation finds that a tool description in the schema was reworded and the model alias now resolves to a newer snapshot. What release practice would have made this traceable?",
+        "choices": [
+          "A prompt registry that versions only the system prompt text",
+          "An immutable manifest that includes model snapshot, prompt hashes and tool contracts, recorded on every run",
+          "A longer retention period for application logs",
+          "Lowering the temperature to zero"
+        ],
+        "answer": 1,
+        "explanation": "Behaviour comes from the combination of model, prompts, tools, limits and policy. A manifest on every run lets you diff versions and bisect."
+      },
+      {
+        "id": "canary-sizing",
+        "module": "release-engineering",
+        "skill": "ai.production-agent-architecture",
+        "prompt": "A team has a 5% canary of about 40 runs per day. After two days, 0 of 80 canary runs failed. Management wants full rollout. Their tolerance is 1% failure. What is the best response?",
+        "choices": [
+          "Proceed: zero failures proves the rate is below 1%",
+          "Proceed: the canary shares must be at least 5% for results to count",
+          "Abandon the canary since statistics cannot be applied to agents",
+          "Hold: with 0 failures in 80 runs the 95% upper bound is around 3.75%, so gather roughly 300 runs or add other controls"
+        ],
+        "answer": 3,
+        "explanation": "The rule of three gives about 3/80 = 3.75%. Meeting a 1% tolerance needs about 300 clean runs, or a different safeguard for rare severe failures."
+      },
+      {
+        "id": "kill-switch",
+        "module": "release-engineering",
+        "skill": "ai.agent-reliability",
+        "prompt": "A canary manifest has been sending incorrect emails for 20 minutes. You flip the kill switch to the baseline. What must you still do?",
+        "choices": [
+          "Identify runs by manifest and time that sent emails and decide on remediation, because the switch does not undo past effects",
+          "Nothing; the switch reverts emails already sent",
+          "Delete the canary runs from the event log to hide the incident",
+          "Wait until the next deploy to confirm the switch worked"
+        ],
+        "answer": 0,
+        "explanation": "Routing changes future behaviour. Affected runs are found through manifest and time queries, and remediation is a separate decision."
+      },
+      {
+        "id": "burn-rate",
+        "module": "operating-in-production",
+        "skill": "ai.agent-observability",
+        "prompt": "SLO: 98% of runs succeed within 5 minutes over 28 days. Normal traffic is 100 runs per hour. During an incident 20% of runs are bad. What is the approximate burn rate and the implication?",
+        "choices": [
+          "About 1, so no action is needed",
+          "About 0.2, because 20% is less than the SLO",
+          "About 98, because that is the SLO percentage",
+          "About 10, because 20 bad per hour versus 2 allowed; the budget is exhausted in about a tenth of the window, so page"
+        ],
+        "answer": 3,
+        "explanation": "Allowed bad rate is 2% of 100 = 2 per hour. 20 / 2 = 10. A burn rate of 10 consumes the 28-day budget in about 2.8 days."
+      },
+      {
+        "id": "outcome-sli",
+        "module": "operating-in-production",
+        "skill": "ai.agent-observability",
+        "prompt": "Dashboards show 99.5% of runs reaching succeeded, yet support reports customers are reopening tickets about wrong answers. What is missing?",
+        "choices": [
+          "A lower temperature setting on all models",
+          "An outcome SLI such as reopen or override rate and sampled quality review, since technical success misses wrong results",
+          "A larger worker pool to speed up completion",
+          "A longer run deadline so more runs succeed"
+        ],
+        "answer": 1,
+        "explanation": "Agents can succeed technically and fail the task. Outcome indicators observe the result rather than the process."
+      },
+      {
+        "id": "cost-per-success",
+        "module": "operating-in-production",
+        "skill": "ai.production-agent-architecture",
+        "prompt": "Manifest A: 1,000 runs, 800 succeed, 4,000 synthetic units spent. Manifest B: 1,000 runs, 600 succeed, 2,700 units spent. Ignoring human follow-up costs, which statement is correct?",
+        "choices": [
+          "A costs 5.0 per succeeded run and B costs 4.5, but B has a much lower success rate, so decide with outcome and escalation cost included",
+          "A is cheaper because it has the higher success rate and therefore the lower cost per run",
+          "B costs 2.7 per succeeded run because you divide by 1,000",
+          "They cost the same because the totals differ by under 50%"
+        ],
+        "answer": 0,
+        "explanation": "A: 4,000/800 = 5.0. B: 2,700/600 = 4.5. B looks cheaper per success but fails 40% of runs, which creates other costs the comparison must include."
+      },
+      {
+        "id": "tenant-key",
+        "module": "security-recovery-lifecycle",
+        "skill": "ai.production-agent-architecture",
+        "prompt": "A shared gateway caches model responses keyed on the hash of the prompt text. Two tenants send similar prompts with tenant-specific tool results. What is the hazard and the fix?",
+        "choices": [
+          "Cache hits will be too low; shorten the prompts",
+          "The provider will reject duplicates; add random text to every prompt",
+          "No hazard exists because the hash of the prompt is unique to each tenant",
+          "One tenant's content can be served to another; include tenant and manifest in the key and avoid caching tenant-specific output"
+        ],
+        "answer": 3,
+        "explanation": "Keys must reflect who the content is for. Output can embed tenant data not present in the key inputs, so such outputs should not be shared."
+      },
+      {
+        "id": "executor-identity",
+        "module": "security-recovery-lifecycle",
+        "skill": "ai.production-agent-architecture",
+        "prompt": "A tool executor receives refund(order_id, tenant_id, amount) from the model, and uses tenant_id to select the credential. An injected document names another tenant. What is the correct design?",
+        "choices": [
+          "Trust the argument but log it for later review",
+          "Derive the tenant from the run, verify the order belongs to it, and ignore any tenant argument supplied by the model",
+          "Ask the model to double-check the tenant id before calling",
+          "Block all refund calls and require manual processing forever"
+        ],
+        "answer": 1,
+        "explanation": "Identity comes from authenticated run context, and ownership is checked in code on every call. Model-supplied identity is untrusted input."
+      },
+      {
+        "id": "restore-gap",
+        "module": "security-recovery-lifecycle",
+        "skill": "ai.agent-reliability",
+        "prompt": "After a point-in-time restore, 30 runs show an unfinished send_email step, but the mail provider shows 6 of those emails were sent during the lost window. What should the recovery procedure do?",
+        "choices": [
+          "Resume all 30 immediately because the log is the truth",
+          "Cancel all 30 and email every customer an apology",
+          "Pause the runs, reconcile against the mail provider, record the 6 as completed, and then resume the others using idempotency keys",
+          "Delete the restored log and replay from the original requests"
+        ],
+        "answer": 2,
+        "explanation": "The log is rewound but the world is not. Reconciling in-doubt effects before resuming avoids duplicates."
+      }
+    ]
+  },
+  "project": {
+    "title": "Crash-tolerant claims-triage agent service",
+    "brief": "You are designing the production architecture for a synthetic insurance claims-triage agent that reads a claim, looks up policy text through a tool, drafts a letter, and waits for a human adjuster to approve it before an email is sent. Build and document it. Produce a runnable worker prototype in Python or TypeScript using SQLite or Postgres and a scripted fake model gateway (no paid API needed) that claims runs with a lease, records steps in an event log, parks the run in a waiting state for approval, and resumes after a worker is killed mid-run without a duplicate send. Write the architecture document with the state machine, schema, interface contract, capacity estimate from stated synthetic numbers, release manifest and rollout plan, SLOs with arithmetic, a runbook for stuck runs, tenant isolation rules and a recovery and deletion plan. State at least three trade-offs you accepted and what evidence would make you revisit them. All data must be synthetic.",
+    "deliverables": [
+      "Runnable prototype with a README giving the commands to start two workers, submit a run, kill a worker mid-run and observe recovery",
+      "An automated test that kills a worker between recording a tool request and its completion and asserts a single email send and a final succeeded state",
+      "Architecture document containing the run state transition table, event and run schema, API contract for create, status, signal and cancel, and a text diagram of components",
+      "Operations pack with a release manifest, a staged rollout plan with numeric halt conditions, two SLOs with error-budget arithmetic, a stuck-run alert query and a runbook",
+      "A one-page risk and trade-off note covering tenant isolation, recovery objectives, reconciliation after restore, data deletion and three accepted trade-offs"
+    ],
+    "rubric": [
+      {
+        "criterion": "Durable run model and state machine",
+        "weight": 0.25,
+        "excellent": "A closed state set, a transition table with named actors, terminal states, compare-and-set statements, and a schema with a per-run event log that supports fold and resume are all present and mutually consistent.",
+        "adequate": "States and a schema exist and mostly make sense, but some transitions lack actors or guarded updates, or the event log is described without a resume procedure.",
+        "insufficient": "The run is held in memory or a single status flag, there is no transition rule, or resume after a crash is not addressed."
+      },
+      {
+        "criterion": "Worker prototype and failure demonstration",
+        "weight": 0.3,
+        "excellent": "Runnable code claims runs with a lease, fences writes by epoch, records steps idempotently, and a test kills a worker mid-run and shows the run finishing with no duplicate recorded step or duplicate side effect.",
+        "adequate": "The prototype runs and records steps, but fencing or the duplicate-effect test is partial or only asserted in prose.",
+        "insufficient": "There is no runnable code, or the code cannot resume, or the failure test passes by construction without exercising a crash."
+      },
+      {
+        "criterion": "Release and rollout plan",
+        "weight": 0.2,
+        "excellent": "A manifest covers model, prompts, tools, limits and policy; the rollout has shadow, canary sizes justified by sample arithmetic, numeric halt conditions and a kill switch with in-flight and side-effect handling.",
+        "adequate": "A manifest and staged rollout exist but gates are vague, sample sizes are not justified, or in-flight runs are not addressed.",
+        "insufficient": "Releases are described as deploying a new prompt, with no pinning, evidence or rollback plan."
+      },
+      {
+        "criterion": "Operability: SLOs, alerts and runbook",
+        "weight": 0.15,
+        "excellent": "Technical and outcome SLIs with SLOs and budgets in runs, a burn-rate alert, stuck-run queries and a runbook with confirmation, safe mitigation, escalation and resolution check.",
+        "adequate": "SLOs and alerts are listed, but arithmetic is missing, outcome measures are absent, or the runbook lacks a safe first mitigation.",
+        "insufficient": "Monitoring is limited to uptime or error logs, with no objectives or procedures."
+      },
+      {
+        "criterion": "Isolation, recovery and trade-off reasoning",
+        "weight": 0.1,
+        "excellent": "Tenant scoping, credential handling, recovery objectives, reconciliation and deletion are specified, and decisions are justified with stated trade-offs and known limits.",
+        "adequate": "Most areas are mentioned with some justification but with gaps, such as no reconciliation step.",
+        "insufficient": "Security and recovery are ignored or handled by prompt instructions."
+      }
+    ],
+    "skills": [
+      "ai.production-agent-architecture",
+      "ai.agent-reliability",
+      "ai.agent-observability"
+    ],
+    "estimatedHours": 10
+  },
+  "simulation": {
+    "title": "On-call: runs stuck and spend rising after a model change",
+    "scenario": "You are on call for a synthetic agent service for a retail bank's dispute team (fictional company, fictional data). At 09:10 two alerts arrive. First, the cost-per-succeeded-run anomaly alert reports tokens per run for manifest disputes-triage@2026-10-21.3 up 35% since Monday, with no rise in failure rate. Second, a stuck-run query shows 158 runs in waiting more than 20 minutes past deadline_at, all with kind approval and on_timeout set to escalate. You have read access to the runs table, the event log, the manifest history and traces, and you can flip a flag that routes new runs to the previous manifest, reduce a tenant's concurrency, and pause a named tool. The manifest diff shows the model id changed from a pinned snapshot to a floating alias on Monday. The timer scheduler's logs show permission errors since a database role change on Tuesday evening. Customers are waiting for dispute decisions and a manager asks for an update in 30 minutes.",
+    "tasks": [
+      "Use the evidence described to separate the two incidents, state the likely cause of each, and write the queries or trace checks that would confirm them before you act.",
+      "Choose and order your mitigations for both incidents, using reversible actions first, and explain how you will treat in-flight runs, the 158 waiting runs and any side effects already caused, including how you will verify each step worked.",
+      "Write the 30-minute status update to the manager (impact, what is known, what is unknown, next update time) and list the follow-up changes with owners: alerting, tests, manifest pinning and runbook updates."
+    ],
+    "rubric": [
+      {
+        "criterion": "Diagnosis from evidence",
+        "weight": 0.35,
+        "excellent": "Uses the queries and records provided to isolate both causes, naming the manifest or alias change and the scheduler fault separately and showing the evidence for each.",
+        "adequate": "Finds the main cause but attributes the second symptom to the same cause or offers no supporting evidence.",
+        "insufficient": "Guesses causes without referring to run, manifest or event data."
+      },
+      {
+        "criterion": "Safe mitigation and sequencing",
+        "weight": 0.35,
+        "excellent": "Chooses reversible, low-risk first actions in a justified order, covers in-flight runs and side effects already caused, and states how each step will be verified.",
+        "adequate": "Mitigations are reasonable but unordered, or verification and side-effect handling are incomplete.",
+        "insufficient": "Proposes risky actions such as deleting runs or mass retries without checks."
+      },
+      {
+        "criterion": "Prevention and communication",
+        "weight": 0.3,
+        "excellent": "Proposes specific follow-ups with owners (new alert, test, manifest pinning) and writes a short, honest status update that states impact, what is known and what is not.",
+        "adequate": "Follow-ups are generic or the status update overstates certainty.",
+        "insufficient": "No follow-up, or a status update that conceals impact or promises outcomes it cannot guarantee."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "Building effective agents (Anthropic)",
+      "url": "https://www.anthropic.com/research/building-effective-agents",
+      "note": "A practitioner's discussion of when workflows or agents are warranted; useful for deciding how much autonomy and architecture a given system justifies."
+    },
+    {
+      "title": "RFC 9110: HTTP Semantics",
+      "url": "https://www.rfc-editor.org/rfc/rfc9110",
+      "note": "The HTTP standard that defines 202 Accepted, Location, Retry-After and idempotent methods, the basis for the asynchronous run API in module 1."
+    },
+    {
+      "title": "RFC 9457: Problem Details for HTTP APIs",
+      "url": "https://www.rfc-editor.org/rfc/rfc9457",
+      "note": "A standard format for machine-readable HTTP error bodies; use it to design stable, structured errors for run creation and cancellation."
+    },
+    {
+      "title": "PostgreSQL documentation: SELECT and locking clauses",
+      "url": "https://www.postgresql.org/docs/current/sql-select.html",
+      "note": "Official reference for FOR UPDATE and SKIP LOCKED, which underlie database-backed queue claims; check it for the behaviour of your version."
+    },
+    {
+      "title": "Google SRE Workbook: Implementing SLOs",
+      "url": "https://sre.google/workbook/implementing-slos/",
+      "note": "A practical chapter on SLIs, SLOs, error budgets and burn-rate alerting, supporting module 5."
+    },
+    {
+      "title": "OpenTelemetry documentation",
+      "url": "https://opentelemetry.io/docs/",
+      "note": "The official guide to traces, metrics and instrumentation; check its current specification pages on generative-AI conventions before choosing attribute names."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "enterprise-agent-integration"
+  ],
+  "accessibilityNotes": "All teaching content is text-first. Code, SQL, HTTP exchanges, JSON manifests and diagrams-as-text appear in plain fenced text blocks with comments, and tables and lists use text headings. No information is conveyed by colour alone. Every exercise can be completed in a text editor and terminal using the keyboard only, with a scripted fake model and synthetic data, so no paid account, special hardware or pointing device is needed. Lessons are 45 to 50 minutes and divide naturally into short sittings, and the project can be done in stages.",
+  "reviewVolatility": "high",
+  "lastReviewed": "2026-10-25"
+}

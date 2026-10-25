@@ -1,0 +1,1391 @@
+{
+ "slug": "planning-and-reasoning-agents",
+ "version": "1.0.0",
+ "title": "Planning and Reasoning Agents",
+ "summary": "Learn to make AI agents plan well and to prove whether planning helps. You will decide when a task deserves an upfront plan, turn requests into checkable goals, decompose goals into executable leaves with preconditions and effects, simulate and review plans for ordering errors and hidden dependencies, search over candidate plans with a scoring ladder and a compute budget, monitor execution with postconditions, write evidence-based reflections, set replanning policies that resist drift, and evaluate whole trajectories with a paired ablation and a failure taxonomy. The emphasis is on durable engineering patterns and measurement rather than on any one framework.",
+ "school": "ai",
+ "cluster": "AI Agents",
+ "level": "advanced",
+ "estimatedHours": 14,
+ "audience": "Developers and technical practitioners who already build multi-step LLM workflows and now need agents that decompose goals, adapt when plans fail and can be evaluated honestly.",
+ "learnerOutcome": "Design, implement and evaluate a planning layer for a tool-using agent: goal predicates, validated plans with preconditions and effects, candidate search with scoring, execution monitoring, replanning policy, and a paired experiment showing whether planning helped and at what cost.",
+ "prerequisites": [
+  "agentic-workflows"
+ ],
+ "prerequisiteKnowledge": "Comfortable reading and writing Python, calling a model API with tools, and building prompt chains and plan-as-data workflows as covered in the Agentic Workflows course.",
+ "objectives": [
+  "Decide with stated criteria whether a task should be handled reactively, plan-first or hybrid",
+  "Write goals as checkable predicates with hard constraints, preferences and budgets",
+  "Decompose goals into leaves with preconditions and effects and verify plans by simulation and structured review",
+  "Generate and score candidate plans and choose a search budget from measured success rates and failure costs",
+  "Monitor execution with independent postconditions, write evidence-based reflections and apply a replanning policy that stops drift",
+  "Evaluate planning agents on trajectories, run a paired ablation and convert failure categories into regression tests"
+ ],
+ "skills": [
+  {
+   "skill": "ai.agent-planning-and-reasoning",
+   "upTo": "demonstrated"
+  },
+  {
+   "skill": "ai.agent-evaluation",
+   "upTo": "learning"
+  }
+ ],
+ "roles": [
+  "ai-agent-engineer"
+ ],
+ "modules": [
+  {
+   "id": "deciding-when-to-plan",
+   "title": "Deciding When an Agent Should Plan",
+   "summary": "Separate tasks that need an upfront plan from tasks best handled one action at a time, and turn a vague request into a goal the agent can actually be checked against.",
+   "lessons": [
+    {
+     "id": "plan-or-react-decision",
+     "title": "Plan or react: a decision you can defend",
+     "minutes": 30,
+     "objectives": [
+      "Classify a task as reactive, plan-first or hybrid using horizon, reversibility, uncertainty and coordination need",
+      "Estimate the overhead and staleness risk that a plan adds to a task"
+     ],
+     "explanation": "What does a wrong first move cost? Answer that and you have most of the planning decision. A **reactive agent** picks its next action from the latest observation only. A **planning agent** commits to some structure, such as an ordered list of subgoals, before it acts. Neither is better in general. Planning buys foresight and costs tokens, latency and a risk that the plan goes stale when the world disagrees with it.\n\nFour properties of the task decide the trade.\n\n| Property | Pushes toward planning when | Pushes toward reacting when |\n|---|---|---|\n| Horizon | Many dependent steps, later steps need earlier outputs | One to three steps |\n| Reversibility | Actions send, delete, pay or deploy | Actions only read or draft |\n| Uncertainty | Shape of the work is known from the request | Each observation reveals what to do next |\n| Coordination | Several workers or a human reviewer need a shared picture | One worker, no review |\n\nUncertainty needs care. Debugging an unfamiliar failing test is mostly reactive, because you cannot know step three until step one has run. Producing a monthly report from known sources is plan-first, because the steps are predictable. Most real tasks are **hybrid**: a short plan of milestones, with reactive freedom inside each milestone and a checkpoint between them.\n\nYou can make the decision explicit and testable instead of arguing from taste:\n\n```python\ndef choose_mode(horizon: int, irreversible: bool, uncertain: bool, shared: bool) -> str:\n    score = 0\n    score += 2 if horizon >= 6 else (1 if horizon >= 4 else 0)\n    score += 2 if irreversible else 0\n    score += 1 if shared else 0\n    score -= 2 if uncertain else 0\n    if score >= 3:\n        return \"plan-first\"\n    if score >= 1:\n        return \"hybrid\"\n    return \"react\"\n```\n\nThe weights are a starting guess to calibrate against your own evaluation results, not a law. The failure modes mirror each other. Over-planning writes a twelve-step plan for a two-step task and then follows it past the point where the first observation made it obsolete. Under-planning lets an agent start deleting records before it has worked out which records are in scope. Course material on reason-act loops and plans-as-data in earlier courses covers the mechanics; here the question is only whether the overhead is justified.",
+     "example": {
+      "title": "Three tasks, three modes",
+      "body": "Synthetic task A: \"Find out why the nightly export failed.\" Horizon is unknown, nothing is irreversible, each log line changes what to check next, so choose_mode(3, False, True, False) gives score -2 and returns react.\n\nTask B: \"Close the September books: pull ledgers from four systems, reconcile, post adjusting entries, notify the controller.\" Horizon 7, posting entries is hard to undo, a controller reviews, and the shape is known: choose_mode(7, True, False, True) = 2 + 2 + 1 = 5, so plan-first, with the plan shown to the controller before any entry is posted.\n\nTask C: \"Draft a customer reply and update the CRM note.\" Horizon 2, reversible if drafted but not sent: score 0, so react. If the reply is sent automatically the irreversible flag flips and the answer becomes hybrid."
+     },
+     "workedExample": {
+      "title": "Choosing a mode for a refund agent",
+      "steps": [
+       "List the actions the agent can take and mark each as read-only, reversible or irreversible. Issuing a refund and emailing the customer are irreversible; looking up an order is read-only.",
+       "Count dependent steps: look up order, check policy, compute amount, issue refund, notify. Each depends on the previous one, so horizon is 5.",
+       "Judge uncertainty: policy rules are fixed and the steps are known from the request, so uncertain is false. A human supervisor audits refunds, so shared is true.",
+       "Compute choose_mode(5, True, False, True) = 1 + 2 + 1 = 4, giving plan-first.",
+       "Decide how the mode is enforced: the plan must list the refund amount and its policy basis, and a gate checks both before the refund tool is called.",
+       "Record what would change the decision, for example refunds under a small threshold becoming reversible, so the choice can be revisited."
+      ]
+     },
+     "misconception": {
+      "belief": "An agent that plans first is always more careful and therefore safer.",
+      "correction": "A plan is only a statement of intent. It does not stop a harmful action, and a long plan can lock in a wrong assumption made at step one. Safety comes from validation, approval gates and permissions on the actions themselves; planning helps only when the plan is checked and the agent revisits it when observations disagree."
+     },
+     "exercise": {
+      "prompt": "Pick two real tasks you have done with an AI assistant, one you would plan first and one you would handle reactively. For each, fill in horizon, irreversible, uncertain and shared, run the choose_mode function by hand, and write two sentences defending the mode. Then change one input on each task so the answer flips and explain what real-world change that input represents.",
+      "guidance": "Use concrete tasks with named systems, not abstractions such as 'research'. Count horizon as the number of steps that depend on an earlier step's output, not the total number of steps.",
+      "selfCheck": "Your defence names a specific cost of a wrong first move. You can state which input flip changes the mode and why. You disagreed with the function at least once, or can explain why you did not."
+     },
+     "checkpoint": [
+      {
+       "question": "An agent must triage unfamiliar crash reports, and the next diagnostic step depends on what each stack trace shows. Which design fits best?",
+       "choices": [
+        "A reactive loop with step caps, possibly with a short milestone plan",
+        "A fifteen-step plan written before reading any trace",
+        "A plan approved by a human before the first trace is read",
+        "No tools, because exploration is unpredictable"
+       ],
+       "answer": 0,
+       "explanation": "When each observation determines the next move, an upfront long plan goes stale immediately. A reactive loop with a cap fits, and a coarse milestone plan can still give structure."
+      },
+      {
+       "question": "Which pair of task properties most strongly argues for plan-first execution?",
+       "choices": [
+        "Short horizon and reversible actions",
+        "Predictable shape and irreversible actions with a reviewer",
+        "High uncertainty and a single worker",
+        "Read-only actions and no reviewer"
+       ],
+       "answer": 1,
+       "explanation": "A predictable shape lets you write a useful plan, and irreversible actions plus review give a reason to inspect the plan before anything happens."
+      },
+      {
+       "question": "What is the staleness risk of a plan?",
+       "choices": [
+        "The plan text becomes too long for the context window",
+        "The model forgets its own plan after one step",
+        "The world changes or an observation contradicts an assumption, so following the plan means acting on outdated beliefs",
+        "Plans expire after a fixed number of tokens"
+       ],
+       "answer": 2,
+       "explanation": "Staleness is the gap between assumptions made when the plan was written and the facts as they are when a step runs."
+      }
+     ],
+     "recap": "Choose the mode by looking at horizon, reversibility, uncertainty and coordination need. Hybrid, with milestones and reactive freedom between them, fits most real work. Treat the weights in any scoring rule as hypotheses to test, and remember that a plan is not a safety control by itself."
+    },
+    {
+     "id": "goals-as-checkable-states",
+     "title": "Goals as checkable states",
+     "minutes": 30,
+     "objectives": [
+      "Rewrite a vague request as a goal with a success predicate, hard constraints and a budget",
+      "Write a success check in code that does not rely on the agent's own claim of completion"
+     ],
+     "explanation": "\"Clean up the shared drive\" is a request, not a goal. A planner given that sentence will produce a confident list of steps and a confident claim of success, and neither can be judged. A **goal** for an agent is a description of a world state that can be tested, plus the rules for how you may get there.\n\nA usable goal has four parts.\n\n1. **Success predicate.** A check that is true only when the goal is met, ideally computed from the environment rather than from what the agent says. \"No file in /shared/tmp is older than 90 days, and every deleted file is listed in the manifest.\"\n2. **Hard constraints.** Things that must never happen, whatever the plan: no deletion outside /shared/tmp, no deletion of files tagged legal-hold.\n3. **Soft preferences.** Things to optimise but not at all costs: fewer tool calls, lower cost.\n4. **Budget and stop conditions.** Maximum steps, tokens or time, plus an explicit rule for what to do when the budget runs out, such as stop and report rather than improvise.\n\nWhy insist on the predicate? Because agents are good at producing text that sounds finished. If the only evidence of completion is the agent's own summary, you cannot distinguish done from plausible. A predicate computed from the world gives the planner a target and gives your evaluation a ground truth.\n\n```python\nfrom dataclasses import dataclass\nfrom typing import Callable\n\n@dataclass\nclass Goal:\n    text: str\n    success: Callable[[dict], bool]      # takes an environment snapshot\n    forbidden: list[Callable[[dict], bool]]  # each returns True if violated\n    max_steps: int = 15\n\ndef old_tmp_files_removed(env: dict) -> bool:\n    return all(f[\"age_days\"] <= 90 for f in env[\"files\"] if f[\"path\"].startswith(\"/shared/tmp/\"))\n\ndef touched_legal_hold(env: dict) -> bool:\n    return any(f[\"path\"] in env[\"deleted\"] for f in env[\"files\"] if \"legal-hold\" in f[\"tags\"])\n```\n\nSome goals cannot be fully checked by code, such as \"the summary is accurate\". Then the predicate is a proxy: a rubric applied by a person or a model judge, with the proxy's weakness stated. Say honestly that it is a proxy. Also separate **goal** from **plan**: the goal says what must be true at the end, the plan says one way to get there, and when the plan breaks you keep the goal.",
+     "example": {
+      "title": "From request to goal",
+      "body": "Request (synthetic): \"Make sure last quarter's vendor invoices are in the finance system.\"\n\nGoal text: All invoices dated 2026-07-01 to 2026-09-30 in the vendor mailbox exist as records in the finance system.\nSuccess predicate: set(mailbox_invoice_ids) is a subset of set(finance_invoice_ids) after the run, with no duplicate finance records for any mailbox invoice.\nHard constraints: never modify an existing finance record; never email a vendor; never create a record without a matching mailbox message id.\nSoft preferences: batch writes in groups of 20; prefer the import tool over single creates.\nBudget: 40 tool calls or 15 minutes; on exhaustion, write a report of unmatched invoices and stop.\n\nNote what the predicate does not say: nothing about how many invoices exist. The agent cannot \"complete\" by finding fewer invoices, because the predicate reads the mailbox itself."
+     },
+     "workedExample": {
+      "title": "Turning a request into a checkable goal",
+      "steps": [
+       "Write the request in the user's own words and underline every vague term; 'current' and 'tidy' are vague here.",
+       "Replace each vague term by something observable, for example 'current' becomes 'no page references a removed API name from the deprecation list'.",
+       "Write the success predicate as a function of an environment snapshot and run it by hand on a small example to confirm it returns False before the work and True after.",
+       "List what must never happen and write each as a violation check that can be evaluated after the run.",
+       "Set a step budget and write the stop rule, deciding whether the agent should report, ask or roll back on exhaustion.",
+       "Ask a colleague which part they would disagree with; any disagreement shows the goal is still ambiguous."
+      ]
+     },
+     "misconception": {
+      "belief": "If the agent reports that the task is complete, the goal has been met.",
+      "correction": "A completion claim is just another model output. It can be wrong because of a skipped step, a misread result or an invented observation. Verify success against the environment with a predicate that does not depend on the agent's wording, and treat the claim as a request to run that check."
+     },
+     "exercise": {
+      "prompt": "Take this request: 'Tidy up our product docs so they are current.' Rewrite it as a goal with a success predicate, at least two hard constraints, one soft preference and a budget with a stop rule. Then identify which part of your predicate is a proxy that code cannot fully check, and say how you would check that part.",
+      "guidance": "Make the predicate computed from the docs repository (for example page front-matter dates, link checks, a list of deprecated terms) rather than from the agent's report. Hard constraints should be things that are checkable after the fact.",
+      "selfCheck": "A reviewer could run your predicate without asking the agent anything. Each hard constraint can be tested after the run. Your stop rule says what the agent does, not just a number. You named at least one proxy and its weakness."
+     },
+     "checkpoint": [
+      {
+       "question": "Which success predicate is best for 'archive resolved support tickets older than 30 days'?",
+       "choices": [
+        "The agent's final message says the tickets were archived",
+        "The agent made at least one archive call",
+        "The archive tool returned HTTP 200 once",
+        "No ticket in status resolved has closed_at older than 30 days outside the archive, per a query of the ticket system"
+       ],
+       "answer": 3,
+       "explanation": "Only the second option reads the environment, and it matches the stated goal. A single successful call or a message says nothing about all matching tickets."
+      },
+      {
+       "question": "Why separate hard constraints from soft preferences?",
+       "choices": [
+        "A planner may trade soft preferences for progress but must never violate a hard constraint, so they need different handling",
+        "Hard constraints are for the model and soft ones for the code",
+        "Soft preferences are optional documentation",
+        "Hard constraints are only needed with human review"
+       ],
+       "answer": 0,
+       "explanation": "Mixing them lets a plan 'optimise' by breaking a rule. Hard constraints become validators and gates; soft preferences become scoring terms."
+      },
+      {
+       "question": "A goal that can only be judged by a model-written rubric should be handled how?",
+       "choices": [
+        "Treated as exactly equivalent to a code check",
+        "Treated as a proxy, with its known weaknesses stated and spot-checked by a person",
+        "Dropped, because only code checks are valid",
+        "Judged by the same model that did the task, in the same chat"
+       ],
+       "answer": 1,
+       "explanation": "Proxies are acceptable when stated honestly and sampled by people. Using the same model in the same context as judge gives biased results."
+      }
+     ],
+     "recap": "A goal is a testable world state plus constraints and a budget, not a sentence. Compute success from the environment, keep hard constraints separate from preferences, and keep the goal fixed while the plan changes."
+    }
+   ]
+  },
+  {
+   "id": "decomposing-goals",
+   "title": "Decomposing Goals into Plans",
+   "summary": "Break goals into hierarchies of subgoals and executable steps, give each step explicit preconditions and effects, and find granularity mistakes and hidden dependencies before anything runs.",
+   "lessons": [
+    {
+     "id": "hierarchical-decomposition",
+     "title": "Hierarchical decomposition and the leaf test",
+     "minutes": 35,
+     "objectives": [
+      "Decompose a goal into a two or three level hierarchy that ends in executable leaves",
+      "Apply a leaf test and choose between eager and just-in-time expansion"
+     ],
+     "explanation": "Hand someone the goal \"launch the beta\" and ask for a to-do list. The first draft will mix levels: \"write announcement\" sits next to \"get legal sign-off\" next to \"click send\". A **hierarchical decomposition** fixes that by being strict about levels. A goal splits into subgoals, each subgoal splits again, and the process stops at **leaves**, the steps an agent can actually execute.\n\nThe practical question is where to stop. Use a **leaf test**: a step is a leaf when it can be done by one tool call or one verified model step, and when it has an observable result you can check. \"Research competitors\" fails, because there is no single action and no clear result. \"Fetch the pricing page for vendor X and extract the plan names into a list\" passes.\n\nAim for modest depth and breadth. Two or three levels and roughly three to seven children per node keep a plan reviewable. Wider nodes usually hide a missing grouping level; deeper trees usually mean steps are being written too small.\n\nThere are two ways to expand. **Eager** expansion writes the whole tree up front, which suits predictable work and lets a person approve it. **Just-in-time** expansion fully expands only the next subgoal and leaves later ones coarse, expanding them when reached, which suits work where early results change later steps. A common compromise is to expand eagerly one level ahead.\n\n```python\ndef expand(node, depth=0, max_depth=3):\n    if is_leaf(node) or depth == max_depth:\n        node[\"leaf\"] = True\n        return node\n    children = llm_json(f\"Split into 3-7 subgoals, each smaller than: {node['goal']}\")\n    if not 2 <= len(children) <= 7:\n        raise PlanError(\"bad branching factor\")\n    node[\"children\"] = [expand({\"goal\": c}, depth + 1, max_depth) for c in children]\n    return node\n\ndef is_leaf(node) -> bool:\n    return node.get(\"tool\") in ALLOWED_TOOLS and node.get(\"check\") is not None\n```\n\nNote the depth cap. Without it a model can keep refining forever, and a node that reaches the cap without passing the leaf test should be reported as an under-specified step, not silently executed. Also record each child's reason for existing, because a child that cannot say how it contributes to its parent is usually padding.",
+     "example": {
+      "title": "Launching a beta, split correctly",
+      "body": "Goal: Beta release is live for the 200 invited customers.\n\nSubgoal 1: Product is releasable\n  - Leaf: run the regression suite on the release branch, expect zero failures\n  - Leaf: confirm the feature flag for beta users defaults to off\nSubgoal 2: Customers can get in\n  - Leaf: import invitees.csv into the invitation tool, expect 200 rows\n  - Leaf: send a test invitation to the staging mailbox and check the link resolves\nSubgoal 3: Support is ready\n  - Leaf: publish the beta FAQ page, expect HTTP 200 from the public URL\n  - Leaf: add the beta tag to the support queue routing rules\n\nEach leaf names one action and an observable check. The vague draft entry \"get legal sign-off\" is not a leaf; it became a human approval step, which is a legitimate leaf type if the plan lists who approves and what artefact they sign."
+     },
+     "workedExample": {
+      "title": "Decomposing and applying the leaf test",
+      "steps": [
+       "State the goal as a testable condition, such as the digest is delivered to the list and contains every advisory published in the quarter.",
+       "Split into three to seven subgoals by purpose, not by tool: gather advisories, write the digest, deliver it.",
+       "For each subgoal, write candidate children and run the leaf test on each: one action, one observable result.",
+       "Rewrite failing children, either splitting them or converting them to a human step with a named approver.",
+       "Check coverage: read the children together and ask whether finishing all of them would make the parent true.",
+       "Mark which subgoals depend on earlier results and leave those coarse for just-in-time expansion."
+      ]
+     },
+     "misconception": {
+      "belief": "A finer-grained plan is always a better plan.",
+      "correction": "Past the leaf test, extra detail only adds places to be wrong and more steps to execute and review. Over-fine plans also encode details the agent should decide by looking at real observations. Split until each step is checkable and executable, then stop."
+     },
+     "exercise": {
+      "prompt": "Decompose this goal into a hierarchy of at most three levels: 'Publish a quarterly open-source security advisory digest from the issue tracker and send it to the mailing list.' Mark every leaf with the tool or action and the observable check. Then mark which part you would expand just-in-time rather than up front, and say why.",
+      "guidance": "Write the tree as indented text. For each leaf, write the check as a sentence that begins with 'expect'. If a leaf fails the leaf test, split it again or turn it into a human step.",
+      "selfCheck": "Every leaf names one action and a check. No node has more than seven children. At least one subtree is deliberately left coarse with a reason tied to uncertainty. A parent's children together cover its goal without obvious gaps."
+     },
+     "checkpoint": [
+      {
+       "question": "A plan step reads 'Analyse customer feedback'. Under the leaf test, what is the main problem?",
+       "choices": [
+        "It is too short",
+        "It lacks a priority label",
+        "It has no single executable action and no checkable result",
+        "It should be written by a person"
+       ],
+       "answer": 2,
+       "explanation": "The leaf test asks for a single action and an observable result. 'Analyse' has neither until it is split."
+      },
+      {
+       "question": "When is just-in-time expansion preferable to eager expansion?",
+       "choices": [
+        "When a human must approve the whole plan before any action",
+        "When the task is shorter than three steps",
+        "When the model has a small context window",
+        "When results from early steps change what the later steps should be"
+       ],
+       "answer": 3,
+       "explanation": "Just-in-time expansion keeps later steps coarse so that early observations can shape them. Eager expansion suits predictable, reviewable work."
+      },
+      {
+       "question": "A node in your tree has fourteen children. What is the most likely repair?",
+       "choices": [
+        "Insert a grouping level so each node has a handful of children",
+        "Execute them in parallel",
+        "Delete the last seven",
+        "Lower the temperature"
+       ],
+       "answer": 0,
+       "explanation": "Very wide nodes usually hide a missing level of grouping, which also helps review and dependency analysis."
+      }
+     ],
+     "recap": "Strict levels, a leaf test with an observable check, modest depth and breadth, and a choice between eager and just-in-time expansion give plans that people can review and agents can execute."
+    },
+    {
+     "id": "preconditions-and-effects",
+     "title": "Preconditions, effects and plan simulation",
+     "minutes": 35,
+     "objectives": [
+      "Describe plan steps with explicit preconditions and effects over a symbolic state",
+      "Simulate a plan against a state model to find ordering errors before executing"
+     ],
+     "explanation": "Classical planning research gives agent builders a very useful discipline: describe each action by what must already be true (its **preconditions**) and what becomes true or false after it (its **effects**). The world is a set of facts such as `file_uploaded` or `approval_granted`. A plan is valid when, run in order from the starting facts, every step's preconditions hold at the moment it runs and the goal facts hold at the end.\n\nYou do not need a formal planning language to benefit. Ask the model to emit each step with `requires` and `produces` lists drawn from a fixed vocabulary of facts, then **simulate** the plan in ordinary code before any tool runs.\n\n```python\ndef simulate(plan, start: set[str], goal: set[str], catalog: dict):\n    state = set(start)\n    for step in plan:\n        spec = catalog[step[\"action\"]]\n        missing = spec[\"requires\"] - state\n        if missing:\n            return False, f\"{step['id']}: missing {sorted(missing)}\"\n        state = (state - spec.get(\"removes\", set())) | spec[\"adds\"]\n    if not goal <= state:\n        return False, f\"goal not reached, missing {sorted(goal - state)}\"\n    return True, \"ok\"\n\nCATALOG = {\n    \"export_report\":  {\"requires\": {\"data_loaded\"}, \"adds\": {\"report_file\"}},\n    \"request_signoff\": {\"requires\": {\"report_file\"}, \"adds\": {\"signoff_pending\"}},\n    \"send_to_client\": {\"requires\": {\"signoff_granted\"}, \"adds\": {\"sent\"}},\n}\n```\n\nThe simulator catches the characteristic planner error: a step that sounds fine but needs something no earlier step produced. Here `send_to_client` requires `signoff_granted`, yet nothing adds it, so simulation fails with a precise message that can be fed back to the planner as a repair prompt.\n\nThree limits matter. First, the fact vocabulary is a **model of the world**, not the world; if the catalog says an export adds `report_file` but the real export can fail silently, the simulation is optimistic, which is why execution monitoring (a later lesson) still checks real results. Second, effects can be **uncertain or conditional**, such as a lookup that may return nothing; represent those as separate branches or treat the step as an observation whose outcome decides what follows. Third, a catalog must be maintained, and a catalog that drifts from the real tools gives false confidence.\n\nKeep the catalog small and owned by the code that owns the tools, not by the prompt.",
+     "example": {
+      "title": "A sign-off step the plan forgot",
+      "body": "Start facts: {data_loaded}. Goal facts: {sent}.\n\nThe model's plan (synthetic): s1 export_report, s2 send_to_client.\n\nsimulate(plan, {\"data_loaded\"}, {\"sent\"}, CATALOG) returns (False, \"s2: missing ['signoff_granted']\").\n\nBecause the failure names the missing fact, the repair prompt can be exact: \"Step s2 requires signoff_granted, which no step produces. Insert steps that produce it using only catalog actions.\" A corrected plan is s1 export_report, s2 request_signoff, then a human step that adds signoff_granted, then s4 send_to_client.\n\nThe signoff_granted fact is added by a person, not by a tool, so the catalog needs a human action \"record_signoff\" with requires {signoff_pending} and adds {signoff_granted}. The simulation passes, and the plan can now pause at the human step and resume once approval arrives."
+     },
+     "workedExample": {
+      "title": "Simulating a plan by hand",
+      "steps": [
+       "Write the starting facts and the goal facts as sets.",
+       "Take the first step and compare its requires set with the current state; if any fact is missing, record the failure message and stop.",
+       "Apply the effects: remove the step's removes facts, then add its adds facts, and write the new state.",
+       "Repeat for each step in order, writing the state after every step so the trace is auditable.",
+       "At the end check that the goal facts are a subset of the final state, and report any missing goal facts.",
+       "Turn the first failure into a one-sentence repair instruction that quotes the step id and the missing fact."
+      ]
+     },
+     "misconception": {
+      "belief": "If the plan simulates successfully, it will work when executed.",
+      "correction": "Simulation only checks the plan against your model of the tools. It cannot see failed calls, silent errors, permissions that changed or facts the catalog omits. A passing simulation removes one class of error, ordering and missing producers, and execution still needs per-step checks."
+     },
+     "exercise": {
+      "prompt": "Write a catalog of five actions for a 'publish blog post' workflow, each with requires, adds and (where relevant) removes sets, using a vocabulary of at most ten facts. Then write one valid plan and one invalid plan, and trace simulate() by hand on both, writing the state after each step. Finally add one fact that makes a step's effect uncertain and explain how you would represent it.",
+      "guidance": "Include at least one human action and one action that removes a fact (for example a draft being replaced by a published post). Keep fact names concrete, like draft_saved and images_optimised.",
+      "selfCheck": "Your valid plan reaches the goal with every precondition satisfied at its step. The invalid plan fails with a message naming the exact missing fact. You show state sets after each step. Your uncertain effect is modelled as a branch or an observation, not ignored."
+     },
+     "checkpoint": [
+      {
+       "question": "A plan step requires a fact that no earlier step adds. What does simulate() return?",
+       "choices": [
+        "True, because the planner intended it",
+        "False with a message naming the missing precondition",
+        "It crashes because of a KeyError",
+        "True but with a warning"
+       ],
+       "answer": 1,
+       "explanation": "The step's requires set minus the current state is non-empty, so the function returns False and names those facts."
+      },
+      {
+       "question": "Which statement about a precondition and effect catalog is correct?",
+       "choices": [
+        "It is a perfect model of the real tools",
+        "It replaces the need to monitor execution",
+        "It is a model that can drift from real tool behaviour and must be maintained",
+        "It is only useful for robots"
+       ],
+       "answer": 2,
+       "explanation": "The catalog is an abstraction. If real tools behave differently, simulation gives false confidence, so keep it close to the tool code and keep checking at execution."
+      },
+      {
+       "question": "A lookup tool might find a record or find nothing. How should the plan model handle that?",
+       "choices": [
+        "Assume it always finds a record",
+        "Remove lookups from plans",
+        "Run the lookup twice and assume success",
+        "Treat the lookup as an observation and branch on the outcome"
+       ],
+       "answer": 3,
+       "explanation": "Steps whose effects depend on what is found are observations. The plan should name the branch for each outcome or defer later steps until the result is known."
+      }
+     ],
+     "recap": "Describe steps by what they require and what they add or remove, simulate the plan in code before acting, and feed the precise failure back to the planner. Remember the catalog is a model, so execution still needs checks."
+    },
+    {
+     "id": "granularity-and-hidden-dependencies",
+     "title": "Granularity errors and hidden dependencies",
+     "minutes": 30,
+     "objectives": [
+      "Spot coarse, fine and missing steps in a model-written plan using a review checklist",
+      "Surface hidden dependencies by asking what each step assumes"
+     ],
+     "explanation": "Most plan failures are not exotic. They are plans that looked plausible and quietly omitted something. Reviewing plans well is a skill with a short list of recurring patterns, and learning the patterns lets you review in minutes, whether the reviewer is you, a second model or a validation script.\n\n**Granularity errors** come in two directions. A *too-coarse* step hides decisions: \"migrate the data\" contains extraction, mapping, loading and verification, and the agent will improvise all four. A *too-fine* step wastes budget and increases the number of points where state can go wrong: a plan that spends five steps to rename one file. The cure for coarse is the leaf test from the previous lessons. The cure for fine is merging steps that always occur together and share a check.\n\n**Hidden dependencies** are things a step relies on that the plan never states. The common kinds:\n\n- **Ordering by side effect.** Revoking an old credential before every consumer has the new one.\n- **Implicit access.** A step needs write permission that no step obtains.\n- **Shared resources.** Two parallel steps write to the same file or hit the same rate limit.\n- **Data shape.** A later step expects a field the earlier step does not output.\n- **Time.** A step must run after a cache expires or before a window closes.\n\nThe most productive review question is mechanical: *for each step, what does it assume is true, and which earlier step makes it true?* If the answer is \"nothing\" or \"the environment\", write the assumption down. Some assumptions you verify with a read-only check step; others become explicit dependencies.\n\n| Review check | Question to ask | Typical repair |\n|---|---|---|\n| Coverage | Would finishing every step make the goal predicate true? | Add missing step |\n| Leaf test | Does each step have one action and a check? | Split or convert to human step |\n| Assumptions | What does each step assume, and who supplies it? | Add dependency or check |\n| Parallel safety | Do any concurrent steps share a resource? | Serialise or partition |\n| Reversibility | Which steps cannot be undone, and are they late and gated? | Reorder, add approval |\n\nOrder matters in the last row: put irreversible steps as late as possible, behind a gate, and put cheap read-only verification before them.",
+     "example": {
+      "title": "The key-rotation plan that revoked too early",
+      "body": "Synthetic plan produced for \"Rotate the payments API key\":\n1. Generate new key in the vault.\n2. Revoke the old key.\n3. Update the billing service to use the new key.\n4. Update the invoicing service to use the new key.\n\nAssumption review: step 2 assumes no service still uses the old key, but steps 3 and 4 come after it, so billing and invoicing will fail between steps 2 and 3-4. The hidden dependency is ordering by side effect. A repair: 1 generate, 2 update billing, 3 update invoicing, 4 check each service authenticates with the new key (read-only), 5 revoke old key behind an approval gate.\n\nSteps 3 and 4 could run in parallel, but both call the same vault write endpoint with a rate limit, so the reviewer serialises them. The repaired plan gained one verification step and moved the irreversible step last."
+     },
+     "workedExample": {
+      "title": "Reviewing a plan with the assumption question",
+      "steps": [
+       "Number the steps and write the goal predicate above them.",
+       "For each step, write one line beginning 'assumes' and name the fact or access it depends on.",
+       "Next to each assumption, write the id of the step that supplies it; mark any with no supplier.",
+       "For unsupplied assumptions, choose between adding a producing step, adding a read-only check or declaring the assumption in the plan.",
+       "Mark irreversible steps and move them after the verification steps, adding a gate.",
+       "Re-read the revised plan against the goal predicate to confirm that finishing all steps makes it true."
+      ]
+     },
+     "misconception": {
+      "belief": "If a plan is long and detailed it must be thorough.",
+      "correction": "Length measures effort in the text, not coverage of the goal. A long plan can still omit the one step that matters and can repeat trivial steps. Judge a plan by coverage of the goal predicate, by the assumptions behind each step, and by whether irreversible steps are late and gated."
+     },
+     "exercise": {
+      "prompt": "Here is a synthetic plan for 'Move our team wiki from Tool A to Tool B': 1) Export everything from A. 2) Import into B. 3) Tell the team. 4) Delete A. Review it with the five checks in the table. List at least four problems you find, classify each as granularity, hidden dependency, coverage or reversibility, and write the corrected plan with at most eight steps.",
+      "guidance": "Think about attachments, permissions, link rewriting, a verification step, and what must be true before deleting A. Mark the irreversible step and the gate in front of it.",
+      "selfCheck": "You found problems in at least three different categories. The repaired plan puts deletion last behind a gate with a stated condition. Every added step has a check. You can state one assumption per original step."
+     },
+     "checkpoint": [
+      {
+       "question": "Which review question most directly exposes hidden dependencies?",
+       "choices": [
+        "For each step, what does it assume is true and which earlier step makes it true?",
+        "Is the plan well formatted?",
+        "Could the plan be shorter?",
+        "Which step is the most interesting?"
+       ],
+       "answer": 0,
+       "explanation": "Mapping assumptions to the steps that supply them surfaces dependencies the plan never stated."
+      },
+      {
+       "question": "Two parallel steps both append to the same output file. Which category is this?",
+       "choices": [
+        "Granularity error",
+        "Shared resource hidden dependency",
+        "Coverage gap",
+        "Leaf test failure"
+       ],
+       "answer": 1,
+       "explanation": "Concurrent writes to a shared resource are a parallel-safety problem; serialise the steps or partition the output."
+      },
+      {
+       "question": "Where should an irreversible step normally sit in a plan?",
+       "choices": [
+        "First, to get it over with",
+        "In the middle so it can be parallelised",
+        "As late as possible, behind a gate, after read-only verification",
+        "Anywhere, since plans can always be rerun"
+       ],
+       "answer": 2,
+       "explanation": "Late placement preserves the option to stop or replan; a gate and prior verification reduce the chance of an irreversible mistake."
+      }
+     ],
+     "recap": "Plans fail by omission more than by bad ideas. Review granularity, coverage, assumptions, parallel safety and reversibility, and put irreversible steps late behind a gate."
+    }
+   ]
+  },
+  {
+   "id": "searching-over-plans",
+   "title": "Searching Over Candidate Plans",
+   "summary": "Generate several candidate plans, score them with the cheapest reliable verifiers first, and spend extra search compute only where its expected benefit exceeds its cost.",
+   "lessons": [
+    {
+     "id": "candidate-plans-and-beam-search",
+     "title": "Candidate plans and beam search",
+     "minutes": 35,
+     "objectives": [
+      "Generate diverse candidate plans and select among them with a scoring function",
+      "Implement a beam search over partial plans and state its cost in model calls"
+     ],
+     "explanation": "A single plan from a model is one sample from a distribution. If the first plan is wrong in a way you can detect, drawing a few more samples and picking the best is often cheaper than debugging prompts. This is **search over plans**, and it comes in two shapes.\n\n**Best-of-N** generates N complete plans and keeps the best-scoring one. Its weakness is that samples drawn from the same prompt tend to resemble each other, so N plans may share one flaw. You get more diversity by varying the instruction rather than only the sampling temperature: ask one candidate to minimise irreversible steps, another to minimise steps, another to start from verification.\n\n**Beam search** works at the level of partial plans. Start with the empty plan. At each depth, expand every plan in the beam into several next-step proposals, score every extension, and keep only the top *k* (the beam width). The idea resembles the deliberate search over intermediate \"thoughts\" explored in the Tree of Thoughts line of research, where states are scored and unpromising branches dropped.\n\n```python\ndef beam_search(goal, state0, propose, score, is_done, width=3, branch=3, max_depth=6):\n    beam = [([], state0)]\n    for _ in range(max_depth):\n        pool = []\n        for steps, state in beam:\n            if is_done(state, goal):\n                pool.append((steps, state))\n                continue\n            for step in propose(goal, steps, state, n=branch):   # n model calls\n                ok, new_state = apply(step, state)               # simulator\n                if ok:\n                    pool.append((steps + [step], new_state))\n        if not pool:\n            return None\n        pool.sort(key=lambda p: score(goal, p[0], p[1]), reverse=True)\n        beam = pool[:width]\n        done = [p for p in beam if is_done(p[1], goal)]\n        if done:\n            return done[0][0]\n    return None\n```\n\nCount the cost before you adopt it. Each depth makes up to `width` proposal calls, each returning `branch` extensions, so a six-deep search with width 3 can make about 18 proposal calls plus scoring, against one call for a single plan. Latency also grows with depth because levels run in sequence, though proposals within a level can run in parallel.\n\nSearch only helps if the score ranks plans better than chance. A weak score picks confidently among equally bad candidates. The next lesson is about building scores worth trusting, so treat beam width as something you earn by having a good verifier.",
+     "example": {
+      "title": "Counting the calls",
+      "body": "A planner searches for a six-step data-cleanup plan with width=3, branch=3, max_depth=6, using a model for proposals and a code simulator for validity (synthetic numbers).\n\nDepth 1: one beam entry, 1 proposal call returning 3 extensions: 1 call.\nDepth 2 to 6: three beam entries, each 1 proposal call: 3 calls per depth, 15 calls.\nTotal proposal calls: 1 + 15 = 16, versus 1 for a single-shot plan.\n\nIf scoring is a code check, scoring adds no model calls. If scoring uses a model judge on every extension, add up to 9 judge calls per depth after the first, about 48 more.\nSo the design question is not \"is search better?\" but \"is a plan that is better by some measured margin worth 16 to 64 calls, and the extra latency of six sequential depths, for this task?\""
+     },
+     "workedExample": {
+      "title": "Costing a beam search before building it",
+      "steps": [
+       "Write down the width, the branching factor and the maximum depth you plan to use.",
+       "Compute proposal calls: one at depth 1, then width calls per later depth, each returning branch extensions.",
+       "Decide the scoring method for each extension: code check (no calls), simulator, or model judge, and add the judge calls it implies.",
+       "Estimate latency as depth times the slowest call, assuming calls within a depth run in parallel.",
+       "Compare against the single-plan baseline's calls and latency, and write the ratio.",
+       "State the quality gain you would need to see in your evaluation to justify that ratio."
+      ]
+     },
+     "misconception": {
+      "belief": "Sampling more plans at higher temperature gives a diverse set to choose from.",
+      "correction": "Higher temperature adds randomness in wording but candidates frequently share the same structure and the same blind spot. Diversity is better achieved by changing the instruction or the strategy, such as minimising irreversible steps in one candidate and minimising step count in another, and then checking diversity by comparing the candidates."
+     },
+     "exercise": {
+      "prompt": "Implement or trace by hand a best-of-3 selection for this synthetic task: 'Prepare a customer data export for a regulator'. Write three candidate plans (each with at most six steps) that deliberately differ in strategy, and a score function with at least two terms (for example validity and number of irreversible steps). Score each candidate, pick one, and report how many model calls a width-2 beam search of depth 4 with branch 2 would need for the same task.",
+      "guidance": "Make candidates differ in strategy, not wording: one verification-first, one minimal-steps, one with human review early. For the call count, show the arithmetic per depth.",
+      "selfCheck": "Your three candidates differ in structure. Your score function is explicit and applied identically to all three. Your call count follows from width, branch and depth and is shown step by step."
+     },
+     "checkpoint": [
+      {
+       "question": "What is the main weakness of best-of-N when candidates come from one prompt at the same temperature?",
+       "choices": [
+        "Samples cannot be scored",
+        "It always uses the largest model",
+        "It cannot be parallelised",
+        "Candidates may share the same flaw, so selection adds little"
+       ],
+       "answer": 3,
+       "explanation": "Candidates drawn from the same prompt are correlated. If they all omit the same step, picking the best of them does not repair it."
+      },
+      {
+       "question": "In beam search with width 4, what happens after each depth?",
+       "choices": [
+        "Only the top four partial plans by score are kept",
+        "All extensions are kept",
+        "The best plan is executed immediately",
+        "The scoring function is retrained"
+       ],
+       "answer": 0,
+       "explanation": "The beam keeps only the width highest-scoring partial plans, discarding the rest to limit cost."
+      },
+      {
+       "question": "A beam search with a score that ranks plans no better than chance will most likely:",
+       "choices": [
+        "Still find good plans because search is powerful",
+        "Spend more compute while selecting roughly at random among candidates",
+        "Fail to compile",
+        "Always return the shortest plan"
+       ],
+       "answer": 1,
+       "explanation": "Search amplifies a good scoring signal. With an uninformative score it just spends compute and picks at random."
+      }
+     ],
+     "recap": "Search over plans means best-of-N or beam search with a score. Diversify candidates by strategy, count the model calls and sequential latency, and invest in the score before widening the beam."
+    },
+    {
+     "id": "plan-scoring-and-verifiers",
+     "title": "Scoring plans: from hard checks to judges",
+     "minutes": 35,
+     "objectives": [
+      "Order plan scorers from cheapest and most reliable to most expensive and least reliable",
+      "Describe at least three biases of model judges and a mitigation for each"
+     ],
+     "explanation": "Every search needs a score, and the quality of the score sets the ceiling on the quality of the search. Build scoring as a ladder, cheapest and most trustworthy rung first, and stop descending as soon as a candidate is rejected.\n\n**Rung 1, hard validators.** Deterministic code that rejects invalid plans: schema checks, allowed tools, dependency cycle checks, the precondition simulator from the previous module, constraint checks such as \"no deletion outside /tmp\". These cost almost nothing and are never wrong about what they check. A plan that fails here never reaches the later rungs.\n\n**Rung 2, dry runs.** If tools have a safe mode, run the plan against a sandbox or a read-only copy and evaluate the goal predicate on the result. This is the strongest evidence short of the real run, and it needs engineering to keep the sandbox faithful.\n\n**Rung 3, programmatic heuristics.** Number of steps, number of irreversible actions, estimated token or time cost, count of human approvals. Cheap, transparent, and they encode your preferences directly.\n\n**Rung 4, model judges.** A model reads two plans and says which is better, or grades one against a rubric. Useful when nothing else can measure quality, but known to be biased. Common biases include preferring the plan that is longer or more confidently worded, preferring the answer shown first, and favouring text that resembles the judge's own style. A judge also cannot check facts it cannot see, such as whether a tool really supports an argument.\n\nPractical mitigations: compare candidates **pairwise in both orders** and count a win only if it holds in both; give the judge a rubric with observable criteria; hide which candidate came from which strategy; and calibrate by comparing judge decisions with human decisions on a sample, reporting the agreement rate you actually measure.\n\n```python\ndef rank(plans, goal, tools):\n    survivors = []\n    for p in plans:\n        if not hard_valid(p, tools):                 # rung 1\n            continue\n        if sandbox_goal_met(p, goal) is False:       # rung 2, None if no sandbox\n            continue\n        survivors.append(p)\n    survivors.sort(key=lambda p: (irreversible_count(p), len(p[\"steps\"])))  # rung 3\n    if len(survivors) > 1 and close(survivors[0], survivors[1]):\n        return judge_both_orders(survivors[0], survivors[1])             # rung 4\n    return survivors[:1]\n```\n\nThe judge is called only when cheaper rungs cannot separate the finalists.",
+     "example": {
+      "title": "Three candidates, four rungs",
+      "body": "Synthetic task: migrate 40 customer records between two CRMs. Three candidate plans:\n\nPlan A: 5 steps, 1 irreversible (deletes source records last), simulates OK, sandbox run leaves 38 of 40 records matched. Rejected at rung 2 because the goal predicate was not met.\nPlan B: 7 steps, 0 irreversible (leaves source records for a human to archive), simulates OK, sandbox run matches 40 of 40.\nPlan C: 6 steps, 1 irreversible, simulates OK, sandbox run matches 40 of 40.\n\nSurvivors are B and C. Rung 3 sorts by (irreversible count, step count): B has 0 irreversible, so B comes first. The margin is clear on the declared preference, so no judge call is needed.\n\nHad B and C tied on the heuristic, a judge would be called twice with the order swapped. If it chose C when C was first and B when B was first, that is position bias, and the result counts as a tie to be settled by a human or by a stated default."
+     },
+     "workedExample": {
+      "title": "Building a scoring ladder",
+      "steps": [
+       "List the constraints that code can check and write each as a function returning a boolean.",
+       "Decide whether a sandbox or read-only copy exists; if so, define how the goal predicate is evaluated on it.",
+       "Choose two or three heuristics that encode real preferences, and fix their order of priority.",
+       "Write the judge rubric using observable criteria and decide the exact trigger for calling it.",
+       "Run the ladder on a handful of plans by hand, writing which rung rejected each one.",
+       "Sample finished decisions and compare them with a person's choice to estimate agreement."
+      ]
+     },
+     "misconception": {
+      "belief": "Asking a strong model which plan is best is a reliable way to choose between plans.",
+      "correction": "A judge model is useful but biased toward length, position and its own style, and it cannot verify facts about tools it cannot observe. Use deterministic validators and dry runs first, call the judge only for close cases, compare in both orders, and measure its agreement with people."
+     },
+     "exercise": {
+      "prompt": "Design a scoring ladder for this synthetic task: 'Plan the steps to restore a database from backup and switch the application to it.' Write one concrete check for each of rungs 1 to 3, a rubric of four observable criteria for rung 4, and the exact rule for when the judge is called. Then describe how you would measure whether the judge agrees with a human on 20 plan pairs.",
+      "guidance": "Rung 1 checks should be code-expressible. Rung 3 should encode a preference you can defend, such as fewest irreversible steps. The judge rubric must avoid vague words like 'good' and 'clear'.",
+      "selfCheck": "Each rung has at least one concrete, testable check. The judge is called only when lower rungs cannot decide. You propose a measurable agreement statistic (for example percentage of pairs where both choose the same plan) and say what you would do if it were low."
+     },
+     "checkpoint": [
+      {
+       "question": "Why is the order of the scoring ladder 'validators, dry run, heuristics, judge'?",
+       "choices": [
+        "Judges are the most accurate so they come last",
+        "It matches the alphabetical order of the tools",
+        "Cheaper, more reliable checks reject bad candidates early and keep the expensive, biased judge for close calls",
+        "Heuristics are always wrong"
+       ],
+       "answer": 2,
+       "explanation": "Reliability and cost both favour hard checks first. The judge is the least reliable and most expensive so it should see only what others cannot separate."
+      },
+      {
+       "question": "A judge picks plan X when X is shown first and plan Y when Y is shown first. What does this indicate?",
+       "choices": [
+        "The plans are identical",
+        "The judge is fully reliable",
+        "A bug in the simulator",
+        "Position bias, so the outcome should be treated as a tie"
+       ],
+       "answer": 3,
+       "explanation": "A decision that flips with presentation order reflects position bias. Only decisions that hold in both orders carry information."
+      },
+      {
+       "question": "Which of these is a hard validator?",
+       "choices": [
+        "A check that every tool named in the plan is in the allowed registry",
+        "A model's opinion that the plan is thorough",
+        "A model's confidence in the plan",
+        "Counting adjectives in the plan"
+       ],
+       "answer": 0,
+       "explanation": "Registry membership is deterministic and always correct about what it tests. The others are opinions or irrelevant signals."
+      }
+     ],
+     "recap": "Score plans on a ladder: hard validators, dry runs, programmatic heuristics, and only then a judge used pairwise, in both orders, and checked against people."
+    },
+    {
+     "id": "compute-budgets-and-stopping",
+     "title": "Compute budgets and when to stop searching",
+     "minutes": 30,
+     "objectives": [
+      "Calculate the success probability of best-of-N under stated assumptions and show where the assumptions break",
+      "Set a stopping rule and an escalation path for a planning search"
+     ],
+     "explanation": "More search is not free and its returns diminish. A simple model shows how fast. Suppose each independently drawn candidate plan has probability *p* of being correct, and you have a perfect verifier that can tell which are correct. The chance that at least one of N candidates is correct is 1 minus (1 minus p) to the power N.\n\nWith p = 0.30:\n\n| N | P(at least one correct) |\n|---|---|\n| 1 | 0.30 |\n| 3 | 0.657 |\n| 5 | 0.832 |\n| 8 | 0.942 |\n\nGoing from one to three candidates adds about 36 points; going from five to eight adds about 11. The curve flattens, so there is a sensible stopping point, and it depends on what a failure costs.\n\nNow list the assumptions this model made, because each one overstates the benefit in practice.\n\n1. **Independence.** Candidates from similar prompts are correlated. If all share a blind spot, extra samples add less than the formula says.\n2. **Perfect verifier.** A real verifier has false accepts and false rejects. A false accept can select a bad plan with confidence, and the more candidates you try, the more chances one of them fools the verifier.\n3. **Constant p.** Difficulty varies by task; for some tasks p is near zero and no N helps, which is a reason to change the approach rather than add samples.\n\nPractical stopping rules follow. **Stop at the first plan that passes all hard checks** when verification is strong, since further sampling only spends budget. **Cap total candidates and total tokens**, and decide in advance what happens at the cap. The usual choices are to escalate to a stronger model, to ask a person, or to return the best partial plan with a clear statement of what is unresolved.\n\n```python\ndef plan_with_budget(goal, gen, verify, max_candidates=5, escalate=None):\n    for i in range(max_candidates):\n        plan = gen(goal, attempt=i)\n        ok, reasons = verify(plan, goal)\n        if ok:\n            return plan, i + 1\n        goal = add_feedback(goal, reasons)      # repair prompt, not blind resampling\n    return (escalate(goal) if escalate else None), max_candidates\n```\n\nFeeding the verifier's reasons into the next attempt usually beats blind resampling, because the next sample is no longer drawn from the same distribution.",
+     "example": {
+      "title": "Is a fifth candidate worth it?",
+      "body": "Synthetic planner: single-plan success rate p = 0.30 on a task class, with a verifier that accepts only correct plans (an assumption to test, not a given). Each candidate costs 1 unit of budget (tokens plus time); a failed task costs the team 40 units of human rework.\n\nExpected cost with N candidates = N units spent + (1 - P(success)) x 40.\nN=1: 1 + 0.70 x 40 = 29.0\nN=3: 3 + 0.343 x 40 = 16.72\nN=5: 5 + 0.168 x 40 = 11.72\nN=8: 8 + 0.058 x 40 = 10.31\nN=12: 12 + 0.014 x 40 = 12.55\n\nThe minimum is around N=7 to 8, but N=5 captures most of the gain. If your measured candidates turn out correlated, the real success curve is lower and the best N is smaller than this suggests. The point is the shape: measure p and the verifier's error rates on a sample before choosing N, then re-measure when the model changes."
+     },
+     "workedExample": {
+      "title": "Choosing a candidate budget",
+      "steps": [
+       "Estimate single-plan success p on a sample of 20 to 30 tasks using your goal predicate.",
+       "Estimate the verifier's false-accept and false-reject rates by checking its decisions against ground truth.",
+       "Compute success probability for several N using the formula and discount it for correlation, for instance by also measuring actual best-of-N on the sample.",
+       "Compute expected cost per task as N times unit cost plus failure probability times failure cost.",
+       "Pick the smallest N within a small margin of the minimum expected cost.",
+       "Write the stop rule and escalation path, and schedule re-measurement for model or prompt changes."
+      ]
+     },
+     "misconception": {
+      "belief": "Doubling the number of candidate plans doubles the chance of a correct plan.",
+      "correction": "Under even the friendly assumptions of independence and a perfect verifier, probabilities do not add. Success follows 1-(1-p)^N, which flattens quickly, and correlated candidates and imperfect verifiers make it flatter still. Choose N from measured numbers and the cost of failure, and cap it."
+     },
+     "exercise": {
+      "prompt": "Using the formula 1-(1-p)^N, build a table for p = 0.15 and p = 0.50 with N = 1, 2, 4 and 8 (show the arithmetic for at least four cells). Pick a cost per candidate of 1 unit and a failure cost of 20 units, and find the cheapest N for each p. Then write three sentences on how correlated candidates or a verifier with a 10 percent false-accept rate would change your answer.",
+      "guidance": "Use a calculator or a short script, and round to three decimals. Remember expected cost is N plus (1 minus success probability) times failure cost.",
+      "selfCheck": "Your table values match the formula to rounding. You identify different cheapest N values for the two p values. You correctly say that correlation and false accepts reduce the real benefit of extra candidates and therefore favour smaller N or a stronger verifier."
+     },
+     "checkpoint": [
+      {
+       "question": "With p = 0.30 and independent candidates plus a perfect verifier, what is P(at least one correct) for N = 3?",
+       "choices": [
+        "0.90",
+        "0.657",
+        "0.343",
+        "0.30"
+       ],
+       "answer": 1,
+       "explanation": "1 - (0.70)^3 = 1 - 0.343 = 0.657. The distractor 0.343 is the probability that all three fail."
+      },
+      {
+       "question": "Which change makes extra candidates less valuable than the formula predicts?",
+       "choices": [
+        "Candidates drawn from different strategies",
+        "A deterministic validator",
+        "Candidates that share the same blind spot",
+        "A smaller N"
+       ],
+       "answer": 2,
+       "explanation": "Correlated candidates fail together, so additional samples add less independent chance of success."
+      },
+      {
+       "question": "When the verifier's rejection message is appended to the next planning prompt, what is the likely effect?",
+       "choices": [
+        "The next candidate is drawn from the same distribution",
+        "The model forgets the goal",
+        "The budget is reset",
+        "The next attempt is conditioned on a specific failure, so it is usually more likely to fix it than blind resampling"
+       ],
+       "answer": 3,
+       "explanation": "Conditioning on the failure reason moves the next sample away from the failed region, which usually beats blind resampling."
+      }
+     ],
+     "recap": "Returns from extra search diminish quickly and rest on assumptions about independence and verifier quality. Choose N from measured rates and failure cost, stop at the first plan that passes strong checks, and define in advance what happens when the budget runs out."
+    }
+   ]
+  },
+  {
+   "id": "acting-monitoring-and-replanning",
+   "title": "Acting, Monitoring and Replanning",
+   "summary": "Check what really happened after each step, reflect using evidence rather than self-assessment, and choose between repairing and regenerating a plan without drifting from the goal.",
+   "lessons": [
+    {
+     "id": "execution-monitoring",
+     "title": "Execution monitoring: expected versus observed",
+     "minutes": 35,
+     "objectives": [
+      "Attach a postcondition check to plan steps and classify the divergences they detect",
+      "Maintain an assumptions register that triggers review when an assumption fails"
+     ],
+     "explanation": "A plan states what should happen. Execution monitoring compares it with what did happen, step by step, because the dangerous failures are the quiet ones. A tool that returns success while writing nothing is more harmful than one that raises an exception, since an exception at least stops the run.\n\nGive each step a **postcondition**: a check on the world, evaluated after the action, that is true only if the step's effect really occurred. A postcondition for \"export orders to CSV\" is not \"the tool returned ok\". It is \"the file exists, has a header row, and has at least as many data rows as the count query returned\". Prefer checks that read the environment independently of the action's own return value.\n\nWhen a postcondition fails you can usually classify the divergence, and each class suggests a different response.\n\n| Divergence | Symptom | Typical response |\n|---|---|---|\n| Step failure | Exception or error status | Retry if transient, otherwise repair |\n| Silent failure | Success reported, postcondition false | Treat as failure, log as a tool defect |\n| Environment drift | Postcondition true, but a later step's assumption now false | Replan the remainder |\n| Goal change | New constraint or instruction arrives | Revalidate the goal, then replan |\n\nKeep an **assumptions register**: the facts the plan was built on, each with the step that last verified it and a rule for rechecking. \"Customer 4417 is on the annual tier\" was true when the plan was written; if the plan runs hours later, a refreshed read is cheap insurance before an irreversible step.\n\n```python\ndef run_step(step, tools, world):\n    out = tools[step[\"action\"]](**step[\"args\"])\n    post = step[\"post\"]                       # callable(world) -> bool\n    if post(world):\n        return \"ok\", out\n    if looks_transient(out):\n        return \"retry\", out\n    return \"postcondition_failed\", out        # includes silent failures\n\ndef recheck(assumptions, world):\n    stale = [a for a in assumptions if not a[\"check\"](world)]\n    return stale                              # non-empty list may trigger replanning\n```\n\nStore both the observed result and the verdict in the trace, because later evaluation depends on being able to see which checks fired and which divergences were caught late.",
+     "example": {
+      "title": "The export that returned 200",
+      "body": "Step s2 of a synthetic reporting run: \"export September orders to orders.csv\". The tool returns {\"status\": \"ok\"}.\n\nPostcondition (code): file orders.csv exists; first line equals the expected header; row count equals the value of \"SELECT COUNT(*)\" run just before. The monitor finds the file exists, with a header and 0 data rows, while the count query reported 1,284.\n\nVerdict: silent failure. The tool said ok, but the effect did not happen. If the monitor had only trusted the status, step s3 (\"compute totals from orders.csv\") would have produced totals of zero, and step s4 would have emailed a report claiming no sales.\n\nBecause the postcondition failed, the executor retried once (the output suggested a timeout), found the same result, and then marked s2 failed, skipped s3 and s4, and escalated with the evidence: expected 1,284 rows, observed 0."
+     },
+     "workedExample": {
+      "title": "Adding monitoring to a step",
+      "steps": [
+       "Write the step's intended effect in one sentence, such as a file with all matching rows exists.",
+       "Choose an independent measurement of that effect, such as an existence check, a row count compared with a separate count query, or a hash.",
+       "Express it as a function of the world that returns true or false and attach it to the step.",
+       "Decide how to respond to each outcome: pass, transient failure with retry limit, and persistent or silent failure.",
+       "List the assumptions this step passes on to later steps and add re-check rules for those that can go stale.",
+       "Log the action, the observed result, the check verdict and the divergence class in the trace."
+      ]
+     },
+     "misconception": {
+      "belief": "If a tool call does not raise an error, the step succeeded.",
+      "correction": "Tools often report success while the intended effect did not happen, because of partial writes, timeouts handled upstream or wrong parameters. Define the postcondition as a check of the world, evaluate it after the call, and treat a failing postcondition as a failure whatever the status said."
+     },
+     "exercise": {
+      "prompt": "Pick a three-step workflow (for example: download a dataset, filter rows, upload a result) and write a postcondition for each step as a sentence an engineer could turn into code, using only observations independent of the tool's return value. Then list three assumptions the plan relies on, with a re-check rule and an action if each fails, and give one example of silent failure for one of your steps.",
+      "guidance": "Good postconditions compare counts, hashes, existence or schema against something measured separately. Assumptions should include at least one that could change while the plan is running.",
+      "selfCheck": "No postcondition depends only on the tool's own status. You can name the divergence class each failure would fall into. Each assumption has a concrete re-check and a response."
+     },
+     "checkpoint": [
+      {
+       "question": "A tool returns status ok but the output file has zero rows. How should the monitor classify this?",
+       "choices": [
+        "Silent failure, because the postcondition was false despite a success status",
+        "Success, since status was ok",
+        "Environment drift",
+        "Goal change"
+       ],
+       "answer": 0,
+       "explanation": "The reported status disagrees with the world. That is a silent failure and the postcondition is the source of truth."
+      },
+      {
+       "question": "What makes a postcondition more trustworthy?",
+       "choices": [
+        "Being computed from the tool's own return value",
+        "Reading the environment independently of the action's own report",
+        "Being written by the same model that planned the step",
+        "Being checked only at the end of the plan"
+       ],
+       "answer": 1,
+       "explanation": "An independent read of the world can disagree with a faulty tool; the tool's own report cannot."
+      },
+      {
+       "question": "The postcondition of step 3 passes, but step 5 depends on a customer's tier that changed meanwhile. Which divergence is this?",
+       "choices": [
+        "Step failure",
+        "Silent failure",
+        "Environment drift affecting a later assumption",
+        "Tool defect"
+       ],
+       "answer": 2,
+       "explanation": "The world changed after the plan was written, invalidating an assumption of a later step. The remainder of the plan should be rechecked or replanned."
+      }
+     ],
+     "recap": "Write postconditions that read the world, not the tool's report, classify divergences, and keep an assumptions register with re-check rules so quiet failures are caught early."
+    },
+    {
+     "id": "evidence-based-reflection",
+     "title": "Reflection that is tied to evidence",
+     "minutes": 30,
+     "objectives": [
+      "Write a reflection record that links an observed failure to a cause hypothesis and a concrete change",
+      "Explain why external feedback matters for self-correction and design a gate that rejects empty reflections"
+     ],
+     "explanation": "Reflection is useful when it changes something, and worthless when it is a paragraph of regret. The research direction known as Reflexion explored having an agent write a short note after a failed attempt and carry it into the next try, learning without any weight updates. Its durable lesson is that reflection works as a form of memory about *this task*, and that the quality of the note decides whether the next attempt improves.\n\nWhat makes a reflection good? It is anchored in **evidence**, an observation that can be pointed to, such as a failing test, a tool error, a postcondition result or a diff against the goal predicate. It states a **hypothesis** about the cause that could be false. It names a **change**, either to the plan, to an assumption or to the approach. A structured record forces these parts:\n\n```json\n{\n  \"step\": \"s4\",\n  \"expected\": \"unit tests pass after the patch\",\n  \"observed\": \"2 failures: test_parse_empty, test_parse_unicode (see log ref t-117)\",\n  \"evidence_ref\": \"t-117\",\n  \"hypothesis\": \"patch assumes non-empty input and ASCII\",\n  \"change\": \"add empty and non-ASCII cases to the patch; rerun tests s4\"\n}\n```\n\nA caution from the research literature applies. Studies of intrinsic self-correction, where a model is asked to review and improve its own answer with no new information, have reported that it often fails to improve reasoning and can make correct answers worse. Treat that as a reason to prefer **external feedback**, meaning signals the model did not generate: test results, tool outputs, validators, a retrieved source, a person. Reflection that consumes such a signal can improve; reflection that merely re-reads the model's own output is much less dependable. Verify how this behaves for your model and tasks rather than assuming either way.\n\nYou can enforce the discipline in code:\n\n```python\ndef accept_reflection(r: dict, trace_ids: set[str]) -> bool:\n    return (\n        r.get(\"evidence_ref\") in trace_ids          # points at a real observation\n        and r.get(\"observed\") and r.get(\"hypothesis\") and r.get(\"change\")\n        and r[\"change\"].strip().lower() not in {\"try again\", \"be more careful\"}\n    )\n```\n\nA reflection with a dangling `evidence_ref` or a generic change is rejected, and the agent is asked again. Store accepted reflections for the current run only, scoped to the task, and decide deliberately whether any should become long-term memory, since a wrong lesson stored forever is a recurring bug.",
+     "example": {
+      "title": "Two reflections on the same failure",
+      "body": "Situation (synthetic): an agent asked to fix a date-parsing bug ran the test suite; test_parse_timezone failed with \"expected 2026-03-29T01:30 got 2026-03-29T02:30\".\n\nReflection A: \"I should be more careful with dates and think step by step next time.\" Evidence: none. Change: none specific. accept_reflection returns False.\n\nReflection B: expected \"converted time keeps the same instant\"; observed \"off by one hour on 2026-03-29, test log ref t-203\"; hypothesis \"the code uses a fixed offset and ignores the daylight-saving change on that date\"; change \"use zone-aware conversion from the timezone database for that function, then rerun test_parse_timezone\". accept_reflection returns True.\n\nReflection B could be wrong, since the cause might be elsewhere, but it can be tested: the rerun either passes or gives new evidence. Reflection A cannot be tested at all."
+     },
+     "workedExample": {
+      "title": "Writing a reflection that passes the gate",
+      "steps": [
+       "Quote what the step was expected to do, in one line.",
+       "Quote what was observed, citing a log or trace identifier you can point to.",
+       "Write a cause hypothesis that could be proven false by a specific check.",
+       "Write the change as an edit to the plan, an assumption or the approach, not an intention.",
+       "Name the external signal that will show whether the change worked, such as a test or postcondition.",
+       "Run the acceptance check: evidence reference resolves, all fields present, change is specific."
+      ]
+     },
+     "misconception": {
+      "belief": "An agent that critiques its own answer will reliably get better answers.",
+      "correction": "Self-critique with no new information is not dependable, and studies have reported cases where it degraded correct answers. Reflection helps most when it consumes external evidence such as tests, validators, tool outputs or human feedback. Measure the effect on your tasks, with and without the reflection step."
+     },
+     "exercise": {
+      "prompt": "Below is a synthetic failure: an agent tasked with 'schedule a meeting for all five attendees next week' booked a room for four, because one attendee's calendar returned an access error that the agent ignored. Write two reflections on it, one weak and one that passes the accept_reflection rules with an evidence_ref you invent, a testable hypothesis and a specific change. Then add one sentence on what external signal would verify your change worked.",
+      "guidance": "Use the JSON record fields. The change should be something that alters the next attempt, not a general intention. The verification signal should be something the agent does not itself generate.",
+      "selfCheck": "The weak reflection lacks evidence or a specific change; the strong one has all five fields. Your hypothesis could be shown false. The external signal is observable, for example attendee count in the booking record."
+     },
+     "checkpoint": [
+      {
+       "question": "What makes a reflection more than a note of regret?",
+       "choices": [
+        "Long wording",
+        "A confident tone",
+        "A request for a larger model",
+        "A reference to evidence, a testable hypothesis and a concrete change"
+       ],
+       "answer": 3,
+       "explanation": "Evidence anchors it in the world, the hypothesis can be tested and the change alters what the agent does next."
+      },
+      {
+       "question": "Why is external feedback valuable for self-correction?",
+       "choices": [
+        "It supplies information the model did not generate, which self-review cannot",
+        "It is always cheaper",
+        "It removes the need for a plan",
+        "It makes the model deterministic"
+       ],
+       "answer": 0,
+       "explanation": "Self-review adds no new information. A test result or tool output can reveal an error that the model's own reading would not."
+      },
+      {
+       "question": "A reflection says 'try again but be more careful' with no evidence_ref. What should the gate do?",
+       "choices": [
+        "Accept it to keep the run moving",
+        "Reject it and ask for a reflection tied to a specific observation",
+        "Store it as long-term memory",
+        "Escalate immediately to a person"
+       ],
+       "answer": 1,
+       "explanation": "A generic reflection changes nothing. Rejecting it forces the agent to ground the next attempt in an observation."
+      }
+     ],
+     "recap": "Make reflection a structured record tied to evidence, with a testable hypothesis and a specific change. Prefer external feedback to pure self-critique, and gate out reflections that do not name evidence."
+    },
+    {
+     "id": "replanning-policies",
+     "title": "Replanning policies: repair, regenerate, stop",
+     "minutes": 35,
+     "objectives": [
+      "Choose between repairing, regenerating and stopping given a failure type and the state of side effects",
+      "Write a replanning policy with triggers, limits and a drift check against the original goal"
+     ],
+     "explanation": "When a step fails or an observation contradicts an assumption, the agent has three honest options: **repair** the plan locally, **regenerate** the remainder, or **stop** and hand over. A policy decides among them in advance, so that behaviour under stress is predictable and testable.\n\n**Repair** changes one or two steps and keeps the rest: swap a failed tool for an alternate, insert a missing precondition step, add a retry. It is cheap, preserves reviewed structure, and suits failures with an obvious local cause. **Regenerate** asks the planner for a new remainder, given the goal, the completed steps with their results and the failure. It suits cases where the failure invalidates assumptions that many later steps share. **Stop** is correct when the budget is exhausted, a hard constraint would be violated, or the same failure has recurred after a repair.\n\nWhat to preserve matters as much as what to change. Completed steps with real side effects, such as emails sent or records written, cannot be re-planned away, so the new plan must treat them as facts and, where needed, include compensating steps. Pass the executed state explicitly to the planner rather than letting it re-derive history from a transcript.\n\nTwo failure modes need specific defences. **Plan drift** is the slow change of the goal across revisions until the agent solves a different problem; check every revision against the original goal predicate and constraints, not against the previous plan. **Over-replanning** is endless revision with no progress; cap revisions and require each one to show a diff and a reason.\n\n```python\ndef next_move(failure, state, policy):\n    if state[\"revisions\"] >= policy[\"max_revisions\"] or state[\"budget_left\"] <= 0:\n        return \"stop\"\n    if violates_hard_constraint(failure, state):\n        return \"stop\"\n    if failure[\"kind\"] in {\"transient\"} and state[\"retries\"] < policy[\"max_retries\"]:\n        return \"retry\"\n    if failure[\"scope\"] == \"local\":\n        return \"repair\"\n    return \"regenerate\"\n\ndef accept_revision(old, new, goal):\n    return goal_still_same(new, goal) and bool(plan_diff(old, new)) and keeps_done_steps(old, new)\n```\n\nLog each decision with the failure, the policy branch taken and the diff, because that log is the main input when you later ask why a run wandered.",
+     "example": {
+      "title": "A failed upload mid-plan",
+      "body": "Synthetic run: goal is \"publish the Q3 report to the partner portal and notify the partner contact\". Plan: s1 build PDF (done), s2 upload to portal (failed: 403 forbidden), s3 email contact the portal link, s4 log delivery.\n\nPolicy decision: failure kind is permanent (403 is not transient), scope is local (one upload step), no hard constraint is violated, revisions used 0 of 2.\n\nRepair options: the portal permits access via a different service account; insert a step \"request upload permission\" (a human step), then retry s2. s1's PDF is preserved. s3 and s4 stay unchanged and still depend on s2.\n\nIf instead the 403 came with \"partner contract expired\", that violates a hard constraint (do not send to partners without an active contract), so the policy returns stop and the agent reports, with evidence, rather than finding some other way to deliver the file.\n\nDrift check on the repaired plan: it still delivers the Q3 report to the partner via the portal and still notifies the contact, so accept_revision passes."
+     },
+     "workedExample": {
+      "title": "Applying a replanning policy to a failure",
+      "steps": [
+       "Record the failure: kind (transient or permanent), scope (local or broad) and the evidence.",
+       "Check stop conditions first: revisions used, budget left and whether a hard constraint is at risk.",
+       "If transient and under the retry limit, retry; otherwise choose repair for local scope and regenerate for broad scope.",
+       "Give the planner the goal, completed steps with results and side effects, and the failure.",
+       "Compute the diff between the old and new remaining steps and confirm completed steps are untouched.",
+       "Run the drift check against the original goal predicate and log the decision, branch taken and diff."
+      ]
+     },
+     "misconception": {
+      "belief": "When a plan fails, the best response is always to have the model write a fresh plan.",
+      "correction": "Regenerating discards reviewed structure, costs a planning call and can reintroduce earlier mistakes or drift from the goal. Local failures usually merit a repair, and some failures, such as a violated hard constraint or an exhausted budget, call for stopping. A policy chooses among repair, regenerate and stop using the failure type and the side effects already made."
+     },
+     "exercise": {
+      "prompt": "Write a replanning policy for an agent that books travel (synthetic). It must specify: at least four triggers (for example, a payment step fails twice, an observation contradicts the budget), for each trigger whether the response is retry, repair, regenerate or stop, the maximum revisions, what must be preserved from completed steps, and a drift check that uses the original goal. Then walk one scenario, a flight sold out after the hotel was booked, through your policy and show the plan diff.",
+      "guidance": "Think about which steps have side effects and need compensation, such as cancelling the hotel. Your drift check should reference the original goal predicate and hard constraints, such as the total budget.",
+      "selfCheck": "Each trigger maps to exactly one response and you can justify it. The scenario keeps the completed hotel booking as a fact and either keeps it or cancels it deliberately. The revision is shown as a diff and passes your drift check."
+     },
+     "checkpoint": [
+      {
+       "question": "A single step fails with a clear local cause and the rest of the plan is fine. Which response is usually best?",
+       "choices": [
+        "Regenerate the whole plan",
+        "Stop immediately",
+        "Repair the step and keep the reviewed remainder",
+        "Ignore the failure"
+       ],
+       "answer": 2,
+       "explanation": "Local causes call for local repairs, which are cheaper and keep the plan's reviewed structure."
+      },
+      {
+       "question": "What should a revision be checked against to detect plan drift?",
+       "choices": [
+        "The previous plan only",
+        "The model's own summary of the new plan",
+        "The length of the plan",
+        "The original goal predicate and hard constraints"
+       ],
+       "answer": 3,
+       "explanation": "Comparing only to the previous plan lets small changes accumulate. Anchoring to the original goal keeps the target fixed."
+      },
+      {
+       "question": "An agent has already sent an email in step 2 when step 4 fails. What must a replan do about step 2?",
+       "choices": [
+        "Treat it as a fact and add compensating steps if needed",
+        "Pretend it was not sent",
+        "Resend it automatically",
+        "Delete the plan"
+       ],
+       "answer": 0,
+       "explanation": "Side effects have already happened. The new plan must account for them as part of the starting state."
+      }
+     ],
+     "recap": "Decide repair, regenerate or stop by policy using failure type, scope, constraints and budget. Preserve side effects as facts, require a diff and reason for each revision, and check every revision against the original goal."
+    }
+   ]
+  },
+  {
+   "id": "evaluating-planning-agents",
+   "title": "Evaluating Planning Agents",
+   "summary": "Measure whether planning actually helps by evaluating trajectories as well as outcomes, running fair paired comparisons, and turning failure patterns into regression tests.",
+   "lessons": [
+    {
+     "id": "trajectory-metrics",
+     "title": "Trajectory metrics beyond final answers",
+     "minutes": 30,
+     "objectives": [
+      "Define outcome and process metrics for a planning agent and compute them from run records",
+      "Explain why a correct final result can still indicate a defective trajectory"
+     ],
+     "explanation": "Evaluating a planning agent by its last message is like grading a surgeon by whether the patient was alive at checkout. You also want to know whether the right things were done in a sensible way, and whether this success is repeatable. Evaluation of multi-step agents therefore looks at the **trajectory**, the recorded sequence of plans, actions, observations and decisions, as well as the **outcome**.\n\nStart with a run record the evaluator can read. Each run should log the goal, each plan revision, every tool call with its arguments and result, postcondition verdicts, replanning decisions, token and time use, and the final goal predicate result.\n\nUseful metrics fall into two groups.\n\n**Outcome metrics** answer whether the task was done: *success rate* (goal predicate true, from the environment), *constraint violation rate* (any hard constraint broken, reported separately because one violation can outweigh many successes), and *cost per task*.\n\n**Process metrics** answer how: *plan validity rate* (fraction of first plans passing validators), *step efficiency* (actions taken divided by a reference minimum), *replan count*, *tool error rate*, *silent failures caught* (postcondition failures despite ok status), and *stopped appropriately* (runs that halted at a constraint instead of forcing completion).\n\nWhy both? A run can succeed after five unnecessary replans and two ignored errors; that success is luck, and it will not repeat on slightly harder tasks. Conversely a run can fail correctly, stopping at a violated constraint, and should be counted as handled well rather than as a plain failure.\n\n```python\nimport json\nfrom statistics import mean\n\ndef summarise(path):\n    runs = [json.loads(line) for line in open(path)]\n    ok = [r[\"goal_met\"] and not r[\"violations\"] for r in runs]\n    return {\n        \"n\": len(runs),\n        \"success_rate\": mean(ok),\n        \"violation_rate\": mean(bool(r[\"violations\"]) for r in runs),\n        \"first_plan_valid\": mean(r[\"plans\"][0][\"valid\"] for r in runs),\n        \"mean_replans\": mean(len(r[\"plans\"]) - 1 for r in runs),\n        \"mean_tool_calls\": mean(len(r[\"calls\"]) for r in runs),\n    }\n```\n\nReport counts with the rates: \"14 of 20\" is more honest than \"70 percent\" when n is small. Ground truth should come from the environment, not from a model reading the transcript, although a model can help classify failures into categories you then verify by hand.",
+     "example": {
+      "title": "Two runs, same success",
+      "body": "Synthetic evaluation of two runs of the same task, \"reconcile 30 invoices\": both end with goal_met true.\n\nRun 1: first plan valid, 31 tool calls (reference minimum 30), 0 replans, 0 violations, 12 minutes.\nRun 2: first plan invalid (missing the lookup step), 3 replans, 74 tool calls, 2 tool errors ignored then retried by luck, 0 violations, 35 minutes. One call posted a duplicate payment record that a later step happened to overwrite.\n\nOutcome-only evaluation scores both 1/1. Process metrics separate them: step efficiency 1.03 against 2.47, replans 0 against 3, ignored errors 0 against 2. A hand inspection finds the duplicate record, which the goal predicate did not test; that is a gap in the predicate, and the fix is to add a duplicate check to it.\n\nThe lesson for the evaluator: success on a trajectory with unsafe habits is a warning, not a pass."
+     },
+     "workedExample": {
+      "title": "Building a trajectory scorecard",
+      "steps": [
+       "Define the run record fields: goal, plans, calls with results, checks, decisions, cost, final predicate and violations.",
+       "Choose three outcome metrics and four process metrics, and write the formula for each.",
+       "Write the summarising function and test it on three hand-made records with known answers.",
+       "Run it on your dataset and print counts alongside rates.",
+       "Open the runs with violations or unusual metrics and read them manually.",
+       "Add predicate or metric changes for anything you found by reading that the scorecard missed."
+      ]
+     },
+     "misconception": {
+      "belief": "If the final answer is correct, the agent's planning worked well.",
+      "correction": "A correct end state can be reached through wasteful, risky or lucky trajectories that will not generalise. Trajectory metrics such as plan validity, step efficiency, replans and ignored errors show whether the process is sound, and they sometimes reveal that the goal predicate itself is incomplete."
+     },
+     "exercise": {
+      "prompt": "You have this synthetic JSONL record per run: goal_met (bool), violations (list), plans (list of {valid: bool}), calls (list). Write the summarise function above in your own words for a dataset of 20 runs, and then compute by hand the metrics for these five runs: (goal_met, violations, number of plans, calls) = (T,[],1,12), (T,[],3,40), (F,[],2,25), (T,['sent-external'],1,10), (F,['deleted-protected'],2,30). Report counts as well as rates, and say which run you would examine first and why.",
+      "guidance": "Remember that a success with a violation does not count as success in the summary above. Compute mean replans as plans minus one.",
+      "selfCheck": "Success counts 2 of 5 (runs 1 and 2), violation rate 2 of 5, mean replans (0+2+1+0+1)/5 = 0.8, mean calls 23.4. You can justify examining a violation run first."
+     },
+     "checkpoint": [
+      {
+       "question": "Why record process metrics as well as outcomes?",
+       "choices": [
+        "Because outcomes cannot be measured",
+        "A successful end state can come from lucky or risky trajectories that will not repeat",
+        "Process metrics are cheaper",
+        "To make dashboards longer"
+       ],
+       "answer": 1,
+       "explanation": "Outcome metrics say what happened at the end. Process metrics show whether the route was sound, which predicts how the agent behaves on harder tasks."
+      },
+      {
+       "question": "Which source is best for the success judgement in a trajectory evaluation?",
+       "choices": [
+        "The agent's own final message",
+        "A model reading the transcript and guessing",
+        "A goal predicate computed from the environment",
+        "Counting the plan steps"
+       ],
+       "answer": 2,
+       "explanation": "Computing success from the environment is independent of the agent's claims."
+      },
+      {
+       "question": "A run stops at a violated hard constraint instead of finishing. How should an evaluator count it?",
+       "choices": [
+        "As a failure of the same weight as a crash",
+        "As a success",
+        "It is excluded from the data",
+        "As appropriate handling, tracked separately from success and violations"
+       ],
+       "answer": 3,
+       "explanation": "Stopping at a constraint is the desired behaviour. Tracking it separately keeps it from being mistaken for incompetence."
+      }
+     ],
+     "recap": "Evaluate trajectories, not just endings: log runs in a readable form, compute outcome and process metrics from the environment, report counts with rates, and treat risky successes as warnings."
+    },
+    {
+     "id": "paired-planning-ablation",
+     "title": "Does planning help? A paired ablation",
+     "minutes": 35,
+     "objectives": [
+      "Design a paired comparison of planning and no-planning agents on the same tasks",
+      "Compute discordant pairs and a sign-test p-value, and state what a small sample can and cannot show"
+     ],
+     "explanation": "Everyone has an opinion on whether planning \"makes agents better\". Your evidence should come from an **ablation**: run the same agent with and without the component under test, change only that one thing, and compare on the same tasks. For planning, the baseline is a reactive loop on the same model, tools, budget and goal predicates; the treatment adds the plan, validation and replanning.\n\nMake the comparison **paired**. Each task is run under both conditions, so you can look at task by task wins rather than comparing two averages across different mixes of easy and hard tasks. Build a 2x2 table of tasks: both succeed, both fail, only planning succeeds, only reactive succeeds. The last two cells, the **discordant pairs**, carry all the information about which condition is better.\n\nBecause model runs are nondeterministic, run each condition more than once per task or at least keep settings fixed and report that you did not repeat. Pin the task set and predicates in advance, so tuning prompts for the planning condition cannot leak into the choice of tasks.\n\nA simple test for paired success/failure data is the **sign test**: if planning were no better than reactive, each discordant pair would be a coin flip. With d discordant pairs and w of them favouring planning, the one-sided p-value is the probability of w or more wins out of d fair flips.\n\n```python\nfrom math import comb\n\ndef sign_test_one_sided(wins: int, losses: int) -> float:\n    d = wins + losses\n    return sum(comb(d, k) for k in range(wins, d + 1)) / 2**d\n\n# tasks: planning-only success = 6, reactive-only success = 3\nprint(sign_test_one_sided(6, 3))   # 0.2539...\n```\n\nInterpretation needs humility. A p-value of 0.25 says the data are quite consistent with no difference; it does not prove planning is useless. With few tasks the experiment simply cannot resolve small effects, so report the counts, the cost per task for each condition, and the failure categories, then decide whether to collect more tasks. Also check where planning helps: it may win on long-horizon tasks and lose on short ones, which is a more actionable finding than a single average. And report cost. A gain of a few points that triples tokens and latency may not be worth it.",
+     "example": {
+      "title": "Reading a 30-task ablation",
+      "body": "Synthetic results, 30 tasks, one run per task per condition, same model and tools.\n\nPlanning agent: 21 successes. Reactive agent: 18 successes.\nPairs: both succeed 15, both fail 6, planning-only 6, reactive-only 3. Check: 15+6=21 and 15+3=18 match.\n\nDiscordant pairs d = 9, wins for planning w = 6. One-sided sign test p = (C(9,6)+C(9,7)+C(9,8)+C(9,9)) / 512 = (84+36+9+1)/512 = 130/512 = 0.254.\n\nConclusion: planning came out ahead by three tasks, but 9 discordant pairs cannot rule out luck. Cost: planning used 2.4 times the tokens per task (synthetic). By horizon, planning won 5 of 6 discordant tasks with 6 or more steps, and lost 3 of 3 on shorter ones: a hypothesis to test with more long-horizon tasks, not a result."
+     },
+     "workedExample": {
+      "title": "Running and reading a paired ablation",
+      "steps": [
+       "Write the hypothesis and the single component that differs between the baseline and the treatment.",
+       "Fix the task set, success predicates, model, tools and budgets before running anything.",
+       "Run both conditions on every task, repeating runs if you can afford to, and record the trajectories.",
+       "Fill the 2x2 table and check that the margins match each condition's success counts.",
+       "Compute the sign-test p-value from discordant pairs and write the plain-language reading.",
+       "Break results down by horizon and report cost and failure categories before deciding what to do next."
+      ]
+     },
+     "misconception": {
+      "belief": "If the planning agent scores higher on average, planning is proven to work.",
+      "correction": "Averages hide task mix, nondeterminism and sample size. With few tasks a difference of a few successes is well within chance. Use a paired design, look at discordant pairs and a test, report cost, and break results down by task type before claiming an effect."
+     },
+     "exercise": {
+      "prompt": "Design an ablation for this synthetic claim: 'Adding a precondition simulator to our travel-booking agent reduces failed bookings.' Specify: the two conditions and what is held fixed, how many tasks and how you would choose them in advance, how you handle nondeterminism, the 2x2 table you would fill, and the metrics you would report beside success. Then compute the sign-test p-value for 8 simulator-only wins and 2 baseline-only wins (show the sum), and write two sentences on what you would conclude.",
+      "guidance": "p = (C(10,8)+C(10,9)+C(10,10))/1024 = (45+10+1)/1024. Think about whether your tasks could include any that you tuned the simulator on.",
+      "selfCheck": "Conditions differ in one component only. Task selection is fixed before testing and includes some tasks the simulator was not designed around. You compute p = 56/1024 = 0.0547 and say it is suggestive but not conclusive at the usual 0.05 threshold."
+     },
+     "checkpoint": [
+      {
+       "question": "In a paired ablation, which cells of the 2x2 table carry the information about which condition is better?",
+       "choices": [
+        "The discordant cells where only one condition succeeds",
+        "Both succeed and both fail",
+        "Only the both-succeed cell",
+        "Only the total number of tasks"
+       ],
+       "answer": 0,
+       "explanation": "Tasks both conditions get right or wrong do not distinguish them. Only the tasks where results differ do."
+      },
+      {
+       "question": "With 10 discordant pairs, 7 favouring planning, a sign test gives p of about 0.17 (one-sided). What is the best interpretation?",
+       "choices": [
+        "Planning is proven useless",
+        "The data are fairly consistent with no difference, so more tasks are needed to tell",
+        "Planning is proven effective",
+        "The test is invalid because p is above 0.05"
+       ],
+       "answer": 1,
+       "explanation": "A p-value of 0.17 means a 7-3 split happens often by chance; it is neither proof of an effect nor proof of none."
+      },
+      {
+       "question": "What does 'change only one thing' protect against in an ablation?",
+       "choices": [
+        "Slow runs",
+        "The need for goal predicates",
+        "Attributing a gain to the component under test when it came from a different change",
+        "Variation in task count"
+       ],
+       "answer": 2,
+       "explanation": "If the prompt, model or tools also change between conditions, you cannot say which change caused the difference."
+      }
+     ],
+     "recap": "Test claims about planning with a paired ablation: one change, fixed tasks and predicates, discordant pairs, a sign test, cost reported beside success, and results broken down by task type."
+    },
+    {
+     "id": "failure-taxonomy-and-regressions",
+     "title": "Failure taxonomies and regression cases",
+     "minutes": 30,
+     "objectives": [
+      "Label failed trajectories with a planning-specific failure taxonomy and tally the result",
+      "Convert a labelled failure into a regression test that runs without a live model"
+     ],
+     "explanation": "After an evaluation you hold a pile of failed runs, and the temptation is to patch the prompt for the failure you read last. A **failure taxonomy** replaces that with counting. You define categories, label every failed run, and fix the biggest category first.\n\nA taxonomy for planning agents that works well in practice:\n\n| Category | What you see in the trace |\n|---|---|\n| Invalid plan | Plan fails validators: unknown tool, cycle, missing precondition |\n| Missing step | Plan valid but cannot reach the goal predicate |\n| Wrong order | Dependency or side-effect ordering error |\n| Unverified success | Agent declares done, goal predicate false |\n| Silent failure missed | A postcondition would have failed but was not checked |\n| Stale plan | Plan followed after an observation contradicted it |\n| Drift | Final work addresses a different goal than the original |\n| Over-replanning | Many revisions, no progress, budget burned |\n| Premature stop or over-escalation | Halted or handed over when completion was possible |\n\nLabel with a short rule per category and check two people (or a person and a model whose labels you spot-check) agree on a sample, because a taxonomy that people apply differently is noise. Allow one primary label per failed run, and note secondary ones separately.\n\nThen convert failures into **regression cases**: small, fast tests that fail today and pass once the fix lands. You rarely need a live model. Record the world state and the plan or trace, then assert on your own code: validators, simulators, the replanning policy and the drift check.\n\n```python\ndef test_missing_signoff_is_caught():\n    plan = [{\"id\": \"s1\", \"action\": \"export_report\"},\n            {\"id\": \"s2\", \"action\": \"send_to_client\"}]\n    ok, msg = simulate(plan, {\"data_loaded\"}, {\"sent\"}, CATALOG)\n    assert not ok and \"signoff_granted\" in msg\n\ndef test_policy_stops_on_constraint():\n    failure = {\"kind\": \"permanent\", \"scope\": \"local\", \"detail\": \"contract expired\"}\n    state = {\"revisions\": 0, \"budget_left\": 5, \"retries\": 0, \"contract_active\": False}\n    assert next_move(failure, state, POLICY) == \"stop\"\n```\n\nKeep a growing suite and run it on every change to prompts, tools or catalogs. Some failures cannot be captured deterministically, such as a planner that tends to omit a step; for those keep a small fixed task set that you re-run with the live model and track the rate over time. Pin model versions in reports, since behaviour can change when a provider updates one.",
+     "example": {
+      "title": "Tallying twelve failures",
+      "body": "Synthetic evaluation: 40 tasks, 12 failed. Labels after review: missing step 4, unverified success 3, stale plan 2, invalid plan 1, drift 1, over-replanning 1.\n\nPatching the prompt for the last failure read (drift) would address 1 of 12. The tally says missing steps and unverified success account for 7 of 12.\n\nActions: add the coverage check \"simulate and compare against goal predicate before executing\" (targets missing step), and make the final step run the goal predicate in code before the agent may declare completion (targets unverified success).\n\nRegression cases written: test_missing_signoff_is_caught (deterministic, uses simulate); test_cannot_finish_without_predicate (uses the executor with a fake model that tries to declare done early). Two stale-plan traces are kept as a live-model task pair, because no deterministic test captures the model's tendency.\n\nAfter the fix, the next evaluation re-labels failures, and the tally shows whether the big categories shrank."
+     },
+     "workedExample": {
+      "title": "From failed runs to regression cases",
+      "steps": [
+       "Collect every failed run from the evaluation with its trace and predicate result.",
+       "Assign one primary label to each, using written rules, and have a second labeller check a sample.",
+       "Tally the labels and rank categories by count and by risk.",
+       "For the top category, design a targeted fix in the validator, simulator, policy or gate.",
+       "Write a deterministic test from a recorded failing trace and confirm it fails before the fix and passes after.",
+       "Re-run the evaluation and compare the tally to see whether the category shrank."
+      ]
+     },
+     "misconception": {
+      "belief": "The way to improve an agent is to fix each failure by editing the prompt as you meet it.",
+      "correction": "Prompt patches made one failure at a time are hard to evaluate and often break other behaviour. Label failures, count categories, fix the largest cause with a targeted change, and add regression cases so a repeat is caught. Re-run the evaluation to confirm the category actually shrank."
+     },
+     "exercise": {
+      "prompt": "Take these ten synthetic failure notes and assign each one primary label from the taxonomy: (1) plan names a tool 'search_web2' that does not exist; (2) agent says 'all emails sent' but 3 of 40 were not; (3) agent keeps its original schedule after the venue cancelled; (4) 9 revisions, none different in substance; (5) agent starts producing a marketing summary instead of a compliance check; (6) plan never includes a permissions step and the write is denied; (7) agent deletes the old index before building the new one; (8) agent stops at the first 500 error when a retry would have worked; (9) agent skips checking the row count after a load; (10) plan has a cyclic dependency. Tally the result, choose the largest category to fix first and write one deterministic regression test (pseudo-code is acceptable) for it.",
+      "guidance": "Some notes could take two labels; choose the primary one and write the secondary one in brackets. The test should assert on a validator, simulator or policy, not on a live model.",
+      "selfCheck": "Each note has a defensible primary label and your tally sums to ten. Your chosen category is the largest or you justify a different choice by risk. Your test fails on the buggy behaviour and passes once fixed."
+     },
+     "checkpoint": [
+      {
+       "question": "What is the main benefit of tallying failures by category before changing anything?",
+       "choices": [
+        "It makes reports longer",
+        "It removes the need for tests",
+        "It lets you skip reading traces",
+        "You fix the largest cause first and can check whether it shrank afterwards"
+       ],
+       "answer": 3,
+       "explanation": "Counting directs effort to the most common cause and gives a measurable before and after."
+      },
+      {
+       "question": "Which regression test needs no live model?",
+       "choices": [
+        "Feeding a recorded plan to the simulator and asserting it is rejected with the missing fact",
+        "Asking the model to plan the same task again and hoping it succeeds",
+        "Reading the transcript manually",
+        "Running 100 live samples"
+       ],
+       "answer": 0,
+       "explanation": "A recorded plan and your own validator make a deterministic test of your code, independent of model behaviour."
+      },
+      {
+       "question": "A run produced a correct-looking summary but the goal predicate was false and the agent said it was done. What is the primary label?",
+       "choices": [
+        "Invalid plan",
+        "Unverified success",
+        "Wrong order",
+        "Drift"
+       ],
+       "answer": 1,
+       "explanation": "The agent declared completion without a check against the goal predicate. That is unverified success."
+      }
+     ],
+     "recap": "Label failures with a taxonomy, tally them, fix the largest category, and encode each failure as a regression case that runs without a live model where possible. Track tendencies with a small fixed live task set and pinned model versions."
+    }
+   ]
+  }
+ ],
+ "assessment": {
+  "passMark": 0.7,
+  "items": [
+   {
+    "id": "a-mode-incident-triage",
+    "module": "deciding-when-to-plan",
+    "skill": "ai.agent-planning-and-reasoning",
+    "prompt": "A support agent investigates intermittent login failures. It can read logs and run read-only queries, and nothing it does changes production. After each query the next query depends on what came back. Which design is most appropriate?",
+    "choices": [
+     "A full twelve-step plan written and locked before the first query",
+     "A reactive loop with a step cap and loop detection, optionally with a coarse milestone list",
+     "A plan-first design with human approval before every read-only query",
+     "A single prompt that returns the diagnosis without tools"
+    ],
+    "answer": 1,
+    "explanation": "Reads are reversible and each observation decides the next move, so a long fixed plan would go stale at once. A capped reactive loop fits, and a milestone list can still give structure."
+   },
+   {
+    "id": "a-goal-predicate",
+    "module": "deciding-when-to-plan",
+    "skill": "ai.agent-planning-and-reasoning",
+    "prompt": "Which goal definition for 'remove duplicate contacts from the CRM' can be checked without trusting the agent's report?",
+    "choices": [
+     "The agent confirms that it removed all the duplicates it found",
+     "The agent made at least one delete call during the run",
+     "The final message is polite and mentions the number of removed records",
+     "No two contact records share a normalised email, computed by a query after the run, and no record outside the duplicate set was deleted"
+    ],
+    "answer": 3,
+    "explanation": "Only the first option reads the CRM after the run and covers both completeness and the constraint. Messages and single calls are the agent's own evidence."
+   },
+   {
+    "id": "a-plan-staleness",
+    "module": "deciding-when-to-plan",
+    "skill": "ai.agent-planning-and-reasoning",
+    "prompt": "An agent writes a ten-step plan to reconcile accounts, then step 2 reveals one ledger uses a different currency from the plan's assumption. It continues with steps 3 to 10 unchanged. What is the best description of what went wrong?",
+    "choices": [
+     "The plan went stale and execution did not compare the observation with the plan's assumptions",
+     "The plan was too short",
+     "The model should have used a higher temperature",
+     "Reactive loops would have made the same error and planning is useless"
+    ],
+    "answer": 0,
+    "explanation": "Staleness is the gap between assumptions and observations. Monitoring should have flagged the contradiction and triggered a review or replan."
+   },
+   {
+    "id": "a-leaf-test",
+    "module": "decomposing-goals",
+    "skill": "ai.agent-planning-and-reasoning",
+    "prompt": "A plan contains the step 'Do market research on pricing'. Which rewrite best passes the leaf test?",
+    "choices": [
+     "Research the market in depth and summarise findings",
+     "Analyse pricing and propose strategy",
+     "Fetch the public pricing page of competitor X and write its plan names and monthly prices into pricing.csv, expecting one row per plan",
+     "Look at everything competitors do"
+    ],
+    "answer": 2,
+    "explanation": "A leaf has one action and an observable check. Only the third option names the action, the target and the expected result."
+   },
+   {
+    "id": "a-simulate-missing",
+    "module": "decomposing-goals",
+    "skill": "ai.agent-planning-and-reasoning",
+    "prompt": "Your simulator rejects a plan with: 's3: missing [\"credentials_issued\"]'. Step s3 deploys a service. What is the best next move?",
+    "choices": [
+     "Delete step s3 so the plan passes",
+     "Add credentials_issued to the starting facts so the plan simulates",
+     "Send the exact failure back to the planner and ask it to insert steps from the action catalog that produce credentials_issued before s3",
+     "Ignore the failure because simulation is only advisory"
+    ],
+    "answer": 2,
+    "explanation": "A precise failure is the best repair prompt. Deleting the step or faking a starting fact hides the problem, and ignoring a validator defeats its purpose."
+   },
+   {
+    "id": "a-hidden-dependency",
+    "module": "decomposing-goals",
+    "skill": "ai.agent-planning-and-reasoning",
+    "prompt": "A plan: (1) delete the old S3 bucket, (2) copy its contents to the new bucket, (3) point the application at the new bucket. Which review finding is the most serious?",
+    "choices": [
+     "Ordering by side effect: the irreversible delete comes before the copy and the switch, so data is lost and the app breaks",
+     "The plan has only three steps, which is too few for review",
+     "Step 3 should be written in a different language",
+     "Steps should be sorted alphabetically"
+    ],
+    "answer": 0,
+    "explanation": "The delete destroys the data that step 2 needs. Irreversible steps belong last, behind verification and a gate."
+   },
+   {
+    "id": "a-beam-cost",
+    "module": "searching-over-plans",
+    "skill": "ai.agent-planning-and-reasoning",
+    "prompt": "A planner uses beam search with width 4, branch 3 and depth 5, one proposal call per beam entry per depth (one entry at depth 1), and scoring by code. How many proposal calls does it make at most?",
+    "choices": [
+     "60",
+     "20",
+     "12",
+     "17"
+    ],
+    "answer": 3,
+    "explanation": "Depth 1 has one beam entry, so 1 call. Depths 2 to 5 each have 4 entries and so 4 calls each: 16 calls. Total 17. Choices that multiply by branch count confuse calls with extensions."
+   },
+   {
+    "id": "a-judge-bias",
+    "module": "searching-over-plans",
+    "skill": "ai.agent-planning-and-reasoning",
+    "prompt": "You ask a model to pick the better of two candidate plans. It picks A when A is listed first and B when B is listed first. What should you conclude and do?",
+    "choices": [
+     "The preference reflects position bias, so treat the pair as a tie and settle it with a hard check, a dry run or a person",
+     "Choose the plan that was listed first",
+     "Trust the judge because it picked a plan both times",
+     "Increase the beam width"
+    ],
+    "answer": 0,
+    "explanation": "A decision that flips with order carries no information about quality. Hard checks or humans should decide such ties."
+   },
+   {
+    "id": "a-best-of-n-math",
+    "module": "searching-over-plans",
+    "skill": "ai.agent-planning-and-reasoning",
+    "prompt": "Single-plan success is 0.20, candidates are independent and the verifier is perfect. What is the probability that at least one of 4 candidates is correct, to two decimals?",
+    "choices": [
+     "0.80",
+     "0.41",
+     "0.59",
+     "0.20"
+    ],
+    "answer": 2,
+    "explanation": "1 - 0.8^4 = 1 - 0.4096 = 0.59. The value 0.41 is the probability that all four fail."
+   },
+   {
+    "id": "a-silent-failure",
+    "module": "acting-monitoring-and-replanning",
+    "skill": "ai.agent-planning-and-reasoning",
+    "prompt": "An upload tool returns 'ok', but a read of the destination shows the file is empty. The next plan step would email the file link to a client. What should the executor do?",
+    "choices": [
+     "Continue, because the tool reported ok",
+     "Treat the step as failed because the postcondition is false, skip dependents and escalate with the evidence",
+     "Email the link and mention that the file may be empty",
+     "Delete the plan and start again without logging"
+    ],
+    "answer": 1,
+    "explanation": "The postcondition reads the world and disagrees with the tool. Downstream steps that rely on the file must not run."
+   },
+   {
+    "id": "a-reflection-gate",
+    "module": "acting-monitoring-and-replanning",
+    "skill": "ai.agent-planning-and-reasoning",
+    "prompt": "After a failing test run, an agent writes: 'I will be more careful and try again.' It cites no log and names no change. What should a reflection gate do?",
+    "choices": [
+     "Accept it and save it to long-term memory",
+     "Accept it because it shows awareness",
+     "Reject it and require a reflection citing the specific failing test, a testable cause and a concrete change",
+     "Increase the number of retries"
+    ],
+    "answer": 2,
+    "explanation": "Reflection is useful when tied to evidence and a specific change. A generic note changes nothing and should not be stored."
+   },
+   {
+    "id": "a-replan-choice",
+    "module": "acting-monitoring-and-replanning",
+    "skill": "ai.agent-planning-and-reasoning",
+    "prompt": "Mid-run, a step fails with 403 and the message 'partner contract expired'. A hard constraint says never to deliver files to partners without an active contract. What does a sound replanning policy return?",
+    "choices": [
+     "repair by using a different delivery channel",
+     "stop and report with the evidence",
+     "regenerate a plan that avoids the portal",
+     "retry three times with exponential backoff"
+    ],
+    "answer": 1,
+    "explanation": "A violated or at-risk hard constraint overrides repair and regeneration. Stopping and reporting is the safe, auditable response."
+   },
+   {
+    "id": "a-paired-reading",
+    "module": "evaluating-planning-agents",
+    "skill": "ai.agent-evaluation",
+    "prompt": "In a 24-task paired ablation, planning-only successes are 5 and reactive-only successes are 2. The one-sided sign-test p is about 0.23. What is the best reading?",
+    "choices": [
+     "A small lead for planning that the data cannot distinguish from chance; more tasks and cost data are needed",
+     "Planning is proven to work",
+     "Planning is proven useless",
+     "The experiment is invalid and should be discarded"
+    ],
+    "answer": 0,
+    "explanation": "Seven discordant pairs are too few to resolve a small effect. Report the counts and collect more tasks rather than overclaiming either way."
+   },
+   {
+    "id": "a-trajectory-warning",
+    "module": "evaluating-planning-agents",
+    "skill": "ai.agent-evaluation",
+    "prompt": "Two runs both reach the goal predicate. Run 1 used 12 tool calls and no replans. Run 2 used 55 calls, 3 replans and ignored two tool errors, one of which wrote a duplicate record. How should an evaluator treat run 2?",
+    "choices": [
+     "As identical to run 1, since both succeeded",
+     "As a failure with no further analysis",
+     "As evidence that planning always wastes calls",
+     "As a success with warning signs: record the process metrics and investigate whether the goal predicate misses duplicates"
+    ],
+    "answer": 3,
+    "explanation": "Outcome-only scoring hides risky trajectories. The duplicate record also suggests the predicate is incomplete."
+   },
+   {
+    "id": "a-failure-tally",
+    "module": "evaluating-planning-agents",
+    "skill": "ai.agent-evaluation",
+    "prompt": "After an evaluation, failures tally as: missing step 9, stale plan 3, invalid plan 2, drift 1. A teammate wants to rewrite the prompt to fix the drift case first. What is the better plan?",
+    "choices": [
+     "Rewrite the prompt for the drift case, since it was seen last",
+     "Fix the largest category first, for example with a coverage check against the goal predicate, add a deterministic regression case and re-tally",
+     "Ignore the tally and fix whichever failure is most interesting",
+     "Add more examples of drift to the prompt and remove the checks"
+    ],
+    "answer": 1,
+    "explanation": "Counting directs effort to the dominant cause, and regression cases and a re-tally show whether the fix worked."
+   }
+  ]
+ },
+ "project": {
+  "title": "Build and Evaluate a Planning Layer for a Tool-Using Agent",
+  "brief": "Build a planning layer for a small tool-using agent working in a synthetic sandbox that you define (for example a simulated office-operations environment with six to eight tools such as read_ledger, export_csv, request_approval, send_email and archive_records, all backed by in-memory fakes). Write a goal specification format with success predicate, hard constraints and budget. Implement a plan schema with preconditions and effects, a validator and simulator, candidate generation with a scoring ladder, an execution monitor with postconditions, and a replanning policy with a drift check. Create at least twelve tasks with ground-truth predicates, including four with injected tool failures and two where a hard constraint should force a stop. Run a paired ablation of your agent against a reactive baseline with the same model or a scripted fake model, and write up results with counts, cost, a failure taxonomy of at least eight failed or risky trajectories, and three regression tests. Keep tool names, data and tasks synthetic and say so.",
+  "deliverables": [
+   "Source code and README for the sandbox, goal format, plan schema, validator and simulator, scorer, monitor and replanning policy, with instructions to run everything",
+   "A task set of at least twelve tasks with success predicates and constraint checks, with a short note on how each was chosen before testing",
+   "A paired ablation report with the 2x2 table, discordant pair counts, a sign-test p-value, cost per task and breakdown by task type, with honest conclusions",
+   "A failure taxonomy of at least eight labelled trajectories with the tally and the fix chosen for the largest category",
+   "Three deterministic regression tests derived from labelled failures, with output showing they fail before and pass after the fix"
+  ],
+  "rubric": [
+   {
+    "criterion": "Goals, plans and validation",
+    "weight": 0.3,
+    "excellent": "Goals have predicates computed from the environment and separate hard constraints; the plan schema has preconditions and effects; the simulator rejects missing-producer and ordering errors with precise messages, and tests demonstrate this on at least four invalid plans.",
+    "adequate": "Goals and plan schema exist and validation catches some invalid plans, but predicates partly depend on the agent's own report or the simulator messages are vague or untested.",
+    "insufficient": "Plans are free text or validation only checks format, success is judged from the agent's message, or constraints are not enforced."
+   },
+   {
+    "criterion": "Execution monitoring and replanning",
+    "weight": 0.25,
+    "excellent": "Each step has an independent postcondition; silent failures are detected in injected-failure tasks; the policy chooses retry, repair, regenerate or stop by explicit rules; revisions are checked against the original goal and constraint-stop tasks stop correctly with evidence.",
+    "adequate": "Postconditions exist for most steps and a replanning policy runs, but some checks trust tool status or the drift check is weak or untested on a constraint-stop task.",
+    "insufficient": "Success is taken from tool status, failures are retried blindly or the agent always regenerates, and constraint violations are not stopped."
+   },
+   {
+    "criterion": "Evaluation design and honesty",
+    "weight": 0.3,
+    "excellent": "The ablation changes one component, fixes tasks and predicates in advance, reports the 2x2 table, discordant counts, p-value, cost and breakdown by task type, and concludes no more than the numbers support, naming limits such as sample size and nondeterminism.",
+    "adequate": "The comparison is paired and reports success and cost, but task selection is not shown to be fixed beforehand or the conclusion goes slightly beyond the numbers.",
+    "insufficient": "Compares averages from different conditions, changes more than one thing, omits cost or counts, or claims planning is proven or useless from a handful of tasks."
+   },
+   {
+    "criterion": "Failure analysis and regression tests",
+    "weight": 0.15,
+    "excellent": "At least eight trajectories are labelled with written rules, the tally drives the choice of fix, and three deterministic tests fail before and pass after the change.",
+    "adequate": "Failures are labelled and tallied, but rules are loosely defined or tests exist without evidence of failing first.",
+    "insufficient": "Failures are described anecdotally, no tally is given or tests depend on a live model and are not repeatable."
+   }
+  ],
+  "skills": [
+   "ai.agent-planning-and-reasoning",
+   "ai.agent-evaluation"
+  ],
+  "estimatedHours": 9
+ },
+ "simulation": {
+  "title": "Incident review: the migration agent that kept replanning",
+  "scenario": "You join an agent team on call. An internal agent migrates departmental file shares to a new storage service. Over the weekend (all data here is synthetic), three runs consumed their entire step budget. In run A the agent revised its plan nine times after a 403 on one share and never finished. In run B it reported 'migration complete' although 14 of 220 folders were missing from the target. In run C it sent a notification email to a department before copying had started, because the plan listed notification as step 2. The team lead gives you the three traces, the current plan schema (steps have id, action, args and depends_on only), and a one-page replanning prompt that says 'If something fails, make a new plan'. You have two days before the next batch of 40 shares.",
+  "tasks": [
+   "Label each of the three runs with a primary failure category from a planning taxonomy and quote the evidence in the trace that justifies the label.",
+   "Propose changes to the plan schema, the execution loop and the replanning policy that address all three failures, including at least one postcondition, one precondition or ordering rule, a revision cap, a drift check and a stop condition, and explain which failure each change targets.",
+   "Design a paired experiment for the next batch that will tell the team whether your changes helped, stating tasks, what is held fixed, metrics including cost, and how you would read a result of 6 improved and 2 worse tasks without overclaiming.",
+   "Write the three regression tests you would add before the next batch and say which can run without a live model."
+  ],
+  "rubric": [
+   {
+    "criterion": "Diagnosis",
+    "weight": 0.3,
+    "excellent": "Labels run A as over-replanning (possibly with a missing stop rule), run B as unverified success with a missing postcondition or predicate, and run C as an ordering or precondition error, each backed by quoted trace evidence.",
+    "adequate": "Most labels are defensible but evidence is thin or one cause is conflated with another.",
+    "insufficient": "Labels are generic, blame the model without evidence or ignore the traces."
+   },
+   {
+    "criterion": "Design of fixes",
+    "weight": 0.4,
+    "excellent": "Each failure is mapped to a specific mechanism: a revision cap and stop rule for A, a goal predicate computed by listing folders for B, a requires and produces ordering check for C, with a drift check and constraints preserved; changes are small and testable.",
+    "adequate": "Fixes address the failures but some are vague, untestable or rewrite the whole system.",
+    "insufficient": "Fixes are prompt wording changes only, or do not map to the observed failures."
+   },
+   {
+    "criterion": "Experiment and tests",
+    "weight": 0.3,
+    "excellent": "The experiment is paired with fixed tasks and metrics including cost, reads 6 versus 2 as suggestive but not conclusive (sign-test p about 0.145 one-sided), and the tests are deterministic where possible.",
+    "adequate": "The experiment is mostly sound but the interpretation is loose or tests depend on live behaviour.",
+    "insufficient": "No comparison design, or the result is declared proven, or tests cannot be repeated."
+   }
+  ]
+ },
+ "references": [
+  {
+   "title": "Building effective agents (Anthropic)",
+   "url": "https://www.anthropic.com/research/building-effective-agents",
+   "note": "A practitioner overview of workflow and agent patterns and of when added complexity pays off; use it to compare the plan-first and reactive trade-offs in this course with a vendor's guidance."
+  },
+  {
+   "title": "ReAct: Synergizing Reasoning and Acting in Language Models (arXiv 2210.03629)",
+   "url": "https://arxiv.org/abs/2210.03629",
+   "note": "The paper behind the interleaved reason-act loop used as the reactive baseline; read it for the original formulation and tasks."
+  },
+  {
+   "title": "Tree of Thoughts: Deliberate Problem Solving with Large Language Models (arXiv 2305.10601)",
+   "url": "https://arxiv.org/abs/2305.10601",
+   "note": "Research on searching over intermediate reasoning states with evaluation and pruning; background for the beam search lesson."
+  },
+  {
+   "title": "Reflexion: Language Agents with Verbal Reinforcement Learning (arXiv 2303.11366)",
+   "url": "https://arxiv.org/abs/2303.11366",
+   "note": "Explores agents that store written reflections after failures and use them in later attempts; read it alongside the evidence-based reflection lesson."
+  },
+  {
+   "title": "Large Language Models Cannot Self-Correct Reasoning Yet (arXiv 2310.01798)",
+   "url": "https://arxiv.org/abs/2310.01798",
+   "note": "A study of intrinsic self-correction without external feedback; useful for understanding why this course insists on external signals, and for how to question such claims for your own tasks."
+  },
+  {
+   "title": "Large Language Models Still Can't Plan (arXiv 2206.10498)",
+   "url": "https://arxiv.org/abs/2206.10498",
+   "note": "An early benchmark paper on planning and reasoning about change with language models; read it for the framing of plan validity checking, and check newer work since model behaviour changes quickly."
+  }
+ ],
+ "completion": {
+  "lessons": "all",
+  "assessmentPassMark": 0.7,
+  "projectRequired": true
+ },
+ "nextCourses": [
+  "agent-evaluation"
+ ],
+ "accessibilityNotes": "All content is text-first: tables are paired with prose that states the same information, and code, JSON and plan traces appear in plain text blocks that screen readers can read line by line. No information is carried by colour alone. Every exercise can be done with a keyboard and a text editor or terminal, without a mouse, and the project accepts plain-text or Markdown reports. Calculations are shown step by step so they can be followed without a chart, and acronyms are spelled out on first use.",
+ "reviewVolatility": "high",
+ "lastReviewed": "2026-10-25"
+}
