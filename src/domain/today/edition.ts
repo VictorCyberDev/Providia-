@@ -8,7 +8,7 @@ import {
   closingSoonListings, compileApplicationClinic, compileCareerPathway, compileCareerQuestion, compileClosingSoon, compileNewOpportunities,
   compileOpportunityOfTheDay, compileSkillSignal, compileVerifiedChanges, compileWorkSimulation, dayNo, isOpen, listingFacts,
 } from "./franchises";
-import { FRANCHISE_INFO, WINDOWS, type CompiledEdition, type CompiledItem, type EditionSection, type Franchise, type NewsroomInput } from "./types";
+import { FRANCHISE_INFO, SECTION_HEADING, WINDOWS, type CompiledEdition, type CompiledItem, type EditionSection, type Franchise, type NewsroomInput } from "./types";
 
 /**
  * The newsroom compiler (M21): every franchise compiler, then the edition that indexes them.
@@ -72,11 +72,11 @@ export function compileNewsroom(input: NewsroomInput): NewsroomResult {
   const oppOf = new Map(input.opportunities.map((o) => [o.id, o]));
   const slugs = (xs: CompiledItem[], pred?: (o: Opportunity) => boolean) => xs.filter((x) => !pred || (x.cycleId && oppOf.get(x.cycleId) && pred(oppOf.get(x.cycleId)!))).map((x) => x.draft.slug);
   const sections: EditionSection[] = [
-    { id: "new_verified", heading: "Newly verified", slugs: slugs(news.new) },
-    { id: "new_funding", heading: "New funding", slugs: slugs(news.new, (o) => o.funding === "full" || o.funding === "stipend") },
-    { id: "internships_fellowships", heading: "Internships and fellowships", slugs: slugs(news.new, (o) => o.type === "internship" || o.type === "fellowship") },
-    { id: "closing_soon", heading: "Closing soon", slugs: slugs(closing) },
-    { id: "verified_changes", heading: "Verified changes", slugs: slugs(news.changes) },
+    { id: "new_verified", heading: SECTION_HEADING.newChecked, slugs: slugs(news.new) },
+    { id: "new_funding", heading: SECTION_HEADING.newFunding, slugs: slugs(news.new, (o) => o.funding === "full" || o.funding === "stipend") },
+    { id: "internships_fellowships", heading: SECTION_HEADING.internships, slugs: slugs(news.new, (o) => o.type === "internship" || o.type === "fellowship") },
+    { id: "closing_soon", heading: SECTION_HEADING.closing, slugs: slugs(closing) },
+    { id: "verified_changes", heading: SECTION_HEADING.changes, slugs: slugs(news.changes) },
     { id: "opportunity_of_the_day", heading: FRANCHISE_INFO.opportunity_of_the_day.title, slugs: slugs(spot.otd) },
     { id: "career_question", heading: FRANCHISE_INFO.career_question.title, slugs: slugs(spot.question) },
     { id: "skill_signal", heading: FRANCHISE_INFO.skill_signal.title, slugs: slugs(spot.skill) },
@@ -99,14 +99,14 @@ export function compileNewsroom(input: NewsroomInput): NewsroomResult {
       const left = dayNo(l.o.deadline) - dayNo(input.date);
       return row(pool.use(l.listing, l.deadline, l.provider), { opportunity: l.listing.display, deadline: l.deadline!.display, timeLeft: left === 0 ? "closes today" : left === 1 ? "closes tomorrow" : `closes in ${left} days`, organiser: l.provider?.display ?? null }, { derived: [String(left)], path: programmePath(l.o) });
     });
-    blocks.push(block("e-closing", "deadline_table", "Closing soon", rows));
+    blocks.push(block("e-closing", "deadline_table", SECTION_HEADING.closing, rows));
   }
   if (news.new.length) {
     const rows = news.new.map((it) => {
       const l = verifiedListings.find((x) => x.o.id === it.cycleId)!;
-      return row(pool.use(l.listing, l.verified, l.deadline, l.funding), { opportunity: l.listing.display, verified: l.verified.display, deadline: l.deadline?.display ?? null, funding: l.funding?.display ?? null }, { path: programmePath(l.o) });
+      return row(pool.use(l.listing, l.verified, l.deadline, l.funding), { opportunity: l.listing.display, checked: l.verified.display, deadline: l.deadline?.display ?? null, funding: l.funding?.display ?? null }, { path: programmePath(l.o) });
     });
-    blocks.push(block("e-new", "deadline_table", "Newly verified", rows));
+    blocks.push(block("e-new", "deadline_table", SECTION_HEADING.newChecked, rows));
   }
   if (news.changes.length) {
     const rows = news.changes.map((it) => {
@@ -114,7 +114,7 @@ export function compileNewsroom(input: NewsroomInput): NewsroomResult {
       const ch = it.draft.blocks.find((b) => b.type === "change_history")!.rows[0]!;
       return row(refs, { opportunity: it.draft.facts.find((f) => f.ref.endsWith(":listing"))!.display, field: ch.cells.field ?? null, recorded: ch.cells.recorded ?? null, status: "changed" }, { path: ch.path });
     });
-    blocks.push(block("e-changes", "change_history", "Verified changes", rows));
+    blocks.push(block("e-changes", "change_history", SECTION_HEADING.changes, rows));
   }
   if (open.length) {
     const groups = new Map<string, typeof open>();
@@ -138,11 +138,11 @@ export function compileNewsroom(input: NewsroomInput): NewsroomResult {
 
   const dateText = displayDate(input.date);
   const headline = noNews
-    ? claim("headline", `Providia Today, ${dateText}: nothing new was verified, nothing changed and nothing closes soon`, [scan.ref], [dateText])
-    : claim("headline", `Providia Today, ${dateText}: ${counts.newlyVerified} newly verified, ${counts.changed} changed, ${counts.closingSoon} closing soon`, [scan.ref], [dateText, String(counts.newlyVerified), String(counts.changed), String(counts.closingSoon)]);
+    ? claim("headline", `Providia Today, ${dateText}: nothing new was checked, nothing changed and nothing closes soon`, [scan.ref], [dateText])
+    : claim("headline", `Providia Today, ${dateText}: ${counts.newlyVerified} newly checked, ${counts.changed} changed, ${counts.closingSoon} closing soon`, [scan.ref], [dateText, String(counts.newlyVerified), String(counts.changed), String(counts.closingSoon)]);
   const summary = noNews
-    ? claim("summary", `Providia checked ${counts.scanned} verified listings and found nothing new to report. ${counts.open} verified opportunities are open right now.`, [scan.ref], [String(counts.scanned), String(counts.open)])
-    : claim("summary", `${counts.open} verified opportunities are open right now. Newly verified means the listing was confirmed on its official page in the last ${WINDOWS.newDays} days.`, [scan.ref], [String(counts.open), String(WINDOWS.newDays)]);
+    ? claim("summary", `Providia looked at ${counts.scanned} checked listings and found nothing new to report. ${counts.open} checked opportunities are open right now.`, [scan.ref], [String(counts.scanned), String(counts.open)])
+    : claim("summary", `${counts.open} checked opportunities are open right now. Newly checked means the listing was confirmed on its official page in the last ${WINDOWS.newDays} days.`, [scan.ref], [String(counts.open), String(WINDOWS.newDays)]);
 
   const draft = draftOf({ slug: `today-${input.date}`, kind: "edition", franchise: "providia_today", entityKey: `edition:${input.date}`, topicKey: "providia_today", editionDate: input.date, headline, summary, blocks, pool, links });
   const edition: CompiledEdition = { date: input.date, draft, items, sections, noNews, counts };

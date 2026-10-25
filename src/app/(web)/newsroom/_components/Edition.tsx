@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { displayDate } from "@/domain/authority/facts";
+import { NEWS_SECTION_HEADINGS } from "@/domain/today/types";
 import type { AssetView } from "@/lib/today/view";
 import { Blocks } from "./Blocks";
 
 /** The five news sections are always shown; an empty one says so. Spotlights appear only when there is one. */
-const NEWS_SECTIONS = ["Newly verified", "New funding", "Internships and fellowships", "Closing soon", "Verified changes"];
+const NEWS_SECTIONS = NEWS_SECTION_HEADINGS;
 
 export function EditionBody({ view, sections, archive }: { view: AssetView; sections: Array<{ heading: string; items: Array<{ headline: string; path: string }> }>; archive: Array<{ date: string; noNews: boolean | null; itemCount: number | null }> }) {
   const by = new Map(sections.map((s) => [s.heading, s.items]));
@@ -17,14 +18,14 @@ export function EditionBody({ view, sections, archive }: { view: AssetView; sect
         <p className="text-[18px] leading-[27px] text-ink-2">{view.summary}</p>
         <p className="text-[14px] text-ink-3">
           {view.updatedOn ? `Facts last recorded ${displayDate(view.updatedOn)}` : "No fact date recorded"} · every line links to the listing it comes from
-          {view.origin === "live" ? " · compiled from Providia's verified data when you opened this page" : ""}
+          {view.origin === "live" ? " · compiled from Providia's checked data when you opened this page" : ""}
         </p>
         {view.needsUpdate && <p role="note" className="rounded-lg bg-surface p-3 text-[14px] text-ink-2 shadow-1">A fact on this edition changed after it was written. Open the listings for the current details.</p>}
       </header>
 
       {view.noNews && (
         <p role="note" className="mb-8 rounded-lg bg-surface p-4 text-[16px] leading-[24px] text-ink-2 shadow-1">
-          A quiet day, and that is fine: nothing was newly verified, no recorded change and no deadline in the next two weeks. The picks below are evergreen, not news.
+          A quiet day, and that is fine: nothing was newly checked, no recorded change and no deadline in the next two weeks. The picks below are evergreen, not news.
         </p>
       )}
 
@@ -48,7 +49,7 @@ export function EditionBody({ view, sections, archive }: { view: AssetView; sect
         {spotlights.length > 0 && (
           <section aria-labelledby="spot-h" className="flex flex-col gap-4">
             <h2 id="spot-h" className="text-[22px] font-bold leading-[28px] tracking-[-0.02em]">Evergreen picks</h2>
-            <p className="text-[14px] text-ink-3">Chosen by a fixed rule from Providia&apos;s verified listings, career framework and courses. They are not news.</p>
+            <p className="text-[14px] text-ink-3">Chosen by a fixed rule from Providia&apos;s checked listings, career framework and courses. They are not news.</p>
             {spotlights.map((s) => (
               <div key={s.heading} className="flex flex-col gap-1">
                 <h3 className="text-[16px] font-semibold text-ink">{s.heading}</h3>

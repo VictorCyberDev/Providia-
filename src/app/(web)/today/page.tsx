@@ -13,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const e = await getEdition(DEMO_TODAY);
   return {
     title: "Providia Today",
-    description: e?.view.summary.slice(0, 160) ?? "The day's verified opportunities, recorded changes and closing deadlines.",
+    description: e?.view.summary.slice(0, 160) ?? "The day's checked opportunities, recorded changes and closing deadlines.",
     alternates: { canonical: "/today", types: { "application/atom+xml": "/newsroom/feed.xml" } },
   };
 }

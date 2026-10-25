@@ -7,7 +7,7 @@ import { listItems } from "@/lib/today/public";
 export const revalidate = 900;
 export const metadata: Metadata = {
   title: "Newsroom",
-  description: "Newly verified opportunities, recorded changes and closing deadlines, each linked to its official source.",
+  description: "Newly checked opportunities, recorded changes and closing deadlines, each linked to its official source.",
   alternates: { canonical: "/newsroom", types: { "application/atom+xml": "/newsroom/feed.xml" } },
 };
 
@@ -23,7 +23,7 @@ export default async function NewsroomIndex() {
         <p className="text-[15px] text-ink-3"><Link href="/today" className="text-accent-soft-ink underline underline-offset-2">Providia Today</Link> · <Link href="/newsroom/feed.xml" className="text-accent-soft-ink underline underline-offset-2">Atom feed</Link></p>
       </header>
       {items.length === 0 ? (
-        <p className="rounded-lg bg-surface p-5 text-[16px] leading-[24px] text-ink-2 shadow-1">No newsroom items have been published yet. They appear here after the daily compile, only when there is something verified to say.</p>
+        <p className="rounded-lg bg-surface p-5 text-[16px] leading-[24px] text-ink-2 shadow-1">No newsroom items have been published yet. They appear here after the daily compile, only when there is something checked to say.</p>
       ) : (
         <div className="flex flex-col gap-10">
           {[...groups.entries()].map(([f, list]) => (

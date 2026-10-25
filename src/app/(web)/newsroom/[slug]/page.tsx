@@ -49,7 +49,7 @@ export default async function NewsroomItem({ params }: Params) {
         <p className="text-[18px] leading-[27px] text-ink-2">{v.summary}</p>
         <p className="text-[14px] text-ink-3">
           Providia Newsroom · {v.updatedOn ? `Facts last recorded ${displayDate(v.updatedOn)}` : "No fact date recorded"}
-          {v.origin === "live" ? " · compiled from Providia's verified data when you opened this page" : ""}
+          {v.origin === "live" ? " · compiled from Providia's checked data when you opened this page" : ""}
         </p>
         {v.needsUpdate && <p role="note" className="rounded-lg bg-surface p-3 text-[14px] text-ink-2 shadow-1">A fact on this page changed after it was written. Open the listing for the current details.</p>}
       </header>

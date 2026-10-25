@@ -7,7 +7,7 @@ export function PersonalView({ edition }: { edition: PersonalEdition }) {
     <div className="flex flex-col gap-8">
       {edition.nothingToday && (
         <p role="note" className="rounded-lg bg-surface p-4 text-[16px] leading-[24px] text-ink-2 shadow-1">
-          Nothing new for you today, and that is a normal day. Your saved listings have no recorded change and no deadline in the next two weeks, and nothing newly verified matches what you told us.
+          Nothing new for you today, and that is a normal day. Your saved listings have no recorded change and no deadline in the next two weeks, and nothing newly checked matches what you told us.
         </p>
       )}
       {edition.sections.map((s) => (

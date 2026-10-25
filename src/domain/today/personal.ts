@@ -138,7 +138,9 @@ export function compilePersonalToday(input: NewsroomInput, result: NewsroomResul
   }
   if (ctx.careerGoalRoleId) {
     const path = [...input.paths].sort((a, b) => a.id.localeCompare(b.id)).find((p) => p.roles.includes(ctx.careerGoalRoleId!));
-    const next = path?.steps.find((s) => !s.optional && !done.has(s.course) && !ctx.enrolledCourseSlugs.includes(s.course));
+    // the first required step the person has not started, among courses that exist in the catalogue (a step with no published course cannot be linked)
+    const known = new Set(input.courses.map((x) => x.slug));
+    const next = path?.steps.find((s) => !s.optional && known.has(s.course) && !done.has(s.course) && !ctx.enrolledCourseSlugs.includes(s.course));
     const c = next ? input.courses.find((x) => x.slug === next.course) : undefined;
     if (path && next && c) keep_learning.push({ id: `next:${path.id}:${next.course}`, title: `Next on your path: ${c.title}`, detail: `First course you have not started on the path "${path.title}".`, href: `/learn/${c.slug}`, reasons: ["It is on a learning path for your career goal."], refs: [`path:${path.id}`, `course:${c.slug}`] });
   }
@@ -153,7 +155,7 @@ export function compilePersonalToday(input: NewsroomInput, result: NewsroomResul
   const sections: PersonalSection[] = [
     { id: "saved_changes", heading: "Changed on your list", items: saved_changes, emptyText: "No recorded changes to the listings you saved or are tracking." },
     { id: "closing_on_your_list", heading: "Closing soon on your list", items: closing_on_your_list, emptyText: "None of your saved or tracked listings has a confirmed deadline in the next two weeks." },
-    { id: "new_for_you", heading: "Newly verified for you", items: new_for_you, emptyText: "Nothing newly verified matches what you told us today." },
+    { id: "new_for_you", heading: "Newly checked for you", items: new_for_you, emptyText: "Nothing newly checked matches what you told us today." },
     { id: "keep_learning", heading: "Keep learning", items: keep_learning, emptyText: "No learning recommendation: you have no course in progress and no career goal with a learning path." },
     { id: "actions", heading: "Recommended actions", items: actions, emptyText: "No action is recommended today." },
   ];

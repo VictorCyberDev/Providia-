@@ -54,7 +54,9 @@ export function deriveSources(facts: readonly FactSnapshot[], siteUrl = ""): Sou
     if (f.kind === "career_framework") put({ source_type: "career_framework", ref: f.ref });
     if (f.cycleId && (f.kind === "change_event" || f.kind === "opportunity_fact")) put({ source_type: "verified_fact", ref: f.ref });
     if (f.sourceUrl && /^https:\/\//.test(f.sourceUrl)) put({ source_type: "official_url", ref: f.sourceUrl, url: f.sourceUrl });
-    if (f.path && ["career_framework", "course", "path", "simulation"].includes(f.kind)) put({ source_type: "internal_page", ref: f.path, url: siteUrl ? `${siteUrl}${f.path}` : undefined });
+    // Authored curriculum (framework entries, courses, paths, simulations) is grounded in Providia's own authored record: its page when
+    // it has a public one, otherwise the record's own ref (a path or a framework entry has no page of its own yet).
+    if (["career_framework", "course", "path", "simulation"].includes(f.kind)) put({ source_type: "internal_page", ref: f.path ?? f.ref, url: f.path && siteUrl ? `${siteUrl}${f.path}` : undefined });
   }
   return [...out.values()].sort((a, b) => `${a.source_type}|${a.ref}`.localeCompare(`${b.source_type}|${b.ref}`));
 }

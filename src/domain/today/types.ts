@@ -26,16 +26,16 @@ export interface FranchiseInfo {
 }
 
 export const FRANCHISE_INFO: Record<Franchise, FranchiseInfo> = {
-  providia_today: { title: "Providia Today", nature: "edition", description: "The day's edition: what was newly verified, what changed, what closes soon, and what is open now." },
-  closing_soon: { title: "Closing Soon", nature: "news", description: "Verified opportunities with a confirmed deadline in the next two weeks." },
-  opportunity_of_the_day: { title: "Opportunity of the Day", nature: "spotlight", description: "One verified, open, non-sponsored opportunity, picked by a fixed published rule." },
+  providia_today: { title: "Providia Today", nature: "edition", description: "The day's edition: what was newly checked, what changed, what closes soon, and what is open now." },
+  closing_soon: { title: "Closing Soon", nature: "news", description: "Checked opportunities with a confirmed deadline in the next two weeks." },
+  opportunity_of_the_day: { title: "Opportunity of the Day", nature: "spotlight", description: "One checked, open, non-sponsored opportunity, picked by a fixed published rule." },
   career_question: { title: "Career Question", nature: "spotlight", description: "A role people ask about, answered from Providia's authored career framework." },
   skill_signal: { title: "Skill Signal", nature: "spotlight", description: "One skill, the courses that teach it and the roles in the framework that need it." },
   career_pathway: { title: "Career Pathway", nature: "spotlight", description: "An ordered learning path with its milestones." },
   application_clinic: { title: "Application Clinic", nature: "spotlight", description: "The confirmed requirements of one open opportunity as a checklist." },
   work_simulation_spotlight: { title: "Work Simulation Spotlight", nature: "spotlight", description: "A practice work simulation: scope, time and the skills it can evidence." },
   new_opportunity: { title: "New Opportunity", nature: "news", description: "A listing Providia confirmed on its official page in the last week." },
-  verified_change: { title: "Verified Change", nature: "news", description: "A recorded change to a listing, found when Providia re-checked its official page." },
+  verified_change: { title: "Recorded Change", nature: "news", description: "A recorded change to a listing, found when Providia re-checked its official page." },
 };
 
 /** A normalised demand object from the growth runtime (M18/M19). Demand shows what people ask; it never proves anything is true. */
@@ -107,5 +107,18 @@ export interface CompiledEdition {
   noNews: boolean;
   counts: { scanned: number; newlyVerified: number; changed: number; closingSoon: number; open: number };
 }
+
+/**
+ * Public section headings. The word "Verified" is not used on public surfaces (src/lib/trust-glossary.ts, tested by r0-glossary):
+ * Providia says what it checked and when. Internal ids keep their names (new_opportunity, verified_change).
+ */
+export const SECTION_HEADING = {
+  newChecked: "Newly checked",
+  newFunding: "New funding",
+  internships: "Internships and fellowships",
+  closing: "Closing soon",
+  changes: "Recorded changes",
+} as const;
+export const NEWS_SECTION_HEADINGS: string[] = Object.values(SECTION_HEADING);
 
 export const WINDOWS = { newDays: 7, changeDays: 14, closingDays: 14, minDaysForSpotlight: 3, maxNew: 10, maxChanges: 10, maxClosing: 15 } as const;

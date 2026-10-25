@@ -24,7 +24,7 @@ async function learning(uid: string): Promise<{ enrolled: string[]; completed: s
 }
 
 export default async function TodayForYou() {
-  const subtitle = "What changed, what closes soon and what is newly verified, for you. Compiled on our server from your own saved list and the interests you chose. Nothing from this page is stored or shared.";
+  const subtitle = "What changed, what closes soon and what is newly checked, for you. Compiled on our server from your own saved list and the interests you chose. Nothing from this page is stored or shared.";
   const header = <PageHeader title="Today" subtitle={subtitle} action={<Link href="/today" className="text-[15px] font-semibold text-accent-soft-ink hover:underline">Public edition</Link>} />;
   const learner = learnBackendReady() ? await currentLearner() : null;
   if (!learner) return <>{header}<LocalToday /></>;

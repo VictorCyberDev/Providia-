@@ -172,11 +172,11 @@ export function compileClosingSoon(input: NewsroomInput, scan: FactSnapshot): Co
   const n = list.length;
   const draft = draftOf({
     slug: `closing-soon-${input.date}`, kind: "newsroom_item", franchise: "closing_soon", entityKey: `edition:${input.date}`, topicKey: "closing_soon", editionDate: input.date,
-    headline: claim("headline", `${n} verified ${n === 1 ? "opportunity closes" : "opportunities close"} in the next ${WINDOWS.closingDays} days`, [scan.ref, ...list.map((l) => l.deadline!.ref)], [String(n), String(WINDOWS.closingDays)]),
+    headline: claim("headline", `${n} checked ${n === 1 ? "opportunity closes" : "opportunities close"} in the next ${WINDOWS.closingDays} days`, [scan.ref, ...list.map((l) => l.deadline!.ref)], [String(n), String(WINDOWS.closingDays)]),
     summary: claim("summary", `Earliest deadline: ${first.deadline!.display} (${first.listing.display}).`, pool.use(first.deadline, first.listing)),
     blocks: [
       block("cs-table", "deadline_table", "Deadlines, earliest first", rows),
-      block("cs-prov", "provenance", "Where this comes from", list.flatMap((l) => [l.deadline!].map((f) => row([f.ref], { field: `${f.label}: ${l.listing.display}`, checked: f.checkedAt ? displayDate(f.checkedAt) : null, source: f.sourceUrl })))),
+      block("cs-prov", "provenance", "Where this comes from", list.map((l) => row([l.deadline!.ref, l.listing.ref], { field: `${l.deadline!.label}: ${l.listing.display}`, checked: l.deadline!.checkedAt ? displayDate(l.deadline!.checkedAt) : null, source: l.deadline!.sourceUrl }))),
     ],
     pool, links: list.map((l) => ({ path: programmePath(l.o), anchor: l.listing.display, rel: "source" as const })),
   });
@@ -194,7 +194,7 @@ export function compileOpportunityOfTheDay(input: NewsroomInput): CompiledItem[]
   const l = pool0[hashInt(`otd|${input.date}`) % pool0.length]!;
   const pool = new FactPool();
   const blocks: Block[] = [
-    block("otd-rule", "prose", "How this was chosen: verified, open, not sponsored, at least three days left, rotated by date", []),
+    block("otd-rule", "prose", "How this was chosen: checked on its official page, open, not sponsored, at least three days left, rotated by date", []),
     ...cardAndProvenance(l, pool, "otd"),
   ];
   const req = checklistBlock(l, pool, "otd");
@@ -229,7 +229,7 @@ export function compileCareerQuestion(input: NewsroomInput): CompiledItem[] {
     const rf = roleFact(fw, r.id);
     if (!rf) continue;
     const pool = new FactPool();
-    const dem = demandFact({ id: d.id, intent: d.intent, audience: d.audience, geography: d.geography, lifecycleStage: d.lifecycleStage });
+    const dem = demandFact({ id: d.id, subject: r.name });
     const reqs = [...r.requirements].sort((a, b) => rank[a.importance] - rank[b.importance] || a.skill.localeCompare(b.skill));
     const rows = reqs.flatMap((q) => {
       const sf = skillFact(fw, q.skill);

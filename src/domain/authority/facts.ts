@@ -73,7 +73,7 @@ export function opportunityFacts(o: Opportunity): FactSnapshot[] {
     if (confirmed.length) {
       out.push(make({ ...base, ref: factRef(o.id, "requirements"), label: "Confirmed requirements", value: JSON.stringify({ confirmed: confirmed.map((r) => [r.doc, r.label]), unconfirmedCount: o.requirements.length - confirmed.length }), display: `${confirmed.length} confirmed requirement${confirmed.length === 1 ? "" : "s"}`, checkedAt: verifiedOn, sourceUrl: o.officialUrl.startsWith("https://") ? o.officialUrl : null }));
     }
-    out.push(make({ ...base, ref: factRef(o.id, "verified"), label: "Verified", value: verifiedOn, display: displayDate(verifiedOn), checkedAt: verifiedOn, sourceUrl: o.officialUrl.startsWith("https://") ? o.officialUrl : null }));
+    out.push(make({ ...base, ref: factRef(o.id, "verified"), label: "Checked", value: verifiedOn, display: displayDate(verifiedOn), checkedAt: verifiedOn, sourceUrl: o.officialUrl.startsWith("https://") ? o.officialUrl : null }));
   }
   return out;
 }
@@ -157,14 +157,15 @@ export function simulationFact(s: SimulationLite): FactSnapshot {
 
 export interface DemandLite {
   id: string;
-  intent: string;
-  audience: string;
-  geography: string;
-  lifecycleStage: string;
+  /** What the demand is about, as PUBLIC subject text (a role or skill name from the framework). Never what people typed. */
+  subject: string;
 }
-/** Demand shows what people ask. It is a fact about demand only, never evidence that anything is true. */
+/**
+ * Demand shows what people ask. It is a fact about demand only, never evidence that anything is true, and it carries no user-derived
+ * text: only the id of the (k-anonymous) demand object and the public subject it was matched to.
+ */
 export function demandFact(d: DemandLite): FactSnapshot {
-  return make({ kind: "demand_object", ref: demandRef(d.id), label: "Question people ask", value: JSON.stringify([d.id, d.intent]), display: d.intent, checkedAt: null, sourceUrl: null });
+  return make({ kind: "demand_object", ref: demandRef(d.id), label: "Question people ask", value: JSON.stringify([d.id, d.subject]), display: d.subject, checkedAt: null, sourceUrl: null });
 }
 
 export { make as makeFact };
