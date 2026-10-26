@@ -77,7 +77,8 @@ export function makeWorld(): World {
     if (!ALLOWED_AUTHORITY[i.kind]?.includes(i.authority)) throw new Error(`authority ${i.authority} cannot vouch for ${i.kind}`);
     if (!/^[a-z]+\.[a-z0-9]+(?:-[a-z0-9]+)*$/.test(i.skill)) throw new Error("bad skill id");
     if (career.evidence.some((r) => r.userId === i.userId && r.skill === i.skill && r.kind === i.kind && r.sourceRef === i.sourceRef)) return false;
-    const at = iso();
+    // every accepted write moves the clock one minute, so every evidence row and every snapshot has its own timestamp
+    const at = tick(1);
     career.addEvidence(i.userId, { skill: i.skill, kind: i.kind, authority: i.authority, sourceRef: i.sourceRef, at });
     ledgerRows.push({ ...i, id: ledgerRows.length + 1, at });
     return true;

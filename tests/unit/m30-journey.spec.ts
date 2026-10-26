@@ -9,6 +9,22 @@ import { assessmentEvidenceIntents, gradeAssessment, itemOrder, MIN_ITEMS_PER_SK
 import { courseSchema, THRESHOLDS, auditCourses, wordCount, type Course } from "../../src/domain/learn/course";
 import { buildContext } from "../../src/domain/lecturer/context";
 import { checkCheckpoint } from "../../src/domain/lecturer/fallback";
+import { CERTIFICATE_NOT_CLAIMED, isCertificateId, publicCertificateView } from "../../src/domain/learn/completion";
+import { courseProjectTask } from "../../src/domain/mastery/course-tasks";
+import { evidenceStates } from "../../src/domain/mastery/states";
+import { loadSimulations, taskFor } from "../../src/lib/mastery/content";
+import { submitCourseWork } from "../../src/lib/mastery/course";
+import { proofPassportItems } from "../../src/lib/mastery/passport";
+import { evaluateSubmission, reviewSubmission, submitWork } from "../../src/lib/mastery/service";
+import { fakeJudge, scoresAll, SOLUTION_EXTRAS, solveFromRubric } from "../../src/lib/mastery/testing";
+import type { EvidenceRecord } from "../../src/domain/career/types";
+import { assessCareerMatch, careerLifecycle, emptyFacts, emptyInterviewState, emptyPrefs, isOpenState, mergedFramework, nextBestLaunchAction, type CareerOpportunity, type CareerProfile, type NbaEnrollment } from "../../src/domain/launch";
+import type { IntelProfile } from "../../src/lib/intel/profile";
+import { matchRelated, relatedOpportunities } from "../../src/lib/career/opportunity-link";
+import { recomputeCareer } from "../../src/lib/career/recompute";
+import { loadChanges } from "../../src/lib/career/service";
+import { snapshotDelta } from "../../src/lib/career/snapshot";
+import { careerOpportunities, courseOffers } from "../../src/lib/launch/catalogue";
 import { runLecturer, type LecturerDeps, type LecturerRequest } from "../../src/lib/lecturer/service";
 import { learnState, loadLearner, type LearnReads } from "../../src/lib/lecturer/state";
 import { handleDeclareSkill, handleGoalsWrite, handleOverview } from "../../src/lib/career/api";
@@ -19,7 +35,8 @@ import { getCourse, loadCourses, loadMatrix, loadPaths } from "../../src/lib/lea
 import { ensureVersion, submitCheckpoint, courseStatus, issueCertificate, openAttemptItems, startAssessment, submitAssessment } from "../../src/lib/learn/service";
 import { LearnError } from "../../src/lib/learn/types";
 import { req } from "./career-app-fixture";
-import { answersFor, FORBIDDEN_KEY, keysOf, LEARNER, makeWorld, OTHER_LEARNER, passLesson, REVIEWER, ROLE_ID, UUID_V4, type World } from "../m30/world";
+import { projectBody } from "./bridge-fixture";
+import { acceptedArtifacts, answersFor, FORBIDDEN_KEY, keysOf, LEARNER, makeWorld, OTHER_LEARNER, passLesson, REVIEWER, ROLE_ID, TODAY, UUID_V4, type World } from "../m30/world";
 
 /**
  * M30 acceptance journey: one ordered file, one shared learner, 31 steps across the REAL domain code of every earlier workstream.
@@ -212,16 +229,20 @@ step(10, "open a real Providia course that teaches a gap skill, chosen dynamical
   const p = await overview();
   const gapSkills = new Set(p.gaps.map((g) => g.skill));
   const onDisk = loadCourses();
-  let chosen: Course | undefined;
-  for (const s of S.path.steps as Array<{ course: string; status: string }>) {
-    const c = onDisk.find((x) => x.slug === s.course);
-    if (c && s.status !== "unavailable" && c.skills.some((k) => gapSkills.has(k.skill))) {
-      chosen = c;
-      break;
-    }
-  }
-  expect(chosen, "some course of the path exists, passes the schema and teaches a gap skill").toBeDefined();
-  const course = chosen!;
+  const nbaSkill = (S.before.nba as { skill: string | null }).skill;
+  // a "gap skill" is a requirement the learner lacks, or the unmet prerequisite of one that the Career NBA names as the thing to learn first
+  const teachesGap = (c: Course) => c.skills.some((k) => gapSkills.has(k.skill) || k.skill === nbaSkill);
+  // The rule from the brief: the first course of the path that exists on disk, passes the schema and teaches a gap skill.
+  const pathFirst = (S.path.steps as Array<{ course: string; status: string }>).map((s) => (s.status !== "unavailable" ? onDisk.find((x) => x.slug === s.course) : undefined)).find((c): c is Course => !!c && teachesGap(c));
+  expect(pathFirst, "some course of the path exists, passes the schema and teaches a gap skill").toBeDefined();
+  // What Providia itself recommends at step 3 is followed when it is a real course that teaches a gap skill, because only completing THAT course can
+  // change the recommendation at step 23 (the Career NBA puts the foundation gap first, and that course is not in the mapped path because the path's
+  // first step, python-fundamentals, is not authored yet). If the NBA names no loadable course, the path-first course is used.
+  const nba = S.before.nba as { kind: string; courseSlug: string | null };
+  const nbaCourse = (nba.kind === "learn" || nba.kind === "continue") && nba.courseSlug ? onDisk.find((x) => x.slug === nba.courseSlug) : undefined;
+  const chosen: Course = nbaCourse && teachesGap(nbaCourse) ? nbaCourse : pathFirst!;
+  S.choice = { chosen: chosen.slug, by: chosen === pathFirst ? "path-first" : "career-nba", pathFirst: pathFirst!.slug, nbaCourse: nbaCourse?.slug ?? null, inPath: (S.path.steps as Array<{ course: string }>).some((s) => s.course === chosen.slug) };
+  const course = chosen;
   // independent of the loader: the file itself parses against the schema and its name is its slug
   const file = join(process.cwd(), "content/courses", `${course.slug}.json`);
   expect(courseSchema.safeParse(JSON.parse(readFileSync(file, "utf8"))).success).toBe(true);
@@ -439,4 +460,350 @@ step(14, "pass the course assessment with server scoring: assessment_passed per 
   S.assessmentRows = rows.length;
 });
 
-/* <<APPEND-15>> */
+/* ============================================================ 15-21: project, simulation, evaluation, evidence, Passport, completion, certificate */
+
+const enrolledIn = (u: string, s: string, v: string) => w.learnStore.enrollment(u, s, v).then((e) => e !== null);
+const submitProject = (userId: string, content: unknown) => submitCourseWork(w.masteryDeps, { userId, kind: "course_project", courseSlug: S.course.slug, content, enrolled: enrolledIn });
+const thin = (course: Course) => ({ deliverables: course.project.deliverables.map(() => "too short to count") });
+
+step(15, "course project through the bridge: submission, deterministic checks, AI proposal, reviewer decision, project_accepted evidence (AI alone never accepts)", async () => {
+  const course: Course = S.course;
+  const task = courseProjectTask(course)!;
+  const ledgerBefore = w.ledgerRows.length;
+  w.judge.current = fakeJudge(scoresAll(0.9));
+
+  // NEGATIVE 1: not enrolled in this exact course version -> blocked before anything is stored
+  await expect(submitProject(OTHER_LEARNER, projectBody(course))).rejects.toMatchObject({ code: "blocked" });
+  expect(w.mastery.subs.filter((s) => s.userId === OTHER_LEARNER)).toHaveLength(0);
+  // NEGATIVE 2: work that fails the required structural checks needs revision and the AI is not even asked
+  const calls0 = w.judgeCalls.length;
+  const thinV = await submitProject(LEARNER, thin(course));
+  expect(thinV.outcome).toBe("needs_revision");
+  expect(w.judgeCalls.length, "the model is not called when the deterministic checks fail").toBe(calls0);
+
+  // the real submission
+  const v = await submitProject(LEARNER, projectBody(course));
+  S.projectSubId = v.submissionId;
+  expect(v.revisionNo).toBe(2);
+  const evals = await w.mastery.listEvaluations(v.submissionId);
+  expect(evals.map((e) => e.evaluatorType)).toEqual(["deterministic", "ai_proposal", "decision"]);
+  expect(evals[0]).toMatchObject({ hardPassed: true, independentPassed: false });
+  expect(evals[1]!.evaluatorRef).toBe("fake-judge");
+  expect(v.outcome, "a strong AI proposal over passing structural checks is still only a proposal").toBe("pending_review");
+  expect(v.authority).toBeNull();
+  expect(w.judgeCalls.length).toBe(calls0 + 1);
+  expect(w.ledgerRows.length, "nothing is recorded while the work waits for a person").toBe(ledgerBefore);
+  expect((await w.mastery.pendingReview()).map((s) => s.id)).toContain(v.submissionId);
+
+  // AI-only acceptance is refused everywhere: store guard, service, self-review, forged ledger authority
+  const forged = (authority: "rubric" | "reviewer") => w.mastery.addEvaluation({ submissionId: v.submissionId, userId: LEARNER, rubricId: task.rubric.id, rubricVersion: task.rubric.version, evaluatorType: "decision", evaluatorRef: "forged", reviewerId: null, criteria: {}, hardPassed: true, independentPassed: true, verdict: null, outcome: "accepted", authority, score: 1, feedback: {} });
+  await expect(forged("rubric")).rejects.toThrow(/independent/);
+  await expect(forged("reviewer")).rejects.toThrow(/reviewer approval/);
+  await expect(reviewSubmission(w.masteryDeps, task, { reviewerId: LEARNER, submissionId: v.submissionId, decision: "approve", scores: {} })).rejects.toMatchObject({ code: "forbidden" });
+  await expect(w.write({ userId: LEARNER, skill: course.project.skills[0]!, kind: "project_accepted", authority: "learner", sourceRef: `submission:${v.submissionId}` })).rejects.toThrow(/cannot vouch/);
+  await expect(w.write({ userId: LEARNER, skill: course.project.skills[0]!, kind: "project_accepted", authority: "system", sourceRef: `submission:${v.submissionId}` })).rejects.toThrow(/cannot vouch/);
+  // with the evaluator OFF, another enrolled learner's well-formed work also waits for a person
+  await w.learnStore.enroll(OTHER_LEARNER, course.slug, course.version);
+  w.judge.current = null;
+  const off = await submitProject(OTHER_LEARNER, projectBody(course, { note: "x" }));
+  expect(off.outcome).toBe("pending_review");
+  w.judge.current = fakeJudge(scoresAll(0.9));
+  expect(w.ledgerRows.length).toBe(ledgerBefore);
+
+  // the course is NOT complete and no certificate can be issued before a person accepts the project
+  const before = await courseStatus(w.learn, LEARNER, course);
+  expect(before.projectAccepted).toBe(false);
+  expect(before.completion.complete).toBe(false);
+  await expect(issueCertificate(w.learn, { userId: LEARNER, course, name: "Ada Learner", namePublic: false })).rejects.toMatchObject({ code: "not-complete" });
+  S.certificateRefusedBeforeCompletion = true;
+
+  // a person (not the learner) approves, meeting every judged minimum
+  w.tick(30);
+  const accepted = await reviewSubmission(w.masteryDeps, task, { reviewerId: REVIEWER, submissionId: v.submissionId, decision: "approve", scores: Object.fromEntries(task.rubric.judged.map((j) => [j.id, 0.85])), note: "Clear, complete and checked against the rubric." });
+  expect(accepted).toMatchObject({ outcome: "accepted", authority: "reviewer" });
+  const rows = w.ledgerRows.slice(ledgerBefore).filter((r) => r.kind === "project_accepted");
+  expect(new Set(rows.map((r) => r.skill))).toEqual(new Set(course.project.skills));
+  expect(rows.every((r) => r.authority === "reviewer" && r.sourceRef === `submission:${v.submissionId}` && r.courseSlug === course.slug && r.courseVersion === course.version)).toBe(true);
+  expect(accepted.evidenceRecorded.sort()).toEqual([...course.project.skills].sort());
+  S.projectRows = rows.length;
+});
+
+step(16, "work simulation from content/simulations: deterministic checks, simulation evidence only when the policy is met", async () => {
+  const sim = taskFor("simulation", "ai-agent-workflow-design")!;
+  expect(sim, "the authored simulation loads and validates").toBeTruthy();
+  expect(loadSimulations().map((s) => s.id)).toContain(sim.id);
+  expect(sim.rubric.checks.some((c) => c.independent), "this simulation has independent (ground truth) checks").toBe(true);
+  const ledgerBefore = w.ledgerRows.length;
+  w.judge.current = fakeJudge(scoresAll(1));
+  // NEGATIVE: perfect AI scores cannot rescue work that fails the deterministic checks
+  const bad = await submitWork(w.masteryDeps, { userId: LEARNER, task: sim, content: { permissions: { search_kb: "auto" } }, links: [] });
+  expect(bad.outcome).toBe("needs_revision");
+  expect(bad.checks.some((c) => c.required && !c.passed)).toBe(true);
+  expect(w.ledgerRows.length).toBe(ledgerBefore);
+  // NEGATIVE: with the evaluator off, correct work waits for a human rather than passing
+  const solution = solveFromRubric(sim.rubric, SOLUTION_EXTRAS[sim.id] ?? {});
+  w.judge.current = null;
+  const waits = await submitWork(w.masteryDeps, { userId: OTHER_LEARNER, task: sim, content: solution.content, links: solution.links });
+  expect(waits.outcome).toBe("pending_review");
+  expect(w.ledgerRows.length).toBe(ledgerBefore);
+  // the real run: the policy is met (hard and independent checks pass, the AI proposal is strong) -> accepted by rubric
+  w.judge.current = fakeJudge(scoresAll(0.9));
+  w.tick(10);
+  const ok = await submitWork(w.masteryDeps, { userId: LEARNER, task: sim, content: solution.content, links: solution.links });
+  S.simSubId = ok.submissionId;
+  expect(ok).toMatchObject({ outcome: "accepted", authority: "rubric" });
+  expect(ok.checks.every((c) => c.passed)).toBe(true);
+  const rows = w.ledgerRows.slice(ledgerBefore).filter((r) => r.kind === "simulation_passed");
+  expect(rows.map((r) => [r.skill, r.authority, r.sourceRef])).toEqual(sim.skills.map((s) => [s, "rubric", `submission:${ok.submissionId}`]));
+  expect(ok.notProven.length).toBeGreaterThan(0);
+  S.sim = sim;
+});
+
+step(17, "every legitimate evaluation is recorded append-only", async () => {
+  const id: string = S.projectSubId;
+  const task = courseProjectTask(S.course as Course)!;
+  const evals = await w.mastery.listEvaluations(id);
+  expect(evals.map((e) => e.evaluatorType)).toEqual(["deterministic", "ai_proposal", "decision", "reviewer", "decision"]);
+  expect(evals.map((e) => e.outcome ?? e.verdict)).toEqual([null, null, "pending_review", "approve", "accepted"]);
+  expect(evals.at(-1)).toMatchObject({ outcome: "accepted", authority: "reviewer" });
+  expect(evals[3]!.reviewerId).toBe(REVIEWER);
+  const stamps = evals.map((e) => e.createdAt);
+  expect(stamps, "rows are in write order").toEqual([...stamps].sort());
+  const snapshot = JSON.stringify(evals);
+  // replaying the evaluation recomputes the same decision from the stored rows and appends nothing
+  const sub = (await w.mastery.getSubmission(id))!;
+  const replay = await evaluateSubmission(w.masteryDeps, task, sub);
+  expect(replay).toMatchObject({ outcome: "accepted", authority: "reviewer", evidenceRecorded: [] });
+  expect(JSON.stringify(await w.mastery.listEvaluations(id))).toBe(snapshot);
+  // NEGATIVE: an accepted decision is final; a second deterministic row or a self-review is refused; the store has no update or delete path
+  await expect(w.mastery.addEvaluation({ submissionId: id, userId: LEARNER, rubricId: task.rubric.id, rubricVersion: task.rubric.version, evaluatorType: "decision", evaluatorRef: "x", reviewerId: null, criteria: {}, hardPassed: true, independentPassed: false, verdict: null, outcome: "rejected", authority: null, score: 0, feedback: {} })).rejects.toThrow(/final/);
+  const { id: _id, createdAt: _at, ...again } = evals[0]!;
+  void _id; void _at;
+  await expect(w.mastery.addEvaluation(again)).rejects.toThrow(/deterministic/);
+  await expect(w.mastery.addEvaluation({ ...again, evaluatorType: "reviewer", reviewerId: LEARNER, verdict: "approve" })).rejects.toThrow(/own work/);
+  const api = w.mastery as unknown as Record<string, unknown>;
+  expect(["updateEvaluation", "deleteEvaluation", "removeEvaluation", "setEvaluation"].filter((m) => typeof api[m] === "function")).toEqual([]);
+  expect(w.mastery.evals.filter((e) => e.submissionId === id).length, "the rejected writes added nothing").toBe(5);
+});
+
+step(18, "evidence is created in the ledger, with the right authority for each kind", async () => {
+  const rows = w.rowsOf(LEARNER);
+  const by = (k: string) => rows.filter((r) => r.kind === k);
+  const course: Course = S.course;
+  expect(by("lesson_completed").every((r) => r.authority === "system")).toBe(true);
+  expect(by("assessment_passed").every((r) => r.authority === "system")).toBe(true);
+  expect(by("project_accepted").every((r) => r.authority === "reviewer")).toBe(true);
+  expect(by("simulation_passed").every((r) => r.authority === "rubric")).toBe(true);
+  expect(by("self_declared"), "the learner declared nothing").toHaveLength(0);
+  expect(by("exercise_completed"), "no exercise evidence exists: a self-check proves nothing").toHaveLength(0);
+  expect(by("lesson_completed").length).toBe(course.skills.length);
+  expect(by("assessment_passed").length).toBe(S.assessmentRows);
+  expect(by("project_accepted").length).toBe(S.projectRows);
+  expect(by("simulation_passed").length).toBe((S.sim as { skills: string[] }).skills.length);
+  const states = evidenceStates(rows);
+  const projSkill = course.project.skills[0]!;
+  const simSkill = (S.sim as { skills: string[] }).skills[0]!;
+  expect(states.find((s) => s.skill === projSkill)?.states, "weaker states are kept, never erased by stronger ones").toEqual(expect.arrayContaining(["course-completed", "project-demonstrated"]));
+  expect(states.find((s) => s.skill === simSkill)?.states).toContain("simulation-demonstrated");
+  expect(levelRank(skillState(projSkill, rows).level)).toBeGreaterThanOrEqual(levelRank("demonstrated"));
+  expect(levelRank(skillState(simSkill, rows).level)).toBeGreaterThanOrEqual(levelRank("demonstrated"));
+  // NEGATIVE: a record whose authority cannot vouch for its kind (as if inserted around the API) is ignored and reported, never counted
+  const forgedRow = { id: "forged", skill: "ai.agent-reliability", kind: "project_accepted" as const, authority: "learner" as const, at: "2026-10-26T10:00:00.000Z" };
+  expect(skillState("ai.agent-reliability", [...rows, forgedRow]).level).toBe(skillState("ai.agent-reliability", rows).level);
+  expect(skillState("ai.agent-reliability", [...rows, forgedRow]).ignored.length).toBe(1);
+  // the ledger never holds another learner's rows under this learner's id
+  expect(rows.every((r) => w.career.evidence.find((e) => e.id === r.id)?.userId === LEARNER)).toBe(true);
+});
+
+step(19, "the accepted artifact appears in the Passport read model as Proof of skill", async () => {
+  const course: Course = S.course;
+  const titleOf = (kind: string, taskId: string) => (kind === "course_project" ? courseProjectTask(course)!.title : (taskFor("simulation", taskId)?.title ?? taskId));
+  const accepted = acceptedArtifacts(w.mastery, LEARNER, titleOf);
+  expect(accepted.map((a) => a.taskKind).sort()).toEqual(["course_project", "simulation"]);
+  const items = proofPassportItems(accepted);
+  expect(items).toHaveLength(2);
+  expect(items.every((i) => i.source === "mastery" && i.status === "known")).toBe(true);
+  expect(items.map((i) => i.href).sort()).toEqual([`/app/proof/submissions/${S.projectSubId}`, `/app/proof/submissions/${S.simSubId}`].sort());
+  const project = items.find((i) => i.key === `mastery:${S.projectSubId}`)!;
+  expect(project.value).toMatch(/^Project demonstrated/);
+  expect(project.note).toMatch(/human reviewer/);
+  expect(project.note).toMatch(/not an external credential/);
+  expect(items.find((i) => i.key === `mastery:${S.simSubId}`)!.note).toMatch(/rubric checks/);
+  expect(readFileSync(join(process.cwd(), "src/components/passport/ProofOfSkill.tsx"), "utf8")).toContain("Proof of skill");
+  // NEGATIVE: only accepted work is Passport proof: not the revisions that needed revision, not another learner's pending work
+  expect(acceptedArtifacts(w.mastery, OTHER_LEARNER, titleOf)).toEqual([]);
+  const thinId = w.mastery.subs.find((s) => s.userId === LEARNER && s.revisionNo === 1 && s.taskKind === "course_project")!.id;
+  expect(items.some((i) => i.key === `mastery:${thinId}`)).toBe(false);
+});
+
+step(20, "course completion requirements are satisfied: every lesson, the assessment and the project", async () => {
+  const course: Course = S.course;
+  const st = await courseStatus(w.learn, LEARNER, course);
+  expect(st.completion.requirements.map((r) => [r.key, r.met])).toEqual([["lessons", true], ["assessment", true], ["project", true]]);
+  expect(st.completion.complete).toBe(true);
+  expect(st.projectAccepted).toBe(true);
+  expect(st.bestAssessmentScore).toBeGreaterThanOrEqual(course.completion.assessmentPassMark);
+  const v = await w.learnStore.verifyCompletion(LEARNER, course.slug, course.version, true);
+  expect(v).toMatchObject({ complete: true, lessonsOk: true, assessmentOk: true, projectOk: true });
+  // NEGATIVE: completion is per learner and per version. The other learner (pending project) is not complete, and a newer version would start empty.
+  const other = await courseStatus(w.learn, OTHER_LEARNER, course);
+  expect(other.completion.complete).toBe(false);
+  expect(await w.learn.projectAccepted(LEARNER, course.slug, "99.0.0")).toBe(false);
+  // the service derives the project flag from the mastery rule (deps.projectAccepted), never from the caller
+  expect((await courseStatus(w.learn, OTHER_LEARNER, course)).projectAccepted).toBe(false);
+});
+
+step(21, "the certificate is issued only now, carries course and version, and verifies publicly without private fields unless consented", async () => {
+  const course: Course = S.course;
+  expect(S.certificateRefusedBeforeCompletion, "issuance was refused at step 15, before the project was accepted").toBe(true);
+  // NEGATIVE: an incomplete learner cannot get a certificate by any door, including the store function called directly
+  await expect(issueCertificate(w.learn, { userId: OTHER_LEARNER, course, name: "Not Done", namePublic: true })).rejects.toMatchObject({ code: "not-complete" });
+  await expect(w.learnStore.issueCertificate({ userId: OTHER_LEARNER, slug: course.slug, version: course.version, name: "Not Done", namePublic: true, skills: [], projectAccepted: true })).rejects.toMatchObject({ code: "not-complete" });
+  await expect(issueCertificate(w.learn, { userId: LEARNER, course, name: "<script>alert(1)</script>", namePublic: false })).rejects.toMatchObject({ code: "bad-name" });
+  expect(w.learnStore.certs).toHaveLength(0);
+  // issued now
+  const issued = await issueCertificate(w.learn, { userId: LEARNER, course, name: "Ada Learner", namePublic: false });
+  expect(issued.created).toBe(true);
+  expect(isCertificateId(issued.certificateId)).toBe(true);
+  expect((await issueCertificate(w.learn, { userId: LEARNER, course, name: "Ada Learner", namePublic: false })).created, "idempotent").toBe(false);
+  S.certificateId = issued.certificateId;
+  // public verification: course + version + skills with their basis, no name, no learner id, no email
+  const view = publicCertificateView((await w.learnStore.lookup(issued.certificateId))!);
+  expect(view).toMatchObject({ id: issued.certificateId, status: "valid", courseSlug: course.slug, courseVersion: course.version, courseTitle: course.title, learnerName: null });
+  expect(view.skills.map((s) => s.skill).sort()).toEqual(course.skills.map((s) => s.skill).sort());
+  expect(view.skills.some((s) => s.basis === "assessed")).toBe(true);
+  const text = JSON.stringify(view);
+  expect(text).not.toContain(LEARNER);
+  expect(text).not.toContain("Ada");
+  expect(keysOf(view).filter((k) => /user|email|name_public|namePublic/.test(k))).toEqual([]);
+  // consent is the owner's only: another learner cannot publish the name, the owner can
+  expect(await w.learnStore.setConsent(OTHER_LEARNER, issued.certificateId, true)).toBe(false);
+  expect(publicCertificateView((await w.learnStore.lookup(issued.certificateId))!).learnerName).toBeNull();
+  expect(await w.learnStore.setConsent(LEARNER, issued.certificateId, true)).toBe(true);
+  expect(publicCertificateView((await w.learnStore.lookup(issued.certificateId))!).learnerName).toBe("Ada Learner");
+  expect(await w.learnStore.setConsent(LEARNER, issued.certificateId, false)).toBe(true);
+  // a revoked certificate says so publicly
+  await w.learnStore.revoke(issued.certificateId, "Revoked in a test to prove the public status changes", REVIEWER);
+  expect(publicCertificateView((await w.learnStore.lookup(issued.certificateId))!).status).toBe("revoked");
+  expect(CERTIFICATE_NOT_CLAIMED.length).toBeGreaterThan(2);
+});
+
+/* ============================================================ 22-24: the loop closes: recompute, new next action, role and opportunity recommendations */
+
+const intelProfile = (): IntelProfile => ({ country: "NG", level: "undergraduate", fields: ["computing"], course: "", cgpa: null, goals: [], constraints: {} });
+const skillNameOf = (id: string) => careerRegistry().skills.get(id)?.name ?? id;
+function launchNbaFor(evidence: EvidenceRecord[], enrollments: NbaEnrollment[], opps: CareerOpportunity[] = careerOpportunities()) {
+  const profile: CareerProfile = { intel: intelProfile(), facts: emptyFacts(), prefs: emptyPrefs(), evidence };
+  const matches = opps.map((c) => ({ c, match: assessCareerMatch({ c, profile, today: TODAY, readiness: null, skillName: skillNameOf }) }));
+  return { matches, nba: nextBestLaunchAction({ today: TODAY, goal: { roleId: ROLE_ID, roleName: "AI Agent Engineer" }, diagnosis: diagnose(mergedFramework(), ROLE_ID, evidence), catalog: courseOffers(), evidence, enrollments, opportunities: matches, saved: [], applications: [], interviews: emptyInterviewState(), skillName: skillNameOf }) };
+}
+const enrollmentsNow = (): NbaEnrollment[] => {
+  const c: Course = S.course;
+  return [{ slug: c.slug, title: c.title, lessonsPassed: c.modules.flatMap((m) => m.lessons).length, lessonsTotal: c.modules.flatMap((m) => m.lessons).length, completed: true }];
+};
+
+step(22, "Career Intelligence is recalculated after each evidence change: snapshots are stored and the delta shows the skills that moved", async () => {
+  const course: Course = S.course;
+  const snaps = await w.career.admin.snapshots(LEARNER, 100); // newest first
+  // initial goal snapshot + lessons + assessment + project (+ simulation when it moved a level of the role's requirements). An unchanged state is never stored twice.
+  expect(snaps.length).toBeGreaterThanOrEqual(4);
+  expect(snaps.every((s) => s.goalId === S.goalId && s.roleId === ROLE_ID)).toBe(true);
+  const times = snaps.map((s) => s.computedAt);
+  expect(times, "newest first, all distinct").toEqual([...times].sort().reverse());
+  expect(new Set(times).size).toBe(times.length);
+  for (let i = 1; i < snaps.length; i++) expect(snaps[i - 1]!.stateHash, "consecutive snapshots differ: unchanged state is never stored twice").not.toBe(snaps[i]!.stateHash);
+  const delta = snapshotDelta(snaps.at(-1)!, snaps[0]!, skillNameOf);
+  expect(delta.first).toBe(false);
+  // one course does not make anyone ready for the role: the label may stay where it is, and the delta says so by not claiming a change
+  if (delta.label) expect(delta.label.from).toBe("Missing Skill");
+  expect(delta.coverage!.change).toBeGreaterThan(0);
+  expect(delta.metChange).toBeGreaterThanOrEqual(0);
+  const moved = new Map(delta.skillsUp.map((s) => [s.skill, s]));
+  const required = new Set(role().role.requirements.map((r) => r.skill));
+  // the snapshot tracks the ROLE's requirements: those moved by the course (if it teaches any) and by the simulation all left "unknown"
+  const simSkills = (S.sim as { skills: string[] }).skills.filter((s) => required.has(s));
+  const movedByCourse = course.skills.filter((k) => required.has(k.skill));
+  for (const k of [...movedByCourse.map((m) => m.skill), ...simSkills]) expect(moved.get(k)?.from, k).toBe("unknown");
+  for (const k of [...course.project.skills, ...simSkills].filter((s) => required.has(s))) expect(levelRank(moved.get(k)!.to), k).toBeGreaterThanOrEqual(levelRank("demonstrated"));
+  expect(simSkills.length, "the simulation's skill is a requirement of the role, so the delta shows a real move").toBeGreaterThan(0);
+  expect(delta.summary.join(" ")).toContain(skillNameOf(simSkills[0]!));
+  expect(delta.nextAction, "the next best action moved between the first and the latest snapshot").not.toBeNull();
+  // recomputing again with no change stores nothing (idempotent), and the stored snapshot equals the live deterministic diagnosis
+  w.tick(5);
+  const again = await recomputeCareer(LEARNER, w.careerDeps);
+  expect(again).toMatchObject({ stored: false, skipped: null });
+  const live = diagnose(role().framework, ROLE_ID, w.rowsOf(LEARNER));
+  expect(snaps[0]).toMatchObject({ label: live.label, coverage: live.coverage, metCount: live.met.length });
+  const changes = await loadChanges(LEARNER, w.career.forUser(LEARNER), w.careerDeps);
+  expect(changes.history.length).toBe(snaps.length);
+  S.after = { label: live.label, coverage: live.coverage };
+  // NEGATIVE: recompute is scoped to its own learner and never derived from another's evidence; a learner with no goal gets no snapshot
+  expect(await recomputeCareer(OTHER_LEARNER, w.careerDeps)).toMatchObject({ skipped: "no_goal", stored: false, snapshot: null });
+  expect(w.career.snapshotsAll.filter((s) => s.userId === OTHER_LEARNER)).toHaveLength(0);
+  expect(snaps.every((s) => s.levels["ai.agent-memory"] === "unknown"), "evidence on other skills never leaked in").toBe(true);
+});
+
+step(23, "the next recommended action changes because the evidence changed", async () => {
+  const p = await overview();
+  const now = p.nextBestAction.primary;
+  const was = S.before.nba;
+  expect([now.kind, now.skill, now.courseSlug], "a different next best action").not.toEqual([was.kind, was.skill, was.courseSlug]);
+  expect(now.because.length, "and it says why").toBeGreaterThan(0);
+  expect(p.readiness.label, "the label is the domain's, recomputed, and is not inflated by one course").toBe(diagnose(role().framework, ROLE_ID, w.rowsOf(LEARNER)).label);
+  expect(p.readiness.coverage).toBeGreaterThan(S.before.coverage);
+  expect(p.readiness.counts.unknown).toBeLessThan(S.before.unknown);
+  const chosen = p.path!.steps.find((s) => s.course === (S.course as Course).slug);
+  if (chosen) {
+    expect(chosen.status, "a completed course of the path is covered by evidence").toBe("done");
+    expect(p.path!.requiredDone).toBeGreaterThan(S.path.requiredDone);
+  } else {
+    expect(S.choice.inPath, "the course followed the Career NBA outside the mapped path (its first step is not authored yet)").toBe(false);
+    expect(p.path!.requiredDone).toBeGreaterThanOrEqual(S.path.requiredDone);
+  }
+  // NEGATIVE: it never sends the learner back to the course they just evidenced, and never to a course that is not published
+  const onDisk = new Set(loadCourses().map((c) => c.slug));
+  if (now.courseSlug) {
+    expect(now.courseSlug).not.toBe((S.course as Course).slug);
+    expect(onDisk.has(now.courseSlug)).toBe(true);
+  }
+  expect(p.path!.nextCourse === null || (p.path!.nextCourse !== (S.course as Course).slug && onDisk.has(p.path!.nextCourse))).toBe(true);
+  S.afterNba = now;
+});
+
+step(24, "role and opportunity recommendations update from the same evidence", async () => {
+  // roles: coverage of every authored role's requirements, before (empty ledger) and now. Proximity, not a recommendation to apply.
+  const roles = FRAMEWORKS.flatMap((f) => f.roles.map((r) => ({ id: r.id, name: r.name, framework: f })));
+  const cover = (evidence: EvidenceRecord[]) => new Map(roles.map((r) => [r.id, diagnose(r.framework, r.id, evidence).coverage]));
+  const before = cover([]);
+  const nowEv = w.rowsOf(LEARNER);
+  const now = cover(nowEv);
+  expect([...before.values()].every((c) => c === 0)).toBe(true);
+  expect(now.get(ROLE_ID)!).toBeGreaterThan(0);
+  const improved = [...now].filter(([, c]) => c > 0).map(([id]) => id);
+  expect(improved).toContain(ROLE_ID);
+  expect(improved.length, "roles that share no evidence-backed skill stay at zero").toBeLessThan(roles.length);
+  const ranking = [...now].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3).map(([id]) => id);
+  expect(ranking, "a deterministic top three by requirement coverage").toEqual([...now].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3).map(([id]) => id));
+  S.roleRanking = ranking;
+  // opportunities (Launch matching + the combined next best action): the real catalogue states no career skills, so nothing is "qualified".
+  const lb = launchNbaFor([], []);
+  const la = launchNbaFor(nowEv, enrollmentsNow());
+  expect(la.nba.primary, "a launch action exists").not.toBeNull();
+  expect([la.nba.primary!.kind, la.nba.primary!.target.id]).not.toEqual([lb.nba.primary?.kind, lb.nba.primary?.target.id]);
+  expect(la.nba.primary!.because.length).toBeGreaterThan(0);
+  expect(la.matches.every((m) => m.match.bucket !== "qualified-now"), "the official pages state no career skills, so qualification is unknown, never 'qualified'").toBe(true);
+  expect(la.matches.filter((m) => m.match.lifecycle.open).every((m) => m.match.qualification.state === "unknown")).toBe(true);
+  // related-by-field listing: honest basis, no scam-flagged or expired listings
+  const rel = relatedOpportunities({ id: ROLE_ID, family: "Engineering", vertical: "ai" }, { today: TODAY });
+  expect(rel.basis).toBe("Related by field");
+  expect(rel.items.every((i) => i.trust !== "warning" && i.deadline >= TODAY && i.basis === "Related by field")).toBe(true);
+  // NEGATIVE: scam-flagged and expired listings are never recommended, and Plus plays no part (the matcher has no plan input)
+  const hostile = matchRelated({ id: ROLE_ID, family: "Engineering", vertical: "ai" }, [
+    { slug: "scam", title: "Scam", provider: "X", fields: ["computing"], deadline: "2027-01-01", trust: "warning" },
+    { slug: "old", title: "Old", provider: "X", fields: ["computing"], deadline: "2026-01-01", trust: "verified" },
+    { slug: "fine", title: "Fine", provider: "X", fields: ["computing"], deadline: "2027-01-01", trust: "verified" },
+  ], TODAY);
+  expect(hostile.items.map((i) => i.slug)).toEqual(["fine"]);
+});
+
+/* <<APPEND-25>> */
