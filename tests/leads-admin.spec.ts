@@ -43,3 +43,22 @@ test.describe("leads and briefing (closed without an admin)", () => {
     }
   });
 });
+
+test.describe("marketing admin (closed without an admin)", () => {
+  test("the marketing API refuses unauthenticated callers and returns no figures", async ({ request }) => {
+    for (const q of ["", "?days=7", "?days=999"]) {
+      const res = await request.get(`/api/admin/marketing${q}`);
+      expect([401, 403, 503]).toContain(res.status());
+      const body = await res.json();
+      expect(body).not.toHaveProperty("totals");
+      expect(body).not.toHaveProperty("countries");
+      expect(res.headers()["cache-control"] ?? "").not.toMatch(/public/);
+    }
+  });
+  test("the page is noindex and has one h1 with no figures offline", async ({ page }) => {
+    await page.goto("/admin/marketing");
+    expect(await page.locator('meta[name="robots"]').evaluateAll((els) => els.map((e) => e.getAttribute("content")).join(" "))).toMatch(/noindex/);
+    await expect(page.locator("h1")).toHaveCount(1);
+    await expect(page.locator("table")).toHaveCount(0);
+  });
+});
