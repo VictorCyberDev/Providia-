@@ -123,16 +123,27 @@ const CTA: Record<ActionKind, string> = {
 };
 const FOR_OPP = new Set<ActionKind>(["draft-statement", "request-recommendation", "start-application", "apply-now", "verify-requirement"]);
 
-export function nextBestAction(s: Pick<State, "profile" | "vault" | "applications" | "letters" | "saved" | "cv"> & { personalise?: boolean }, today = DEMO_TODAY): NextAction {
+/** The same action with what the Career Twin needs to rank it against other modules: the M7 kind, urgency, the opportunity and its deadline. */
+export interface NextActionDetail extends NextAction {
+  kind: ActionKind | "explore";
+  urgent: boolean;
+  oppId: string | null;
+  daysLeft: number | null;
+  hasApplication: boolean;
+}
+
+export function nextBestActionDetailed(s: Pick<State, "profile" | "vault" | "applications" | "letters" | "saved" | "cv"> & { personalise?: boolean }, today = DEMO_TODAY): NextActionDetail {
   const blockers = matchBlockers(s.profile);
-  if (blockers.length) return { title: `Add your ${blockers[0]!.toLowerCase()} to see matches`, cta: "Finish", href: "/onboarding" };
+  const none = { oppId: null, daysLeft: null, hasApplication: false, urgent: false };
+  if (blockers.length) return { title: `Add your ${blockers[0]!.toLowerCase()} to see matches`, cta: "Finish", href: "/onboarding", kind: "complete-profile", ...none };
 
   const upcoming = upcomingDeadlines(s.saved, s.applications);
   const u = upcoming.find((x) => x.app) ?? upcoming[0];
-  if (!u) return { title: "Save a scholarship you like to plan your next step", cta: "Explore", href: "/app/explore" };
+  const explore: NextActionDetail = { title: "Save a scholarship you like to plan your next step", cta: "Explore", href: "/app/explore", kind: "explore", ...none };
+  if (!u) return explore;
   const intel = assessOpportunity(u.o, intelProfileOf(s.profile, s.personalise ?? true), { vault: s.vault, letters: s.letters, cv: s.cv }, u.app ?? null, today);
   const next = intel.next;
-  if (!next) return { title: "Save a scholarship you like to plan your next step", cta: "Explore", href: "/app/explore" };
+  if (!next) return explore;
   const a = next.action;
   return {
     title: FOR_OPP.has(a.kind) ? `${a.label} for ${u.o.shortTitle}` : a.label,
@@ -141,7 +152,18 @@ export function nextBestAction(s: Pick<State, "profile" | "vault" | "application
     reason: next.reason,
     external: a.external,
     ...(a.startApplication ? { startOppId: u.o.id, ...(a.kind === "draft-statement" ? { thenPath: "statement" as const } : {}) } : {}),
+    kind: a.kind,
+    urgent: next.urgent,
+    oppId: u.o.id,
+    daysLeft: u.days,
+    hasApplication: Boolean(u.app),
   };
+}
+
+/** The home page's single next step for scholarships and similar funding (unchanged behaviour; see nextBestActionDetailed). */
+export function nextBestAction(s: Pick<State, "profile" | "vault" | "applications" | "letters" | "saved" | "cv"> & { personalise?: boolean }, today = DEMO_TODAY): NextAction {
+  const d = nextBestActionDetailed(s, today);
+  return { title: d.title, cta: d.cta, href: d.href, ...(d.reason !== undefined ? { reason: d.reason } : {}), ...(d.external !== undefined ? { external: d.external } : {}), ...(d.startOppId !== undefined ? { startOppId: d.startOppId } : {}), ...(d.thenPath !== undefined ? { thenPath: d.thenPath } : {}) };
 }
 
 /* ---------- Matches / M7 private priority ---------- */

@@ -1,19 +1,10 @@
 import { COMPANY } from "@/lib/company";
 import Link from "next/link";
 import { Wordmark } from "@/components/ui/Logo";
+import { publicNav } from "@/components/shell/publicNav";
 import { CookieSettingsButton } from "@/components/consent/CookieSettingsButton";
 
 const COLUMNS: Array<{ title: string; links: Array<{ label: string; href: string }> }> = [
-  {
-    title: "Product",
-    links: [
-      { label: "Scholarships", href: "/scholarships" },
-      { label: "Check a scholarship", href: "/check" },
-      { label: "Get the app", href: "/install" },
-      { label: "Pricing", href: "/pricing" },
-      { label: "What’s new", href: "/changelog" },
-    ],
-  },
   {
     title: "Find scholarships",
     links: [
@@ -30,6 +21,7 @@ const COLUMNS: Array<{ title: string; links: Array<{ label: string; href: string
     links: [
       { label: "About", href: "/about" },
       { label: "Contact", href: "/contact" },
+      { label: "Partners", href: "/partners" },
       { label: "Editorial Policy", href: "/editorial" },
       { label: "Methodology", href: "/methodology" },
       { label: "Advertise with us", href: "/advertise" },
@@ -58,6 +50,8 @@ const link = "inline-flex min-h-8 items-center text-[15px] text-ink-2 transition
 
 /** Shared public footer (one component, so no page can miss "Cookie settings"). */
 export function SiteFooter() {
+  // Product links to Opportunities, Learn and Careers appear only when those page types are live (discovery switch).
+  const columns = [{ title: "Product", links: publicNav().footerProduct }, ...COLUMNS];
   return (
     <footer className="bg-surface hairline-t">
       <div className="mx-auto flex max-w-[1440px] flex-col gap-9 px-5 pb-10 pt-12 lg:px-16 lg:pt-14">
@@ -70,7 +64,7 @@ export function SiteFooter() {
               Scholarships that fit you, and help to win them. Providia never asks for fees or bank details to apply.
             </p>
           </div>
-          {COLUMNS.map((col) => (
+          {columns.map((col) => (
             <nav key={col.title} aria-label={col.title} className="flex flex-col gap-1.5">
               <h2 className="mb-1 text-[13px] font-bold uppercase tracking-[0.04em] text-ink-3">{col.title}</h2>
               {col.links.map((l) => (
