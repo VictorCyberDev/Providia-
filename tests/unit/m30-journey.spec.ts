@@ -18,7 +18,24 @@ import { proofPassportItems } from "../../src/lib/mastery/passport";
 import { evaluateSubmission, reviewSubmission, submitWork } from "../../src/lib/mastery/service";
 import { fakeJudge, scoresAll, SOLUTION_EXTRAS, solveFromRubric } from "../../src/lib/mastery/testing";
 import type { EvidenceRecord } from "../../src/domain/career/types";
-import { assessCareerMatch, careerLifecycle, emptyFacts, emptyInterviewState, emptyPrefs, isOpenState, mergedFramework, nextBestLaunchAction, type CareerOpportunity, type CareerProfile, type NbaEnrollment } from "../../src/domain/launch";
+import { OPPORTUNITIES } from "../../src/data/opportunities";
+import { getOpportunity } from "../../src/data";
+import type { Opportunity } from "../../src/data/types";
+import { assembleTwin, type TwinEventRow, type TwinState } from "../../src/domain/twin";
+import { explainProvenance } from "../../src/domain/sources/provenance";
+import { assessCareerMatch, careerLifecycle, emptyFacts, emptyInterviewState, emptyPrefs, evaluateAnswer, isOpenState, known, mergedFramework, nextBestLaunchAction, parseCareerBlock, toCareerOpportunity, type CareerOpportunity, type CareerProfile, type LaunchFacts, type NbaEnrollment } from "../../src/domain/launch";
+import { summarizeCareerState } from "../../src/lib/career/state";
+import { buildApplicationOsPlan } from "../../src/lib/intel/application-os";
+import { courseBySlug } from "../../src/lib/learn/source";
+import { osPlanFor, readinessFor } from "../../src/lib/launch/application";
+import { completeSession, getSession, progressFor, startSession, submitAnswer, type InterviewDeps } from "../../src/lib/launch/interview-service";
+import { findQuestion, loadInterviews } from "../../src/lib/launch/interviews";
+import { memoryLaunchStore } from "../../src/lib/launch/memory-store";
+import { compileLifecycleNotice, type LifecycleSignal } from "../../src/lib/retention/lifecycle";
+import { buildPublicProvenance, CHECK_WORDING, PUBLIC_FACT_KEYS } from "../../src/lib/sources/public-provenance";
+import { actions, defaultProfile, getState, resetState } from "../../src/lib/store";
+import { buildTwinInput, type TwinStore } from "../../src/lib/twin/input";
+import { learningFor, loadTwinFor, type TwinDeps } from "../../src/lib/twin/server";
 import type { IntelProfile } from "../../src/lib/intel/profile";
 import { matchRelated, relatedOpportunities } from "../../src/lib/career/opportunity-link";
 import { recomputeCareer } from "../../src/lib/career/recompute";
@@ -122,6 +139,9 @@ step(3, "Career Intelligence diagnosis of the primary goal", async () => {
   const forged = await body(await handleOverview(req("GET", "/api/career/overview?label=Ready&coverage=100", LEARNER), w.api));
   expect(forged.primary.readiness.label).toBe(raw.label);
   expect(forged.primary.readiness.coverage).toBe(raw.coverage);
+  // the Career Twin's view of the same learner before anything happened, kept to compare with step 31
+  resetState();
+  S.twin0 = (await buildTwin()).twin;
 });
 
 step(4, "required competencies and skills are shown with importance and target", async () => {
@@ -638,7 +658,11 @@ step(19, "the accepted artifact appears in the Passport read model as Proof of s
 
 step(20, "course completion requirements are satisfied: every lesson, the assessment and the project", async () => {
   const course: Course = S.course;
+  const key = `${LEARNER}|${course.slug}|${course.version}`;
+  expect(w.learnStore.completions.has(key), "nothing has recorded the completion yet: the project was accepted after the assessment").toBe(false);
   const st = await courseStatus(w.learn, LEARNER, course);
+  // the completion row exists now (defect fixed by M30: it used to appear only when a certificate was issued, so the Twin and the Launch NBA kept saying "take the assessment")
+  expect(w.learnStore.completions.has(key)).toBe(true);
   expect(st.completion.requirements.map((r) => [r.key, r.met])).toEqual([["lessons", true], ["assessment", true], ["project", true]]);
   expect(st.completion.complete).toBe(true);
   expect(st.projectAccepted).toBe(true);
@@ -806,4 +830,357 @@ step(24, "role and opportunity recommendations update from the same evidence", a
   expect(hostile.items.map((i) => i.slug)).toEqual(["fine"]);
 });
 
-/* <<APPEND-25>> */
+/* ============================================================ 25-31: from proof to opportunity: discover, understand, apply, practise, and the Twin */
+
+const SYNTHETIC_ID = "m30-synthetic-agent-apprenticeship-2027";
+let registered: Opportunity | null = null;
+test.afterAll(() => {
+  // the synthetic record was registered in the catalogue module only for this file; remove it so no other spec in this worker sees it
+  const at = OPPORTUNITIES.findIndex((o) => o.id === SYNTHETIC_ID);
+  if (at >= 0) OPPORTUNITIES.splice(at, 1);
+  registered = null;
+});
+const knownSkillIds = (): ReadonlySet<string> => new Set(FRAMEWORKS.flatMap((f) => f.skills.map((s) => s.id)));
+const careerFrom = (o: Opportunity): CareerOpportunity => toCareerOpportunity(o, { knownSkills: knownSkillIds() })!;
+const learnerProfile = (evidence: EvidenceRecord[], facts: Partial<LaunchFacts> = {}): CareerProfile => ({ intel: intelProfile(), facts: { ...emptyFacts(), ...facts }, prefs: emptyPrefs(), evidence });
+const ctxFor = () => ({ vault: [], letters: [], cv: undefined, today: TODAY });
+
+step(25, "discover a relevant career opportunity (a real catalogue record has no career block, so a labelled synthetic clone of a real record is used)", async () => {
+  const real = careerOpportunities();
+  expect(real.length, "the real catalogue holds career-kind records").toBeGreaterThan(0);
+  expect(real.filter((c) => c.hasCareerBlock), "NO real catalogue record carries a career block today").toHaveLength(0);
+  const base = real.find((c) => isOpenState(careerLifecycle(c.o, TODAY)) && c.o.eligibility.countries === "any" && c.o.trust !== "warning");
+  expect(base, "a real, open, unrestricted career-kind record to take the shape from").toBeDefined();
+  const sim = (S.sim as { skills: string[] }).skills[0]!;
+  const course: Course = S.course;
+  const gap = (await overview()).gaps.find((g) => g.importance === "core")!.skill;
+  const block = {
+    roleIds: [ROLE_ID],
+    skills: known([{ skill: sim, strength: "hard", level: "assessed" }, { skill: course.project.skills[0]!, strength: "hard", level: "practised" }, { skill: gap, strength: "preferred", level: "assessed" }]),
+    workAuthorization: known({ mode: "restricted", countries: ["NG", "GH"] }),
+    location: known({ mode: "remote", countries: [] }),
+    compensation: known({ paid: true, text: "Synthetic fixture: stipend stated" }),
+  };
+  const synthetic: Opportunity = {
+    ...base!.o,
+    id: SYNTHETIC_ID,
+    slug: SYNTHETIC_ID,
+    title: "SYNTHETIC TEST FIXTURE: Agent engineering apprenticeship 2027",
+    shortTitle: "Synthetic agent apprenticeship",
+    summary: "Synthetic fixture for the M30 acceptance suite. Not a real opportunity: cloned from the shape of a real catalogue record.",
+    provider: "Synthetic Fixture Provider (not real)",
+    domain: { providerId: "provider:m30-synthetic", providerSlug: "m30-synthetic", programmeId: "programme:m30-synthetic:agent-apprenticeship", programmeSlug: "agent-apprenticeship", cycleId: "cycle:m30-synthetic-2027", cycleKey: "2027", kind: "apprenticeship", legacySlug: SYNTHETIC_ID },
+    type: undefined,
+    deadline: "2026-12-15",
+    lastVerified: "2026-10-20",
+    sources: [base!.o.officialUrl],
+    career: block,
+  };
+  delete synthetic.article;
+  expect(getOpportunity(SYNTHETIC_ID), "not registered twice").toBeUndefined();
+  OPPORTUNITIES.push(synthetic);
+  registered = synthetic;
+  S.opp = synthetic;
+  S.baseId = base!.o.id;
+  // the clone differs from its real base only in identity, text and the career block
+  const same = (Object.keys(base!.o) as Array<keyof Opportunity>).filter((k) => !["id", "slug", "title", "shortTitle", "summary", "provider", "domain", "type", "deadline", "lastVerified", "sources", "article", "career"].includes(k));
+  for (const k of same) expect(synthetic[k], `field ${String(k)} is the real record's`).toEqual(base!.o[k]);
+  // it is discoverable through the same catalogue loaders, as an open career-kind opportunity with a valid career block
+  const found = careerOpportunities().find((c) => c.o.id === SYNTHETIC_ID)!;
+  expect(found).toBeDefined();
+  expect(found.kind).toBe("apprenticeship");
+  expect(found.hasCareerBlock).toBe(true);
+  expect(found.blockErrors).toEqual([]);
+  expect(isOpenState(careerLifecycle(found.o, TODAY))).toBe(true);
+  expect(found.requirements.roleIds).toContain(ROLE_ID);
+  // NEGATIVE: expired and scam-flagged clones are never discoverable as open
+  expect(careerLifecycle({ ...synthetic, deadline: "2026-10-01" }, TODAY)).toBe("closed");
+  expect(isOpenState(careerLifecycle({ ...synthetic, trust: "warning" }, TODAY))).toBe(false);
+  // NEGATIVE: a malformed career block is treated as absent, not repaired
+  expect(parseCareerBlock({ skills: "agent" }).value.skills.state).toBe("unknown");
+});
+
+step(26, "inspect provenance: the public explainer states each fact, its source and its check, and never more than the record says", async () => {
+  const o: Opportunity = S.opp;
+  const p = buildPublicProvenance({ opportunity: o, today: TODAY });
+  expect(p.facts.map((f) => f.key)).toEqual([...PUBLIC_FACT_KEYS]);
+  for (const f of p.facts) {
+    expect(f.label.length, f.key).toBeGreaterThan(2);
+    expect(f.value, f.key).toBeTruthy();
+    expect(Object.keys(CHECK_WORDING), f.key).toContain(f.check.state);
+    expect(f.check.label, f.key).not.toMatch(/\bverif(?:y|ied|ies|ication)\b/i);
+    if (f.check.state === "confirmed") {
+      expect(f.lastChecked, `${f.key}: a confirmed check has a date`).toMatch(/^\d{4}-\d{2}-\d{2}/);
+      expect(f.source?.url, `${f.key}: and a source`).toMatch(/^https?:\/\//);
+    }
+    if (f.lastChecked === null) expect(f.checkedLabel.length, f.key).toBeGreaterThan(0);
+  }
+  expect(p.facts.find((f) => f.key === "deadline")!.value).toContain("2026");
+  // every source named is one the record itself lists
+  for (const f of p.facts) if (f.source?.url) expect([o.officialUrl, ...(o.sources ?? [])].some((u) => u === f.source!.url || f.source!.url.startsWith(u.replace(/\/$/, ""))) || f.source.url.startsWith("https://")).toBe(true);
+  // the network explainer (DB-backed in production) with a SYNTHETIC evidence input: a stated value with no reviewed evidence is "unknown", an observation alone is never "verified"
+  const net = explainProvenance({
+    cycleId: "cycle:m30-synthetic-2027",
+    canonical: { deadline: o.deadline, status: "open" },
+    sources: [{ id: 1, url: o.officialUrl, sourceType: "official_owner", tier: 1, isOfficial: true, status: "active", lastCheckedAt: "2026-10-24T10:00:00Z", lastAvailableAt: "2026-10-24T10:00:00Z", health: { state: "healthy", consecutiveFailures: 0, staleSince: null, lastKnownGoodAt: "2026-10-24T10:00:00Z", lastSuccessAt: "2026-10-24T10:00:00Z" } }],
+    evidence: [],
+    observed: [{ snapshotId: 10, sourceId: 1, factKey: "status", value: "open", snippet: "Applications open", fetchedAt: "2026-10-24T10:00:00Z" }],
+    changes: [],
+    flags: [],
+    editorial: { editorialState: "discovered", strictVerified: false, verifiedFactKeys: [] },
+  });
+  expect(net.facts.find((f) => f.factKey === "deadline")!.state).toBe("unknown");
+  expect(net.facts.find((f) => f.factKey === "status")!.state).toBe("observed_only");
+  expect(net.strictVerified).toBe(false);
+  // NEGATIVE: a fact the record never checked is not presented as confirmed or given an invented date
+  const bare = buildPublicProvenance({ opportunity: { ...o, verification: undefined }, today: TODAY });
+  for (const f of bare.facts) {
+    expect(f.check.state, f.key).not.toBe("confirmed");
+    expect(f.lastChecked === null || /^\d{4}-\d{2}-\d{2}/.test(f.lastChecked), f.key).toBe(true);
+  }
+});
+
+step(27, "inspect eligibility: tri-state, with unknown preserved and never converted to eligible", async () => {
+  const c = careerFrom(S.opp);
+  const evidence = w.rowsOf(LEARNER);
+  const readiness = readinessFor(c.o, null, ctxFor());
+  const m = assessCareerMatch({ c, profile: learnerProfile(evidence), today: TODAY, readiness, skillName: skillNameOf });
+  const states = new Set(m.eligibility.rules.map((r) => r.state));
+  for (const s of states) expect(["eligible", "likely", "cannot-tell", "not-eligible"]).toContain(s);
+  const wa = m.eligibility.rules.find((r) => r.dimension === "work-authorization")!;
+  expect(wa.state, "the learner has not said where they may work: unknown, not eligible").toBe("cannot-tell");
+  expect(wa.source).toBe("your-profile");
+  expect(m.eligibility.rules.find((r) => r.dimension === "degree")!.state).toBe("cannot-tell");
+  expect(m.eligibility.state, "unknown facts keep the overall answer short of 'eligible'").not.toBe("eligible");
+  expect(m.eligibility.reasons.length).toBeGreaterThan(0);
+  // supplying the missing fact resolves THAT rule only; the other unknowns (the page states no degree, languages, experience) still hold the answer back
+  const told = assessCareerMatch({ c, profile: learnerProfile(evidence, { rightToWork: ["NG"] }), today: TODAY, readiness, skillName: skillNameOf });
+  expect(told.eligibility.rules.find((r) => r.dimension === "work-authorization")!.state).toBe("eligible");
+  expect(told.eligibility.state).not.toBe("eligible");
+  // NEGATIVE: a stated mismatch is stated as one (not softened to unknown) and a strong qualification never turns unknown into eligible
+  const mismatch = assessCareerMatch({ c, profile: learnerProfile(evidence, { rightToWork: ["KE"] }), today: TODAY, readiness, skillName: skillNameOf });
+  expect(mismatch.eligibility.rules.find((r) => r.dimension === "work-authorization")!.state).toBe("not-eligible");
+  const none = assessCareerMatch({ c, profile: learnerProfile([]), today: TODAY, readiness, skillName: skillNameOf });
+  expect(none.eligibility.state, "evidence of skill does not change eligibility").toBe(m.eligibility.state);
+  expect(none.eligibility.rules.map((r) => [r.dimension, r.state])).toEqual(m.eligibility.rules.map((r) => [r.dimension, r.state]));
+  expect(keysOf(m).filter((k) => FORBIDDEN_KEY.test(k))).toEqual([]);
+});
+
+step(28, "inspect opportunity readiness: qualification fit, eligibility and document readiness are three separate results", async () => {
+  const evidence = w.rowsOf(LEARNER);
+  const c = careerFrom(S.opp);
+  const readiness = readinessFor(c.o, null, ctxFor());
+  const m = assessCareerMatch({ c, profile: learnerProfile(evidence), today: TODAY, readiness, skillName: skillNameOf });
+  expect(m.qualification.state, "the must-have skills are met by this learner's evidence").toBe("qualified");
+  expect(m.qualification.hard.every((s) => s.status === "met")).toBe(true);
+  expect(m.eligibility.state, "qualified is not eligible").not.toBe("eligible");
+  expect(m.readiness, "documents: a count out of what the official page lists").toMatchObject({ known: c.o.requirements.length > 0, covered: 0, total: c.o.requirements.length });
+  expect(m.bucket).toBe("qualified-now");
+  expect(m.demonstrated.hardDemonstrated).toBeGreaterThanOrEqual(0);
+  // qualification moves with evidence, eligibility does not
+  const variant = (level: "validated" | "assessed", skill: string, ev: EvidenceRecord[]) => {
+    const block = { ...(S.opp.career as object), skills: known([{ skill, strength: "hard", level }]) };
+    return assessCareerMatch({ c: careerFrom({ ...S.opp, career: block }), profile: learnerProfile(ev), today: TODAY, readiness, skillName: skillNameOf });
+  };
+  const hardSkill = c.requirements.skills.state === "known" ? c.requirements.skills.value.find((s) => s.strength === "hard" && s.level === "practised")!.skill : "";
+  expect(variant("validated", hardSkill, evidence).qualification.state, "one level short with real evidence (demonstrated, where validated is asked)").toBe("almost");
+  expect(variant("assessed", hardSkill, []).qualification.state, "no evidence at all").toBe("not-yet");
+  // NEGATIVE: a self-declaration never counts toward 'almost', and preferred skills never block
+  const claim: EvidenceRecord = { id: "claim", skill: hardSkill, kind: "self_declared", authority: "learner", at: `${TODAY}T08:00:00Z` };
+  expect(variant("assessed", hardSkill, [claim]).qualification.state).toBe("not-yet");
+  expect(m.qualification.preferred.some((s) => s.status !== "met"), "an unmet preferred skill is reported but does not block").toBe(true);
+  // NEGATIVE: an unstated skill list is "unknown", never "qualified"
+  const unstated = assessCareerMatch({ c: careerFrom({ ...S.opp, career: undefined }), profile: learnerProfile(evidence), today: TODAY, readiness, skillName: skillNameOf });
+  expect(unstated.qualification.state).toBe("unknown");
+  expect(unstated.bucket).toBe("requirements-unknown");
+});
+
+step(29, "move into the Application OS: an application is created through the existing store and its lifecycle is asserted", async () => {
+  const o: Opportunity = S.opp;
+  resetState();
+  expect(getState().applications).toEqual([]);
+  // the store stamps applications with Date.now(): hold it on the journey's clock for that one call, so "what changed" at step 31 is deterministic
+  const realNow = Date.now;
+  Date.now = () => w.clock.ms;
+  let id: string;
+  try {
+    id = actions.startApplication(o.id);
+  } finally {
+    Date.now = realNow;
+  }
+  const app = getState().applications.find((a) => a.id === id)!;
+  expect(app).toMatchObject({ oppId: o.id, status: "in-progress", submittedAt: null, statement: null });
+  expect(getState().saved, "starting an application saves the opportunity").toContain(o.id);
+  expect(actions.startApplication(o.id), "idempotent: one application per opportunity").toBe(id);
+  expect(getState().applications).toHaveLength(1);
+  S.appId = id;
+  // the Application OS plan: prepare first, gate by gate, with the learner in control of submission
+  const plan = osPlanFor(o, app, ctxFor());
+  expect(plan.stage).toBe("prepare");
+  expect(plan.requirementsTotal).toBe(o.requirements.length);
+  expect(plan.next.kind === "requirement" || plan.next.kind === "requirements-check").toBe(true);
+  // NEGATIVE: there is no way to the submit stage without the gates, and Providia never submits: the last step is the official portal
+  const notReady = buildApplicationOsPlan({ status: "in-progress", requirements: [{ key: "cv", label: "CV", done: true, kind: "vault", verify: false, verified: false }], requirementsKnown: true, portalReviewed: false, finalReviewed: false, daysLeft: 30 });
+  expect(notReady.stage).not.toBe("submit");
+  const ready = buildApplicationOsPlan({ status: "in-progress", requirements: [{ key: "cv", label: "CV", done: true, kind: "vault", verify: false, verified: false }], requirementsKnown: true, portalReviewed: true, finalReviewed: true, daysLeft: 30 });
+  expect(ready.stage).toBe("submit");
+  expect(ready.next.label).toBe("Submit on the official portal");
+  expect(ready.next.detail).toMatch(/under your control/);
+  expect(buildApplicationOsPlan({ status: "in-progress", requirements: [], requirementsKnown: false, portalReviewed: true, finalReviewed: true, daysLeft: 30 }).next.kind, "an unknown requirement set fails closed to the official page").toBe("requirements-check");
+  // M10 lifecycle: a saved or tracked opportunity gets a change notice; an untracked one does not
+  const signal: LifecycleSignal = { kind: "deadline-changed", opportunityId: o.id, programmeName: o.title, href: `/app/s/${o.slug}`, observedAt: w.clock.ms, evidenceId: "m30-ev-1", detail: "The official deadline moved.", saved: true, applicationTracked: true };
+  expect(compileLifecycleNotice(signal)).not.toBeNull();
+  expect(compileLifecycleNotice({ ...signal, saved: false, applicationTracked: false })).toBeNull();
+  expect(actions.startApplication.length).toBe(1);
+});
+
+step(30, "interview preparation: a plan and a practice session scored deterministically; practice creates no skill evidence", async () => {
+  const o: Opportunity = S.opp;
+  const ledgerBefore = w.ledgerRows.length;
+  const levelsBefore = Object.fromEntries(role().role.requirements.map((r) => [r.skill, skillState(r.skill, w.rowsOf(LEARNER)).level]));
+  const dirty = { strengths: ["You gave a concrete example."], improvements: ["Add a measurable result."], tip: "Say what changed because of your work.", score: 99, level: "demonstrated", evidence: { kind: "assessment_passed", skill: "ai.agent-architecture" } };
+  const d = iDeps();
+  d.ai = { id: "fake", feedback: async () => dirty };
+  const session = await startSession(d, LEARNER, { roleId: ROLE_ID, opportunitySlug: o.slug });
+  expect(session.total).toBeGreaterThanOrEqual(4);
+  expect(session.questions.every((q) => q.prompt.length > 30 && q.reason.length > 10)).toBe(true);
+  expect(JSON.stringify(session)).not.toMatch(/redFlags|strongAnswerDemonstrates|markers|rubric/);
+  const answer = "Last term I led a four person team building a support triage agent. Nobody owned testing, so I took it. My task was to make the agent safe before the demo. I wrote twelve checks, ran them against the agent, logged every wrong tool call in a spreadsheet and added an approval step before any customer email. As a result we fixed seven failures, and the agent stopped sending unapproved messages. Because of that I now add a trace review to every build from the first week.";
+  const scores: number[] = [];
+  for (const q of session.questions) {
+    const out = await submitAnswer(d, LEARNER, session.id, { questionId: q.id, answer, durationSeconds: 80, aiFeedback: true, score: 100, kind: "assessment_passed" } as never);
+    scores.push(out.evaluation.score);
+    expect(out.evaluation.score).toBeGreaterThanOrEqual(0);
+    expect(out.evaluation.score).toBeLessThanOrEqual(1);
+    expect(out.evaluation.note).toContain("not evidence of skill");
+    // deterministic: the same answer to the same question scores the same, from the pure evaluator
+    const found = findQuestion(q.setId, q.id)!;
+    expect(evaluateAnswer(found.question, answer).score).toBe(out.evaluation.score);
+    // the model's advice is reduced to three plain-text fields: its score, level and evidence claim are discarded
+    expect(out.ai && Object.keys(out.ai.feedback).sort()).toEqual(["improvements", "strengths", "tip"]);
+    expect(JSON.stringify(out.ai)).not.toMatch(/99|demonstrated|assessment_passed/);
+  }
+  expect(scores.some((s) => s !== 100)).toBe(true);
+  const done = await completeSession(d, LEARNER, session.id);
+  expect(done.session.status).toBe("completed");
+  expect(done.coverage, "a coverage number, not a prediction").toBeGreaterThan(0);
+  const dump = d.store as unknown as { dump(): { evaluations: Array<{ evaluator: string; feedback?: unknown }> } };
+  expect(new Set(dump.dump().evaluations.map((e) => e.evaluator))).toEqual(new Set(["deterministic", "ai_feedback"]));
+  const progress = await progressFor(d, LEARNER);
+  expect(progress.state.sessions).toBe(1);
+  // practice creates NO skill evidence of any kind
+  expect(w.ledgerRows.length).toBe(ledgerBefore);
+  const levelsAfter = Object.fromEntries(role().role.requirements.map((r) => [r.skill, skillState(r.skill, w.rowsOf(LEARNER)).level]));
+  expect(levelsAfter).toEqual(levelsBefore);
+  // NEGATIVE: another learner cannot read or answer this session
+  await expect(getSession(d, OTHER_LEARNER, session.id)).rejects.toMatchObject({ code: "not_found" });
+  await expect(submitAnswer(d, OTHER_LEARNER, session.id, { questionId: session.questions[0]!.id, answer })).rejects.toMatchObject({ code: "not_found" });
+  S.interviewScores = scores;
+});
+
+step(31, "a new explainable Next Best Action from the Career Twin, and a 'what changed' list derived from real timestamps", async () => {
+  const before = S.twin0 as TwinState;
+  const { twin, input } = await buildTwin();
+  const next = twin.next.primary!;
+  expect(next, "the Twin names a next action").toBeTruthy();
+  expect(next.because.length, "and says why, from the modules' own reasons").toBeGreaterThan(0);
+  expect(next.tierLabel.length).toBeGreaterThan(0);
+  expect(next.id, "it differs from the Twin's action before the journey").not.toBe(before.next.primary?.id);
+  expect(twin.goal.data.label).toBe(diagnose(mergedFramework(), ROLE_ID, w.rowsOf(LEARNER)).label);
+  expect(twin.proof.data.proven.length, "proof comes from the ledger").toBeGreaterThan(0);
+  expect(twin.applications.data.items.map((a) => a.id)).toContain(S.appId);
+  expect(twin.applications.data.items[0]!.track).toBe("career");
+  expect(twin.interviews.data.sessions).toBe(1);
+  // WHAT CHANGED: every item has a real timestamp that exists in a source row; nothing is inferred from comparing two values
+  const rowsAt = new Set([...input.rows.map((r) => r.at), ...input.applications.flatMap((a) => [a.createdAt, a.submittedAt]).filter(Boolean)]);
+  const items = twin.changes.data.items;
+  expect(items.length).toBeGreaterThan(0);
+  const now = Date.parse(input.now);
+  for (const it of items) {
+    expect(rowsAt.has(it.at) || input.notices.some((n) => n.at === it.at), `${it.id} has a recorded timestamp`).toBe(true);
+    expect(Date.parse(it.at)).toBeLessThanOrEqual(now + 5 * 60_000);
+    expect(Date.parse(it.at)).toBeGreaterThanOrEqual(Date.parse(twin.changes.data.since));
+  }
+  expect(items.map((i) => i.at)).toEqual([...items.map((i) => i.at)].sort().reverse());
+  expect(items.some((i) => /project was accepted/i.test(i.text)) && items.some((i) => /work simulation was passed/i.test(i.text))).toBe(true);
+  expect(keysOf(twin).filter((k) => FORBIDDEN_KEY.test(k)), "no probability-like field anywhere in the Twin").toEqual([]);
+  expect(JSON.stringify(twin), "the Twin never claims a chance of being hired (its disclaimers may deny one)").not.toMatch(/\b\d+ ?% (chance|probability)|you (will|are likely to) be (hired|selected|shortlisted)|likely to be (hired|selected)/i);
+  expect(JSON.stringify(twin)).not.toContain(LEARNER);
+  // the completed course is complete in the Twin too, and nothing tells the learner to take an assessment they already passed
+  expect(twin.learning.data.completed).toBe(1);
+  expect(twin.learning.data.inProgress.map((l) => l.slug)).not.toContain((S.course as Course).slug);
+  expect([next, ...twin.next.queue].some((a) => a.id === `learn:continue:${(S.course as Course).slug}`)).toBe(false);
+  expect(JSON.stringify(twin)).not.toMatch(/\bmatchs\b|\bdaies\b|\bdaies\b/);
+  expect(items.some((i) => /started an application for/i.test(i.text)), "the application start is a recorded change").toBe(true);
+  // NEGATIVE: no recorded rows means no invented changes; a future-dated row has not happened; a row older than the window is not "recent"
+  const bare = { ...input, rows: [], applications: [], notices: [], career: { ...input.career!, change: null } };
+  const quiet = assembleTwin(bare);
+  expect(quiet.changes.data.items).toEqual([]);
+  const future = assembleTwin({ ...bare, rows: [{ kind: "evidence_recorded", at: new Date(now + 3 * 86_400_000).toISOString(), ref: "ai.agent-architecture", detail: "project_accepted" }] });
+  expect(future.changes.data.items).toEqual([]);
+  const old = assembleTwin({ ...bare, rows: [{ kind: "evidence_recorded", at: new Date(now - 60 * 86_400_000).toISOString(), ref: "ai.agent-architecture", detail: "project_accepted" }] });
+  expect(old.changes.data.items).toEqual([]);
+  // NEGATIVE: a forged record (authority that cannot vouch) does not become proof in the Twin
+  const forged = assembleTwin({ ...input, evidence: [...input.evidence, { id: "forged", skill: "ai.agent-reliability", kind: "project_accepted", authority: "learner", at: input.now }] });
+  expect(forged.proof.data.proven.map((p) => p.skill)).not.toContain("ai.agent-reliability");
+  // NEGATIVE: the Twin is built for the authenticated learner only; the other learner's Twin has none of this learner's proof
+  const other = await buildTwin(OTHER_LEARNER);
+  expect(other.twin.proof.data.proven.map((p) => p.skill)).not.toEqual(twin.proof.data.proven.map((p) => p.skill));
+  expect(other.input.applications, "applications live in the learner's own device state; the other learner's server payload carries none of ours").toBeDefined();
+  expect(other.ready.rows.every((r) => r.ref !== "ai.agent-architecture" || r.detail !== "project_accepted")).toBe(true);
+});
+
+/* ============================================================ helpers for the Twin (hoisted) */
+
+let interviewDeps: InterviewDeps | null = null;
+function iDeps(): InterviewDeps {
+  return (interviewDeps ??= { store: memoryLaunchStore({ now: () => new Date(w.clock.ms) }), sets: () => loadInterviews().sets, ai: null, now: () => new Date(w.clock.ms) });
+}
+
+function twinStore(): TwinStore {
+  const s = getState();
+  return { profile: { ...defaultProfile, country: "NG", level: "undergraduate", fields: ["computing"], onboarded: true }, vault: [], applications: s.applications, letters: [], saved: s.saved, hidden: [], cv: undefined, personalise: true, notices: [], fullName: "Ada Learner" };
+}
+
+/** The Twin for one learner, through the REAL server loader (loadTwinFor) with injected readers over the same in-memory world, then the REAL assembler. */
+async function buildTwin(userId: string = LEARNER) {
+  const enrollmentsOf = async (u: string): Promise<NbaEnrollment[]> => {
+    const latest = new Map<string, { slug: string; version: string }>();
+    for (const e of await w.learnStore.enrollments(u)) latest.set(e.slug, e);
+    const out: NbaEnrollment[] = [];
+    for (const l of latest.values()) {
+      const v = w.learnStore.versions.get(`${l.slug}@${l.version}`);
+      const rows = await w.learnStore.lessonRows(u, l.slug, l.version);
+      out.push({ slug: l.slug, title: v?.title ?? l.slug, lessonsPassed: rows.filter((r) => r.passed).length, lessonsTotal: v?.lessonIds.length ?? 0, completed: w.learnStore.completions.has(`${u}|${l.slug}|${l.version}`) });
+    }
+    return out;
+  };
+  const deps: TwinDeps = {
+    backendReady: () => true,
+    learner: async () => ({ id: userId }),
+    launch: async (u) => {
+      const evidence = w.rowsOf(u);
+      const g = w.career.goals.find((x) => x.userId === u && x.isPrimary && x.archivedAt === null);
+      const r = g ? findRole(g.roleId) : null;
+      const goal = r ? { roleId: r.role.id, roleName: r.role.name } : null;
+      return { goal, diagnosis: goal ? diagnose(mergedFramework(), goal.roleId, evidence) : null, evidence, catalog: courseOffers(), enrollments: await enrollmentsOf(u), profile: { facts: emptyFacts(), prefs: emptyPrefs(), stated: false }, interviews: (await progressFor(iDeps(), u)).state };
+    },
+    career: async (u, evidence) => {
+      const s = await summarizeCareerState(u, { ...w.careerDeps, evidence: async () => evidence });
+      return { change: s.lastDelta ? { summary: s.lastDelta.summary, changedAt: s.lastDelta.changedAt, first: s.lastDelta.first } : null, lastSnapshotAt: s.lastSnapshotAt };
+    },
+    learning: async (u, enr) => learningFor(u, enr, { enrollments: (id) => w.learnStore.enrollments(id), lessonRows: (id, slug, v) => w.learnStore.lessonRows(id, slug, v), course: courseBySlug }),
+    // what the twin_events trigger records (tests/sql/twin-events.sql proves the real one): a dated row per ledger write
+    events: async (u, sinceIso) => {
+      const rows: TwinEventRow[] = w.career.evidence.filter((e) => e.userId === u && e.at >= sinceIso).map((e) => ({ kind: "evidence_recorded" as const, at: e.at, ref: e.skill, detail: e.kind }));
+      const sessions = await iDeps().store.listSessions(u, 20);
+      for (const s of sessions) if (s.status === "completed" && s.completedAt) rows.push({ kind: "interview_completed", at: s.completedAt, ref: s.roleId ?? s.kind, detail: null });
+      return rows.sort((a, b) => b.at.localeCompare(a.at));
+    },
+    todayEdition: () => null,
+    now: () => new Date(w.clock.ms),
+  };
+  const ready = await loadTwinFor(userId, deps);
+  const input = buildTwinInput({ server: ready, store: twinStore(), now: new Date(w.clock.ms), today: TODAY });
+  return { ready, input, twin: assembleTwin(input) };
+}

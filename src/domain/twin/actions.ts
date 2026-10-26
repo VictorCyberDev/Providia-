@@ -156,7 +156,8 @@ function fromFunding(f: FundingCandidate): TwinAction | null {
   };
 }
 
-const plural = (n: number, w: string) => `${n} ${n === 1 ? w : w.endsWith("y") ? `${w.slice(0, -1)}ies` : `${w}s`}`;
+/** English plural for the words the Twin uses: consonant+y -> ies (opportunity), sibilant -> es (match), otherwise s (day, skill). */
+const plural = (n: number, w: string) => `${n} ${n === 1 ? w : /[^aeiou]y$/.test(w) ? `${w.slice(0, -1)}ies` : /(s|x|z|ch|sh)$/.test(w) ? `${w}es` : `${w}s`}`;
 
 function fromProfile(blockers: string[]): TwinAction {
   const tier = TIER.blocking;

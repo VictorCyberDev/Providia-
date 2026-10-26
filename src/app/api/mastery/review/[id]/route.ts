@@ -1,4 +1,7 @@
 import { adminOnly } from "@/lib/admin-server";
+import { learnDeps } from "@/lib/learn/runtime";
+import { recordCompletionIfComplete } from "@/lib/learn/service";
+import { courseBySlug } from "@/lib/learn/source";
 import { taskFor } from "@/lib/mastery/content";
 import { fail, isObject, isUuid, json, readJson } from "@/lib/mastery/http";
 import { masteryDeps } from "@/lib/mastery/runtime";
@@ -32,6 +35,12 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       scores: isObject(body.scores) ? (body.scores as Record<string, number>) : {},
       note: typeof body.note === "string" ? body.note : "",
     });
+    // A reviewer's approval is the last requirement of a project-required course: record the completion now, so every module that reads
+    // "completed" (the Twin, the Launch NBA) agrees without waiting for a certificate. Best effort; the database re-verifies.
+    if (task.kind === "course_project" && task.course) {
+      const course = courseBySlug(task.course.slug);
+      if (course && course.version === task.course.version) await recordCompletionIfComplete(learnDeps(), sub.userId, course);
+    }
     return json(200, { submission: viewSubmission(task, sub, await deps.store.listEvaluations(id)) });
   } catch (e) {
     return fail(e);

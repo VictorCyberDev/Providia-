@@ -195,6 +195,20 @@ export function attemptsLeftToday(attempts: AttemptRow[], now = Date.now()): num
 
 // ---------------------------------------------------------------- course status, completion, certificates
 
+/**
+ * Records the completion row (learn_course_completions) when, and only when, the database re-verifies every requirement from its own tables.
+ * Called after an assessment (completeCourse), when a reviewer accepts a course project (the review route), and as a heal on read. The database
+ * function is idempotent. Never throws: the work it follows is already stored. Returns whether the course is complete.
+ */
+export async function recordCompletionIfComplete(deps: LearnDeps, userId: string, course: Course): Promise<boolean> {
+  try {
+    const projectAccepted = await safeProject(deps, userId, course);
+    return (await deps.store.completeCourse(userId, course.slug, course.version, projectAccepted === true)).complete;
+  } catch {
+    return false;
+  }
+}
+
 export interface CourseStatus {
   progress: CourseProgress;
   resume: FlatLesson | null;
@@ -223,6 +237,9 @@ export async function courseStatus(deps: LearnDeps, userId: string, course: Cour
   const bestAssessmentScore = scores.length ? Math.max(...scores) : null;
   const projectAccepted = await safeProject(deps, userId, course);
   const completion = evaluateCompletion(course, { lessonsPassed: Object.keys(progress.states).filter((k) => progress.states[k] === "passed"), bestAssessmentScore, projectAccepted });
+  // Heal: a course whose project is accepted AFTER the assessment (always, for a project-required course: a person reviews it) would otherwise have no
+  // completion row until a certificate is issued, and the Twin and the Launch NBA would keep saying "take the assessment". Idempotent; never throws.
+  if (completion.complete && !certificate) await recordCompletionIfComplete(deps, userId, course);
   return { progress, resume: resumeTarget(course, progress, enrollment?.lastLessonId), enrolled: !!enrollment, lastLessonId: enrollment?.lastLessonId ?? null, bestAssessmentScore, completion, projectAccepted, certificate, attempts, rows };
 }
 
