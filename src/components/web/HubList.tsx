@@ -7,7 +7,7 @@ import { StateView } from "@/components/ui/States";
 import { Button } from "@/components/ui/Button";
 import { OpportunityCard } from "@/components/opportunity/OpportunityCard";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
-import { getOpportunity, type Level, type Opportunity } from "@/data";
+import { getOpportunity, type CardOpportunity, type Level, type Opportunity } from "@/data";
 import { programmeCanonicalPath } from "@/lib/search";
 import { useHydrated, useStore, type State } from "@/lib/store";
 import { useOnline } from "@/lib/useOnline";
@@ -16,7 +16,7 @@ import { AdSlot } from "./AdSlot";
 const selUser = (s: State) => s.user;
 
 /** A public listing card: match % only when signed in (it's meaningless without a profile). */
-export function PublicCard({ o }: { o: Opportunity }) {
+export function PublicCard({ o }: { o: CardOpportunity }) {
   const hydrated = useHydrated();
   const user = useStore(selUser);
   return <OpportunityCard o={o} href={programmeCanonicalPath(o)} showMatch={hydrated && Boolean(user)} className="w-full" />;
@@ -61,7 +61,7 @@ export function HubList({ ids, countryLabel }: { ids: string[]; countryLabel: st
         <StateView
           icon={<SearchX aria-hidden />}
           title={level ? `No ${level} listings in ${countryLabel} right now` : `No open listings in ${countryLabel} yet`}
-          body="Nothing matches yet. New listings are added every day. Try another level, or browse every country."
+          body="Nothing matches yet. New listings are added as we find and confirm them. Try another level, or browse every country."
           action={
             level ? (
               <Button variant="secondary" size="md" onClick={() => setLevel(null)}>

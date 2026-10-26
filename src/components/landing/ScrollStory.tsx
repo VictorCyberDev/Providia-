@@ -28,7 +28,7 @@ const SCENES: Scene[] = [
   {
     id: "find",
     kicker: "01 · FIND",
-    title: "Hundreds of pages read daily. Local first.",
+    title: "Official pages, checked and dated. Local first.",
     body: "We scan official scholarship pages, check them, and sort them into what’s near you, across Africa, and worldwide.",
     phone: <ExploreScreen />,
     phoneFirst: false,
@@ -36,8 +36,8 @@ const SCENES: Scene[] = [
   {
     id: "match",
     kicker: "02 · MATCH",
-    title: "A match score you can check.",
-    body: "Every score shows its reasons: your level, course, results and country. And it tells you exactly what’s missing.",
+    title: "Reasons you can check.",
+    body: "Every match shows its reasons: your level, course, results and country. And it tells you what’s missing.",
     phone: <MatchScreen />,
     phoneFirst: true,
   },
@@ -53,7 +53,7 @@ const SCENES: Scene[] = [
     id: "remind",
     kicker: "04 · GET REMINDED",
     title: "Deadlines, handled quietly.",
-    body: "Routines like “7 days before, remind me and open the draft”. In-app and push, with quiet hours. Never SMS.",
+    body: "Choose which deadlines you want to hear about, such as 7 days before. Reminders appear in the app, and by email when you switch deadline emails on. Never SMS.",
     phone: <TodayScreen />,
     phoneFirst: true,
   },

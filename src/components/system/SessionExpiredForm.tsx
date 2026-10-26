@@ -8,13 +8,13 @@ import { toast } from "@/components/ui/Toast";
 import { services } from "@/services";
 import { lastAccount } from "@/services/supabase/auth";
 import { getState, setState, uid } from "@/lib/store";
+import { safeNextPath } from "@/lib/safe-next";
 
 const FALLBACK = { email: "chidera.nwosu@example.com", name: "Chidera Nwosu" };
 
 /** Only allow same-site relative paths as the return target. */
 function safeNext(next: string | undefined): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//")) return "/app";
-  return next;
+  return safeNextPath(next, "/app");
 }
 
 function mask(email: string) {

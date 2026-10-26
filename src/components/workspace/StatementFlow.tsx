@@ -429,7 +429,7 @@ function LimitCard({ onWriteMyself, answersSaved }: { onWriteMyself: () => void;
         You’ve used your {FREE_AI_DRAFTS} free AI drafts this month
       </h2>
       <p className="mt-1.5 text-[15px] leading-[21px] text-ink-3">
-        {answersSaved ? "Your answers are saved. " : ""}You can write the draft yourself now, or get unlimited drafts with Plus. Free drafts reset on the 1st.
+        {answersSaved ? "Your answers are saved. " : ""}You can write the draft yourself now, or remove the monthly limit on drafts with Plus. Free drafts reset on the 1st.
       </p>
       <div className="mt-4 flex flex-col gap-2 sm:flex-row">
         <Button className="sm:flex-1" onClick={onWriteMyself}>

@@ -1,8 +1,11 @@
 "use client";
 /**
- * Public pricing (Pricing board 14.1): Plus is ₦5,500 a month, billed in naira; free stays free
- * until set; the currency comes from the detected country. Payments open soon.
+ * Public pricing. Every figure comes from PLUS in src/lib/company.ts. `paymentsLive` is decided on the server by
+ * paymentsLive() (src/lib/payments.ts), the same gate the checkout routes use: when it is false the page says Plus is
+ * not open for payment and offers no purchase path. Only terms the product honours today are stated: Plus is paid in
+ * advance, it does not renew automatically, the trial and the refund window are the ones in the Terms and Refund Policy.
  */
+import Link from "next/link";
 import { PLUS as PLUS_PRICE } from "@/lib/company";
 import { useState } from "react";
 import { Check } from "lucide-react";
@@ -17,9 +20,9 @@ const selUser = (s: State) => s.user;
 const selPlan = (s: State) => s.plan.tier;
 
 const FREE = ["All matches and articles", "5 recommendation letters a month (3 on official letterhead)", "3 AI statement drafts a month", "1 interview practice, 1 statement check and 1 CV polish a month", "Deadline reminder emails 7 and 2 days before", "Vault up to 10 documents", "Scam Shield"];
-const PLUS = ["Unlimited letters, all on your university’s official letterhead", "Unlimited AI drafts and refinements", "Unlimited interview practice with feedback", "Unlimited statement checks and CV polishing", "Extra reminders 14 days and 1 day before, and 8 matches a week", "Unlimited Vault", "No ads"];
+const PLUS = ["No monthly limit on letters, all on your university’s official letterhead", "No monthly limit on AI drafts and refinements", "No monthly limit on interview practice with feedback", "No monthly limit on statement checks and CV polishing", "Extra reminders 14 days and 1 day before, and 8 matches a week", "No cap on Vault documents", "No ads"];
 
-export function PricingView() {
+export function PricingView({ paymentsLive }: { paymentsLive: boolean }) {
   const hydrated = useHydrated();
   const user = useStore(selUser);
   const tier = useStore(selPlan);
@@ -28,7 +31,9 @@ export function PricingView() {
   const currency = currencyFor(code);
   const sym = currencySymbol(currency);
   const signedIn = hydrated && Boolean(user);
-  const per = "/month";
+  const per = `/${PLUS_PRICE.period}`;
+  const months = PLUS_PRICE.monthOptions;
+  const monthsText = `${months.slice(0, -1).join(", ")} or ${months[months.length - 1]} months`;
 
   return (
     <div className="mx-auto flex max-w-[880px] flex-col gap-6">
@@ -56,6 +61,7 @@ export function PricingView() {
               Providia Plus
             </h2>
             <span className="text-[20px] font-[720]">
+              {!paymentsLive && <span className="mr-1.5 text-[13px] font-medium text-ink-3">Planned</span>}
               {PLUS_PRICE.label}<span className="text-[13px] font-medium text-ink-3">{per}</span>
             </span>
           </div>
@@ -74,12 +80,31 @@ export function PricingView() {
           )}
         </section>
       </div>
-      <p className="text-center text-[13px] leading-5 text-ink-3">
-        Billed in naira{code !== "NG" && detected ? `; your bank converts it for ${countryName(code)}` : ""}. Cancel anytime in two taps.
-      </p>
+      <section aria-labelledby="terms-h" className="mx-auto flex w-full max-w-[640px] flex-col gap-2.5 rounded-lg bg-surface p-5 shadow-1 sm:p-6">
+        <h2 id="terms-h" className="text-[16px] font-bold">
+          {paymentsLive ? "Plus terms" : "Plus is not open for payment yet"}
+        </h2>
+        <ul className="flex flex-col gap-2 text-[14px] leading-[21px] text-ink-2">
+          {!paymentsLive && <li>You can’t buy Plus yet. Everything in Free works now, and scholarship applications are always free.</li>}
+          <li>
+            {paymentsLive ? "Price" : "Planned price"}: {PLUS_PRICE.label} a {PLUS_PRICE.period}, billed in naira through Paystack
+            {code !== "NG" && detected ? `; your bank converts it for ${countryName(code)}` : ""}.
+          </li>
+          {paymentsLive && <li>Pay for {monthsText} at a time. Plus does not renew automatically, so you are not charged again unless you choose to pay again.</li>}
+          <li>A daily AI allowance applies to every account, Plus included.</li>
+          <li>Free trial: {PLUS_PRICE.trialDays} days of Plus, and no card is needed to start it. Each account can have one trial, and each network (internet connection) can start one trial in any 12 months.</li>
+          {paymentsLive && <li>Refund: ask within {PLUS_PRICE.refundDays} days of your first payment and we refund it in full.</li>}
+          {paymentsLive && (
+            <li>
+              Read the full <Link href="/terms" className="font-medium text-accent-soft-ink underline underline-offset-[3px]">Terms</Link> and{" "}
+              <Link href="/refunds" className="font-medium text-accent-soft-ink underline underline-offset-[3px]">Refund and Cancellation Policy</Link>.
+            </li>
+          )}
+        </ul>
+      </section>
       <div className="sticky bottom-0 -mx-5 px-5 pb-[max(16px,env(safe-area-inset-bottom))] pt-3 glass hairline-t sm:static sm:mx-auto sm:w-[320px] sm:bg-transparent sm:p-0 sm:shadow-none sm:[backdrop-filter:none]">
         <Button href={signedIn ? "/app/plan" : "/signup"} block>
-          {signedIn && tier === "plus" ? "Manage plan" : "Try Plus"}
+          {signedIn ? (tier === "plus" ? "Manage plan" : "Go to your plan") : paymentsLive ? "Sign up to get Plus" : "Create a free account"}
         </Button>
       </div>
       <p className="text-center text-[14px] text-ink-3">Scholarship applications are always free. Providia never asks for application fees.</p>

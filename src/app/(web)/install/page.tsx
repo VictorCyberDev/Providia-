@@ -4,15 +4,15 @@ import { InstallButton, InstallSteps } from "@/components/shell/InstallApp";
 
 export const metadata: Metadata = {
   title: "Get the Providia app",
-  description: "Install Providia on your Android phone or iPhone in a few seconds. No app store, under 1 MB, works offline for saved scholarships.",
+  description: "Install Providia on your Android phone or iPhone in a few seconds. No app store, and saved scholarships open offline.",
   alternates: { canonical: "/install" },
 };
 
 const PERKS = [
   { icon: Zap, title: "Opens like an app", body: "Full screen from your home screen, no browser bar." },
   { icon: WifiOff, title: "Works with poor network", body: "Saved scholarships and drafts open offline." },
-  { icon: BellRing, title: "Never miss a deadline", body: "Your saved deadlines and checklist, one tap away." },
-  { icon: ShieldCheck, title: "Tiny and safe", body: "No app store download, under 1 MB, no extra permissions." },
+  { icon: BellRing, title: "Reminders before saved deadlines", body: "Your saved deadlines and checklist open from your home screen. Reminders arrive by email and inside the app when you switch them on. Lock-screen alerts are not available yet." },
+  { icon: ShieldCheck, title: "No app store", body: "It is the same website saved to your home screen. Your browser asks before the app uses your camera, microphone or notifications." },
 ];
 
 /** Public install page (link it from ads and social posts: providia.app/install). */
@@ -22,7 +22,7 @@ export default function InstallPage() {
       <header className="mb-8 flex flex-col gap-3">
         <h1 className="text-[34px] font-[740] leading-10 tracking-[-0.035em] lg:text-[48px] lg:leading-[52px]">Get the Providia app</h1>
         <p className="text-[17px] leading-[26px] text-ink-2 lg:text-[19px] lg:leading-[29px]">
-          Add Providia to your home screen in a few seconds. No app store and no big download.
+          Add Providia to your home screen in a few seconds. No app store needed.
         </p>
       </header>
 
@@ -60,7 +60,7 @@ export default function InstallPage() {
           <InstallSteps platform="desktop" />
         </div>
         <p className="text-[14px] leading-5 text-ink-3">
-          To remove it, press and hold the Providia icon and choose Remove (iPhone) or Uninstall (Android). Your account and data stay safe online.
+          To remove it, press and hold the Providia icon and choose Remove (iPhone) or Uninstall (Android). Your account and the data synced to it stay online.
         </p>
       </section>
     </div>

@@ -13,7 +13,7 @@ import { useStore, type State } from "@/lib/store";
 
 const selTier = (s: State) => s.plan.tier;
 const selRenews = (s: State) => s.plan.renewsAt;
-const OPTIONS = [1, 3, 12] as const;
+const OPTIONS = PLUS.monthOptions;
 const naira = (n: number) => `₦${n.toLocaleString("en-NG")}`;
 
 /**

@@ -1,0 +1,1336 @@
+{
+  "slug": "streaming-ai-interfaces",
+  "version": "1.0.0",
+  "title": "Streaming AI Interfaces",
+  "summary": "Learn to deliver language-model output to users as it is generated. You will build a server relay and a browser client that stream with Server-Sent Events over fetch, parse partial data safely, support a real Stop button that cancels upstream work, recover from errors after the response has started, render half-written markdown accessibly and measure time to first token with percentiles. The course teaches durable patterns and tells you when to check provider documentation for current details.",
+  "school": "ai",
+  "cluster": "LLM Application Engineering",
+  "level": "intermediate",
+  "estimatedHours": 10,
+  "audience": "Developers who can already call a language-model API from code and now need the chat or generation experience in their product to feel responsive, stay correct under failure and remain usable with assistive technology.",
+  "learnerOutcome": "You can design, build and test a streaming LLM feature end to end: a relay endpoint, a fetch-based client with a boundary-safe parser, cancellation that reaches the provider, an honest model of success and failure, safe rendering of partial output, and the metrics and capacity reasoning to run it in production.",
+  "prerequisites": [
+    "llm-apis"
+  ],
+  "prerequisiteKnowledge": "You can call a hosted LLM API from TypeScript or Python, understand messages, parameters, timeouts, errors and keeping secrets on the server, and have basic knowledge of HTTP and async code.",
+  "objectives": [
+    "Compute time to first token, generation time and total latency, and decide when a feature should stream",
+    "Write and parse Server-Sent Events frames correctly, including JSON encoding and multi-byte characters across chunk boundaries",
+    "Build a relay endpoint that validates before streaming, translates provider events and survives proxies with heartbeats",
+    "Implement stop, error, truncation and retry behaviour with explicit message states and upstream cancellation",
+    "Design a resumable stream with sequence ids, a replay buffer and an explicit cancel endpoint",
+    "Render partial markdown and structured output safely and efficiently, with accessible announcements",
+    "Instrument, test and size a streaming service using percentiles, scripted gateways and concurrency estimates"
+  ],
+  "skills": [
+    {
+      "skill": "ai.streaming-interfaces",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "ai.llm-api-integration",
+      "upTo": "assessed"
+    }
+  ],
+  "roles": [
+    "llm-application-engineer"
+  ],
+  "modules": [
+    {
+      "id": "streaming-fundamentals",
+      "title": "What streaming changes and how it travels",
+      "summary": "Separate the clocks a user feels, learn the Server-Sent Events wire format byte by byte, and read a stream in the browser without corrupting text.",
+      "lessons": [
+        {
+          "id": "two-clocks-ttft-and-generation",
+          "title": "Two clocks: time to first token and generation time",
+          "minutes": 30,
+          "objectives": [
+            "Define time to first token, inter-token gap and generation time and compute total latency from them",
+            "Decide whether a given LLM feature should stream or return one complete response",
+            "Explain what streaming cannot hide, such as slow prompt processing before the first token"
+          ],
+          "explanation": "## One request, two waits\n\nA non-streaming call makes the user stare at a spinner until the whole completion exists. A streaming call hands over the same text in pieces while the model is still producing it. The model is not faster. What changes is *when the reader can start reading*.\n\nFour terms let you reason about this precisely:\n\n- **Time to first token (TTFT)**: from the user's action to the first visible text. It includes the network trip up, any queueing, the model's prompt-processing phase (often called prefill), the first decoding step and the trip back.\n- **Inter-token gap**: the pause between consecutive chunks of output.\n- **Generation time**: roughly the number of output tokens multiplied by the average gap.\n- **Total latency**: TTFT plus generation time.\n\nWithout streaming the user waits for total latency. With streaming they wait for TTFT, then read at the pace the model writes. For a synthetic 600-token answer with a 0.8 s TTFT and a 25 ms average gap, total latency is 0.8 + 600 × 0.025 = 15.8 s, but text is on screen after 0.8 s.\n\n### What streaming does not fix\n\nPrefill grows with the size of the prompt, so a request that stuffs a large document into context can still sit silent for a long time before token one. Streaming cannot hide that wait. You need an honest pending state (\"Reading your document...\") and you should measure TTFT separately from total time so you know which clock is the problem.\n\n### When not to stream\n\nStreaming has a price: you must handle cancellation, failures after the response has started, and rendering of text that is not finished. You also lose the chance to inspect the whole output before the user sees it. Prefer a single response when the consumer is code (a field extracted into a database), when the output is a few words, or when something such as a schema validation or a moderation check must pass first. A good rule: stream when a person is reading prose that takes more than a couple of seconds to produce.\n\nFinally, speed past reading speed is wasted. If chunks arrive faster than the user reads, rendering them instantly adds little; if they arrive slower, the user waits on the text, which is why the inter-token gap matters as much as TTFT.",
+          "example": {
+            "title": "A support-answer panel, before and after",
+            "body": "A help-centre assistant (synthetic numbers) answers with about 450 output tokens. Measured: TTFT 1.2 s, average inter-token gap 30 ms.\n\nNon-streaming: the panel shows a spinner for 1.2 + 450 x 0.030 = 14.7 s, then the full answer appears.\nStreaming: the first words appear at 1.2 s and the answer finishes growing at 14.7 s. A reader who takes ten seconds to read the first paragraph never notices the remaining generation time.\n\nNow the same assistant is given a 90-page policy PDF in context and TTFT becomes 9 s. Streaming still shows nothing for 9 s. The team adds a status line, \"Searching the policy document\", shown from click until the first token, and records TTFT as its own metric so the regression is visible on a dashboard."
+          },
+          "workedExample": {
+            "title": "Compute the waits for two designs",
+            "steps": [
+              "Write down the inputs: output tokens N = 300, TTFT = 0.9 s, average gap = 40 ms (0.040 s).",
+              "Compute generation time = N x gap = 300 x 0.040 = 12.0 s.",
+              "Compute total latency = TTFT + generation time = 0.9 + 12.0 = 12.9 s. This is the wait for a non-streaming design.",
+              "State the streaming wait to first content: 0.9 s, and the time until the last token: still 12.9 s.",
+              "Check the reading-speed assumption: 300 tokens is roughly 225 words; if the user reads about 4 words per second the text takes about 56 s to read, so the 12 s of generation stays comfortably ahead of the reader."
+            ]
+          },
+          "misconception": {
+            "belief": "Turning on streaming makes the model respond faster.",
+            "correction": "Streaming does not change how long the model takes to produce the complete answer. It changes when the first words become visible. Total latency is the same or slightly worse because of per-chunk overhead; perceived latency improves because reading overlaps with generation."
+          },
+          "exercise": {
+            "prompt": "A product manager proposes streaming for three features: (1) a chat answer of about 400 tokens, (2) a classifier that returns one of five labels, (3) an invoice-extraction call whose JSON is written straight to a database after schema validation. For each, write 'stream' or 'do not stream' with a two-sentence justification. Then, for feature 1, compute total latency and time to first content using TTFT = 1.1 s, gap = 35 ms.",
+            "guidance": "Ask of each feature: who or what consumes the output, how long is it, and must anything be checked before it is shown or stored? Use total = TTFT + tokens x gap. Show the arithmetic with units.",
+            "selfCheck": "You chose to stream only feature 1. You named the code consumer and validation requirement as reasons against streaming features 2 and 3. You computed 1.1 + 400 x 0.035 = 15.1 s total with first content at 1.1 s, and you did not claim that streaming shortens the 15.1 s."
+          },
+          "checkpoint": [
+            {
+              "question": "A request has TTFT 1.0 s, 500 output tokens and an average gap of 20 ms. What is the total latency?",
+              "choices": [
+                "About 1.5 s",
+                "About 10 s",
+                "About 11 s",
+                "About 21 s"
+              ],
+              "answer": 2,
+              "explanation": "Generation time is 500 x 0.020 = 10 s. Adding the 1.0 s TTFT gives 11 s. Streaming would show text from 1.0 s, but the final token still arrives at about 11 s."
+            },
+            {
+              "question": "Which situation is streaming least able to help with?",
+              "choices": [
+                "A long answer read by a person",
+                "A request whose very large prompt causes a long wait before the first token",
+                "A chat reply with a slow inter-token gap",
+                "A story generator with long output"
+              ],
+              "answer": 1,
+              "explanation": "Prompt processing happens before any token exists, so there is nothing to stream yet. You need a pending state and separate TTFT monitoring."
+            },
+            {
+              "question": "When is a single complete response the better design?",
+              "choices": [
+                "When output must pass schema validation before anything is stored",
+                "When the answer is more than 300 words",
+                "When users are on mobile",
+                "When the model is large"
+              ],
+              "answer": 0,
+              "explanation": "If output must be validated or moderated before use, showing or storing partial text defeats the check. Length and device do not decide it."
+            }
+          ],
+          "recap": "Total latency is TTFT plus output tokens times the average gap. Streaming moves the first visible text to TTFT without shortening the total, cannot hide slow prefill, and is worth its complexity when a person reads prose that takes seconds to generate."
+        },
+        {
+          "id": "server-sent-events-wire-format",
+          "title": "Server-Sent Events: the wire format, byte by byte",
+          "minutes": 40,
+          "objectives": [
+            "Write a valid Server-Sent Events frame with event, id and data fields from memory",
+            "Explain why token text must be JSON-encoded inside a data field",
+            "Choose between SSE, newline-delimited JSON over fetch and WebSocket for a given streaming feature"
+          ],
+          "explanation": "## A text protocol over a long HTTP response\n\nServer-Sent Events (SSE) is not a new transport. It is a convention for an ordinary HTTP response that stays open: the server sends `Content-Type: text/event-stream`, never declares a length, and keeps writing UTF-8 text. The WHATWG HTML Standard defines the format.\n\n```text\nHTTP/1.1 200 OK\nContent-Type: text/event-stream\nCache-Control: no-cache\n\nevent: token\nid: 1\ndata: {\"text\":\"Hel\"}\n\nevent: token\nid: 2\ndata: {\"text\":\"lo\"}\n\n: ping\n\nevent: done\ndata: {\"finish\":\"stop\"}\n\n```\n\nThe grammar is small:\n\n- The stream is lines. A line ends with `\\n`, `\\r\\n` or a lone `\\r`.\n- A line has the form `field: value`. One space after the colon is dropped. Known fields are `event` (the event name, default `message`), `data`, `id` and `retry` (a reconnect delay in milliseconds). Unknown fields are ignored.\n- A line starting with a colon is a comment. Servers use it as a heartbeat.\n- A **blank line dispatches** the event built so far. Several `data:` lines in one frame are joined with `\\n`.\n\n### Why you JSON-encode the token\n\nThe frame ends at the first blank line, so a raw token containing a newline would split the frame. If the model emits a paragraph break and you write `data: ${text}`, the embedded blank line dispatches a truncated event and the remainder is parsed as a nonsense field line and ignored. Wrapping the payload in `JSON.stringify` turns newlines into the two characters `\\n`, so every frame is exactly one `data:` line.\n\n### Choosing a transport\n\n| Option | Direction | Strengths | Costs |\n|---|---|---|---|\n| SSE | server to client | auto-reconnect and `Last-Event-ID` built in, plain HTTP | browser `EventSource` is GET-only |\n| NDJSON over fetch | server to client | one JSON object per line, easy to parse, any HTTP method | you build reconnect yourself |\n| WebSocket | both ways | low overhead, client messages mid-stream | stateful connections, own framing, harder through some proxies |\n\nFor one-way LLM output SSE or NDJSON is usually enough, and the stop button is just an aborted request, not a reason to adopt WebSocket.",
+          "example": {
+            "title": "The bug that eats a paragraph",
+            "body": "A developer relays tokens with this line (JavaScript):\n\nres.write(`data: ${token}\\n\\n`);\n\nThe model emits the token \"first.\\n\\nSecond\". On the wire the client receives:\n\ndata: first.\n(blank line, so the event is dispatched with data \"first.\")\nSecond\n(blank line)\n\nThe line \"Second\" has no colon, so it is treated as a field named \"Second\" with an empty value and ignored. The user sees the sentence end and the next paragraph silently vanish. The fix is a single encoding step:\n\nres.write(`data: ${JSON.stringify({ text: token })}\\n\\n`);\n\nNow the newlines inside the token travel as the two characters backslash and n inside a JSON string, and every frame is one line of data."
+          },
+          "workedExample": {
+            "title": "Hand-encode a three-frame stream",
+            "steps": [
+              "Decide the vocabulary: token events carry {\"text\": string}, one done event carries {\"finish\": string}.",
+              "Write the first frame: 'event: token', then 'id: 1', then 'data: {\"text\":\"Hi\"}', then a blank line to dispatch it.",
+              "Write the second frame with id 2 and text \" there\\n\\nfriend\"; confirm the data stays on one physical line because the newlines are escaped in JSON.",
+              "Insert a comment line ': ping' followed by a blank line between frames and note that no event is dispatched to application code.",
+              "Finish with 'event: done' and 'data: {\"finish\":\"stop\"}' then a blank line, and check every frame ends with exactly one blank line."
+            ]
+          },
+          "misconception": {
+            "belief": "SSE is a streaming protocol of its own, separate from HTTP, and needs special servers.",
+            "correction": "SSE is a text format carried in a normal HTTP response with the text/event-stream content type. Any server that can write a response body incrementally and flush it can produce it, and any HTTP client that can read a body incrementally can consume it."
+          },
+          "exercise": {
+            "prompt": "Write, as plain text, the exact bytes of an SSE response that delivers the reply 'Yes.\\n\\nSee below' in three token events (ids 1 to 3, splitting after 'Yes.' and after the paragraph break), followed by a done event with finish 'length'. Then write the one-line change a colleague must make if their code writes data: followed by the raw token instead of JSON.",
+            "guidance": "Each frame needs event, id, data and a terminating blank line. Remember that the newlines inside the token must appear escaped inside a JSON string. Decide the token boundaries yourself and keep the done event separate.",
+            "selfCheck": "Every data line is single-line JSON; the paragraph break appears as \\n\\n inside a JSON string, never as a real blank line in the middle of a frame; ids increase; the final frame is event: done with finish length; you wrote the JSON.stringify fix."
+          },
+          "checkpoint": [
+            {
+              "question": "What dispatches an event to the application in an SSE stream?",
+              "choices": [
+                "A line starting with a colon",
+                "A blank line after one or more field lines",
+                "The id field",
+                "The retry field"
+              ],
+              "answer": 1,
+              "explanation": "Fields accumulate until a blank line, which dispatches the event. Comment lines and id or retry fields do not dispatch anything by themselves."
+            },
+            {
+              "question": "Why is a line like ': ping' useful?",
+              "choices": [
+                "It resets the event name",
+                "It stores the last event id",
+                "It is ignored by the application but shows the connection is alive",
+                "It forces the client to reconnect"
+              ],
+              "answer": 2,
+              "explanation": "Comment lines produce no event but still send bytes, which keeps idle timeouts from closing the connection and gives a client proof of liveness."
+            },
+            {
+              "question": "A relay writes the raw model text after 'data: '. What is the failure mode?",
+              "choices": [
+                "Text containing blank lines splits the frame and later lines are dropped",
+                "The browser rejects non-ASCII text",
+                "The id field is overwritten",
+                "The stream switches to WebSocket"
+              ],
+              "answer": 0,
+              "explanation": "A blank line inside the raw text ends the frame early, and following lines are parsed as unknown fields and ignored. JSON-encoding the payload prevents it."
+            }
+          ],
+          "recap": "An SSE frame is field lines ended by a blank line, carried in a normal HTTP response of type text/event-stream. JSON-encode the payload so newlines cannot break frames, use colon comments as heartbeats, and pick SSE or NDJSON for one-way output before reaching for WebSocket."
+        },
+        {
+          "id": "reading-a-stream-in-the-browser",
+          "title": "Reading a stream in the browser without corrupting it",
+          "minutes": 40,
+          "objectives": [
+            "Explain why EventSource is unsuitable for authenticated POST chat requests and what to use instead",
+            "Implement an SSE parser over fetch and ReadableStream that is independent of chunk boundaries",
+            "Use TextDecoder in streaming mode so multi-byte characters split across chunks decode correctly"
+          ],
+          "explanation": "## Two ways to read, and why chat usually needs the second\n\nThe browser's built-in `EventSource` does the parsing and reconnecting for you, but it can only issue a GET request, cannot set custom headers such as an `Authorization` bearer token, and cannot send a request body. A chat call carries a message history and credentials, so most applications read the stream with `fetch` and parse it themselves.\n\n`fetch` exposes `response.body`, a `ReadableStream` of `Uint8Array` chunks. The essential fact: **chunk boundaries are arbitrary**. The network may split the stream in the middle of a line, in the middle of a frame, or in the middle of a multi-byte character. Your parser must give the same result however the bytes are cut.\n\nTwo defences:\n\n1. **Decode with `{ stream: true }`.** The character `é` is two bytes in UTF-8 and an emoji is four. If a chunk ends after the first byte, `decoder.decode(chunk)` without the flag emits a replacement character (`U+FFFD`) and the second half becomes another. With `stream: true` the decoder holds the incomplete bytes until the next call.\n2. **Buffer text and split only on complete frames.** Append decoded text to a buffer, repeatedly cut off everything up to a blank line, and keep the remainder.\n\n```ts\nexport async function* readSSE(res: Response): AsyncGenerator<{ event: string; data: string }> {\n  if (!res.ok || !res.body) throw new Error(`stream failed: ${res.status}`);\n  const reader = res.body.getReader();\n  const decoder = new TextDecoder(\"utf-8\");\n  let buffer = \"\";\n  try {\n    while (true) {\n      const { done, value } = await reader.read();\n      if (done) break;\n      buffer += decoder.decode(value, { stream: true });\n      let m: RegExpExecArray | null;\n      while ((m = /\\r?\\n\\r?\\n/.exec(buffer)) !== null) {\n        const raw = buffer.slice(0, m.index);\n        buffer = buffer.slice(m.index + m[0].length);\n        const frame = parseFrame(raw);\n        if (frame) yield frame;\n      }\n    }\n  } finally {\n    reader.releaseLock();\n  }\n}\n```\n\nAn async generator lets the caller write `for await (const f of readSSE(res))`. When the response ends or the caller breaks out, the `finally` releases the reader. Check `res.ok` before reading: an error status arrives as a normal response whose body is not an event stream.",
+          "example": {
+            "title": "parseFrame and a split character",
+            "body": "function parseFrame(raw: string): { event: string; data: string } | null {\n  let event = \"message\";\n  const data: string[] = [];\n  for (const line of raw.split(/\\r?\\n/)) {\n    if (line === \"\" || line.startsWith(\":\")) continue;\n    const i = line.indexOf(\":\");\n    const field = i === -1 ? line : line.slice(0, i);\n    let value = i === -1 ? \"\" : line.slice(i + 1);\n    if (value.startsWith(\" \")) value = value.slice(1);\n    if (field === \"event\") event = value;\n    else if (field === \"data\") data.push(value);\n  }\n  return data.length ? { event, data: data.join(\"\\n\") } : null;\n}\n\nScenario: the payload data: {\"text\":\"café\"} is sent. The byte for the letter e acute is 0xC3 0xA9, and the network delivers the first chunk ending at 0xC3. A plain decode() produces a broken character; decode(chunk, { stream: true }) returns the text up to the c, a and f and keeps 0xC3 pending until the next chunk completes it."
+          },
+          "workedExample": {
+            "title": "Trace the parser across three arbitrary chunks",
+            "steps": [
+              "Chunk 1 arrives containing 'event: token\\ndata: {\"te'. The buffer holds it; no blank line is present, so nothing is yielded.",
+              "Chunk 2 arrives containing 'xt\":\"Hi\"}\\n\\nevent: do'. The buffer now contains a blank line, so the first frame is cut off and yielded as event token with data {\"text\":\"Hi\"}.",
+              "The remainder 'event: do' stays in the buffer because it has no terminating blank line yet.",
+              "Chunk 3 arrives containing 'ne\\ndata: {}\\n\\n'. The buffer completes the frame and yields event done with data {}.",
+              "The reader reports done; the generator ends, the finally block releases the reader, and the caller's loop exits normally."
+            ]
+          },
+          "misconception": {
+            "belief": "Each reader.read() result is one complete SSE event, so I can JSON.parse it directly.",
+            "correction": "A read returns whatever bytes the network delivered. It can hold half an event, several events, or half a character. Only a buffer that splits on the blank-line delimiter yields complete frames, and only a streaming decoder yields correct text."
+          },
+          "exercise": {
+            "prompt": "Implement readSSE and parseFrame in TypeScript (or Python with httpx and aiter_bytes) and write a test that feeds the wire text 'event: token\\ndata: {\"text\":\"naïve 😀\"}\\n\\nevent: done\\ndata: {}\\n\\n' as bytes, cut at every possible byte offset into two chunks. Assert that every cut produces the same two frames.",
+            "guidance": "Encode the text with TextEncoder, slice the Uint8Array at offsets 1 to length-1, and build a Response from a ReadableStream that enqueues the two slices. Include offsets that fall inside the two-byte and four-byte characters. In Python, use an incremental decoder from the codecs module.",
+            "selfCheck": "The test loops over every offset, not a few hand-picked ones; the output never contains the replacement character; both frames are identical for all cuts; removing { stream: true } makes your test fail, which proves the test is meaningful."
+          },
+          "checkpoint": [
+            {
+              "question": "Why do most authenticated chat requests use fetch instead of EventSource?",
+              "choices": [
+                "EventSource cannot decode UTF-8",
+                "EventSource is much slower",
+                "EventSource issues only GET requests and cannot set custom headers or a request body",
+                "EventSource cannot parse JSON"
+              ],
+              "answer": 2,
+              "explanation": "Chat calls need a POST body and an Authorization header, neither of which EventSource supports, so applications read the response body from fetch themselves."
+            },
+            {
+              "question": "What does decoder.decode(chunk, { stream: true }) protect against?",
+              "choices": [
+                "Duplicate chunks",
+                "A multi-byte character split across two chunks",
+                "Missing blank lines",
+                "Out-of-order chunks"
+              ],
+              "answer": 1,
+              "explanation": "The decoder keeps the incomplete trailing bytes of a character until the next call, so the character is decoded whole instead of becoming replacement characters."
+            },
+            {
+              "question": "A chunk ends in the middle of a data line. What should the parser do?",
+              "choices": [
+                "Parse the partial JSON and fix it later",
+                "Discard the chunk",
+                "Throw an error",
+                "Keep the text in the buffer until a blank line completes the frame"
+              ],
+              "answer": 3,
+              "explanation": "Frames are only complete at the blank line. Buffering the incomplete text and continuing is what makes the parser independent of chunk boundaries."
+            }
+          ],
+          "recap": "Use fetch and response.body when you need POST bodies or headers. Chunks are arbitrary, so decode with stream: true, buffer text, and split only on complete blank-line frames. A boundary-independent parser is the foundation for everything that follows."
+        }
+      ]
+    },
+    {
+      "id": "server-side-relay",
+      "title": "The server side: relaying a model stream",
+      "summary": "Build the endpoint between the browser and the model provider: translate provider events into your own vocabulary, validate before streaming, and keep the bytes flowing through proxies.",
+      "lessons": [
+        {
+          "id": "relaying-a-provider-stream",
+          "title": "Relaying a provider stream through your own endpoint",
+          "minutes": 40,
+          "objectives": [
+            "Implement a streaming endpoint that translates provider chunks into a small application event vocabulary",
+            "Explain why validation and authorisation must finish before the response headers are flushed",
+            "Keep provider credentials on the server and attach usage and finish metadata to the final event"
+          ],
+          "explanation": "## Why the browser never talks to the provider\n\nCalling a model provider straight from the browser would expose your API key to anyone who opens the network tab. The standard design is a thin **relay**: the browser calls your endpoint, your endpoint calls the provider with the secret key, and your endpoint forwards text as it arrives. The relay is also where you apply authentication, rate limits, input checks and logging.\n\n### Translate, do not pass through\n\nProviders describe streams with their own event shapes, and those shapes change between vendors and versions. If the browser parses them directly, every provider change breaks your front end. Instead, put the provider SDK behind a small gateway module that yields plain text deltas plus a final summary, and let the relay emit **your own** vocabulary, for example:\n\n- `token` with `{ \"text\": string }`\n- `done` with `{ \"finish\": string, \"usage\": { \"input\": number, \"output\": number } }`\n- `error` with `{ \"code\": string, \"retryable\": boolean }`\n\nConfirm the real event and finish-reason names in your provider's current streaming documentation; the gateway is the only code that should know them.\n\n### Decide before you flush\n\nAn HTTP response starts with a status line and headers. Once you flush them with a 200, you can never turn the response into a 401 or 422. So parse the body, check the session, enforce the rate limit and verify the model name **before** sending headers. Failures after that point can only be reported inside the stream, which is the subject of a later module.\n\n```ts\napp.post(\"/api/chat\", requireSession, async (req, res) => {\n  const parsed = ChatBody.safeParse(req.body);\n  if (!parsed.success) return res.status(422).json({ error: \"invalid_body\" });\n\n  const ac = new AbortController();\n  res.on(\"close\", () => { if (!res.writableEnded) ac.abort(); });\n\n  res.status(200).set({\n    \"Content-Type\": \"text/event-stream; charset=utf-8\",\n    \"Cache-Control\": \"no-cache, no-transform\",\n    \"X-Accel-Buffering\": \"no\",\n  });\n  res.flushHeaders();\n\n  const send = (event: string, data: unknown) =>\n    res.write(`event: ${event}\\ndata: ${JSON.stringify(data)}\\n\\n`);\n\n  try {\n    const result = gateway.streamText({ messages: parsed.data.messages, signal: ac.signal });\n    for await (const delta of result.deltas) send(\"token\", { text: delta });\n    send(\"done\", { finish: result.finish(), usage: result.usage() });\n  } catch (err) {\n    if (!ac.signal.aborted) send(\"error\", { code: \"upstream_failed\", retryable: true });\n  } finally {\n    res.end();\n  }\n});\n```\n\nHere `gateway.streamText` stands for your own wrapper, returning an object with an async iterable of text deltas and accessors for the finish reason and usage once the stream ends; the shape matters, not the names. The final `done` event is the only place the finish reason and token usage are known, so it carries them.",
+          "example": {
+            "title": "The same relay in Python with FastAPI",
+            "body": "import json\nfrom fastapi import FastAPI, Request\nfrom fastapi.responses import StreamingResponse\n\napp = FastAPI()\n\ndef sse(event: str, data: dict) -> str:\n    return f\"event: {event}\\ndata: {json.dumps(data)}\\n\\n\"\n\n@app.post(\"/api/chat\")\nasync def chat(body: ChatBody, request: Request):\n    # authenticate and validate here, before any bytes are sent\n    async def events():\n        try:\n            async for delta in gateway.stream_text(body.messages):\n                if await request.is_disconnected():\n                    break\n                yield sse(\"token\", {\"text\": delta})\n            else:\n                yield sse(\"done\", {\"finish\": \"stop\"})\n        except UpstreamError:\n            yield sse(\"error\", {\"code\": \"upstream_failed\", \"retryable\": True})\n    return StreamingResponse(\n        events(),\n        media_type=\"text/event-stream\",\n        headers={\"Cache-Control\": \"no-cache\", \"X-Accel-Buffering\": \"no\"},\n    )\n\nThe for/else sends done only when the loop finished without break. Leaving the loop closes the async generator, which is the moment your gateway's cleanup should cancel the upstream request."
+          },
+          "workedExample": {
+            "title": "Order the work in a relay handler",
+            "steps": [
+              "Authenticate the caller and reject with 401 before touching the request body or the provider.",
+              "Validate the body and the requested model against an allow-list and return 422 for failures; do this before flushing headers so the client sees a real status code.",
+              "Create an AbortController and register a close handler on the response that aborts it if the client disconnects early.",
+              "Send the 200 status and the event-stream headers including no-cache and the proxy-buffering opt-out, then flush them immediately.",
+              "Iterate the gateway's text deltas and write one token event per delta; on success write a done event with the finish reason and usage.",
+              "In the catch branch write an error event only if the abort signal is not set, and always end the response in finally."
+            ]
+          },
+          "misconception": {
+            "belief": "If the provider call fails halfway I can still send an HTTP 500 to the browser.",
+            "correction": "After headers are flushed the status line is already 200 and cannot change. A failure at that point must be signalled with an in-stream error event or by closing the connection abnormally. Only failures that happen before the flush can use ordinary status codes."
+          },
+          "exercise": {
+            "prompt": "Write a relay endpoint (TypeScript with Express or Python with FastAPI) that exposes POST /api/chat and uses a fake gateway you also write: it yields the words of 'Streaming is a delivery choice, not a speed-up' one per 50 ms and then reports finish 'stop'. Return 422 for an empty messages array, stream token events for a valid body, and finish with a done event. Test it with curl -N.",
+            "guidance": "Make the fake gateway an async generator so you can later swap in a real provider without touching the route. Validate before flushing. Use curl -N -H 'Content-Type: application/json' -d '{...}' so curl does not buffer the output.",
+            "selfCheck": "An empty messages array returns HTTP 422 with no event-stream body; a valid call shows words appearing roughly 50 ms apart in curl; every frame ends with a blank line; the last frame is event: done; no provider key or SDK import appears outside the gateway module."
+          },
+          "checkpoint": [
+            {
+              "question": "Why should the relay emit its own event names instead of forwarding provider events unchanged?",
+              "choices": [
+                "Provider events are always encrypted",
+                "SSE forbids custom event names",
+                "Provider event shapes vary and change, and a stable vocabulary keeps the front end independent",
+                "Custom names make streaming faster"
+              ],
+              "answer": 2,
+              "explanation": "Isolating provider details in a gateway lets you change vendors or versions without changing every client, and it keeps secrets and quirks on the server."
+            },
+            {
+              "question": "Where should the 401 or 422 decision be made?",
+              "choices": [
+                "After the first token",
+                "In the browser",
+                "In the finally block",
+                "Before the headers are flushed"
+              ],
+              "answer": 3,
+              "explanation": "Status codes are only available until headers are sent. Doing authentication and validation first lets you return honest HTTP errors."
+            },
+            {
+              "question": "Why does the done event carry usage and finish reason?",
+              "choices": [
+                "They are known only once generation ends",
+                "Browsers require it",
+                "SSE requires an id there",
+                "It reduces token cost"
+              ],
+              "answer": 0,
+              "explanation": "Final token counts and the reason generation stopped are only available at the end, so the closing event is the natural place for them."
+            }
+          ],
+          "recap": "A relay keeps keys server-side, validates and authenticates before flushing headers, and translates provider output into a small stable event vocabulary ending with done metadata. The route owns an abort controller tied to the client connection."
+        },
+        {
+          "id": "buffers-proxies-and-heartbeats",
+          "title": "Buffers, proxies and heartbeats: why it works locally and not in production",
+          "minutes": 35,
+          "objectives": [
+            "Diagnose a stream that arrives all at once by locating the layer that buffers it",
+            "Configure no-buffering headers and a periodic heartbeat comment frame",
+            "Explain backpressure and how a slow client can accumulate server memory"
+          ],
+          "explanation": "## The stream that arrives in one lump\n\nA classic bug report: tokens glide in on a laptop, but in production nothing appears for twelve seconds and then the whole answer lands at once. The application code is the same, so some layer between the process and the browser is **buffering** the response.\n\n### Where bytes get held\n\n- **Reverse proxies and load balancers** may collect response bytes before forwarding. In nginx this is `proxy_buffering`, and an application can opt out per response with the `X-Accel-Buffering: no` header.\n- **Compression** needs blocks of data to work with; a gzip layer can hold small writes until it has enough or the response ends.\n- **CDNs and platform adapters** may buffer unless the route is configured for streaming responses. Support differs by platform and runtime, so read the hosting documentation rather than assuming.\n- **Application frameworks** sometimes buffer a whole response unless you flush headers or use their streaming response type.\n\nTo bisect, run `curl -N` (the flag disables curl's own buffering) against each hop: the app process directly, then through the proxy, then through the public hostname. The first hop where the output becomes one lump is the culprit.\n\n### Heartbeats\n\nBetween request and first token a long prompt may leave the connection silent for tens of seconds, and many load balancers close connections that stay idle for 30 to 120 seconds. Send an SSE comment every 10 to 20 seconds while waiting:\n\n```ts\nconst hb = setInterval(() => res.write(\": ping\\n\\n\"), 15_000);\nres.on(\"close\", () => clearInterval(hb));\n```\n\nComments are ignored by parsers but count as traffic. The client can keep a watchdog timer that resets on **any** bytes and treats prolonged silence as a dead connection.\n\n### Backpressure\n\n`res.write` returns `false` when the socket's buffer is full, meaning the client is not draining fast enough. If you ignore that and keep writing, Node keeps the pending data in memory, per connection. For token-sized writes that is rarely a problem, but with thousands of concurrent streams and a few stalled mobile clients it adds up. Respect it:\n\n```ts\nif (!res.write(frame)) await once(res, \"drain\");\n```\n\nBrowsers also cap simultaneous HTTP/1.1 connections per host, commonly around six, and an open stream occupies one for its whole duration; HTTP/2 multiplexing removes most of that pressure.",
+          "example": {
+            "title": "Bisecting a buffered stream with three curl runs",
+            "body": "Symptom: in staging, answers appear in one lump after about 10 s.\n\nRun 1, straight to the app container on its internal port:\ncurl -N -H \"Content-Type: application/json\" -d '{\"messages\":[{\"role\":\"user\",\"content\":\"count to ten slowly\"}]}' http://app:8080/api/chat\nResult: numbers arrive one by one. The app is streaming correctly.\n\nRun 2, through the reverse proxy on the internal network: result is one lump. The proxy is buffering.\n\nFix: add the response header X-Accel-Buffering: no on the route (or set the proxy's buffering off for that location) and make sure compression is not enabled for text/event-stream.\n\nRun 3, through the public hostname: streams again. A final check shows a second problem: after 60 s of silence on very long prompts the connection drops, so the team adds a 15 s comment heartbeat."
+          },
+          "workedExample": {
+            "title": "Add a heartbeat and idle watchdog",
+            "steps": [
+              "On the server, start a timer when the stream opens that writes ': ping' plus a blank line every 15 seconds.",
+              "Stop the timer when the response closes or finishes, so no timer outlives the connection.",
+              "On the client, record the time of the last bytes received from reader.read(), whether they are a comment or a token.",
+              "Run a watchdog check every few seconds that aborts the request and marks the message as interrupted if the silence exceeds, for example, 45 seconds.",
+              "Test by making the fake gateway wait 40 seconds before the first token and confirm the connection survives while the watchdog stays quiet."
+            ]
+          },
+          "misconception": {
+            "belief": "If the code calls res.write on every token, each token is delivered to the browser immediately.",
+            "correction": "Writing to a response only hands bytes to the next layer. Compression, reverse proxies, CDNs and platform adapters can all hold them. Immediate delivery has to be verified end to end, and each layer may need configuration."
+          },
+          "exercise": {
+            "prompt": "Extend your relay from the previous lesson with a 15-second comment heartbeat and a way to prove buffering. Add a debug route GET /api/debug/stream that writes the numbers 1 to 10, one per second. Then document, as a short checklist in a README, the three curl commands you would run (app directly, through the proxy, through the public host) and what each outcome would tell you.",
+            "guidance": "Clear the heartbeat interval on close. In the debug route flush headers first, then write one line per second. The checklist should state the expected output for a healthy path and the conclusion for a lump.",
+            "selfCheck": "The heartbeat timer is cleared on close; curl -N shows one number per second locally; the checklist names at least three buffering candidates (proxy, compression, platform adapter); it explains that the first hop that turns the stream into a lump is the layer to fix."
+          },
+          "checkpoint": [
+            {
+              "question": "Streaming works against the app container but not through the reverse proxy. What is the most likely cause?",
+              "choices": [
+                "The model is slower through the proxy",
+                "The proxy is buffering the response",
+                "SSE does not support proxies",
+                "The client decoder is wrong"
+              ],
+              "answer": 1,
+              "explanation": "Since the app emits chunks correctly and the lump appears after the proxy hop, the proxy is holding bytes. Disable response buffering or send the opt-out header."
+            },
+            {
+              "question": "What does a ': ping' comment frame do for the application?",
+              "choices": [
+                "Triggers a token event",
+                "Resets the stream id",
+                "Nothing visible, but it counts as traffic that prevents idle disconnects",
+                "Cancels generation"
+              ],
+              "answer": 2,
+              "explanation": "Parsers ignore comment lines, yet the bytes keep idle-timeout timers from firing on load balancers and prove liveness to the client."
+            },
+            {
+              "question": "res.write(frame) returns false. What does that mean and what should you do?",
+              "choices": [
+                "The frame was invalid, so rewrite it",
+                "The socket buffer is full, so wait for the drain event before writing more",
+                "The client disconnected, so ignore it",
+                "The response ended, so open a new one"
+              ],
+              "answer": 1,
+              "explanation": "A false return signals backpressure: the client is not consuming fast enough. Waiting for drain stops per-connection memory from growing."
+            }
+          ],
+          "recap": "Production adds layers that buffer: proxies, compression, CDNs and adapters. Bisect with curl -N one hop at a time, opt out of buffering, send comment heartbeats against idle timeouts, and respect backpressure so slow clients cannot pile up memory."
+        }
+      ]
+    },
+    {
+      "id": "cancellation-and-failure",
+      "title": "Cancellation, failure and resumption",
+      "summary": "Make stop buttons really stop the work, tell a finished stream from a broken one, retry only when it is safe, and design streams that can resume after a dropped connection.",
+      "lessons": [
+        {
+          "id": "stop-buttons-and-abort-signals",
+          "title": "Stop buttons and abort signals end to end",
+          "minutes": 40,
+          "objectives": [
+            "Implement a client stop button with AbortController that keeps the partial text and marks the message as stopped",
+            "Propagate a client disconnect to the upstream provider request on the server",
+            "Prevent stale chunks from an abandoned request from corrupting the current message"
+          ],
+          "explanation": "## Stopping is a chain, and every link must be built\n\nA stop button looks trivial, yet it crosses three systems: the browser's request, your server, and the provider's generation. If any link ignores the cancel, the user sees the text stop while your server keeps generating, and you keep paying for tokens nobody will read.\n\n### Client: AbortController\n\nGive `fetch` a signal, and call `abort()` from the button handler:\n\n```ts\nconst ac = new AbortController();\nconst res = await fetch(\"/api/chat\", { method: \"POST\", body, headers, signal: ac.signal });\n// later\nstopButton.onclick = () => ac.abort();\n```\n\nAborting closes the connection and makes the pending `reader.read()` reject with an `AbortError`. Treat that as an expected outcome, not an error banner: keep the text received so far and move the message into a `stopped` state.\n\n### Server: notice and pass it on\n\nClosing the connection does not by itself stop the provider call. The route must watch for the close and abort the upstream request (the handler in the relay lesson did this with `res.on(\"close\")` and an `AbortController`). In Python frameworks, check for disconnection or let task cancellation propagate and clean up in a `finally` block. Whether a provider charges for tokens generated before a cancel, and how quickly it stops, is provider-specific, so read the current billing and streaming documentation rather than assuming cancellation is free.\n\n### A small state machine\n\nModel each assistant message with explicit states: `pending` (sent, no token yet), `streaming`, then exactly one of `done`, `stopped` or `failed`. Transitions are one-way. A stop clicked after `done` is a no-op; a late chunk arriving after `stopped` must be ignored.\n\n### Stale chunks\n\nIf the user stops and immediately sends a new prompt, bytes from the old stream can still be in flight. Tag every request with an id and compare it before applying a chunk:\n\n```ts\nconst myId = ++currentRequestId;\nfor await (const f of readSSE(res)) {\n  if (myId !== currentRequestId) return; // abandoned, drop silently\n  apply(f);\n}\n```\n\nFinally decide what the stopped text means for the conversation. Usually you keep it in history, marked as incomplete, so the next turn can refer to it and the model is not told something false.",
+          "example": {
+            "title": "A send function with stop, state and stale-chunk protection",
+            "body": "let current: { id: number; ac: AbortController } | null = null;\nlet counter = 0;\n\nasync function send(prompt: string, msg: { text: string; state: string }) {\n  current?.ac.abort();                      // a new send cancels the old stream\n  const ac = new AbortController();\n  const id = ++counter;\n  current = { id, ac };\n  msg.state = \"pending\";\n  try {\n    const res = await fetch(\"/api/chat\", { method: \"POST\", signal: ac.signal,\n      headers: { \"Content-Type\": \"application/json\" },\n      body: JSON.stringify({ messages: [{ role: \"user\", content: prompt }] }) });\n    for await (const f of readSSE(res)) {\n      if (id !== counter) return;\n      if (f.event === \"token\") { msg.state = \"streaming\"; msg.text += JSON.parse(f.data).text; }\n      if (f.event === \"done\") msg.state = \"done\";\n    }\n  } catch (e) {\n    if ((e as DOMException).name === \"AbortError\") msg.state = \"stopped\";\n    else msg.state = \"failed\";\n  }\n}\n\nThe stop button simply calls current?.ac.abort(). Partial text stays in msg.text, the state shows stopped, and a second send cannot be polluted by the first stream."
+          },
+          "workedExample": {
+            "title": "Trace a stop through all three systems",
+            "steps": [
+              "The user clicks Stop at 3 seconds. The click handler calls abort() on the AbortController tied to the fetch.",
+              "The browser closes the connection and the pending read rejects with AbortError; the catch block sets the message state to stopped and leaves the partial text in place.",
+              "On the server, the response's close event fires while writableEnded is false, so the handler aborts its upstream controller.",
+              "The gateway cancels the provider request, the async iterator ends, and the route's finally block runs without writing an error event.",
+              "The server logs the request as cancelled with the number of output tokens delivered so far, so cost and cancel-rate dashboards stay accurate."
+            ]
+          },
+          "misconception": {
+            "belief": "Aborting the browser's fetch stops the model from generating.",
+            "correction": "It only closes the browser's connection to your server. Unless your server detects the close and cancels the upstream provider request, generation may continue, consuming capacity and tokens. Cancellation has to be propagated deliberately at every hop."
+          },
+          "exercise": {
+            "prompt": "Add a Stop button to your client. Requirements: it calls abort(); partial text stays visible with the label 'Stopped'; pressing Stop after the message is done does nothing; sending a new message while one is streaming cancels the old one first. Then write a server-side test with a fake gateway that records whether its signal was aborted, and assert that closing the client connection mid-stream aborts it.",
+            "guidance": "Use the state machine from the lesson and a request counter to drop stale chunks. In the server test, make the fake gateway await signal abort inside a loop and set a flag. Close the test client's connection after two tokens.",
+            "selfCheck": "The Stopped label appears without an error banner; the done message ignores Stop; two quick sends never interleave text; the server test fails if you remove the close handler, proving the propagation exists."
+          },
+          "checkpoint": [
+            {
+              "question": "The user presses Stop and the client logs an AbortError. What is the correct handling?",
+              "choices": [
+                "Show a red error message",
+                "Retry the request automatically",
+                "Delete the partial message",
+                "Treat it as an expected outcome, keep the partial text and mark the message stopped"
+              ],
+              "answer": 3,
+              "explanation": "A user-initiated abort is not a failure. Keeping the partial output and marking it stopped matches what the user asked for."
+            },
+            {
+              "question": "After a stop, the provider request is still running on your server. What is missing?",
+              "choices": [
+                "A larger max_tokens value",
+                "A close handler on the response that aborts the upstream request",
+                "A second abort() in the client",
+                "A heartbeat"
+              ],
+              "answer": 1,
+              "explanation": "The browser abort only closes its own connection. The server must observe the disconnect and cancel the provider call itself."
+            },
+            {
+              "question": "Why tag each request with an id in the client?",
+              "choices": [
+                "Providers require request ids",
+                "To compute TTFT",
+                "So late chunks from an abandoned stream cannot be applied to the current message",
+                "To enable compression"
+              ],
+              "answer": 2,
+              "explanation": "Abandoned requests can still deliver buffered chunks. Comparing the request id before applying output prevents text from two answers mixing."
+            }
+          ],
+          "recap": "Stopping is a chain of client abort, server close detection and upstream cancellation. Use explicit message states, treat AbortError as normal, drop stale chunks with request ids, and verify provider cancellation and billing behaviour in current documentation."
+        },
+        {
+          "id": "errors-after-the-200",
+          "title": "Errors after the 200: finish reasons, truncation and safe retries",
+          "minutes": 40,
+          "objectives": [
+            "Distinguish a complete stream from an interrupted one using an explicit terminal event",
+            "Interpret finish reasons such as a token-limit stop and design the user interface for each",
+            "Apply a retry policy with exponential backoff and jitter only where repetition is safe"
+          ],
+          "explanation": "## Four ways a stream can end\n\nWhen a response is already 200 and flowing, there are four outcomes, and your interface must tell them apart:\n\n1. **Complete**: the model chose to stop. The server sent `done` with a finish reason.\n2. **Truncated**: the model hit the maximum output tokens you allowed. The text ends mid-thought but the stream still ends cleanly. Providers name this finish reason differently, so check the current documentation; the idea is \"stopped because of the limit, not because it was finished\".\n3. **Declined or filtered**: the provider stopped output for policy reasons. Show a clear message rather than a blank bubble.\n4. **Interrupted**: the connection closed, or an upstream failure occurred, and no `done` arrived.\n\nThe crucial rule: **completion is established only by an explicit terminal event**. A TCP connection that closes cleanly is not proof the answer is whole, because a proxy restart or timeout can also end a stream politely. If the reader reaches the end of the body without seeing `done`, mark the message `interrupted`.\n\n### In-stream errors\n\nBecause the status is already 200, the server reports failure as an event: `event: error` with a machine-readable code and a `retryable` flag. The client shows the partial text, a short human message, and the right action: a Retry button, or Continue for a truncation.\n\n### Retrying safely\n\nRetrying a stream means asking for a fresh generation, which costs again and will almost never reproduce the earlier words. So:\n\n- If **nothing was shown yet** (failure before the first token), an automatic retry is invisible and safe for a small number of attempts.\n- If **text is already visible**, never silently replace or append. Offer a user-driven action, or use the resume design in the next lesson.\n- Never retry on non-retryable codes such as invalid input or an authorisation failure.\n\nSpace automatic retries with **exponential backoff and jitter**, so a burst of failures does not become a synchronised stampede:\n\n```ts\nfunction backoffMs(attempt: number, base = 500, cap = 8000): number {\n  const ceiling = Math.min(cap, base * 2 ** attempt);\n  return Math.random() * ceiling;   // \"full jitter\": anywhere from 0 to the ceiling\n}\n```\n\nRespect provider rate-limit signals such as a `Retry-After` header when you receive one, and cap the total number of attempts.",
+          "example": {
+            "title": "A decision table for one chat feature",
+            "body": "Event or condition -> what the user sees -> action\n\ndone, finish stop -> full answer -> nothing more\ndone, finish length (token limit) -> answer ends mid-sentence -> badge 'Cut off', button 'Continue' that sends a follow-up asking to continue\nerror, retryable true, no tokens shown -> spinner -> automatic retry up to 2 times with backoff, then show 'Try again'\nerror, retryable true, text visible -> partial answer plus message 'The connection was interrupted' -> button 'Regenerate', never auto\nerror, retryable false (for example invalid input) -> short message -> no retry button, fix the input\nbody ended, no done event -> partial answer -> treat as interrupted, same as retryable error with text visible\nrefusal or filtered finish -> explanation text -> no retry of identical prompt\n\nAll state names are the application's own; the gateway maps whatever the provider calls these reasons into them."
+          },
+          "workedExample": {
+            "title": "Implement the interrupted-versus-complete check",
+            "steps": [
+              "Declare a local variable sawDone = false before the read loop and set it to true when a done event arrives, also storing its finish value.",
+              "In the loop, accept token events by appending text; on an error event, store the code and retryable flag and break.",
+              "After the loop, if sawDone is false and no error event was stored, set the message state to interrupted because the body ended without a terminal event.",
+              "If the finish value is the application's 'length' reason, set state to truncated and show the Continue action instead of Retry.",
+              "Choose the action: automatic retry only when state is failed or interrupted, retryable is true, and the visible text is empty; otherwise show a user-driven button."
+            ]
+          },
+          "misconception": {
+            "belief": "If the stream closes without an error, the answer is complete.",
+            "correction": "A clean close can come from proxy restarts, idle timeouts or deployments. Only an explicit done event from your server proves the model finished, and even then the finish reason may say the output was cut by the token limit."
+          },
+          "exercise": {
+            "prompt": "Extend your client so every message ends in exactly one of: done, truncated, filtered, interrupted or failed. Write a fake gateway that can be scripted to produce each outcome. For interrupted with no text shown, implement automatic retry with full-jitter backoff (maximum two retries). For interrupted with text shown, show a Regenerate button instead. Add a unit test per outcome.",
+            "guidance": "Reuse your readSSE generator and track sawDone. Inject the delay function so tests need no real waiting. Keep the retryable flag from the error event and never auto-retry when it is false.",
+            "selfCheck": "Five tests exist, one per outcome; the interrupted-with-text test proves no automatic retry happens; the backoff function is exercised with a stubbed random number; a body that ends without done is never labelled complete."
+          },
+          "checkpoint": [
+            {
+              "question": "The connection closes cleanly but no done event was received. What should the client conclude?",
+              "choices": [
+                "The response is complete",
+                "The user cancelled",
+                "The model refused",
+                "The message was interrupted and should be marked as such"
+              ],
+              "answer": 3,
+              "explanation": "Only an explicit terminal event proves completion. A body that ends without one may have been cut by a proxy, timeout or restart."
+            },
+            {
+              "question": "When is silent automatic retry acceptable?",
+              "choices": [
+                "When failure occurs before any text was shown and the error is retryable",
+                "When 800 tokens were already displayed",
+                "When the error is an invalid request",
+                "Always, with no limit"
+              ],
+              "answer": 0,
+              "explanation": "Retrying before any visible output is invisible to the user. After visible text, a silent retry would replace or duplicate content, and non-retryable errors will simply fail again."
+            },
+            {
+              "question": "What is the purpose of jitter in backoff?",
+              "choices": [
+                "It makes retries faster",
+                "It desynchronises many clients so they do not all retry at the same instant",
+                "It guarantees success",
+                "It reduces token cost"
+              ],
+              "answer": 1,
+              "explanation": "Randomising delays spreads retries out in time. Without jitter, clients that failed together retry together and can overload the service again."
+            }
+          ],
+          "recap": "A stream ends complete, truncated, declined or interrupted, and only an explicit done event proves completion. Report failures in-band, map finish reasons to specific user actions, and retry automatically only before anything is visible, using capped exponential backoff with jitter."
+        },
+        {
+          "id": "resumable-streams",
+          "title": "Resumable streams with event ids and a replay buffer",
+          "minutes": 45,
+          "objectives": [
+            "Design a resumable stream in which generation is decoupled from the client connection",
+            "Use SSE ids and the Last-Event-ID header to replay missed chunks without duplicates",
+            "Weigh the cost of resumability against a simple regenerate button and add an explicit cancel endpoint"
+          ],
+          "explanation": "## When a dropped connection should not lose the answer\n\nOn a train or a flaky mobile link the connection will drop mid-answer. The simple response is a Regenerate button, which wastes the tokens already produced. A **resumable stream** instead lets the client reconnect and receive only what it missed.\n\nSSE already has the vocabulary. Each frame carries an `id`; on reconnect, `EventSource` sends a `Last-Event-ID` header with the last id it saw. With `fetch` you set that header yourself. The server needs somewhere to replay from, which forces one structural change.\n\n### Decouple generation from the connection\n\nIn the basic relay, the provider call lives and dies with the client's connection. For resumption, start the generation as a **job** that writes each chunk into a store keyed by message id and sequence number (a database table, a list in a cache, or an append-only log), and let any number of connections read from it.\n\n```text\nPOST /api/messages            -> creates message m_42, starts the job, returns {\"id\":\"m_42\"}\nGET  /api/messages/m_42/stream -> replays stored chunks then follows live ones\nPOST /api/messages/m_42/cancel -> stops the job\n```\n\n```ts\napp.get(\"/api/messages/:id/stream\", async (req, res) => {\n  const lastSeen = Number(req.header(\"Last-Event-ID\") ?? -1);\n  res.status(200).set({ \"Content-Type\": \"text/event-stream\", \"Cache-Control\": \"no-cache\" });\n  res.flushHeaders();\n  const unsubscribe = store.subscribe(req.params.id, (c) => queue.push(c));   // 1. subscribe first\n  for (const c of await store.readFrom(req.params.id, lastSeen + 1)) write(c); // 2. then replay\n  // 3. drain queue, skipping any chunk with seq <= highest already written\n});\n```\n\nOrder matters: subscribing **before** replaying avoids a gap where a chunk arrives between the two steps, and a sequence check removes the duplicate that could result.\n\n### The costs\n\n- Disconnect no longer cancels generation, so the **explicit cancel endpoint** becomes the stop button, and abandoned jobs need a time limit.\n- Stored chunks need a retention period and access control: only the message's owner may read them.\n- You now run a small piece of infrastructure instead of a function.\n\nFor short answers on stable connections, regenerate is cheaper to build and maintain. Choose resumption when answers take long, users are often on poor networks, or each generation is expensive.",
+          "example": {
+            "title": "A reconnect in the wire logs",
+            "body": "Client opens GET /api/messages/m_42/stream and receives frames with id 0 to 57, then Wi-Fi drops.\n\nThe client waits backoffMs(attempt) and reconnects:\nGET /api/messages/m_42/stream\nLast-Event-ID: 57\n\nThe store has chunks up to seq 83 (the job kept generating). The server replays ids 58 to 83 immediately, then continues live with 84, 85 and so on. The client appends them to the existing text without clearing it.\n\nDuplicate protection: the client also remembers lastSeq. If it ever receives a frame with id less than or equal to lastSeq, it ignores it. A final done event arrives with id 112 and the message is complete, even though the connection was broken once in the middle."
+          },
+          "workedExample": {
+            "title": "Design the replay store for a message",
+            "steps": [
+              "Define the record: messageId, seq (integer starting at 0, strictly increasing per message), text, and a createdAt timestamp used for expiry.",
+              "Make the job append each provider delta as a new row with the next seq, and append a final record that marks completion with the finish reason.",
+              "Write the stream endpoint to parse Last-Event-ID, subscribe to new rows, then read stored rows with seq greater than that value and write them with id set to seq.",
+              "Drain the buffered live rows in order, skipping any with seq less than or equal to the highest seq already written, and close the response after the completion record.",
+              "Add policies: only the owner can read, rows expire after a fixed retention period, and a job that no client has read for a set time is cancelled."
+            ]
+          },
+          "misconception": {
+            "belief": "SSE resumes automatically, so a dropped connection never loses text.",
+            "correction": "SSE only gives you the id field and the Last-Event-ID header. If the server stopped generating or kept no record of chunks, there is nothing to replay. Resumption works only when you store chunks per message and decouple generation from the connection."
+          },
+          "exercise": {
+            "prompt": "Implement a minimal resumable stream with an in-memory store: POST /messages starts a fake generation of 60 words at 100 ms each and returns an id; GET /messages/:id/stream replays and follows with SSE ids; POST /messages/:id/cancel stops it. Write a test that connects, reads 10 frames, disconnects, reconnects with Last-Event-ID set to the last id, and asserts that the final text equals the full 60 words with no duplicates or gaps.",
+            "guidance": "Subscribe before replaying and skip seq values you have already written. Store chunks in an array per message. Make cancel set a flag that the generator checks between words, and add a done record at the end.",
+            "selfCheck": "The reassembled text matches the full script exactly; the test would fail if you replayed from lastSeen instead of lastSeen + 1; cancel stops generation within one chunk interval; a second user cannot read the first user's message."
+          },
+          "checkpoint": [
+            {
+              "question": "What must be true for Last-Event-ID to be useful?",
+              "choices": [
+                "The server must have stored the chunks keyed by sequence so it can replay them",
+                "The browser caches the model",
+                "The model is deterministic",
+                "The connection uses WebSocket"
+              ],
+              "answer": 0,
+              "explanation": "The header only tells the server where the client stopped. Without stored chunks the server has nothing to replay, so storage and sequence numbers are required."
+            },
+            {
+              "question": "Why subscribe to live chunks before replaying stored ones?",
+              "choices": [
+                "It makes replay faster",
+                "It avoids missing a chunk that arrives between the replay read and the subscription",
+                "SSE requires that order",
+                "It cancels old jobs"
+              ],
+              "answer": 1,
+              "explanation": "If you replay first and subscribe afterwards, a chunk produced in between would be lost. Subscribing first and deduplicating by sequence closes the gap."
+            },
+            {
+              "question": "In a resumable design, what replaces 'closing the connection stops generation'?",
+              "choices": [
+                "Nothing, the job stops anyway",
+                "A larger heartbeat",
+                "An explicit cancel endpoint plus a job time limit",
+                "Repeating the request"
+              ],
+              "answer": 2,
+              "explanation": "Because jobs outlive connections, stopping must be an explicit request, and abandoned jobs need a time limit so they do not run and cost indefinitely."
+            }
+          ],
+          "recap": "A resumable stream stores each chunk with an increasing sequence number, runs generation as a job independent of connections, and replays from Last-Event-ID after subscribing to live output. In return you must provide explicit cancellation, retention, access control and abandoned-job limits."
+        }
+      ]
+    },
+    {
+      "id": "rendering-partial-output",
+      "title": "Rendering output that is not finished yet",
+      "summary": "Update the screen efficiently as tokens arrive, display half-written markdown and JSON safely, and make the experience usable with a screen reader.",
+      "lessons": [
+        {
+          "id": "appending-without-thrashing",
+          "title": "Appending tokens without thrashing the page",
+          "minutes": 40,
+          "objectives": [
+            "Explain why re-rendering and re-parsing all text on every token costs quadratic work",
+            "Coalesce chunks into one UI update per animation frame and flush on completion or abort",
+            "Implement stick-to-bottom scrolling that respects a user who scrolled up"
+          ],
+          "explanation": "## The cost hiding in a simple loop\n\nThe obvious implementation updates state on every chunk: `setText(t => t + delta)`. Use the functional form shown; `setText(text + delta)` captures a stale `text` from the render that created the closure and silently drops characters.\n\nThe trouble is what happens next. If each update re-parses all the markdown and re-renders the whole message, then a 2,000-token answer with one chunk per token parses 1 + 2 + 3 + ... + 2000 tokens' worth of text, about two million token-visits. That is **quadratic** work for a linear amount of output, and the page begins to stutter in the second half of long answers, exactly when the user is reading.\n\n### Three fixes, in order of payoff\n\n1. **Coalesce updates.** Chunks can arrive faster than the screen refreshes (typically every 16 ms). Collect them in a buffer and apply them once per animation frame. Always flush the buffer when the stream ends or is aborted, or the last words never appear.\n\n```ts\nexport function createCoalescer(apply: (text: string) => void) {\n  let pending = \"\";\n  let scheduled = false;\n  const flushNow = () => {\n    scheduled = false;\n    const t = pending;\n    pending = \"\";\n    if (t) apply(t);\n  };\n  return {\n    push(chunk: string) {\n      pending += chunk;\n      if (!scheduled) { scheduled = true; requestAnimationFrame(flushNow); }\n    },\n    flushNow,\n  };\n}\n```\n\n2. **Memoise finished blocks.** Split the accumulated text into blocks at blank lines. Every block except the last is final, so render it once and keep it. Only the trailing block changes per frame, which turns quadratic work into roughly linear.\n\n3. **Keep list state stable.** Give messages stable keys, store streamed text in one message object rather than rebuilding the whole conversation array, and consider virtualising very long histories.\n\n### Scrolling\n\nAuto-scrolling to the newest text is helpful until the user scrolls up to re-read something, at which point yanking them back is hostile. Track whether the view is near the bottom and only follow if it is:\n\n```ts\nconst nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;\nif (nearBottom) el.scrollTop = el.scrollHeight;\n```\n\nMeasure that **before** inserting new content, not after, because the insertion itself changes `scrollHeight`. If the user is not near the bottom, show a small \"Jump to latest\" control instead.",
+          "example": {
+            "title": "Counting the work and applying the fix",
+            "body": "Synthetic scenario: a 1,500-token answer is streamed at one token per chunk, and every chunk re-parses the whole message.\n\nNaive cost: 1 + 2 + ... + 1500 = 1500 x 1501 / 2 = 1,125,750 token-visits of parsing.\n\nFix 1: at 60 frames per second a 25 ms token gap means about one chunk per 1.5 frames, so coalescing alone barely helps here; but a fast model delivering 5 tokens per 16 ms frame would cut renders by five times.\n\nFix 2: split into blocks. Suppose the answer has 12 blocks of about 125 tokens. Each frame now parses only the open trailing block, at most 125 tokens, so total parsing is about 1500 x 62 (average block progress) which is roughly 93,000 token-visits, around twelve times less, and the figure stays flat as the answer grows because finished blocks are never touched again.\n\nThe team checks the result with the browser performance panel rather than trusting the arithmetic alone."
+          },
+          "workedExample": {
+            "title": "Wire the coalescer into a stream handler",
+            "steps": [
+              "Create a coalescer whose apply function appends text to the message state using the functional update form.",
+              "In the read loop, call coalescer.push(delta) for every token event instead of updating state directly.",
+              "Before touching scrollTop, compute nearBottom from scrollHeight, scrollTop and clientHeight, store it, then apply the update and scroll only if nearBottom was true.",
+              "On the done event, an error, or an AbortError, call coalescer.flushNow() so any pending characters are rendered before the final state is set.",
+              "Split the message text at blank lines, render completed blocks with a memoised component keyed by index, and give only the last block the changing text."
+            ]
+          },
+          "misconception": {
+            "belief": "Rendering each token the instant it arrives is always the smoothest experience.",
+            "correction": "The screen refreshes at a fixed rate, so extra updates between frames are wasted work, and re-parsing everything on each update makes the cost grow quadratically. Batching to one update per frame and re-rendering only the open block is both smoother and cheaper."
+          },
+          "exercise": {
+            "prompt": "Build a small page with a fake stream of 1,500 single-word chunks every 5 ms rendered as markdown paragraphs. Implement it twice: naive (re-render all on every chunk) and optimised (coalescer plus memoised finished blocks). Record, with the browser's performance tooling or a counter, the number of times the parser runs and the longest frame time for each version, and write three sentences comparing them.",
+            "guidance": "Count parser invocations with a simple counter variable. Add stick-to-bottom scrolling to the optimised version and test it by scrolling up mid-stream. Do not forget to flush the coalescer when the stream ends.",
+            "selfCheck": "The optimised version calls the parser far fewer times and the counts grow roughly linearly rather than quadratically; the last words always appear; scrolling up stops auto-scroll and a Jump to latest control appears; your comparison cites your measured numbers, not guesses."
+          },
+          "checkpoint": [
+            {
+              "question": "Why use setText(t => t + delta) rather than setText(text + delta)?",
+              "choices": [
+                "It is faster to type",
+                "The functional form always uses the latest state and avoids dropping characters from stale closures",
+                "It disables batching",
+                "It converts text to markdown"
+              ],
+              "answer": 1,
+              "explanation": "The non-functional form reads a text value captured when the handler was created, so several quick updates can overwrite each other. The functional form receives the current value."
+            },
+            {
+              "question": "What must happen when the stream ends if you coalesce updates?",
+              "choices": [
+                "Nothing",
+                "Discard the pending buffer",
+                "Flush the pending buffer so the final characters render",
+                "Restart the stream"
+              ],
+              "answer": 2,
+              "explanation": "Pending text waiting for the next animation frame must be applied at completion, error or abort, otherwise the end of the answer can be missing."
+            },
+            {
+              "question": "When should auto-scroll follow new text?",
+              "choices": [
+                "Only if the user was near the bottom before the update",
+                "Always",
+                "Never",
+                "Only after the stream ends"
+              ],
+              "answer": 0,
+              "explanation": "Following only when the user was already at the bottom respects someone who scrolled up to re-read, and the check must be made before the new content changes the scroll height."
+            }
+          ],
+          "recap": "Per-token re-parsing is quadratic work. Coalesce chunks to one update per frame, flush at the end, memoise finished blocks, keep keys stable, and follow the stream with scrolling only when the user is already at the bottom."
+        },
+        {
+          "id": "half-written-markdown-and-json",
+          "title": "Half-written markdown and JSON: rendering safely before the end",
+          "minutes": 45,
+          "objectives": [
+            "Describe how unclosed markdown constructs distort a partial render and apply display-only healing",
+            "Explain why JSON.parse cannot be applied to a partial JSON stream and choose an alternative strategy",
+            "Name the security risks of rendering model-produced markdown and apply sanitisation and link or image policies"
+          ],
+          "explanation": "## Text that is valid only at the end\n\nMarkdown is forgiving once complete and awkward half-written. Midway through a reply the text may contain an opening code fence with no closing one, so a parser treats the entire remainder of the page as code; a `**` that bolds everything after it; a link `[docs](https://exa` that renders as raw punctuation; or a table with a header row but no divider yet.\n\nThree strategies, usually combined:\n\n1. **Hold back the unsafe tail.** Render completed blocks as markdown and show the still-open last block as plain text until its construct closes.\n2. **Heal for display only.** Add temporary closers to a *copy* of the text before parsing. The stored raw text, which you will save, copy to the clipboard and send back to the model, is never altered.\n3. **Use a parser designed for incomplete input.** Some libraries do this; evaluate them against your own test transcripts and check their current documentation.\n\n```ts\nexport function healFences(md: string): string {\n  const fences = md.match(/^ {0,3}```/gm)?.length ?? 0;\n  return fences % 2 === 1 ? md + \"\\n```\" : md;\n}\n```\n\nThis is a first-order heuristic: it ignores tildes and fences inside quoted blocks, which is why you test it on real transcripts.\n\n### Partial JSON\n\nWhen a model streams a JSON object, `JSON.parse` on the accumulated text throws until the final brace arrives. Options: parse only at `done` (safe, but nothing appears until the end); use an incremental tolerant parser to display fields whose values have closed; or design the output as **separate events** per field or per list item so each piece arrives complete. Never act on a partial structure, for example by calling a tool with arguments that have not finished, and always validate the finished object against its schema.\n\n### Security: the output is untrusted input\n\nModel text can contain whatever a prompt-injected document told it to write. Rendering it with `dangerouslySetInnerHTML` or an unsanitised markdown-to-HTML step opens cross-site scripting. Parse to a safe tree, sanitise any HTML, allow only `http` and `https` link schemes (blocking `javascript:`), and set `rel=\"noopener noreferrer\"` on links. Remote images deserve special care: an image URL with data in its query string causes the browser to send that data to a third party the moment it renders, so allow-list image hosts or do not render remote images from model output at all.",
+          "example": {
+            "title": "Three snapshots of one streamed reply",
+            "body": "The raw accumulated text at three moments (synthetic):\n\nSnapshot A: \"Here is the fix:\\n\\n```ts\\nconst x = comput\"\nRendered raw, an unclosed fence turns everything after it into code and, in the same way, an unclosed ** in \"Use **the safe path\" would bold the rest of the page. The healed display copy appends the missing closing fence for snapshot A so the layout stays stable, and the open last block containing the stray ** is shown as plain text until its closing ** arrives.\n\nSnapshot B: \"...```ts\\nconst x = compute();\\n```\\n\\nSee [the docs](https://exam\"\nThe fence is closed so the code block is final and memoised. The link is incomplete: the open tail block is shown as plain text, with no clickable broken URL.\n\nSnapshot C: the full answer. Healing returns the text unchanged, the whole message becomes markdown, and the stored raw string equals what the model produced.\n\nPartial JSON, by contrast: {\"title\":\"Q3 plan\",\"items\":[\"a\",\"b — JSON.parse throws until the final brace, so the page shows a skeleton and fills in only the fields that arrived complete."
+          },
+          "workedExample": {
+            "title": "Render a streamed reply safely",
+            "steps": [
+              "Accumulate raw text exactly as received and keep it as the single source of truth for storage, copying and later model calls.",
+              "Create the display copy: split into blocks at blank lines and decide which blocks are complete; apply healFences to the last block only.",
+              "Parse markdown to a node tree (not an HTML string) and sanitise: strip raw HTML or pass it through a sanitiser, and restrict link schemes to http and https.",
+              "Replace remote images with their alt text or a placeholder unless the host is on an allow-list; add rel noopener noreferrer to links.",
+              "On the done event, re-render once from the raw text without healing and validate any embedded JSON or structured data against its schema."
+            ]
+          },
+          "misconception": {
+            "belief": "Because the text comes from my own model, it is trustworthy and safe to render as HTML.",
+            "correction": "Model output can contain text steered by untrusted content such as user messages or retrieved documents. Treat it like any user-supplied input: sanitise markup, restrict link schemes and control remote images, which can leak data through their URLs."
+          },
+          "exercise": {
+            "prompt": "Create a test file of five synthetic transcripts that are each cut at 20 different points: one with a code fence, one with bold text, one with a link, one with a table, one with a JSON object. For each cut, run your renderer and assert (1) it never throws, (2) the page structure outside the last block is stable, and (3) no raw HTML such as a script tag or javascript: link reaches the DOM. Add one transcript containing an image whose URL has a query string and confirm your policy handles it.",
+            "guidance": "Generate cut points programmatically with a loop over string prefixes. Healing applies to a copy only, so also assert that the stored raw string equals the original prefix. For JSON, assert that your UI shows only completed fields.",
+            "selfCheck": "All 100 cut cases pass without exceptions; raw text is never modified by healing; a script tag and a javascript: link are neutralised; the remote image is not fetched; the JSON view never shows a half-parsed value."
+          },
+          "checkpoint": [
+            {
+              "question": "A streamed message has an opening code fence with no closing fence yet. What is the safest handling?",
+              "choices": [
+                "Delete the fence from the stored text",
+                "Heal a display copy or hold back the open block and keep the raw text unchanged",
+                "Wait until the stream ends before showing anything",
+                "Switch the page to HTML"
+              ],
+              "answer": 1,
+              "explanation": "Healing or holding back affects only what is displayed. Changing the stored text would corrupt what you save, copy or send back to the model."
+            },
+            {
+              "question": "Why does JSON.parse on accumulated partial JSON not work?",
+              "choices": [
+                "JSON is not supported in browsers",
+                "It converts numbers incorrectly",
+                "It only works with arrays",
+                "Incomplete JSON is syntactically invalid, so parsing throws until the closing brace arrives"
+              ],
+              "answer": 3,
+              "explanation": "A prefix of a JSON document is generally not valid JSON. Either parse at the end, use a tolerant incremental parser, or stream complete pieces as separate events."
+            },
+            {
+              "question": "Why are remote images in model output risky?",
+              "choices": [
+                "They load slowly",
+                "Rendering one sends its URL, possibly containing private data, to a third-party server",
+                "They cannot be sanitised",
+                "They break markdown tables"
+              ],
+              "answer": 1,
+              "explanation": "A model steered by injected content can place data in an image URL's query string, and the browser transmits it simply by fetching the image."
+            }
+          ],
+          "recap": "Partial markdown needs hold-back or display-only healing while raw text stays untouched. Partial JSON cannot be parsed until complete, so parse at the end or stream complete pieces. Treat model output as untrusted: sanitise, restrict link schemes and control remote images."
+        },
+        {
+          "id": "streaming-for-assistive-technology",
+          "title": "Streaming for screen readers, keyboards and reduced motion",
+          "minutes": 35,
+          "objectives": [
+            "Explain why putting aria-live on a token-by-token message produces an unusable screen reader experience",
+            "Implement a status-region pattern that announces the start and completion of a response",
+            "Make the stop control keyboard operable with a text label and honour the reduced-motion preference"
+          ],
+          "explanation": "## When every token is an announcement\n\nScreen readers speak changes inside **live regions**. If you mark a message element `aria-live=\"polite\"` and then append a word forty times a second, the reader either speaks a confusing stutter of fragments or queues so much speech that it falls minutes behind the screen. `aria-live=\"assertive\"` is worse: it interrupts whatever the user was doing. Streaming text is exactly the content live regions handle badly.\n\n### A pattern that works\n\nSeparate *the content* from *the announcement*:\n\n- The message container is **not** live. While streaming, set `aria-busy=\"true\"` on it, which tells assistive technology the region is changing and should be read when finished, then remove it on completion.\n- A small, visually hidden element with `role=\"status\"` (an implicit polite live region) carries short messages: \"Assistant is responding\" at the start and \"Response complete\" at the end. Update its text only at those moments.\n- The overall conversation can be a `role=\"log\"` region so new messages are appended in reading order.\n\n```html\n<div role=\"log\" aria-label=\"Conversation\">\n  <article aria-busy=\"true\" id=\"msg-12\" tabindex=\"-1\">\n    <p>Partial answer text...</p>\n  </article>\n</div>\n<p role=\"status\" class=\"visually-hidden\" id=\"stream-status\"></p>\n<button type=\"button\" id=\"stop\">Stop generating</button>\n```\n\nWhether to also read the finished text aloud is a design choice: reading a long answer unprompted can be intrusive, so many designs announce completion and let the user navigate to the message. Behaviour differs between screen readers and browsers, so test with at least one of NVDA, JAWS or VoiceOver rather than assuming.\n\n### Keyboard and focus\n\nThe stop control must be a real `<button>` with a text label, reachable by Tab, so a keyboard-only user can interrupt. Do not steal focus into the message when it starts; leave focus where it is and let the user move on their own. Keep the send box usable during streaming, or say clearly if it is disabled.\n\n### Motion and state without colour\n\nA blinking caret, typewriter animation and bouncing dots can be distracting or harmful for some people. Honour `prefers-reduced-motion` by removing animation and showing text as it arrives. Do not signal the streaming state by a colour or spinner alone; include the word \"Generating\" in text.",
+          "example": {
+            "title": "Status updates around one response",
+            "body": "const status = document.getElementById(\"stream-status\")!;\nconst msg = document.getElementById(\"msg-12\")!;\n\nfunction onStart() {\n  msg.setAttribute(\"aria-busy\", \"true\");\n  status.textContent = \"Assistant is responding\";\n}\n\nfunction onFinish(state: \"done\" | \"stopped\" | \"failed\") {\n  msg.removeAttribute(\"aria-busy\");\n  status.textContent =\n    state === \"done\" ? \"Response complete\" :\n    state === \"stopped\" ? \"Response stopped\" :\n    \"Response failed. A retry button is available.\";\n}\n\nCSS for the reduced-motion preference:\n\n@media (prefers-reduced-motion: reduce) {\n  .caret { animation: none; }\n  .dots span { animation: none; }\n}\n\nObserved with a screen reader (synthetic walkthrough): the user presses Enter, hears 'Assistant is responding', continues browsing the page, and after the answer ends hears 'Response complete' and can press the shortcut for the next message to read it from the start, without a stream of fragments."
+          },
+          "workedExample": {
+            "title": "Retrofit an existing chat message for accessibility",
+            "steps": [
+              "Remove aria-live from the element receiving tokens, and add aria-busy equal to true while the message state is streaming or pending.",
+              "Add a visually hidden role=status element outside the message, and write 'Assistant is responding' into it when the request starts.",
+              "On done, stopped or failed, remove aria-busy and write the matching short sentence into the status element.",
+              "Replace any icon-only stop control with a button element whose visible text reads 'Stop generating', and confirm that Tab reaches it and Enter or Space activates it.",
+              "Wrap the animation rules in a prefers-reduced-motion media query, add the word 'Generating' as text next to any spinner, and test the whole flow using only a keyboard and one screen reader."
+            ]
+          },
+          "misconception": {
+            "belief": "Adding aria-live to the streaming message is what makes it accessible.",
+            "correction": "A live region on text that changes dozens of times per second creates fragmented, delayed or interrupting speech. Accessibility here means announcing meaningful state changes (started, finished, failed) through a separate status region while the message itself is marked busy and read when complete."
+          },
+          "exercise": {
+            "prompt": "Take your chat page and audit it against this list using only the keyboard: reach Send and Stop with Tab; start a response; stop it with Space; read the status messages in the DOM; enable reduced motion in your operating system or browser developer tools. Fix every failure. Then write a short test plan of five steps that someone with a screen reader could follow to verify the experience.",
+            "guidance": "Check that no element receiving tokens has aria-live, that status text changes only at start and end, that the stop button has a text label, and that colour or animation is never the only indicator. Name which screen reader and browser pair you tested, or say clearly that you could not.",
+            "selfCheck": "Every function works with keyboard alone; status text changes exactly twice per response; no token-level live region exists; reduced motion removes the caret animation; your test plan names concrete steps and expected announcements, and you did not claim testing you did not do."
+          },
+          "checkpoint": [
+            {
+              "question": "Why is aria-live on the token-appending element a poor choice?",
+              "choices": [
+                "Live regions cannot contain text",
+                "Screen readers ignore live regions",
+                "It is only valid on buttons",
+                "Each tiny update is announced or queued, creating fragmented speech and delay"
+              ],
+              "answer": 3,
+              "explanation": "Live regions are designed for occasional, meaningful changes. Dozens of updates per second overwhelm them. Announce the start and end of a response instead."
+            },
+            {
+              "question": "Which control satisfies keyboard access for stopping a response?",
+              "choices": [
+                "A div with a click handler and an icon",
+                "A hover-only icon",
+                "A real button element with a visible text label",
+                "A swipe gesture"
+              ],
+              "answer": 2,
+              "explanation": "A native button is focusable and activated by Enter and Space by default, and a text label tells assistive technology what it does."
+            },
+            {
+              "question": "What does prefers-reduced-motion let you do?",
+              "choices": [
+                "Reduce model latency",
+                "Remove or simplify animations such as blinking carets for users who ask for less motion",
+                "Hide the stop button",
+                "Disable streaming for everyone"
+              ],
+              "answer": 1,
+              "explanation": "The media query reports a user setting. Respecting it by disabling decorative animation avoids discomfort without removing the streamed text."
+            }
+          ],
+          "recap": "Keep token text out of live regions: mark the message aria-busy, announce start and completion through a separate status element, keep Stop a labelled native button, do not steal focus, honour reduced motion, and verify with a keyboard and a real screen reader."
+        }
+      ]
+    },
+    {
+      "id": "measure-test-operate",
+      "title": "Measuring, testing and operating streams",
+      "summary": "Instrument the clocks that matter, test against scripted streams with hostile chunk boundaries, and size the server for long-lived connections.",
+      "lessons": [
+        {
+          "id": "streaming-metrics-and-percentiles",
+          "title": "Metrics for streams: TTFT, gaps, outcomes and percentiles",
+          "minutes": 35,
+          "objectives": [
+            "Instrument request start, first byte, first token and last token on both server and client",
+            "Compute median and 95th percentile from raw samples and explain why means mislead for latency",
+            "Define outcome and stall metrics, including how to account for usage on aborted streams"
+          ],
+          "explanation": "## Measure the clocks the user feels\n\nEarlier lessons separated waiting for the first token from waiting for the end. Instrumentation should do the same. Record four timestamps per request:\n\n- `t0`: the user's action (client) or request received (server)\n- `t_first_byte`: the first byte of the response body\n- `t_first_token`: the first token event\n- `t_last_token`: the last token event, or the moment of abort or failure\n\nFrom these: **TTFT** = `t_first_token - t0`; **generation time** = `t_last_token - t_first_token`; **inter-token gaps** as the differences between successive token timestamps; **throughput** as output tokens divided by generation time. Measure on the server *and* the client; when client TTFT is much larger than server TTFT, the difference is network, proxy buffering or client rendering, which is how you find the lump from the buffering lesson.\n\n### Percentiles, not averages\n\nLatency distributions have long tails: most requests are quick and a few are very slow, and those few are what users remember. The mean hides them. Report the **median (p50)** and a high percentile such as **p95**. To compute a percentile from n samples, sort them and take the value at rank ceil(p x n) counting from 1. Never average percentiles across servers; aggregate the raw samples or histograms.\n\n```ts\nexport function percentile(samples: number[], p: number): number {\n  if (samples.length === 0) return NaN;\n  const sorted = [...samples].sort((a, b) => a - b);\n  const rank = Math.ceil(p * sorted.length); // 1-based\n  return sorted[Math.max(0, rank - 1)];\n}\n```\n\n### Outcomes and stalls\n\nCount every stream by outcome: done, truncated, stopped, interrupted, failed. A rising interrupted share points at proxies or timeouts; a rising truncated share at a too-small output limit. Record **stalls**, a gap longer than a threshold such as five seconds, since a stream can have a fine TTFT and still freeze.\n\n### Usage on aborted streams\n\nThe `done` event carries token usage, but aborted and interrupted streams never send it. Log the number of characters or token events actually delivered as an estimate, flag it as an estimate, and reconcile against the provider's usage reporting when you can.",
+          "example": {
+            "title": "Why the mean of 1.1 s was hiding a problem",
+            "body": "Ten synthetic TTFT samples in seconds: 0.7, 0.8, 0.8, 0.9, 0.9, 1.0, 1.0, 1.1, 1.2, 2.6.\n\nMean: (0.7 + 0.8 + 0.8 + 0.9 + 0.9 + 1.0 + 1.0 + 1.1 + 1.2 + 2.6) / 10 = 11.0 / 10 = 1.1 s. The dashboard looks healthy.\n\nMedian (p50): the sorted middle pair is 0.9 and 1.0, so p50 = 0.95 s.\np95: rank = ceil(0.95 x 10) = 10, so p95 = the tenth value = 2.6 s.\n\nOne request in ten waited 2.6 s, more than two and a half times the median. With ten samples p95 is just the maximum, so a real dashboard uses hundreds of samples per window before trusting a tail number. The team alerts on p95 TTFT over a rolling window and on the share of streams ending interrupted, and the single slow requests are traced to cold starts in one region."
+          },
+          "workedExample": {
+            "title": "Instrument a stream on the server",
+            "steps": [
+              "Capture t0 with performance.now() (or a monotonic clock) at the top of the handler, before authentication, and store the request id.",
+              "When the first token event is written, record t_first_token and compute TTFT = t_first_token - t0; on every token compute the gap since the previous token and track the maximum gap.",
+              "Count delivered token events and bytes so an estimate exists even if the stream is aborted before the done event.",
+              "In the finally block, log one structured line per request with request id, outcome, TTFT, generation time, max gap, delivered counts and provider usage when present.",
+              "Aggregate on the log pipeline using histograms or raw samples, chart p50 and p95 TTFT separately from totals, and alert on p95 TTFT, interrupted share and stalls."
+            ]
+          },
+          "misconception": {
+            "belief": "If average latency looks good, users are having a good experience.",
+            "correction": "Averages are dominated by the typical case and hide the slow tail that users notice and complain about. Track the median and a high percentile such as p95, and compute them from raw samples or histograms, never by averaging percentiles."
+          },
+          "exercise": {
+            "prompt": "Instrument your relay to emit one JSON log line per request with outcome, TTFT, generation time, maximum inter-token gap and delivered token count. Run it 50 times against the fake gateway with randomised delays (including some stalls of 6 seconds), then write a short script that reads the logs and prints p50 and p95 TTFT, the share of each outcome, and the number of stalls over 5 seconds.",
+            "guidance": "Use a monotonic clock. Log in the finally block so aborted requests are included. Implement percentile with the rank rule from the lesson and test it on the ten-sample example, expecting p50 = 0.95 and p95 = 2.6.",
+            "selfCheck": "Your percentile function reproduces the lesson's numbers; every request produces exactly one log line including aborted ones; the report distinguishes outcomes; stalls are counted from the maximum gap, and you state that delivered counts are estimates where no usage event arrived."
+          },
+          "checkpoint": [
+            {
+              "question": "Which pair of metrics best captures what a user feels for a streamed answer?",
+              "choices": [
+                "CPU time and memory",
+                "TTFT and the inter-token gap or throughput",
+                "Number of tokens in the prompt only",
+                "HTTP status code only"
+              ],
+              "answer": 1,
+              "explanation": "TTFT is how long until anything appears, and the gap or throughput describes how smoothly the rest arrives. Together they describe the stream as a person experiences it."
+            },
+            {
+              "question": "Ten samples are 1, 1, 1, 1, 1, 1, 1, 1, 1 and 11 seconds. What does the mean (2 s) hide?",
+              "choices": [
+                "That every request was slow",
+                "That the model failed",
+                "That one in ten requests took eleven times longer than the typical request",
+                "That the data is invalid"
+              ],
+              "answer": 2,
+              "explanation": "The mean drifts only slightly because of one extreme sample, while the median stays at 1 s and the tail shows the real worst case. Tail percentiles reveal what the average hides."
+            },
+            {
+              "question": "Why is a delivered-token count logged on an aborted stream flagged as an estimate?",
+              "choices": [
+                "Aborted streams never send the done event that carries authoritative usage",
+                "Token counts are random",
+                "The browser forbids logging",
+                "Aborted streams are free"
+              ],
+              "answer": 0,
+              "explanation": "Usage numbers arrive with the final event, which an aborted stream never reaches. Counting delivered chunks gives an approximation to reconcile later with provider reporting."
+            }
+          ],
+          "recap": "Record t0, first byte, first token and last token on server and client; derive TTFT, gaps and throughput; report p50 and p95 from raw samples rather than means; count outcomes and stalls; and label usage numbers as estimates when a stream ended before its done event."
+        },
+        {
+          "id": "testing-and-capacity-for-streams",
+          "title": "Testing with scripted streams and sizing for open connections",
+          "minutes": 40,
+          "objectives": [
+            "Test a stream parser by splitting the same byte sequence at every offset",
+            "Build a scripted fake gateway that reproduces completion, truncation, mid-stream failure and stalls deterministically",
+            "Estimate concurrent open connections from arrival rate and stream duration"
+          ],
+          "explanation": "## You cannot test streaming against a real model\n\nA real provider is slow, costly and non-deterministic, and it will not fail on demand at token 137. Streaming code has bugs that only appear at awkward boundaries, so you need streams you control completely.\n\n### Scripted gateways\n\nWrite a fake gateway that takes a script: a list of steps such as emit this text, wait this long, fail with this error, or end without a terminal event. With one fake you can reproduce every outcome from the earlier lessons: complete, truncated, filtered, interrupted, a stall of ten seconds, a mid-stream error. Combine it with fake timers so tests that involve 45-second watchdogs finish in milliseconds.\n\n### Boundary tests\n\nParser bugs live where a chunk ends. The strongest test is exhaustive: encode a sample stream to bytes, split it at **every** offset into two chunks, and assert that the parsed result is identical each time.\n\n```ts\nfunction responseFrom(parts: Uint8Array[]): Response {\n  return new Response(new ReadableStream({\n    start(c) { for (const p of parts) c.enqueue(p); c.close(); },\n  }));\n}\n\ntest(\"parser output does not depend on chunk boundaries\", async () => {\n  const wire = 'event: token\\ndata: {\"text\":\"é😀\"}\\n\\nevent: done\\ndata: {}\\n\\n';\n  const bytes = new TextEncoder().encode(wire);\n  const expected = [\n    { event: \"token\", data: '{\"text\":\"é😀\"}' },\n    { event: \"done\", data: \"{}\" },\n  ];\n  for (let cut = 1; cut < bytes.length; cut++) {\n    const frames = [];\n    for await (const f of readSSE(responseFrom([bytes.slice(0, cut), bytes.slice(cut)]))) frames.push(f);\n    expect(frames).toEqual(expected);\n  }\n});\n```\n\nAdd three-way splits for extra confidence, and tests for the state machine: abort after two tokens ends in `stopped` with text preserved; a body ending without `done` ends in `interrupted`.\n\n### Capacity: connections are the resource\n\nA stream occupies a connection, and often a file descriptor, memory for buffers and a slot in your proxy, for its **whole duration**. By Little's law, in steady state the average number of open streams equals the arrival rate multiplied by the average time each stays open. If 20 new chats start every second and each streams for 15 seconds, expect about 20 x 15 = 300 concurrent streams on average, and more at peaks. Check the limits of every layer (process, proxy, load balancer, platform), run a load test with the scripted gateway rather than a paid model, and confirm that memory per connection stays flat.",
+          "example": {
+            "title": "A scripted gateway and a stall test",
+            "body": "type Step =\n  | { kind: \"text\"; text: string; delayMs?: number }\n  | { kind: \"fail\"; code: string }\n  | { kind: \"stall\"; ms: number }\n  | { kind: \"end\" };           // close without a terminal event\n\nasync function* scripted(steps: Step[], sleep: (ms: number) => Promise<void>) {\n  for (const s of steps) {\n    if (s.kind === \"text\") { if (s.delayMs) await sleep(s.delayMs); yield s.text; }\n    else if (s.kind === \"stall\") await sleep(s.ms);\n    else if (s.kind === \"fail\") throw new Error(s.code);\n    else if (s.kind === \"end\") return;\n  }\n}\n\nStall test, using fake timers: the script is [text \"Hello\", stall 60000, text \"world\"]. The test advances the fake clock by 45 seconds and asserts that the client watchdog aborted the request, set the message to interrupted, kept the text \"Hello\" and stopped the heartbeat timer. The test runs in a few milliseconds because the sleep function is injected and controlled by the test, not the real clock."
+          },
+          "workedExample": {
+            "title": "Plan capacity for a launch",
+            "steps": [
+              "Collect the inputs from the product plan and past logs: expected peak new chats per second (say 40) and the 95th percentile stream duration (say 25 seconds); label both as assumptions.",
+              "Apply Little's law for the peak: 40 x 25 = 1,000 concurrent streams, and for the average case use the mean duration instead of p95.",
+              "List the limits per layer: processes or threads, file descriptors, proxy worker connections, load balancer limits and platform concurrency caps, and compare each with 1,000 plus headroom.",
+              "Run a load test using the scripted gateway at 40 new streams per second with durations drawn from your logged distribution, watching memory per connection and error rate.",
+              "Set alerts on concurrent open streams approaching the lowest limit found, and decide in advance what to shed, such as new requests with a friendly message, if the limit is reached."
+            ]
+          },
+          "misconception": {
+            "belief": "Streaming endpoints are lightweight because each write is tiny, so capacity planning is the same as for ordinary requests.",
+            "correction": "A stream holds its connection and associated memory for its entire duration, which can be tens of seconds. Concurrency equals arrival rate times duration, so a modest request rate can mean hundreds or thousands of simultaneous open connections, which is what the infrastructure limits must accommodate."
+          },
+          "exercise": {
+            "prompt": "Write three tests for your client. (1) The exhaustive two-chunk split test for readSSE using a sample containing a two-byte and a four-byte character. (2) A scripted-gateway test where the script ends without a terminal event and the message must end interrupted with the partial text kept. (3) A fake-timer test where a 60-second stall triggers your idle watchdog at 45 seconds. Then calculate the expected concurrent streams for 12 new chats per second with 20-second streams, stating it as a synthetic assumption.",
+            "guidance": "Inject the sleep or timer function so tests control time. Build Responses from ReadableStreams with enqueue and close. For the capacity figure use arrival rate times duration and show the arithmetic and units.",
+            "selfCheck": "Test 1 loops over every cut offset and fails if you remove stream: true from the decoder; test 2 asserts both state and preserved text; test 3 completes instantly and proves the heartbeat timer is cleaned up; your capacity answer is 12 x 20 = 240 with the assumption stated."
+          },
+          "checkpoint": [
+            {
+              "question": "Why split the sample byte stream at every possible offset?",
+              "choices": [
+                "It exhaustively checks that parsing does not depend on where chunk boundaries fall",
+                "It measures throughput",
+                "It reduces the file size",
+                "It tests the model's quality"
+              ],
+              "answer": 0,
+              "explanation": "Streaming bugs hide at chunk boundaries, such as inside a character or a line. Trying every cut position proves the parser result is the same regardless of the network's splitting."
+            },
+            {
+              "question": "Why use a scripted fake gateway instead of a real provider in tests?",
+              "choices": [
+                "Fake gateways are faster only",
+                "Providers refuse test traffic",
+                "It lets you reproduce completion, truncation, failure and stalls deterministically and cheaply",
+                "Real gateways cannot stream"
+              ],
+              "answer": 2,
+              "explanation": "Failures such as an error at a specific token or a ten-second stall cannot be triggered on demand with a real model, and real calls are slow and cost money."
+            },
+            {
+              "question": "Chats start at 30 per second and each stream lasts 10 seconds on average. How many streams are open on average?",
+              "choices": [
+                "About 3",
+                "About 40",
+                "About 300",
+                "About 30"
+              ],
+              "answer": 2,
+              "explanation": "By Little's law concurrency equals arrival rate times duration: 30 x 10 = 300 open streams on average, so connection limits must exceed that with headroom."
+            }
+          ],
+          "recap": "Test streaming code with scripted gateways, injected clocks and exhaustive chunk-split tests, and assert on states as well as text. Size infrastructure using concurrency equals arrival rate times duration, and load test with the fake gateway across every layer's connection limits."
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "latency-after-streaming",
+        "module": "streaming-fundamentals",
+        "skill": "ai.streaming-interfaces",
+        "prompt": "A reply of 700 tokens has a TTFT of 1.0 s and an average inter-token gap of 20 ms. You enable streaming and TTFT stays at 1.0 s. What changes for the user?",
+        "choices": [
+          "Total generation time falls to about 1.0 s",
+          "Text starts appearing at about 1.0 s instead of after about 15 s, but the last token still arrives at about 15 s",
+          "The model decodes faster because tokens are sent early",
+          "TTFT drops because chunks are smaller"
+        ],
+        "answer": 1,
+        "explanation": "Generation takes 700 x 0.020 = 14 s, so total latency is 15 s either way. Streaming moves the first visible text to the TTFT; it does not shorten the model's work."
+      },
+      {
+        "id": "when-not-to-stream",
+        "module": "streaming-fundamentals",
+        "skill": "ai.streaming-interfaces",
+        "prompt": "Which output is the weakest candidate for streaming directly to the screen?",
+        "choices": [
+          "A chat answer of several paragraphs",
+          "A draft email the user will edit",
+          "A long explanation of a concept",
+          "A JSON object that must pass schema validation before anything is shown or stored"
+        ],
+        "answer": 3,
+        "explanation": "Partial JSON cannot be validated, and acting on it early defeats the check. Human-read prose is where streaming pays off."
+      },
+      {
+        "id": "raw-token-in-data-field",
+        "module": "streaming-fundamentals",
+        "skill": "ai.streaming-interfaces",
+        "prompt": "A relay writes data: followed by the raw token text and a blank line. One token is 'one.\\n\\ntwo'. What does the client see?",
+        "choices": [
+          "The first event ends at 'one.' and the following line 'two' is parsed as an unknown field and dropped, so text is lost",
+          "The text arrives unchanged",
+          "EventSource escapes the newlines automatically",
+          "The server throws an exception"
+        ],
+        "answer": 0,
+        "explanation": "A blank line dispatches the event, and a line with no colon is treated as a field with an empty value that applications ignore. JSON-encoding the payload keeps newlines inside one data line."
+      },
+      {
+        "id": "replacement-characters",
+        "module": "streaming-fundamentals",
+        "skill": "ai.streaming-interfaces",
+        "prompt": "In production, a fetch-based reader occasionally shows replacement characters in non-English text. Locally it never does. What is the most likely cause?",
+        "choices": [
+          "The server sends the wrong Content-Type charset",
+          "The model produced invalid text",
+          "decoder.decode(chunk) is called without { stream: true }, so a multi-byte character split across two network chunks is decoded in halves",
+          "SSE supports only ASCII"
+        ],
+        "answer": 2,
+        "explanation": "Chunk boundaries vary with network conditions, so splits inside characters show up only in some environments. A streaming decoder holds incomplete bytes until the rest arrives."
+      },
+      {
+        "id": "buffered-in-production",
+        "module": "server-side-relay",
+        "skill": "ai.streaming-interfaces",
+        "prompt": "Streaming works locally. In production the whole answer appears at once after about 12 s. curl -N against the app container streams correctly. What is the best next step?",
+        "choices": [
+          "Increase max_tokens",
+          "Rewrite the feature using WebSocket",
+          "Inspect the layers between the app and the browser, disable response buffering for the route (for example the X-Accel-Buffering: no header), and check that compression is not holding chunks",
+          "Lower the temperature"
+        ],
+        "answer": 2,
+        "explanation": "The app emits chunks properly, so a downstream layer such as a proxy, compression or platform adapter is buffering. Bisect with curl -N and fix the first hop that makes the stream a lump."
+      },
+      {
+        "id": "validate-before-flush",
+        "module": "server-side-relay",
+        "skill": "ai.llm-api-integration",
+        "prompt": "Why should authentication and body validation finish before response headers are flushed?",
+        "choices": [
+          "After the 200 status and headers are sent they cannot be changed, so a later failure can only be signalled inside the stream",
+          "Flushing headers is slow",
+          "Browsers refuse event streams without validation",
+          "SSE requires an Authorization header"
+        ],
+        "answer": 0,
+        "explanation": "The status line is committed when headers are sent. To return a real 401 or 422 the checks must happen first."
+      },
+      {
+        "id": "idle-disconnect-long-prefill",
+        "module": "server-side-relay",
+        "skill": "ai.llm-api-integration",
+        "prompt": "Requests with very large contexts spend about 40 s before the first token. Users behind a corporate proxy lose the connection after roughly 30 s of silence. Which change is smallest and most effective?",
+        "choices": [
+          "Raise the model temperature",
+          "Turn off streaming for everyone",
+          "Retry the request three times on the client",
+          "Send a comment frame such as ': ping' about every 15 s while waiting, and let the client treat any received bytes as liveness"
+        ],
+        "answer": 3,
+        "explanation": "Comment frames are ignored by parsers but keep the connection from being idle. Retrying would restart the long prefill each time and not fix the cause."
+      },
+      {
+        "id": "stop-does-not-stop-provider",
+        "module": "cancellation-and-failure",
+        "skill": "ai.streaming-interfaces",
+        "prompt": "A user clicks Stop and the client aborts its fetch. Server logs show the provider request ran to completion. What is missing?",
+        "choices": [
+          "The client should call abort twice",
+          "The server must detect the closed response and abort its upstream provider request with its own AbortController",
+          "Providers cannot be cancelled by any means",
+          "A heartbeat comment"
+        ],
+        "answer": 1,
+        "explanation": "The client abort only closes the browser's connection to your server. Propagating cancellation upstream is the server's job, and it affects cost and capacity."
+      },
+      {
+        "id": "clean-close-no-done",
+        "module": "cancellation-and-failure",
+        "skill": "ai.llm-api-integration",
+        "prompt": "A stream closes cleanly, no done event arrived, and the text ends mid-sentence. What should the client do?",
+        "choices": [
+          "Display it as a finished answer",
+          "Hide the message",
+          "Silently resend the whole conversation and append the new answer",
+          "Mark it interrupted, keep the partial text and offer retry or continue, because completion is established only by an explicit terminal event"
+        ],
+        "answer": 3,
+        "explanation": "A clean close can come from timeouts or proxy restarts. Only an explicit done event proves the model finished."
+      },
+      {
+        "id": "finish-reason-length",
+        "module": "cancellation-and-failure",
+        "skill": "ai.llm-api-integration",
+        "prompt": "A done event reports that generation stopped because the output token limit was reached (providers name this differently). What does this mean for the interface?",
+        "choices": [
+          "The reply was too short",
+          "The model refused on safety grounds",
+          "The text may be cut off mid-thought, so label it and offer a Continue action",
+          "The prompt was rejected as too long"
+        ],
+        "answer": 2,
+        "explanation": "Hitting the output limit truncates the answer. The stream ended normally, but the content is incomplete, so the UI should say so and offer to continue."
+      },
+      {
+        "id": "safe-retry-policy",
+        "module": "cancellation-and-failure",
+        "skill": "ai.streaming-interfaces",
+        "prompt": "You add automatic retries for failed streams. Which policy is safest?",
+        "choices": [
+          "Retry automatically with capped exponential backoff and jitter only when no text has been shown and the error is retryable; otherwise offer a user-driven retry",
+          "Retry immediately in a loop until it works",
+          "Always retry from the beginning and append the new text after the old",
+          "Never retry anything"
+        ],
+        "answer": 0,
+        "explanation": "A retry is a fresh, differently worded generation. Silent retries are only invisible before any text is shown, and jitter with a cap prevents retry storms."
+      },
+      {
+        "id": "janky-long-answers",
+        "module": "rendering-partial-output",
+        "skill": "ai.streaming-interfaces",
+        "prompt": "A chat page stutters after about 1,500 tokens because every token triggers a state update and a full markdown re-parse. Which change helps most while keeping the stream visible?",
+        "choices": [
+          "Increase the font size",
+          "Coalesce chunks into one update per animation frame and memoise finished blocks so only the trailing block is re-rendered",
+          "Show nothing until the stream finishes",
+          "Use a larger model"
+        ],
+        "answer": 1,
+        "explanation": "Re-parsing everything per token is quadratic. Batching to frames and reusing finished blocks makes the work roughly linear."
+      },
+      {
+        "id": "unclosed-code-fence",
+        "module": "rendering-partial-output",
+        "skill": "ai.streaming-interfaces",
+        "prompt": "Mid-stream, the text contains an opening code fence and no closing one, so the layout of the rest of the page jumps. What is the safest fix?",
+        "choices": [
+          "Strip all backticks from the stored message",
+          "Save the healed text as the message",
+          "For display only, append a temporary closing fence or hold the open block as plain text, leaving the raw accumulated text unchanged",
+          "Wait until the stream ends before rendering anything"
+        ],
+        "answer": 2,
+        "explanation": "Healing belongs to the display copy. The raw text is what you store, copy and send back to the model, so it must stay exactly as produced."
+      },
+      {
+        "id": "announcing-stream-to-screen-readers",
+        "module": "rendering-partial-output",
+        "skill": "ai.streaming-interfaces",
+        "prompt": "Which approach best serves screen reader users when a response streams in?",
+        "choices": [
+          "Mark the message aria-busy while streaming and announce 'responding' and 'complete' through a separate polite status region",
+          "Put aria-live=\"assertive\" on the message element",
+          "Announce nothing at all",
+          "Announce every token as it arrives"
+        ],
+        "answer": 0,
+        "explanation": "Live regions handle occasional changes well and rapid token updates badly. A busy message plus start and completion announcements gives useful information without chatter."
+      },
+      {
+        "id": "mean-hides-the-tail",
+        "module": "measure-test-operate",
+        "skill": "ai.streaming-interfaces",
+        "prompt": "Ten TTFT samples in seconds are 0.7, 0.8, 0.8, 0.9, 0.9, 1.0, 1.0, 1.1, 1.2 and 2.6. The dashboard shows a mean of 1.1 s and users complain about slow starts. What is the better reporting approach?",
+        "choices": [
+          "The mean is the right summary because it uses all the data",
+          "Delete the 2.6 s sample as an outlier",
+          "Measure only on the server so network time is excluded",
+          "Report percentiles such as p50 (0.95 s here) and p95 (2.6 s here), from raw samples or histograms, and alert on the tail"
+        ],
+        "answer": 3,
+        "explanation": "The mean smooths over the slow request that users remember. The median and a high percentile show both typical and worst-case experience."
+      },
+      {
+        "id": "concurrent-streams-estimate",
+        "module": "measure-test-operate",
+        "skill": "ai.llm-api-integration",
+        "prompt": "In steady state 20 new chats start per second and the average stream stays open for 15 seconds. About how many streams are open at once?",
+        "choices": [
+          "20",
+          "300",
+          "35",
+          "3,000"
+        ],
+        "answer": 1,
+        "explanation": "Concurrency equals arrival rate times duration: 20 x 15 = 300 on average, with peaks higher. Each open stream holds a connection and memory for its whole duration."
+      }
+    ]
+  },
+  "project": {
+    "title": "Build a resilient streaming chat feature with measurements",
+    "brief": "Build a small but complete streaming chat feature: a server relay endpoint, a browser client that reads the stream with fetch, and a measurement report. The server must expose POST /api/chat that validates input before flushing headers, uses a gateway interface with a scripted fake implementation (and optionally a real provider adapter whose current API details you confirm in the official documentation), emits token, done and error events as JSON-encoded SSE frames, sends a comment heartbeat, and aborts the upstream call when the client disconnects. The client must parse the stream independently of chunk boundaries, show text with batched rendering, provide a keyboard-operable Stop button, represent each message as done, truncated, stopped, interrupted or failed, and follow the accessibility pattern from the course. Use only synthetic prompts and data. Finish with a short measurement report of p50 and p95 TTFT, outcome shares and a concurrency estimate from at least 50 scripted runs, and state every assumption.",
+    "deliverables": [
+      "Source code for the relay endpoint, the gateway interface with a scripted fake, and the browser client, runnable with a documented command",
+      "A test suite including an exhaustive chunk-split parser test, a mid-stream abort test that proves upstream cancellation, and tests for the interrupted and truncated outcomes",
+      "A measurement report (one page) with p50 and p95 TTFT, outcome shares, stall count and a concurrent-streams estimate with its assumptions stated",
+      "An operations note listing buffering layers you checked, the heartbeat and idle-watchdog settings, and the retry policy with reasons"
+    ],
+    "rubric": [
+      {
+        "criterion": "Stream transport and parsing correctness",
+        "weight": 0.3,
+        "excellent": "Frames are JSON-encoded and well formed; validation happens before flush; the client parser is proven independent of chunk boundaries by an exhaustive test including multi-byte characters; heartbeat and idle watchdog both work.",
+        "adequate": "Streaming works end to end and the parser handles normal cases, but boundary tests are partial or multi-byte text is untested, or the heartbeat is missing.",
+        "insufficient": "Frames can break on newlines or split characters, validation happens after headers are sent, or the client parses each read as a complete event."
+      },
+      {
+        "criterion": "Cancellation and failure handling",
+        "weight": 0.3,
+        "excellent": "Stop keeps partial text and marks the message stopped; a test proves the upstream call is aborted; stale chunks are dropped; every outcome (done, truncated, stopped, interrupted, failed) is distinct; retries are automatic only before visible text, with capped backoff and jitter.",
+        "adequate": "Stop and error handling exist but upstream cancellation is untested, outcomes overlap, or retry rules are applied without regard to visible text.",
+        "insufficient": "Abort leaves the provider call running, a clean close without done is shown as complete, or errors lose the partial text or trigger unlimited retries."
+      },
+      {
+        "criterion": "Rendering quality and accessibility",
+        "weight": 0.2,
+        "excellent": "Updates are batched per frame with flush on end; finished blocks are memoised; partial markdown is healed for display only; output is sanitised; status announcements, aria-busy, labelled Stop button, keyboard operation and reduced-motion handling are all present and checked.",
+        "adequate": "Rendering is smooth enough and mostly safe, and some accessibility measures exist, but a gap remains such as live-region misuse, missing flush, or unsanitised links.",
+        "insufficient": "Every token triggers a full re-render, raw model HTML is injected, or the stream is exposed through aria-live with no keyboard-operable Stop."
+      },
+      {
+        "criterion": "Measurement and operations reasoning",
+        "weight": 0.2,
+        "excellent": "Percentiles are computed correctly from raw samples, outcomes and stalls are reported, usage on aborted streams is flagged as an estimate, concurrency is derived with stated assumptions, and the operations note identifies buffering layers and timeouts.",
+        "adequate": "Metrics are collected and mostly correct but rely on means in places, omit stalls, or give a capacity figure without stated assumptions.",
+        "insufficient": "Only averages are reported, numbers are presented as facts without data, or no operational considerations are documented."
+      }
+    ],
+    "skills": [
+      "ai.streaming-interfaces",
+      "ai.llm-api-integration"
+    ],
+    "estimatedHours": 5
+  },
+  "simulation": {
+    "title": "Incident: answers appear all at once in production",
+    "scenario": "You are the on-call engineer for a company's customer-facing assistant. Since yesterday's deployment, support reports that the answer panel shows a spinner for 10 to 20 seconds and then the whole reply appears at once, although the feature streamed smoothly in staging. Separately, a few users on mobile networks report answers that stop mid-sentence with no message, and finance notes that provider usage is higher than the number of completed chats suggests. You have access to the application code, the proxy configuration, request logs with timestamps and the dashboard. All data in this exercise is synthetic; invent no real vendor behaviour and confirm provider specifics in current official documentation.",
+    "tasks": [
+      "Write a diagnosis plan for the buffered-stream symptom: the three curl commands you would run, what each outcome would mean, and the configuration changes you would make for the layer you find, including how you would verify the fix.",
+      "Explain the mid-sentence stops in terms of terminal events and finish reasons, then specify the exact client behaviour (states, messages, retry or continue actions) that would make these cases visible and recoverable.",
+      "Investigate the cost discrepancy: describe how disconnects and the Stop button may leave upstream generation running, what code and test would prove or disprove it, and what metric you would add to track cancelled and interrupted streams.",
+      "Write a short incident summary for stakeholders with the likely causes, the fixes in order of priority, the metrics you will watch (p50 and p95 TTFT, interrupted share, stalls), and what you are still uncertain about."
+    ],
+    "rubric": [
+      {
+        "criterion": "Diagnosis method",
+        "weight": 0.35,
+        "excellent": "Bisects layer by layer with curl -N, names proxy, compression and platform buffering as candidates, proposes specific no-buffering and heartbeat changes, and defines a verification step with expected observations.",
+        "adequate": "Identifies buffering as the cause and suggests a plausible fix, but skips systematic bisection or verification.",
+        "insufficient": "Blames the model or increases limits without evidence, or proposes rewriting the transport without diagnosing."
+      },
+      {
+        "criterion": "Failure and cancellation reasoning",
+        "weight": 0.35,
+        "excellent": "Distinguishes complete, truncated and interrupted outcomes by explicit terminal events, specifies user-visible states and actions, and connects client aborts to server and upstream cancellation with a test and metric.",
+        "adequate": "Recognises missing terminal events or leaked upstream calls but leaves user behaviour or the proving test vague.",
+        "insufficient": "Treats clean connection close as success, ignores cancellation propagation, or proposes silent automatic resends of visible answers."
+      },
+      {
+        "criterion": "Communication and honesty about uncertainty",
+        "weight": 0.3,
+        "excellent": "Summary is clear and prioritised, uses percentiles and rates rather than anecdotes, states assumptions and unknowns, and avoids unverified claims about providers.",
+        "adequate": "Summary is clear but light on metrics or mixes assumptions with facts.",
+        "insufficient": "Summary is vague or overconfident, or asserts provider billing or behaviour as fact without a source."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "HTML Living Standard: Server-sent events",
+      "url": "https://html.spec.whatwg.org/multipage/server-sent-events.html",
+      "note": "The normative definition of the event-stream format, EventSource, reconnection and Last-Event-ID. Use it to settle exact parsing rules such as line endings and field handling."
+    },
+    {
+      "title": "MDN: Using server-sent events",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events",
+      "note": "A practical guide to EventSource and the event-stream format with browser notes. Good for comparing EventSource with fetch-based reading."
+    },
+    {
+      "title": "MDN: Streams API",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Streams_API",
+      "note": "Reference for ReadableStream, readers and related interfaces used to consume fetch response bodies incrementally. Use it alongside the TextDecoder documentation."
+    },
+    {
+      "title": "MDN: AbortController",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/AbortController",
+      "note": "Explains abort signals and how fetch rejects with an AbortError. Use it to implement and test stop buttons and timeouts."
+    },
+    {
+      "title": "MDN: ARIA live regions",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/ARIA_Live_Regions",
+      "note": "Describes aria-live, role=status, role=log and aria-busy and how assistive technology treats them. Use it to design announcements for streamed content, then test with real screen readers."
+    },
+    {
+      "title": "Anthropic API documentation",
+      "url": "https://docs.anthropic.com/",
+      "note": "Official documentation for one model provider, including its streaming interface, event types and stop reasons. Confirm current parameters and event names here, since they change; compare with another provider's documentation to see the shared concepts."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "ai-chat-applications"
+  ],
+  "accessibilityNotes": "All content is text first: code, wire formats and commands sit in plain text blocks that screen readers can read, and diagrams are described in prose. No information is carried by colour alone. Every exercise can be completed with a keyboard and a terminal, with no mouse-only steps, and the course itself teaches keyboard operation, reduced motion and screen reader testing of streaming interfaces. Numbers are always shown with their arithmetic and units.",
+  "reviewVolatility": "high",
+  "lastReviewed": "2026-10-25"
+}

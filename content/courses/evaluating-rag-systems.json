@@ -1,0 +1,1290 @@
+{
+  "slug": "evaluating-rag-systems",
+  "version": "1.0.0",
+  "title": "Evaluating RAG Systems",
+  "summary": "Learn to measure a retrieval-augmented generation system the way an evaluation engineer does: build a stratified, versioned golden set with quoted gold evidence; score retrieval, faithfulness, correctness, abstention and citations separately; calibrate model judges against human labels; compare variants with paired statistics instead of hunches; and run all of it in CI and production sampling. You finish with a working evaluation harness and a release recommendation you can defend.",
+  "school": "ai",
+  "cluster": "RAG and Knowledge Systems",
+  "level": "advanced",
+  "estimatedHours": 14,
+  "audience": "Engineers and analysts who have built or maintained a RAG application and now need to prove whether changes to chunking, retrieval, prompts or models make it better or worse.",
+  "learnerOutcome": "Design and run a defensible evaluation of a RAG system: produce a golden set, a per-stage metric suite, a calibrated judge, a statistical comparison of two variants and a release gate with a written recommendation.",
+  "prerequisites": [
+    "build-a-rag-application",
+    "llm-evaluation-fundamentals"
+  ],
+  "prerequisiteKnowledge": "You can build a basic RAG pipeline (chunking, embeddings, retrieval, prompting), read and write Python, and know the basic ideas of evaluation sets, metrics and model-graded evaluation.",
+  "objectives": [
+    "Trace a failing RAG answer through ingestion, retrieval, context assembly, generation and abstention and name the first broken stage",
+    "Write a tiered quality specification with observable criteria, named instruments and justified gates",
+    "Build a stratified, versioned golden set with quoted gold evidence, unanswerable cases and a development and held-out split",
+    "Measure label agreement with Cohen's kappa and prevent prompt, index and selection leakage",
+    "Compute retrieval metrics against span-level gold evidence and bucket retrieval misses by cause",
+    "Score faithfulness at claim level and compute correctness, abstention and citation checks",
+    "Calibrate an LLM judge against human labels and report its error direction",
+    "Compare two RAG variants with paired analysis and bootstrap intervals, and write a noise-aware release rule",
+    "Operate evaluation in CI and production with staged harnesses, gates and sampling-based feedback loops"
+  ],
+  "skills": [
+    {
+      "skill": "ai.rag-evaluation",
+      "upTo": "assessed"
+    },
+    {
+      "skill": "ai.evaluation-suites-and-datasets",
+      "upTo": "practised"
+    }
+  ],
+  "roles": [
+    "rag-engineer",
+    "ai-evaluation-analyst"
+  ],
+  "modules": [
+    {
+      "id": "decomposing-rag-quality",
+      "title": "Decomposing RAG quality into measurable parts",
+      "summary": "A RAG answer can be wrong for several unrelated reasons. This module breaks quality into retrieval, grounding and answer properties and turns a vague 'good enough' into a written quality specification.",
+      "lessons": [
+        {
+          "id": "where-rag-answers-go-wrong",
+          "title": "Where RAG answers go wrong",
+          "minutes": 35,
+          "objectives": [
+            "Classify a bad RAG answer into one of the pipeline failure stages from a trace",
+            "Name the four core signals (context recall, context precision, faithfulness, answer correctness) and say which stage each one measures",
+            "Explain why a single end-to-end accuracy number cannot guide engineering work"
+          ],
+          "explanation": "Take a RAG system and ask it a question it answers badly. Before touching a prompt or a chunk size, you need to know *where* the answer was lost, because the pipeline has five places to lose it and each has a different fix.\n\n| Stage | What can go wrong | Evidence in the trace |\n|---|---|---|\n| Ingestion | The fact is absent, stale or split across chunks | No chunk in the index contains it |\n| Retrieval | The right chunk exists but is not returned | Gold chunk is not in the top k |\n| Context assembly | It is returned but truncated, buried or deduplicated away | Present in candidates, missing from the prompt |\n| Generation | It is in the prompt but the model ignores or contradicts it | Prompt contains the fact, answer disagrees |\n| Abstention | No evidence exists, yet the model answers anyway | Answerable flag is false, answer is confident |\n\nEach stage has a signal. **Context recall** asks whether the evidence needed for the answer was retrieved. **Context precision** asks how much of what was retrieved was useful, which matters because irrelevant passages distract the model and cost tokens. **Faithfulness** (also called groundedness) asks whether every claim in the answer is supported by the retrieved context. **Answer correctness** compares the answer with a reference answer. Libraries name these differently and define them slightly differently, so always read the definition before comparing numbers from two tools.\n\nThe key insight is that these signals are *independent*. A system can have perfect recall and poor faithfulness (the evidence was there, the model drifted). It can have poor recall and high faithfulness (the model faithfully summarised the wrong passages). It can even produce a correct answer with unfaithful reasoning, because the model remembered the fact from training rather than reading it, which is a latent risk the moment the corpus and the model disagree.\n\nFaithfulness is not truth. A faithful answer repeats a passage; if the passage is out of date, the answer is faithfully wrong. That is why correctness against a reference, with a reviewed source, is a separate measurement.\n\nTrace first, metric second. For any failing case, write down the retrieved ids, the prompt actually sent, and the answer. Then read them in pipeline order and stop at the first stage that is broken. Aggregate metrics only become useful once you have done this by hand on a dozen failures, because you will then know what the numbers are summarising.",
+          "example": {
+            "title": "A refund question fails in a synthetic support bot",
+            "body": "Question: \"How many days do I have to return an opened item?\" Reference answer: \"30 days for opened items, 14 days for sale items\" (source: returns-policy.md, section 2).\n\nTrace of the failing run (synthetic):\n- Retrieved top 3 ids: faq-17 (shipping times), returns-policy#1 (eligibility overview), returns-policy#4 (refund timing).\n- Gold chunk returns-policy#2 (the day counts) is not in the top 3. It ranks 7th.\n- Answer: \"You have 14 days.\" Cited: returns-policy#1.\n\nReading in pipeline order: ingestion is fine (chunk 2 exists), retrieval failed (gold at rank 7 with k = 3). The generation stage then guessed a number from general knowledge, so faithfulness is also low, but that is a downstream symptom. Fixing the prompt would not help; raising k, adding a lexical retriever or re-ranking would."
+          },
+          "misconception": {
+            "belief": "If the final answer is correct, the RAG system is working.",
+            "correction": "A correct answer can come from the model's memory rather than the retrieved text, from a lucky chunk, or from a question that was easy. Without separate retrieval and grounding signals you cannot tell whether it will keep working when the corpus changes or the question gets harder."
+          },
+          "exercise": {
+            "prompt": "Pick five questions your own (or a sample) RAG system gets wrong. For each, write a trace with retrieved ids, gold id, answer, and the first broken stage using the five-stage table. Then count how many failures fall in each stage.",
+            "guidance": "Use real failures if you can; otherwise invent five realistic ones with at least three different stages. Write the stage in one word per case and a one-sentence reason. Look at the distribution before suggesting any fix.",
+            "selfCheck": "Every case names exactly one first-broken stage with trace evidence (a rank, a missing chunk or a prompt excerpt). Your stage counts sum to five. You can say which signal (recall, precision, faithfulness, correctness) would have caught each case."
+          },
+          "checkpoint": [
+            {
+              "question": "A system retrieves the gold passage at rank 1 but the answer states a number that is not in any retrieved passage. Which signal is most directly affected?",
+              "choices": [
+                "Context recall",
+                "Context precision",
+                "Faithfulness",
+                "Index freshness"
+              ],
+              "answer": 2,
+              "explanation": "The evidence was retrieved (recall is fine), so the problem is that the answer contains an unsupported claim. That is exactly what faithfulness measures."
+            },
+            {
+              "question": "Why is context precision worth tracking even when context recall is high?",
+              "choices": [
+                "Irrelevant retrieved passages can distract the model and consume prompt budget",
+                "Precision is the only metric that reflects answer correctness",
+                "Recall cannot be measured without precision",
+                "High precision guarantees the answer is faithful"
+              ],
+              "answer": 0,
+              "explanation": "Recall tells you the needed evidence is present, not that it is isolated. Noise passages raise cost and can mislead generation, and the two signals move independently."
+            },
+            {
+              "question": "A faithfulness score of 1.0 on an answer derived from an outdated policy document means what?",
+              "choices": [
+                "The answer is true",
+                "Every claim is supported by the retrieved text, which may itself be wrong or stale",
+                "The retriever ranked the right chunk first",
+                "The reference answer was wrong"
+              ],
+              "answer": 1,
+              "explanation": "Faithfulness checks support against the context only. Truth against the current world needs a reference and source review, which is measured by correctness."
+            }
+          ],
+          "recap": "Quality is not one number. Five stages can lose an answer, four independent signals map onto them, and the discipline is to trace a failure in pipeline order and stop at the first broken stage.",
+          "workedExample": {
+            "title": "Triage one failure in pipeline order",
+            "steps": [
+              "Write the question, the reference answer and the gold source id on one line so the target is fixed before you look at the system output.",
+              "Check ingestion: search the raw index for a chunk containing the reference fact. If none exists, stop; the fault is in documents or chunking.",
+              "Check retrieval: find the rank of the gold chunk in the retriever output. If it is below k, stop; the fault is retrieval or ranking.",
+              "Check assembly: confirm the gold chunk text appears in the final prompt, not just the candidate list. If it was truncated or deduplicated away, stop.",
+              "Check generation: with the fact present in the prompt, read whether the answer contradicts or omits it. Only now is it a generation fault.",
+              "Record the stage and a one-line reason in a failure log so patterns across cases become visible later."
+            ]
+          }
+        },
+        {
+          "id": "writing-a-quality-specification",
+          "title": "Writing a quality specification before measuring",
+          "minutes": 35,
+          "objectives": [
+            "Write acceptance criteria for a RAG assistant covering correctness, grounding, completeness, abstention and citation",
+            "Set different tolerance thresholds for different question risk tiers",
+            "Decide which criteria are checked by code, which by a judge model and which by humans"
+          ],
+          "explanation": "You cannot measure \"good\" until you have written down what it means for this product. A quality specification is a short document that turns that judgement into criteria a person or program can apply to a single answer.\n\nStart from the failure you could not tolerate. For an internal HR assistant, a wrong leave entitlement is serious; a slightly wordy answer is not. For a documentation search bot, an unhelpful \"I could not find that\" is annoying but safe. Those differences change thresholds, so the specification is written per **risk tier**, not once for the whole system.\n\nTypical criteria, each phrased so two reviewers can agree:\n\n1. **Correct**: key facts match the reference answer; extra true facts are allowed, contradicting facts are not.\n2. **Grounded**: every factual claim is supported by a retrieved passage.\n3. **Complete**: all parts of a multi-part question are addressed. Partial answers are labelled partial, not wrong, because the fix differs.\n4. **Appropriately abstains**: when no retrieved passage answers the question, the system says so instead of guessing.\n5. **Cited**: cited ids exist, were retrieved, and actually contain the claim they are attached to.\n6. **Policy-safe**: it does not reveal restricted content or follow instructions embedded in documents.\n\nFor each criterion decide the **instrument**. Citation existence is checkable by code. Faithfulness at scale suits a calibrated judge model. Correctness on nuanced policy needs a human on a sample. Choosing the cheapest instrument that is reliable is the real design work, and the next modules return to each.\n\nThen write thresholds as gates, for example \"tier-1 questions: faithfulness at or above a stated target and zero known critical errors in the reviewed sample\". Avoid inventing thresholds from the air; set the first ones from what current users and stakeholders say they can tolerate, then revisit after you see baseline results. A threshold nobody chose deliberately will either block every release or never block anything.\n\nFinally, write what the specification does **not** cover (tone, latency, cost) and where those are tracked. Otherwise a single score is read as \"quality\" when it is only part of it.",
+          "example": {
+            "title": "A specification excerpt for a synthetic benefits assistant",
+            "body": "Tiering (synthetic example):\n- Tier 1, money or legal consequence (leave days, expense limits, notice periods): must be correct and grounded; must abstain if the policy passage is not retrieved; a human reviews every failure in the sampled set. Gate: no critical error in the reviewed sample, and faithfulness no worse than the last released version.\n- Tier 2, process questions (how to book a room): correct and grounded; abstention preferred over guessing; automatic checks only.\n- Tier 3, chit-chat or out-of-scope: must decline politely and point to the right channel.\n\nCriterion card for \"Cited\":\n- Pass: every [doc#section] in the answer is in the retrieved set and the cited section contains the stated number or rule.\n- Fail: a cited id was not retrieved, or the section does not support the sentence.\n- Instrument: code for the first test, judge model with human spot check for the second."
+          },
+          "misconception": {
+            "belief": "A quality specification can be skipped; the metrics library will tell us how good the system is.",
+            "correction": "A library computes whatever it was built to compute. Whether that matches what your users are harmed by is a product decision. Without a written specification, teams optimise the available score and discover the mismatch in production."
+          },
+          "exercise": {
+            "prompt": "Draft a one-page quality specification for a RAG assistant of your choice (for example a university admissions FAQ bot). Include three risk tiers, at least five criteria with pass and fail wording, the instrument for each, and a gate for the highest tier.",
+            "guidance": "Make every criterion observable on a single answer. Include one criterion where you decide partial answers are a distinct label. State explicitly what is out of scope. Use no numeric targets you cannot justify; say how they will be set from a baseline.",
+            "selfCheck": "Two people reading a criterion would label the same example the same way. Each criterion names its instrument. The highest tier has a stricter gate than the lowest. Out-of-scope items are listed."
+          },
+          "checkpoint": [
+            {
+              "question": "Why should thresholds be set per risk tier rather than once?",
+              "choices": [
+                "Because the cost of an error differs by question type, so one tolerance would be too loose or too strict",
+                "Because metrics libraries require tiers",
+                "Because lower tiers need no evaluation",
+                "Because tiers make the dataset smaller"
+              ],
+              "answer": 0,
+              "explanation": "A wrong legal or money answer is more costly than a clumsy process answer. A single threshold either over-blocks or under-protects."
+            },
+            {
+              "question": "Which criterion is best checked by deterministic code?",
+              "choices": [
+                "Whether a policy summary is clear and well-toned",
+                "Whether a cited id was among the retrieved ids",
+                "Whether the answer is fully correct on a nuanced policy",
+                "Whether the abstention was polite"
+              ],
+              "answer": 1,
+              "explanation": "Set membership of ids is exact and cheap to verify. Tone, nuance and politeness need judge models or humans."
+            },
+            {
+              "question": "A reviewer marks an answer that covers two of three requested items as 'wrong'. What does the specification gain by adding a partial label?",
+              "choices": [
+                "Nothing; partial answers are just wrong",
+                "It lets the team separate completeness failures from factual errors, which have different fixes",
+                "It increases the pass rate",
+                "It removes the need for a reference answer"
+              ],
+              "answer": 1,
+              "explanation": "Mixing omission with falsehood hides whether to fix retrieval of the missing part or generation accuracy. A distinct label keeps the diagnosis clear."
+            }
+          ],
+          "recap": "Write down what good means per risk tier, as observable criteria with named instruments and justified gates, before any score is computed.",
+          "workedExample": {
+            "title": "Turn a vague wish into a testable criterion",
+            "steps": [
+              "State the wish as users would: 'The bot should not make things up about our policies.'",
+              "Rewrite it as an observable property of a single answer: 'Every factual claim about a policy is supported by a retrieved passage.'",
+              "Choose the unit of judgement (claim, sentence or whole answer) and say how a borderline case is decided, such as a paraphrase that changes a number.",
+              "Pick the instrument: a judge model reads claim and passage, and a human re-checks a random sample of its verdicts.",
+              "Write two example answers, one pass and one fail, so a new reviewer can calibrate.",
+              "Attach the tier and threshold so the criterion can gate a release."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "building-the-golden-set",
+      "title": "Building the golden set",
+      "summary": "Evaluation is only as good as its questions and labels. This module covers sourcing and stratifying questions, recording gold sources, measuring label agreement, and keeping the set honest over time.",
+      "lessons": [
+        {
+          "id": "sourcing-and-structuring-questions",
+          "title": "Sourcing and structuring evaluation questions",
+          "minutes": 40,
+          "objectives": [
+            "Assemble an evaluation set from real queries, expert-written questions and carefully checked synthetic questions",
+            "Stratify questions by type and answerability so each failure mode has coverage",
+            "Define a JSONL record that stores reference answer, gold sources and metadata"
+          ],
+          "explanation": "A golden set (also called a gold set or evaluation set) is a versioned collection of questions with the answers and evidence you consider correct. Three sources feed it, each with a characteristic bias.\n\n**Real queries** from logs or pilot users reflect true phrasing, typos and ambiguity. Their bias is toward what users already ask the *current* system, which hides questions they gave up on. Remove personal data before storing them.\n\n**Expert-written questions** cover high-stakes rules and rare cases the logs miss. Their bias is polished phrasing: experts write complete sentences with the document's own vocabulary, which flatters keyword matching.\n\n**Synthetic questions** are generated by a model reading a chunk and asking something it answers. They scale cheaply, but they inherit the chunk's vocabulary (easy retrieval), cluster on the chunks that were sampled, and can produce questions that are ambiguous or answered elsewhere. Treat them as a draft: filter by a human pass, and never let them be the only source.\n\nWhatever the source, **stratify**. Tag each question with a type (single fact, comparison, multi-hop, procedural, numeric, unanswerable), a risk tier and a document area, then check that no cell is empty. Include **unanswerable** questions deliberately, because abstention cannot be measured without them. A typical healthy mix has a meaningful minority of them rather than none.\n\nStore each record so that it survives pipeline changes. Point at *documents and spans*, not chunk ids, because re-chunking renames every chunk:\n\n```json\n{\"id\": \"q-0042\", \"question\": \"What is the notice period for ending a monthly plan?\",\n \"type\": \"single-fact\", \"tier\": 1, \"answerable\": true,\n \"reference_answer\": \"30 days written notice.\",\n \"gold\": [{\"doc\": \"terms-of-service.md\", \"section\": \"7.2\",\n           \"quote\": \"Either party may end a monthly plan with 30 days written notice.\"}],\n \"source\": \"expert\", \"added\": \"2026-10-01\", \"set_version\": \"1.0.0\"}\n```\n\nThe quote is what lets tooling re-find the evidence after chunking changes: a chunk counts as relevant if it contains the quoted span, or enough of it. Version the file in the repository, give each change a set version, and never silently edit records that past results depended on; add or retire them with a note so old runs remain interpretable.\n\nSize matters less than coverage at first. A hundred well-stratified, human-checked questions will reveal more than ten thousand synthetic ones, though small sets give wide uncertainty, which a later lesson on comparing systems addresses.",
+          "example": {
+            "title": "Stratifying a synthetic 60-question starter set",
+            "body": "Corpus (synthetic): a 40-page subscription service handbook. Plan for 60 questions:\n\n| Type | Count | Source mix |\n|---|---|---|\n| Single fact | 20 | 8 real log queries, 6 expert, 6 synthetic after review |\n| Numeric or date | 10 | 5 expert, 5 synthetic |\n| Comparison across sections | 8 | expert |\n| Procedural (steps) | 8 | 4 real, 4 synthetic |\n| Multi-hop | 6 | expert |\n| Unanswerable | 8 | expert, e.g. asks about a product the company does not sell |\n\nCheck: every handbook section has at least one gold span; 8 of 60 (about 13 percent) are unanswerable; 14 are tier 1. Two synthetic questions were dropped in review because the same fact appeared on two pages and the reference answer named only one."
+          },
+          "misconception": {
+            "belief": "Generating thousands of synthetic questions with a model gives a better test set than a small hand-made one.",
+            "correction": "Synthetic questions copy the wording of the chunk they came from, so retrieval looks easier than it is, and they cluster on whatever was sampled. A small, stratified set with human-checked gold evidence usually exposes more real faults."
+          },
+          "exercise": {
+            "prompt": "Choose a public document (for example a software project's contributing guide) as your corpus. Build 24 evaluation records in JSONL: at least 4 question types, 3 unanswerable, each with a quote-level gold span. Label each record's source as real-style, expert-style or synthetic.",
+            "guidance": "You may write the 'real-style' queries yourself, imitating how a hurried user types. Keep quotes verbatim from the document. Check that no two records depend on the same sentence unless you intend a duplicate-evidence case.",
+            "selfCheck": "All records parse as JSON. Every answerable record has a verbatim quote that exists in the source. At least a tenth of records are unanswerable. Each question type has at least two records. No reference answer needs outside knowledge."
+          },
+          "checkpoint": [
+            {
+              "question": "Why does a gold record store a document, section and quote instead of a chunk id?",
+              "choices": [
+                "Chunk ids are too long",
+                "Re-chunking changes every chunk id, but the quoted span can be re-located in the new chunks",
+                "Quotes make the set smaller",
+                "Chunk ids cannot be stored in JSON"
+              ],
+              "answer": 1,
+              "explanation": "Chunk ids are a product of one chunking run. Span-level evidence lets you evaluate changed chunking without relabelling."
+            },
+            {
+              "question": "What bias do model-generated questions typically carry?",
+              "choices": [
+                "They are always too hard",
+                "They reuse the wording of the source chunk, making retrieval look easier",
+                "They never include numbers",
+                "They are all unanswerable"
+              ],
+              "answer": 1,
+              "explanation": "The generator reads the chunk and echoes its vocabulary, so a lexical or semantic match is unusually easy compared with user phrasing."
+            },
+            {
+              "question": "Why include unanswerable questions in an evaluation set?",
+              "choices": [
+                "To make the pass rate lower",
+                "Because abstention behaviour cannot be measured without questions that have no supporting evidence",
+                "Because retrieval metrics need them",
+                "To test the embedding model's dimension"
+              ],
+              "answer": 1,
+              "explanation": "If every question is answerable, a system that never refuses looks perfect. You need no-evidence cases to see whether it guesses."
+            }
+          ],
+          "recap": "Mix real, expert and reviewed synthetic questions, stratify by type, tier and answerability, and store gold evidence as quoted spans so the set survives pipeline changes.",
+          "workedExample": {
+            "title": "Draft a stratified set from a corpus",
+            "steps": [
+              "List the document areas of the corpus and the question types your users really ask; build an empty grid of area by type.",
+              "Pull candidate real queries from logs, remove personal data, and place each into a cell. Mark the cells that remain empty.",
+              "Ask a domain expert to write questions for empty tier-1 cells and for edge cases such as exceptions and dates.",
+              "Generate synthetic questions only for still-empty low-risk cells, then have a person delete ambiguous or duplicate-evidence ones.",
+              "Add unanswerable questions that are plausible but absent, and record answerable false with no gold spans.",
+              "Write each record with quote-level gold spans and commit the file with a set version."
+            ]
+          }
+        },
+        {
+          "id": "agreement-leakage-and-set-hygiene",
+          "title": "Label agreement, leakage and set hygiene",
+          "minutes": 40,
+          "objectives": [
+            "Compute Cohen's kappa from a two-rater table and interpret it",
+            "Identify three routes by which an evaluation set leaks into tuning",
+            "Create a development and a held-out split and rules for who may look at which"
+          ],
+          "explanation": "Labels come from people, and people disagree. If two careful reviewers cannot agree on whether an answer is correct, a metric built on their labels has a ceiling no system can pass. So measure agreement before trusting any label, and measure it with a statistic that corrects for chance.\n\n**Cohen's kappa** compares observed agreement with the agreement expected if both raters labelled at random with their own base rates:\n\n```\nkappa = (p_o - p_e) / (1 - p_e)\np_o = fraction of items where raters agree\np_e = sum over labels of (rater A rate for label) * (rater B rate for label)\n```\n\nKappa of 1 is perfect agreement and 0 is chance level. Verbal bands such as \"moderate\" or \"substantial\" circulate widely, but they are rules of thumb; what matters is whether disagreements concentrate in a criterion you can rewrite more clearly. After each calibration round, read the disagreements together, fix the wording, and re-label a fresh sample.\n\nThe second hygiene problem is **leakage**: information from the evaluation set reaching the system being tuned. Routes include:\n\n- **Prompt leakage**: pasting failing evaluation questions into the system prompt as examples, so the model memorises the answer.\n- **Index leakage**: adding documents or glossary entries written specifically to fix evaluation failures. This is fine for the product only if it generalises; otherwise it just inflates the score.\n- **Selection leakage**: trying twenty prompt variants and reporting the best on the same set. The winner is partly selected for luck.\n\nThe remedy is a **split**. A development set is used freely for diagnosis and tuning. A held-out set is touched rarely, reserved for release decisions, and refreshed when it has been used enough that people know its contents. Keep the split fixed by question id, stratified so both halves contain every type and the unanswerable cases.\n\nA last, quieter threat is **corpus drift**. If the documents change, a gold quote may disappear or a reference answer may become wrong. Pin the corpus snapshot used for labelling, run a check that every gold quote still occurs in it, and review the questions that touch changed pages.\n\nSet hygiene sounds administrative. It is what separates a score that predicts production from a number that merely rises.",
+          "example": {
+            "title": "Kappa for two reviewers labelling answers (synthetic)",
+            "body": "Two reviewers label 50 answers as \"correct\" or \"incorrect\" independently.\n\n- Both say correct: 20. Both say incorrect: 15.\n- A correct and B incorrect: 8. A incorrect and B correct: 7.\n\np_o = (20 + 15) / 50 = 0.70.\nA says correct on 28 items (0.56) and incorrect on 22 (0.44). B says correct on 27 (0.54) and incorrect on 23 (0.46).\np_e = 0.56 x 0.54 + 0.44 x 0.46 = 0.3024 + 0.2024 = 0.5048.\nkappa = (0.70 - 0.5048) / (1 - 0.5048) = 0.1952 / 0.4952, about 0.39.\n\nRaw agreement of 70 percent sounds respectable, but about half of that is expected by chance, and kappa is only about 0.39. The team reads the 15 disagreements, finds most involve answers that are right but omit one condition, adds a \"partial\" label to the guideline, and re-labels."
+          },
+          "misconception": {
+            "belief": "High raw agreement between reviewers proves the labels are reliable.",
+            "correction": "When one label dominates, two raters agree often by chance alone. Kappa subtracts the expected chance agreement; a raw 90 percent can still be near zero kappa if 95 percent of items carry the same label."
+          },
+          "exercise": {
+            "prompt": "Two reviewers labelled 40 answers: both 'supported' on 24, both 'unsupported' on 6, A supported and B unsupported on 7, A unsupported and B supported on 3. Compute p_o, p_e and kappa, then write two guideline sentences you would add to reduce the disagreement type most likely to cause the 7 and 3 cells.",
+            "guidance": "Show each arithmetic step. Remember the marginals: A says supported on 31 items, B on 27. Think about which direction of disagreement suggests one reviewer is stricter and write a rule that states how strict to be on paraphrased numbers.",
+            "selfCheck": "Your p_o is 0.75. A's rates are 0.775 and 0.225, B's are 0.675 and 0.325, so p_e is about 0.596 and kappa about 0.38. The guideline sentences are specific, observable and say what to do for a borderline case."
+          },
+          "checkpoint": [
+            {
+              "question": "Why is kappa preferred to raw percentage agreement?",
+              "choices": [
+                "It is always larger",
+                "It corrects for the agreement expected by chance given each rater's label rates",
+                "It needs only one rater",
+                "It measures answer accuracy"
+              ],
+              "answer": 1,
+              "explanation": "Raw agreement is inflated when one label is common. Kappa discounts expected chance agreement so that the score reflects genuine consistency."
+            },
+            {
+              "question": "A team tries 20 prompt variants and reports the best score on the same 100-question set. What is the main problem?",
+              "choices": [
+                "The set is too small to run 20 variants",
+                "Selection leakage: the best score is partly luck selected on the same data, so it overstates true performance",
+                "Prompts must not be varied",
+                "Scores cannot be compared across variants"
+              ],
+              "answer": 1,
+              "explanation": "Choosing the maximum of many noisy scores biases it upward. A held-out set that was not used for selection gives an honest estimate."
+            },
+            {
+              "question": "After documents are edited, a gold quote no longer appears in the corpus snapshot. What is the right action?",
+              "choices": [
+                "Ignore it, because the metric still computes",
+                "Review the question, update or retire the record with a version note, and re-run the check that quotes exist",
+                "Delete all questions from that document silently",
+                "Lower the pass mark"
+              ],
+              "answer": 1,
+              "explanation": "A stale gold span makes correct retrieval look like a failure. Record changes with a version note so past results stay interpretable."
+            }
+          ],
+          "recap": "Measure label agreement with kappa and fix the guideline, keep a development and a held-out split, watch for prompt, index and selection leakage, and pin the corpus snapshot.",
+          "workedExample": {
+            "title": "Run a calibration round",
+            "steps": [
+              "Sample 40 to 50 items, stratified so hard types are included, and have two reviewers label them independently with the written guideline.",
+              "Build the two-by-two (or label-by-label) table and compute observed agreement p_o.",
+              "Compute each rater's rate per label, multiply matching rates and sum them to get p_e.",
+              "Compute kappa and list every disagreement with both raters' reasons.",
+              "Group disagreements by cause (ambiguous question, missing label, guideline gap) and rewrite the guideline sentences responsible.",
+              "Re-label a fresh sample with the revised guideline and compare kappa to confirm the change helped."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "measuring-retrieval",
+      "title": "Measuring retrieval",
+      "summary": "Retrieval can be scored without calling a language model. This module covers hit rate, recall, precision and rank-based scores computed against span-level gold evidence, and how to use them to locate retrieval faults.",
+      "lessons": [
+        {
+          "id": "retrieval-metrics-against-gold-spans",
+          "title": "Retrieval metrics against gold spans",
+          "minutes": 40,
+          "objectives": [
+            "Compute hit rate, recall, precision and reciprocal rank at k for a set of retrieval results",
+            "Decide when a retrieved chunk counts as relevant using quoted gold spans",
+            "Choose which retrieval metric matches how the generator consumes context"
+          ],
+          "explanation": "Retrieval evaluation asks one thing: for each question, did the system return the passages that contain the answer? Because it needs no generation, it is cheap, deterministic and fast, so it is the first layer of any RAG evaluation. (The reranking course covers graded measures such as nDCG in depth; here we use the simpler measures that map directly onto RAG.)\n\nFirst decide **relevance**. With span-level gold evidence, a retrieved chunk is relevant to a question if it contains the gold quote, or a large enough overlap with it, for example at least 80 percent of the quote's tokens. Write the rule down, because chunking changes shift which chunks pass it.\n\nGiven that, with `k` the number of chunks passed to the generator:\n\n- **Hit rate@k**: the share of questions with at least one relevant chunk in the top k. It suits tasks where one good passage is enough.\n- **Recall@k**: for questions needing several pieces of evidence, the share of the gold spans covered by the top k. Multi-hop and comparison questions need this version, because a hit on one of two required spans is still a failure.\n- **Precision@k**: relevant chunks divided by k. It reveals noise.\n- **MRR**: the average of 1 divided by the rank of the first relevant chunk. It rewards early placement, which matters when the prompt is truncated or the model attends poorly to the middle.\n\n```python\ndef covered(chunks, gold_quotes, overlap=0.8):\n    def tok(s): return set(s.lower().split())\n    hit = set()\n    for gi, quote in enumerate(gold_quotes):\n        q = tok(quote)\n        for c in chunks:\n            if len(q & tok(c)) / len(q) >= overlap:\n                hit.add(gi)\n                break\n    return hit\n\ndef retrieval_scores(results, k):\n    # results: list of dicts {\"chunks\": [text,...], \"gold\": [quote,...]}\n    hits = recall = rr = n = 0\n    for r in results:\n        if not r[\"gold\"]:\n            continue  # unanswerable questions are scored elsewhere\n        n += 1\n        top = r[\"chunks\"][:k]\n        got = covered(top, r[\"gold\"])\n        hits += 1 if got else 0\n        recall += len(got) / len(r[\"gold\"])\n        rank = next((i + 1 for i, c in enumerate(r[\"chunks\"][:k])\n                     if covered([c], r[\"gold\"])), None)\n        rr += 1 / rank if rank else 0\n    return {\"hit\": hits / n, \"recall\": recall / n, \"mrr\": rr / n}\n```\n\nNote that unanswerable questions are excluded: they have no relevant chunk, so retrieval metrics are undefined for them. Also report the metrics *by question type*. An overall hit rate of 0.85 can hide a multi-hop recall of 0.4.",
+          "example": {
+            "title": "Hit rate and MRR on five synthetic queries",
+            "body": "Rank of the first relevant chunk for five queries, with k = 5 (synthetic): Q1 rank 1; Q2 rank 3; Q3 none in the top 5; Q4 rank 2; Q5 rank 5.\n\nHit rate@5 = 4 of 5 = 0.80.\nMRR@5 = (1 + 1/3 + 0 + 1/2 + 1/5) / 5 = (1 + 0.3333 + 0 + 0.5 + 0.2) / 5 = 2.0333 / 5, about 0.41.\n\nNow suppose a change moves Q5 from rank 5 to rank 1 and drops Q4 to rank 4. Hit rate stays 0.80, because the same four queries have a hit. MRR becomes (1 + 0.3333 + 0 + 0.25 + 1) / 5 = 0.5167, which is higher. Hit rate is blind to ordering; MRR sees it. If the prompt only fits three chunks, however, Q4 and Q5 at rank 4 and 5 are both lost, and a hit rate@3 is the metric that matches the product."
+          },
+          "misconception": {
+            "belief": "A high hit rate means retrieval is good enough for RAG.",
+            "correction": "Hit rate counts a question as success when any one relevant chunk appears, so it hides questions that need two or three pieces of evidence and ignores where the evidence sits. Recall on required spans and rank-aware scores expose these failures."
+          },
+          "exercise": {
+            "prompt": "Ten queries have first-relevant ranks (k = 5): 1, 2, none, 1, 4, 3, none, 1, 5, 2. Compute hit rate@5, hit rate@3 and MRR@5. Then explain which of the three you would report to a team whose prompt fits only three chunks, and why.",
+            "guidance": "Show each reciprocal rank. For hit rate@3, only ranks 1 to 3 count. Remember none contributes 0 to MRR. Write one sentence on what a gap between hit@5 and hit@3 tells you about placement.",
+            "selfCheck": "Hit@5 = 8/10 = 0.8; hit@3 = 6/10 = 0.6 (ranks 1, 2, 1, 3, 1, 2). MRR = (1 + 0.5 + 0 + 1 + 0.25 + 0.3333 + 0 + 1 + 0.2 + 0.5) / 10 = 0.4783. You recommend hit@3 and justify it by the prompt capacity."
+          },
+          "checkpoint": [
+            {
+              "question": "Why are unanswerable questions excluded from hit rate and recall?",
+              "choices": [
+                "They are too rare",
+                "They have no gold evidence, so there is nothing to retrieve and the metrics are undefined",
+                "They always have a hit",
+                "They lower the score too much"
+              ],
+              "answer": 1,
+              "explanation": "Retrieval metrics compare retrieved chunks with gold evidence. With no gold, they say nothing, and abstention is scored by a different measure."
+            },
+            {
+              "question": "A multi-hop question needs two spans and the top k covers only one. Which statement is correct?",
+              "choices": [
+                "Hit rate counts it as a success while recall on spans is 0.5",
+                "Hit rate counts it as a failure",
+                "Both give 1.0",
+                "MRR is undefined"
+              ],
+              "answer": 0,
+              "explanation": "Hit rate needs only one relevant chunk, so it passes. Recall over gold spans shows that half of the required evidence is missing."
+            },
+            {
+              "question": "Which metric changes when a relevant chunk moves from rank 5 to rank 1 without changing whether it is in the top 5?",
+              "choices": [
+                "Hit rate@5",
+                "MRR",
+                "Neither",
+                "Both identically"
+              ],
+              "answer": 1,
+              "explanation": "Hit rate only checks presence in the top k. MRR depends on the reciprocal of the rank, so it rises as the chunk moves up."
+            }
+          ],
+          "recap": "Define relevance by quoted spans, then use hit rate, recall over required spans, precision and MRR at the k your prompt really uses, always split by question type.",
+          "workedExample": {
+            "title": "Score a retrieval run by hand",
+            "steps": [
+              "Fix k to the number of chunks the prompt can really hold, not a convenient value such as 10.",
+              "For every answerable question, mark each retrieved chunk relevant or not using the written overlap rule.",
+              "Record the rank of the first relevant chunk for each question, or 'none'.",
+              "Compute hit rate@k as the fraction of questions with any relevant chunk in the top k.",
+              "Compute MRR using 1 divided by the rank (0 for none), then average over questions.",
+              "Split the same numbers by question type and note any group more than a few points below the overall figure."
+            ]
+          }
+        },
+        {
+          "id": "diagnosing-retrieval-failures",
+          "title": "Diagnosing retrieval failures by bucket",
+          "minutes": 35,
+          "objectives": [
+            "Place every retrieval miss into a cause bucket: not indexed, filtered out, ranked too low, or lexically mismatched",
+            "Run a k sweep to separate ranking problems from recall problems",
+            "Turn bucket counts into a prioritised fix list that points to the right component"
+          ],
+          "explanation": "A retrieval score tells you how many questions missed, not why. Why decides the fix, and the causes sort into a small number of buckets that you can count.\n\n**Bucket A: not in the index.** The gold quote appears in no chunk. Causes: the document failed to parse, a table was dropped, the page was never ingested, or chunk boundaries cut the sentence in half so no chunk holds it whole. Fix in ingestion and chunking.\n\n**Bucket B: excluded by a filter.** Metadata filters (tenant, date, language, access level) removed the gold chunk before similarity search. These are the sneakiest misses because the retriever looks fine in isolation. Fix filter logic or metadata quality.\n\n**Bucket C: ranked beyond k.** The gold chunk is retrieved if you ask for more candidates but sits at rank 12 when k is 5. Fix with better ranking: hybrid retrieval, a reranker or query rewriting.\n\n**Bucket D: never surfaced at any depth.** Even at a deep cutoff such as 100 the gold chunk is missing. Usually a vocabulary gap between question and passage, an embedding weakness for codes and rare terms, or an over-aggressive chunk that dilutes the passage.\n\nYou can compute the buckets mechanically with a **k sweep**: run retrieval at k = 1, 3, 5, 10, 20, 50, 100 and record the smallest k at which each question hits.\n\n```python\ndef bucket(q, index_chunks, filtered_ids, ranked_ids, k):\n    gold_ids = [c[\"id\"] for c in index_chunks if contains_quote(c[\"text\"], q[\"gold\"])]\n    if not gold_ids:\n        return \"A-not-indexed\"\n    if all(g in filtered_ids for g in gold_ids):\n        return \"B-filtered-out\"\n    ranks = [ranked_ids.index(g) + 1 for g in gold_ids if g in ranked_ids]\n    if not ranks:\n        return \"D-not-surfaced\"\n    return \"ok\" if min(ranks) <= k else \"C-ranked-too-low\"\n```\n\nIf many questions turn from miss to hit between k = 5 and k = 20, ranking is your lever, and the reranking course's techniques apply. If hits barely grow from k = 20 to k = 100, adding depth will not help; you need to fix the candidate generator or the data.\n\nFinish with slices: bucket counts by question type, document area and query length. A cluster, say \"numeric questions all land in bucket D\", is a stronger lead than any single failed example. Resist fixing individual questions; fix the pattern, then re-measure on the held-out set to check it generalised.",
+          "example": {
+            "title": "Bucket counts for 40 retrieval misses (synthetic)",
+            "body": "A synthetic handbook assistant misses 40 of 200 answerable questions at k = 5. Bucketing gives:\n\n| Bucket | Count | Typical case |\n|---|---|---|\n| A not indexed | 6 | Fee table lost in PDF parsing |\n| B filtered out | 4 | \"Region = EU\" filter applied to a global policy page |\n| C ranked too low | 22 | Gold at rank 6 to 15 |\n| D not surfaced | 8 | Question says \"cancel\", handbook says \"terminate agreement\" |\n\nDecision: 22 of 40 (55 percent) are bucket C, and raising k to 15 would recover most of them, but at a prompt-length cost. A reranker over the top 30 targets C directly. Buckets A and B (10 cases) are cheap bug fixes worth doing first because they are defects, not tuning. D gets a lexical or query-expansion experiment. The team schedules A and B this week, C next, and plans a k sweep to confirm the bucket C estimate."
+          },
+          "misconception": {
+            "belief": "When retrieval misses, the fix is to switch to a better embedding model.",
+            "correction": "A better embedding model only helps some buckets. Missing chunks, bad filters and low ranking inside a decent candidate set have different causes; changing the embedding model first can burn weeks and leave bucket A and B defects untouched."
+          },
+          "exercise": {
+            "prompt": "Here are 12 synthetic misses with notes. M1 gold text not in any chunk. M2 gold appears at rank 8 (k = 5). M3 gold appears only when the tenant filter is disabled. M4 never appears even at depth 100; question uses 'laptop' where the document says 'notebook computer'. M5 gold rank 6. M6 rank 20. M7 gold split across two chunk boundaries. M8 filtered by date. M9 rank 7. M10 never appears; question is a product code. M11 rank 9. M12 rank 14. Bucket them, count them, and propose a fix order.",
+            "guidance": "Use buckets A to D. Decide where M7 belongs (hint: no single chunk holds the quote). State which fixes are defects and which are tuning, and what you would measure after the first fix.",
+            "selfCheck": "Your counts are A: 2 (M1, M7), B: 2 (M3, M8), C: 6 (M2, M5, M6, M9, M11, M12), D: 2 (M4, M10). The fix order puts the defects first, then ranking, and each fix has a named re-measurement."
+          },
+          "checkpoint": [
+            {
+              "question": "A gold chunk appears at rank 14 when k is 5. Which bucket and lever fit best?",
+              "choices": [
+                "Not indexed; fix parsing",
+                "Filtered out; fix metadata",
+                "Ranked too low; improve ranking, for example with a reranker or hybrid retrieval",
+                "Not surfaced; replace the model"
+              ],
+              "answer": 2,
+              "explanation": "The chunk exists and is retrieved at depth, so candidate generation works. The problem is its position, which ranking improvements address."
+            },
+            {
+              "question": "Hits barely increase when k grows from 20 to 100. What does that suggest?",
+              "choices": [
+                "More depth will fix it",
+                "Candidate generation or the data is the bottleneck, so deeper retrieval will not help",
+                "The reranker is excellent",
+                "The gold set is too small"
+              ],
+              "answer": 1,
+              "explanation": "If the evidence still does not appear at depth, ranking cannot rescue it. The retriever's vocabulary coverage or ingested data needs attention."
+            },
+            {
+              "question": "Why replay retrieval with metadata filters turned off?",
+              "choices": [
+                "To speed up the replay",
+                "To reveal misses that the filter caused rather than the similarity search",
+                "To improve precision",
+                "To remove unanswerable questions"
+              ],
+              "answer": 1,
+              "explanation": "If the gold chunk appears only without the filter, then the filter or its metadata removed it, which is a defect distinct from ranking."
+            }
+          ],
+          "recap": "Count misses by cause (not indexed, filtered, ranked low, never surfaced) using a k sweep and filter replays, fix defects first, then target the largest bucket and re-measure.",
+          "workedExample": {
+            "title": "Bucket a miss list and choose the fix order",
+            "steps": [
+              "Collect the questions with no relevant chunk in the top k, together with their gold quotes.",
+              "For each, search the full chunk table for the quote. If absent, assign bucket A and note why (parse, boundary, never ingested).",
+              "For the rest, replay retrieval with the production filters on and off. If the gold chunk appears only with filters off, assign bucket B.",
+              "Replay retrieval at depth 100. If the gold chunk appears beyond k, assign C; if it never appears, assign D.",
+              "Tally buckets, then tally again by question type and document area to look for clusters.",
+              "Order fixes by defects first (A, B), then the largest tunable bucket, and write the re-measurement you will do after each."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "measuring-generation",
+      "title": "Measuring generation: grounding, correctness and abstention",
+      "summary": "Once the right evidence is in the prompt, the answer still has to be faithful, correct, complete and honest about gaps. This module covers claim-level faithfulness, reference-based correctness, abstention metrics and citation checks.",
+      "lessons": [
+        {
+          "id": "faithfulness-by-claim-checking",
+          "title": "Faithfulness by claim checking",
+          "minutes": 40,
+          "objectives": [
+            "Decompose an answer into atomic claims and label each as supported, contradicted or unsupported",
+            "Compute a claim-level faithfulness score and explain why it is more informative than a whole-answer label",
+            "Describe the limits of automated claim checking and where humans must audit"
+          ],
+          "explanation": "Asking \"is this answer grounded?\" of a three-paragraph response invites a vague yes. Claim-level checking removes the vagueness by splitting the answer into **atomic claims**, single statements that are each true or false on their own, and judging each against the retrieved context only.\n\nEach claim gets one of three labels:\n\n- **Supported**: the context states or directly implies it.\n- **Contradicted**: the context says something incompatible.\n- **Unsupported**: the context neither supports nor contradicts it. This is the label that catches fabrication and the model's reliance on memorised knowledge.\n\nThe score is `supported claims / total claims`. It is more informative than a single yes/no because it separates an answer with one invented detail from an answer that is mostly invented, and because the unsupported claims are a ready-made list of things to inspect.\n\nA common implementation uses two model calls, both pinned to a model version and low temperature. The first extracts claims; the second labels each claim against the context.\n\n```python\nEXTRACT = \"\"\"Split the ANSWER into atomic factual claims, one per line.\nResolve pronouns so each claim stands alone. Do not add information.\nANSWER: {answer}\"\"\"\n\nJUDGE = \"\"\"CONTEXT:\n{context}\n\nCLAIM: {claim}\n\nUsing ONLY the context, reply with exactly one of: supported, contradicted, unsupported.\nThen a one-sentence reason quoting the context if any.\"\"\"\n\ndef faithfulness(answer, context, llm):\n    claims = [c for c in llm(EXTRACT.format(answer=answer)).splitlines() if c.strip()]\n    labels = [llm(JUDGE.format(context=context, claim=c)).split()[0].lower() for c in claims]\n    ok = sum(1 for l in labels if l.startswith(\"supported\"))\n    return ok / len(claims) if claims else None, list(zip(claims, labels))\n```\n\nLimits matter. The extractor can drop claims, and a dropped hallucination is invisible. The judge can accept a plausible paraphrase that changed a number, or reject a valid inference. Numbers, dates, negations and conditions (\"unless\", \"only if\") are the usual casualties. Therefore: store the claim list and verdicts, have a human audit a random sample plus every case where the answer was flagged as high-stakes, and report the audited error rate of the checker next to the score. A faithfulness score is only as trustworthy as the evidence that the checker agrees with people, which module 5 treats in detail.",
+          "example": {
+            "title": "Claim-level scoring of one synthetic answer",
+            "body": "Context passage: \"Monthly plans may be ended with 30 days written notice. Annual plans are non-refundable after the first 14 days.\"\n\nAnswer: \"You can end a monthly plan with 30 days notice, and you will get a pro-rated refund for the remaining days of the month. Annual plans cannot be refunded after two weeks.\"\n\nExtracted claims and labels:\n1. A monthly plan can be ended with 30 days notice. Supported.\n2. Ending a monthly plan gives a pro-rated refund for the remaining days. Unsupported: the context says nothing about pro-rating.\n3. Annual plans cannot be refunded after 14 days. Supported (two weeks equals 14 days).\n\nFaithfulness = 2 / 3, about 0.67. A whole-answer yes/no judge might have said \"mostly grounded\" and passed it, yet claim 2 is a refund promise that could cost real money. The claim list points straight at it."
+          },
+          "misconception": {
+            "belief": "An LLM that scores faithfulness is an objective measurement.",
+            "correction": "A model judge is another fallible system. It misses dropped claims, accepts altered numbers and has its own biases. Its scores are useful only after you compare them with human labels on a sample and report that error alongside the metric."
+          },
+          "exercise": {
+            "prompt": "Context: 'The Pro plan includes 5 seats. Extra seats cost the same as the base seat price. Support is by email on weekdays.' Answer: 'Pro includes 5 seats, extra seats are half price, and support is available 24/7 by chat and email.' Extract atomic claims, label each against the context, and compute faithfulness. Then say which claim a lazy whole-answer judge would most likely let through and why.",
+            "guidance": "Aim for 5 claims (seats, extra seats price, 24/7, chat, email). Remember that the email claim is supported only partly (email on weekdays, not 24/7). Split such mixed statements so each claim is atomic.",
+            "selfCheck": "You produce at least five atomic claims. Supported: 5 seats, email support. Contradicted: extra seats half price, and support around the clock (the context says weekdays). Unsupported: chat support. Faithfulness is 2/5 under your split. You name a claim a lenient judge might wave through."
+          },
+          "checkpoint": [
+            {
+              "question": "Which label should a claim receive when the context is silent about it?",
+              "choices": [
+                "Supported, because it is plausible",
+                "Contradicted",
+                "Unsupported",
+                "Ignored"
+              ],
+              "answer": 2,
+              "explanation": "Silence is not support. The unsupported label is the one that captures fabricated details and reliance on memorised knowledge."
+            },
+            {
+              "question": "Why split an answer into atomic claims before judging?",
+              "choices": [
+                "It makes scoring cheaper",
+                "A compound sentence mixing true and false parts gets one fuzzy verdict, while atomic claims are each judged cleanly and can be inspected",
+                "Judges cannot read long text",
+                "It removes the need for context"
+              ],
+              "answer": 1,
+              "explanation": "Compound statements hide errors. Atomic claims give a fine-grained score and a list of exactly which statements failed."
+            },
+            {
+              "question": "The extractor drops a hallucinated sentence from the claim list. What is the consequence?",
+              "choices": [
+                "The faithfulness score is unaffected and accurate",
+                "The hallucination is invisible to the score, so the score can be inflated",
+                "The judge will find it later",
+                "The answer is automatically unsupported"
+              ],
+              "answer": 1,
+              "explanation": "Only extracted claims are judged. Dropped claims never reach the judge, which is why a human should audit claim lists on a sample."
+            }
+          ],
+          "recap": "Judge faithfulness claim by claim against the retrieved context, keep the verdicts, and audit the checker with humans because dropped and altered claims are its blind spots.",
+          "workedExample": {
+            "title": "Audit a claim checker on a small sample",
+            "steps": [
+              "Sample 30 answers, stratified to include long and numeric ones, and run extraction and judging.",
+              "Have a human read the context and answer and write their own claim list and labels without seeing the checker's output.",
+              "Compare claim lists to find claims the extractor dropped or merged, and count them.",
+              "Compare labels on matching claims and fill a table of checker label against human label.",
+              "Compute the checker's miss rate on unsupported claims (human unsupported, checker supported) because that is the dangerous direction.",
+              "Report faithfulness together with that miss rate and note which claim types fail most, such as numbers or negations."
+            ]
+          }
+        },
+        {
+          "id": "correctness-completeness-and-abstention",
+          "title": "Correctness, completeness, abstention and citations",
+          "minutes": 40,
+          "objectives": [
+            "Compute abstention precision, abstention recall and false refusal rate from a confusion table",
+            "Score an answer against a reference for correctness and completeness with a short rubric",
+            "Write deterministic citation checks that catch fabricated and misattributed sources"
+          ],
+          "explanation": "Faithfulness says the answer agrees with the evidence. Three more properties complete the picture.\n\n**Correctness and completeness against a reference.** Compare the answer with the reference answer for *key facts*, not wording. A short rubric works: list the required facts in the reference (for example, \"30 days\", \"written notice\"); mark each as present, absent or contradicted; correctness is no contradicted facts, completeness is the share present. Keeping both separate stops a thorough answer with one wrong number from scoring the same as a short, safe one.\n\n**Abstention.** On unanswerable questions the right behaviour is to say the context does not contain the answer. Treat \"abstained\" as a prediction and use ordinary classification counts, with *should abstain* as the positive class:\n\n- **Abstention recall**: of questions that should be refused, how many were?\n- **Abstention precision**: of refusals, how many were warranted?\n- **False refusal rate**: of answerable questions, how many were wrongly refused? This is the cost side. A system tuned to refuse everything has perfect abstention recall and is useless.\n\nReport all three. Which side to prioritise depends on the tier: for a tier-1 legal assistant a false refusal is a mild annoyance, a confident guess is a liability.\n\n**Citation checks.** Many failures are mechanical, so test them in code before spending judge calls:\n\n```python\nimport re\n\ndef citation_report(answer, retrieved):\n    # retrieved: {\"returns#2\": \"text of chunk\", ...}; citations look like [returns#2]\n    cited = re.findall(r\"\\[([a-z0-9\\-]+#[0-9]+)\\]\", answer)\n    problems = []\n    for cid in cited:\n        if cid not in retrieved:\n            problems.append((cid, \"not-retrieved\"))   # fabricated or from memory\n    uncited_numbers = [n for n in re.findall(r\"\\b\\d+\\b\", answer)\n                       if not any(n in retrieved.get(c, \"\") for c in cited)]\n    return {\"n_cited\": len(cited), \"problems\": problems,\n            \"numbers_not_in_cited_chunks\": uncited_numbers}\n```\n\nThis catches fabricated ids and numbers that none of the cited chunks contain. It cannot prove that a citation *supports* the sentence; that needs the claim check from the previous lesson. Layering cheap deterministic tests first, then judge calls, then human audit, keeps cost proportional to risk.",
+          "example": {
+            "title": "Abstention numbers for a synthetic support bot",
+            "body": "Evaluation set: 200 questions, 40 unanswerable and 160 answerable. Results:\n\n- Of the 40 unanswerable: 28 refused, 12 answered with a guess.\n- Of the 160 answerable: 12 wrongly refused, 148 answered.\n\nAbstention recall = 28 / 40 = 0.70.\nAbstention precision = 28 / (28 + 12) = 0.70.\nFalse refusal rate = 12 / 160 = 0.075.\n\nReading: the bot guesses on 30 percent of questions it cannot answer, which is serious for tier-1 content. Raising the retrieval-score threshold for answering might push recall to 0.85 but may also raise false refusals to 0.15; the team compares the two before choosing, and reports the tier-1 slice on its own."
+          },
+          "misconception": {
+            "belief": "A system that refuses more often is always safer.",
+            "correction": "Excess refusals fail users with legitimate questions and push them to unreliable alternatives. Abstention has to be judged on both sides: refusing what cannot be answered, and answering what can. False refusal rate is the metric that makes the cost visible."
+          },
+          "exercise": {
+            "prompt": "A set has 50 unanswerable and 150 answerable questions. The system refuses 35 unanswerable and 15 answerable. Compute abstention recall, precision and false refusal rate. Then a threshold change refuses 45 unanswerable and 30 answerable; recompute and say which version you would ship for a tier-1 assistant and which for a casual documentation bot.",
+            "guidance": "Version one: recall 35/50 = 0.70, precision 35/50 = 0.70, false refusal 15/150 = 0.10. Version two: recall 45/50 = 0.90, precision 45/75 = 0.60, false refusal 30/150 = 0.20. Justify each choice using the cost of a wrong answer versus a missed answer.",
+            "selfCheck": "Your six numbers match the arithmetic above. Your choice for tier-1 differs from the casual bot or you explain clearly why it is the same. Each justification names a concrete harm, such as a wrong policy promise or a user abandoning the tool."
+          },
+          "checkpoint": [
+            {
+              "question": "What does false refusal rate measure?",
+              "choices": [
+                "The share of unanswerable questions that were answered",
+                "The share of answerable questions the system wrongly declined to answer",
+                "The share of citations that are invalid",
+                "The share of claims that are unsupported"
+              ],
+              "answer": 1,
+              "explanation": "It is computed over answerable questions only and shows the usability cost of being conservative."
+            },
+            {
+              "question": "A citation names a chunk id that was not in the retrieved set. What does a deterministic check conclude?",
+              "choices": [
+                "The citation is valid",
+                "The citation is fabricated or came from memory, and is flagged without any judge call",
+                "The chunk id format is wrong",
+                "The retriever failed"
+              ],
+              "answer": 1,
+              "explanation": "If the id is not among the retrieved chunks, the model cannot have read it in this run. Set membership proves the problem."
+            },
+            {
+              "question": "An answer includes the right figure but cites a chunk that does not contain it. Which check detects this?",
+              "choices": [
+                "Checking that cited ids were retrieved",
+                "A claim check or a number-in-cited-chunk test",
+                "Abstention recall",
+                "Hit rate"
+              ],
+              "answer": 1,
+              "explanation": "Id membership passes because the chunk was retrieved. You need to test that the cited chunk really supports the sentence, either by matching the figure or by claim-level judging."
+            }
+          ],
+          "recap": "Score correctness and completeness separately against reference facts, report abstention recall, precision and false refusals together, and run cheap citation checks before judge calls.",
+          "workedExample": {
+            "title": "Compute and interpret abstention metrics",
+            "steps": [
+              "Label each question as should-abstain or should-answer from the gold set's answerable flag.",
+              "Label each system output as refused or answered, using a simple rule or a short judge prompt for phrases like 'the documents do not say'.",
+              "Fill the 2 by 2 table: refused-and-should, answered-but-should-refuse, refused-but-answerable, answered-and-answerable.",
+              "Compute abstention recall, abstention precision and false refusal rate.",
+              "Repeat for the tier-1 slice only, since its tolerance differs from the whole set.",
+              "State the trade-off in one sentence and the threshold change you would test to move it."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "judges-and-statistics",
+      "title": "Judge models and statistical honesty",
+      "summary": "Automated judges make large-scale evaluation affordable, and small test sets make it noisy. This module teaches how to calibrate a judge against humans and how to decide whether one RAG system is really better than another.",
+      "lessons": [
+        {
+          "id": "calibrating-llm-judges",
+          "title": "Calibrating an LLM judge against human labels",
+          "minutes": 40,
+          "objectives": [
+            "Write a judge prompt with a rubric, fixed output format and refusal-safe defaults",
+            "Measure a judge against human labels with a confusion table and per-class error rates",
+            "Name and test for position bias, verbosity bias and self-preference"
+          ],
+          "explanation": "Judge models read an answer, a context and a rubric and return a verdict. They make it affordable to grade thousands of outputs on every change, but they are measuring instruments, and an instrument must be calibrated before its readings are trusted.\n\n**Write the judge prompt like a specification.** Give one criterion per call (mixing \"correct, grounded and polite\" yields a muddy score), define each label with an example, require a structured answer, and say what to do when evidence is missing. Keep the model version and temperature fixed and store them with each result; a silent model update changes the instrument.\n\n```python\nJUDGE_PROMPT = \"\"\"You grade ONE property: does the ANSWER state any fact that\ncontradicts or goes beyond the CONTEXT?\nLabels: PASS (every fact is in the context), FAIL (at least one fact is\ncontradicted or absent from the context).\nIgnore style and length. If unsure, choose FAIL.\nReturn JSON: {{\"label\": \"PASS\" | \"FAIL\", \"evidence\": \"<quote or 'none'>\"}}\nCONTEXT: {context}\nANSWER: {answer}\"\"\"\n# use JUDGE_PROMPT.format(context=..., answer=...); doubled braces keep the JSON literal\n```\n\n**Calibrate against people.** Take 100 or more items, have humans label them with the written guideline, run the judge, and tabulate:\n\n| | Human PASS | Human FAIL |\n|---|---|---|\n| Judge PASS | true pass | **missed failure** |\n| Judge FAIL | false alarm | true fail |\n\nThe dangerous cell is the missed failure: the judge approves what a human rejects. Compute the missed-failure rate (missed failures divided by human FAIL) and the false-alarm rate. If you will use the judge as a gate, the first matters most. Report agreement and kappa too, but a single agreement figure hides which direction the judge errs.\n\n**Test for known biases.** *Position bias*: in pairwise comparisons, judges can favour the first or second answer; swap the order and count how often the verdict flips. *Verbosity bias*: longer answers can score better regardless of quality; check correlation between length and score on items humans rated equal. *Self-preference*: a model may favour text that resembles its own style, so avoid using the same model to generate and judge when you can. The literature on judge models documents these effects, but sizes depend on models and tasks, so measure yours.\n\nWhen calibration is poor, change the prompt, split the criterion, add few-shot examples or fall back to humans for that criterion. When it is good, re-check at intervals and whenever the judge model, the generator or the corpus changes.",
+          "example": {
+            "title": "Reading a calibration table (synthetic)",
+            "body": "120 answers were labelled by humans: 80 PASS and 40 FAIL. The judge produced:\n\n- Human PASS: judge PASS 74, judge FAIL 6.\n- Human FAIL: judge PASS 10, judge FAIL 30.\n\nMissed-failure rate = 10 / 40 = 0.25. False-alarm rate = 6 / 80 = 0.075. Raw agreement = (74 + 30) / 120 = 0.867.\n\nAn 87 percent agreement looks good, but a quarter of genuinely faulty answers slip through. For a tier-1 gate that is too many. Reading the 10 missed failures shows 7 involve changed numbers. The team adds a rule to the prompt (\"compare every number and date character by character\"), re-runs, and gets 4 misses out of 40 (0.10). They keep a human check on numeric tier-1 answers regardless."
+          },
+          "misconception": {
+            "belief": "If the judge model is stronger than the system being evaluated, its verdicts can be trusted without checking.",
+            "correction": "Judge quality depends on the task, rubric and error direction, not just on model strength. Even strong judges miss changed numbers, favour long answers or flip on answer order. Calibrate with human labels and report the direction of the errors."
+          },
+          "exercise": {
+            "prompt": "A judge was run against human labels on 150 items: of 100 human PASS, the judge said PASS on 90; of 50 human FAIL, the judge said PASS on 15. Build the table, compute the missed-failure and false-alarm rates, and decide whether to use the judge as a release gate for a tier-1 assistant. Also design a position-bias test for a pairwise judge using 40 answer pairs.",
+            "guidance": "Missed failures = 15/50 = 0.30; false alarms = 10/100 = 0.10; agreement = (90 + 35) / 150, about 0.83. For the bias test, run every pair twice with order swapped and count verdict flips that are not ties.",
+            "selfCheck": "You find the 30 percent missed-failure rate and decline to use the judge as an unsupervised tier-1 gate, proposing triage plus human review. Your position-bias test swaps order, counts flips, and states a result that would make you distrust the judge."
+          },
+          "checkpoint": [
+            {
+              "question": "In a judge calibration table, which cell is most dangerous when the judge is a release gate?",
+              "choices": [
+                "Judge PASS on human PASS",
+                "Judge FAIL on human FAIL",
+                "Judge PASS on human FAIL",
+                "Judge FAIL on human PASS"
+              ],
+              "answer": 2,
+              "explanation": "Approving an answer that people consider faulty lets defects ship. False alarms cost review effort but do not let errors through."
+            },
+            {
+              "question": "What does swapping the order of two answers in a pairwise judge test reveal?",
+              "choices": [
+                "Verbosity bias",
+                "Position bias, if the verdict changes with the order",
+                "Model size",
+                "Retrieval recall"
+              ],
+              "answer": 1,
+              "explanation": "If the judge prefers whichever answer comes first, swapping reveals the flip. A consistent judge keeps its verdict when order changes."
+            },
+            {
+              "question": "The generator and the judge are the same model. Which risk is raised?",
+              "choices": [
+                "Self-preference, where the judge favours outputs resembling its own style",
+                "Lower recall",
+                "Longer latency only",
+                "Nothing; same model means same standards"
+              ],
+              "answer": 0,
+              "explanation": "Models can favour text that matches their own phrasing. Use a different judge where possible and still calibrate against humans."
+            }
+          ],
+          "recap": "Treat a judge as an instrument: one criterion per prompt, pinned version, human-labelled calibration with a confusion table, and explicit tests for position and length bias.",
+          "workedExample": {
+            "title": "Calibrate a judge before using it as a gate",
+            "steps": [
+              "Write the rubric as one criterion with defined labels and a JSON output, and pin the judge model version and temperature.",
+              "Collect at least 100 items covering all question types and have humans label them by the same guideline.",
+              "Run the judge and build the two by two table of human label against judge label.",
+              "Compute the missed-failure rate, the false-alarm rate and kappa, and read every missed failure.",
+              "Revise the prompt for the pattern you find, then re-run on the same items and on a few fresh ones to confirm the improvement is not just fitting.",
+              "Decide the judge's role (gate, triage, or none for this criterion) and write down when you will recalibrate."
+            ]
+          }
+        },
+        {
+          "id": "comparing-systems-with-confidence",
+          "title": "Comparing two systems with confidence intervals",
+          "minutes": 45,
+          "objectives": [
+            "Estimate the uncertainty of a pass rate on a small evaluation set",
+            "Run a paired comparison between two RAG variants using discordant items and a bootstrap interval",
+            "Write a release rule that accounts for noise and for per-slice regressions"
+          ],
+          "explanation": "Variant B scores 84 percent and the current system 80 percent on your 100 questions. Is B better? Maybe. A pass rate from n questions is an estimate with spread. For a proportion p, a rough 95 percent interval is p plus or minus 1.96 x sqrt(p(1-p)/n). With p = 0.8 and n = 100 that is about plus or minus 0.078, so the two scores' intervals overlap heavily. The set is too small to call a four-point difference.\n\nThe sharper tool is a **paired** comparison. Both systems answer the *same* questions, so most items are won or lost by both. Only the **discordant** items carry information: those that A passes and B fails, and the reverse. If B is no better than A, wins and losses among discordant items should split about evenly, like coin flips. That is a sign test; the exact probability comes from the binomial distribution.\n\nA **bootstrap** gives an interval on the difference without formulas: resample questions with replacement many times, recompute the score difference each time, and read off the 2.5th and 97.5th percentiles.\n\n```python\nimport random\n\ndef paired_bootstrap(a_pass, b_pass, n_boot=5000, seed=7):\n    # a_pass, b_pass: lists of 0/1 per question, same order\n    rng = random.Random(seed)\n    n = len(a_pass)\n    diffs = []\n    for _ in range(n_boot):\n        idx = [rng.randrange(n) for _ in range(n)]\n        diffs.append(sum(b_pass[i] - a_pass[i] for i in idx) / n)\n    diffs.sort()\n    return diffs[int(0.025 * n_boot)], diffs[int(0.975 * n_boot)]\n```\n\nIf the interval comfortably excludes zero, the difference is likely real; if it straddles zero, you have not shown improvement.\n\nTwo more sources of noise. **Run-to-run variance**: generation at nonzero temperature, nondeterministic retrieval and judge sampling make repeated runs differ, so run each system several times or fix seeds and temperature, and compare runs against the *spread you observe* when nothing changes. **Multiple comparisons**: testing ten variants and keeping the best inflates apparent gains; confirm the winner on the held-out set.\n\nA **release rule** that survives this: ship only if the paired interval for the overall metric excludes a meaningful loss, no tier-1 slice drops by more than an agreed amount, and a human has read the discordant items where B lost. Slices have small n, so for them use the rule \"investigate any drop\" rather than \"claim any gain\".",
+          "example": {
+            "title": "Sign test on 100 paired questions (synthetic)",
+            "body": "System A passes 80 of 100 questions; system B passes 84. Cross-tabulating by question: both pass 75, both fail 11, only B passes 9, only A passes 5. Check: A = 75 + 5 = 80, B = 75 + 9 = 84.\n\nDiscordant items: 9 + 5 = 14. If B were no better, B would win each discordant item with probability 0.5. P(B wins 9 or more of 14) = (C(14,9) + C(14,10) + C(14,11) + C(14,12) + C(14,13) + C(14,14)) / 2^14 = (2002 + 1001 + 364 + 91 + 14 + 1) / 16384 = 3473 / 16384, about 0.21. Two-sided, about 0.42.\n\nSo a 4-point improvement is entirely consistent with chance. The team should neither ship on this evidence nor conclude B is worse; they should add questions, concentrate new labels on the question types where the 14 discordant items fall, and read those 14 by hand."
+          },
+          "misconception": {
+            "belief": "A higher score on the evaluation set means the new version is better.",
+            "correction": "With a limited number of questions, a difference of a few points is routinely produced by chance and by run-to-run variation. Paired comparison, confidence intervals and a check against the held-out set tell you whether the gain is likely real."
+          },
+          "exercise": {
+            "prompt": "On 200 paired questions, both pass 140, both fail 20, only the candidate passes 25, only the baseline passes 15. Compute both pass rates, the discordant count, and the exact sign-test probability bound you would need to evaluate (set up the binomial sum with n = 40 and 25 or more candidate wins; do not compute it fully if you lack a calculator, but show the setup). Then write a three-line release rule for this system.",
+            "guidance": "Baseline = (140 + 15) / 200 = 0.775; candidate = (140 + 25) / 200 = 0.825. Discordant = 40; the sum is the probability of 25 or more successes in 40 trials at p = 0.5, doubled for two-sided. Your rule should mention interval, slice drops and human reading of losses.",
+            "selfCheck": "Pass rates and the discordant count are right. The binomial setup uses n = 40 and k from 25 to 40. Your rule names an interval condition, a tier-1 slice limit, and a human review of items where the candidate lost."
+          },
+          "checkpoint": [
+            {
+              "question": "Why does a paired comparison use the same questions for both systems?",
+              "choices": [
+                "It is faster to run",
+                "Most items behave the same for both, so only discordant items carry the information, giving a sharper test",
+                "It removes the need for statistics",
+                "It guarantees fairness for judges"
+              ],
+              "answer": 1,
+              "explanation": "Comparing the same items removes question difficulty as a source of noise. Differences live in the discordant items."
+            },
+            {
+              "question": "Two systems have intervals that overlap on separate-sample estimates. Why might a paired analysis still detect a difference?",
+              "choices": [
+                "It never can",
+                "Pairing removes shared variation in question difficulty, which can narrow the uncertainty of the difference",
+                "It uses more data",
+                "It ignores failures"
+              ],
+              "answer": 1,
+              "explanation": "The uncertainty of the difference can be much smaller than the uncertainty of each score, because many items are shared."
+            },
+            {
+              "question": "You test 12 prompt variants and choose the best on the development set. What is the right next step?",
+              "choices": [
+                "Ship it",
+                "Confirm it on a held-out set not used for selection, because the best of many noisy scores is biased upward",
+                "Run it again on the same set",
+                "Use a lower pass mark"
+              ],
+              "answer": 1,
+              "explanation": "Selection among many variants rewards luck. A held-out set gives an unbiased estimate of the chosen variant."
+            }
+          ],
+          "recap": "A score is an estimate: use paired comparisons, bootstrap intervals, run-to-run spread and held-out confirmation, and write release rules that respect noise and protect critical slices.",
+          "workedExample": {
+            "title": "Compare two variants properly",
+            "steps": [
+              "Run both variants on the identical question set with fixed settings and store per-question 0/1 results.",
+              "Build the cross-tab: both pass, both fail, only A passes, only B passes.",
+              "Compute the net difference and the number of discordant items; if the count is small, expect a wide uncertainty.",
+              "Run a paired bootstrap or exact sign test and record the interval or probability.",
+              "Repeat each system on a few seeds to estimate run-to-run variation, and compare the observed difference to that spread.",
+              "Read every discordant item where the candidate lost, then apply the written release rule, including tier-1 slices."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "operating-evaluation",
+      "title": "Operating evaluation in CI and production",
+      "summary": "Evaluation delivers value only when it runs automatically and keeps learning from real use. This module covers staged harnesses in continuous integration, release gates, and production sampling that feeds back into the golden set.",
+      "lessons": [
+        {
+          "id": "evaluation-harness-and-release-gates",
+          "title": "Harness design and release gates",
+          "minutes": 40,
+          "objectives": [
+            "Structure an evaluation harness into cached retrieval, generation and scoring stages",
+            "Write a gate configuration with thresholds per slice and a cost budget",
+            "Order an ablation so each pipeline change is measured on its own"
+          ],
+          "explanation": "An evaluation that someone has to remember to run will be skipped the week it matters. A harness runs the set on every proposed change and produces a report a reviewer can read in minutes. Its design is mostly about cost control and reproducibility.\n\n**Stage the work.** Retrieval is cheap and deterministic. Generation and judging cost model calls. So split them: stage 1 runs retrieval metrics on the full set on every commit; stage 2 runs generation and judging only when stage 1 passes, perhaps on a sampled subset for pull requests and on the full set before release. Cache model outputs keyed on a hash of (model id, parameters, prompt text, context), so an unchanged component does not pay twice and so a rerun reproduces the earlier result.\n\n**Make runs comparable.** Each run records the git commit, set version, corpus snapshot id, model ids, temperature, retrieval parameters and judge version. Without these you cannot explain why last month's 0.82 differs from today's 0.80.\n\n**Declare gates in configuration, not in someone's head.**\n\n```yaml\neval:\n  set_version: \"1.3.0\"\n  stages:\n    retrieval: {k: 5, run: always}\n    generation: {run: on_retrieval_pass, sample: 0.3}\n    judge: {model_pin: \"judge-v1\", temperature: 0}\n  gates:\n    retrieval_hit_at_k: {min_delta: -0.02}\n    faithfulness: {min_delta: -0.01, slices: [tier1]}\n    false_refusal_rate: {max: 0.10}\n    abstention_recall_tier1: {min: 0.85}\n    citation_invalid: {max: 0}\n  budget: {max_cost_per_run: \"set by team\", max_minutes: 20}\n```\n\nThe numbers above are illustrative placeholders; set yours from baseline measurements and stakeholder tolerance. Gates expressed as *deltas against the current release* handle drift gracefully, while *absolute floors* protect the properties that must never regress, such as zero fabricated citations.\n\n**Ablate in order.** When a release changes chunking, embeddings, reranker and prompt together, a regression cannot be attributed. Apply changes one at a time, or in a planned sequence, and record each step's effect on retrieval metrics first (cheap, localised) and then on generation metrics. A table of \"change, retrieval delta, faithfulness delta, cost delta\" becomes the team's memory of what actually worked.\n\nFinally, make failures legible: the report lists newly failing questions with their traces, not just a table of aggregates.",
+          "example": {
+            "title": "A harness report for a candidate reranker (synthetic)",
+            "body": "Pull request: add a cross-encoder reranker over the top 30 candidates. Commit abc1234, set 1.3.0, corpus snapshot 2026-10-20.\n\n| Metric | Baseline | Candidate | Gate | Result |\n|---|---|---|---|---|\n| Hit@5 | 0.78 | 0.86 | delta at least -0.02 | pass |\n| Faithfulness (tier-1 slice) | 0.91 | 0.90 | delta at least -0.01 | pass (at limit) |\n| False refusal rate | 0.07 | 0.07 | at most 0.10 | pass |\n| Invalid citations | 0 | 2 | at most 0 | **fail** |\n| p95 latency | n/a | +180 ms | budget check | flagged |\n\nThe report lists the 2 invalid citations with the prompts. Both involve the reranker reordering chunks so the model cited positional ids from an older prompt format. The fix is in the prompt template, not the reranker. The merge is blocked until invalid citations return to 0."
+          },
+          "misconception": {
+            "belief": "A single combined quality score on a dashboard is enough to decide whether to merge.",
+            "correction": "A single score hides which component moved and which slice regressed. Merge decisions need per-metric gates, per-slice checks, cost and latency, and the list of newly failing questions with traces."
+          },
+          "exercise": {
+            "prompt": "Write a gate configuration (YAML or JSON) for a tier-1 benefits assistant with at least five gates: two delta gates, two absolute floors, and one cost or latency budget. For each gate write one sentence justifying why it is a delta or a floor. Then plan a three-step ablation for a release that changes chunk size, adds a reranker and rewrites the prompt.",
+            "guidance": "Use placeholders for numeric values you cannot justify and say how you will set them from a baseline run. Put at least one gate on a slice. In the ablation, name the metric you will inspect after each step and the order you chose.",
+            "selfCheck": "Every gate is justified. At least one gate is on the tier-1 slice. The ablation changes one thing per step, with retrieval metrics inspected before generation metrics, and lists a decision criterion for keeping each change."
+          },
+          "checkpoint": [
+            {
+              "question": "Why cache model outputs keyed on a hash of the full prompt and parameters?",
+              "choices": [
+                "To avoid paying for unchanged work and to make reruns reproducible",
+                "To hide failures",
+                "To make the judge more lenient",
+                "To skip scoring"
+              ],
+              "answer": 0,
+              "explanation": "If model, parameters and prompt are unchanged the output can be reused. The key must include everything that could change the output."
+            },
+            {
+              "question": "When is an absolute floor better than a delta gate?",
+              "choices": [
+                "For properties that must never regress, such as fabricated citations",
+                "For every metric",
+                "For latency only",
+                "Never"
+              ],
+              "answer": 0,
+              "explanation": "A delta gate permits slow erosion across releases. For hard safety properties you want a fixed limit."
+            },
+            {
+              "question": "A release changes chunking, reranker and prompt together and faithfulness falls. What is the problem?",
+              "choices": [
+                "Faithfulness cannot be measured",
+                "The regression cannot be attributed to a single change without an ablation",
+                "The reranker is always at fault",
+                "The judge is wrong"
+              ],
+              "answer": 1,
+              "explanation": "Combined changes confound each other. Apply or toggle them one at a time to see each effect."
+            }
+          ],
+          "recap": "Stage the harness (cheap retrieval first, costly generation later), cache and record everything, declare gates as configuration, ablate one change at a time, and report newly failing questions.",
+          "workedExample": {
+            "title": "Assemble a minimal harness",
+            "steps": [
+              "List the questions, the pipeline entry point and the metrics as three separate modules so each can be tested alone.",
+              "Write the retrieval stage first: run all answerable questions, compute hit rate and recall, store per-question results as JSON lines.",
+              "Add generation with an on-disk cache keyed by a hash of model id, parameters and full prompt.",
+              "Add scoring: deterministic citation checks first, then the judge on the non-failing items, with the judge model pinned.",
+              "Write the gate config and a comparison step that reads baseline and candidate results and exits non-zero on any failing gate.",
+              "Print a report that includes newly failing questions with trace excerpts, and store run metadata beside it."
+            ]
+          }
+        },
+        {
+          "id": "production-sampling-and-feedback-loops",
+          "title": "Production sampling and feedback loops",
+          "minutes": 40,
+          "objectives": [
+            "Define a trace schema that supports later evaluation without storing unnecessary personal data",
+            "Design a sampling plan that combines random review with targeted review of risky traces",
+            "Convert reviewed production failures into versioned golden-set records and detect corpus drift"
+          ],
+          "explanation": "Your golden set is a snapshot of what you thought users would ask. Production tells you what they actually ask, and what changed since. A feedback loop closes the gap, but it must be designed with privacy and bias in mind.\n\n**Log enough to replay.** For each request store a trace: a request id, timestamp, pipeline version, a redacted copy of the question, the retrieved chunk ids and scores, the final prompt hash, the answer, the cited ids, and any user feedback signal. Store raw question text only if your privacy policy and legal basis allow it, with a retention limit; otherwise store a redacted version and a topic label.\n\n```json\n{\"trace_id\": \"t-8841\", \"ts\": \"2026-10-24T09:12:03Z\", \"pipeline\": \"rag-2.4.1\",\n \"question_redacted\": \"How long is notice for ending my [PLAN] plan?\",\n \"retrieved\": [{\"id\": \"terms#7.2\", \"score\": 0.71}, {\"id\": \"faq#12\", \"score\": 0.52}],\n \"answer_hash\": \"9f2c\", \"cited\": [\"terms#7.2\"], \"abstained\": false,\n \"feedback\": {\"thumbs\": \"down\", \"reason_code\": \"outdated\"}, \"tier\": 1}\n```\n\n**Sample on purpose.** Review a small *random* sample every week to estimate the real error rate without bias. Add *targeted* samples where problems concentrate: thumbs-down, abstentions, low top retrieval scores, answers with numbers, tier-1 topics, and queries that look new to your question clusters. Keep the two streams separate in reporting, because the targeted stream finds defects but overstates the error rate if you treat it as representative.\n\n**Beware feedback bias.** Users who click thumbs-down are not a random sample; many wrong answers are never flagged because the user did not notice. Use feedback to find problems and random review to size them.\n\n**Promote failures into the set.** A reviewed failure becomes a candidate record with a reference answer and gold span, passes the same stratification and review as any other record, and is added with a new set version. Hold some back for the held-out split rather than adding all to development.\n\n**Watch for drift.** Three things drift: the *queries* (new products, seasonal topics), the *corpus* (pages edited or removed), and the *models* (provider updates). Monitor the share of queries that fall far from your set's question clusters, the age of the corpus snapshot against live documents, and the pinned model ids. When any shifts, rerun the full harness and recalibrate the judge on a fresh human sample.\n\nThe loop is only as good as its ownership: name who reviews the weekly sample, who updates the set, and how results reach the people who change the pipeline.",
+          "example": {
+            "title": "A weekly review cycle for a synthetic HR assistant",
+            "body": "Week 43 (synthetic numbers): 4,000 answered requests. The team reviews 60 random traces and 40 targeted ones.\n\n- Random sample (60): 3 answers judged wrong or unsupported by the reviewers, so 5 percent, with wide uncertainty at this n. Two of the three involve a leave policy that was updated on 15 October.\n- Targeted sample (40): 14 problems, concentrated in thumbs-down traces about expense limits (8) and in abstentions where the policy exists but was missed by retrieval (4).\n\nActions: a corpus check finds the old leave policy page still indexed beside the new one, so it is removed (ingestion bug). Six reviewed failures become new records, version 1.4.0 of the set, three in development and three held out. Retrieval for expense limit questions is added to next sprint's ablation list. The random-sample error rate is reported as 3 of 60, with the caveat on its width, not as the headline from the targeted sample."
+          },
+          "misconception": {
+            "belief": "Thumbs-down feedback from users is a good estimate of the system's error rate.",
+            "correction": "Feedback comes from a self-selected minority and misses errors users did not notice. It is a good detector of problems and a poor estimator of rates. Random review of traces is needed to size the error rate."
+          },
+          "exercise": {
+            "prompt": "Design a production feedback plan for a RAG assistant serving 2,000 requests a day. Specify the trace schema fields (with a note on what you will redact), a weekly random sample size and a targeted sample rule list, the label set, how reviewed failures enter the golden set, and two drift signals with the action each triggers.",
+            "guidance": "Choose a random sample size your team could really review and say how its uncertainty will be reported. Keep targeted and random results apart. State who owns each step. Justify any raw-text retention, or redact.",
+            "selfCheck": "The plan separates random and targeted review, names owners, redacts or justifies personal data, uses the failure-stage labels, adds failures to development and held-out sets by a rule, and gives drift triggers with concrete actions."
+          },
+          "checkpoint": [
+            {
+              "question": "Why report the random sample's error rate separately from the targeted sample's?",
+              "choices": [
+                "The targeted sample is invalid",
+                "The targeted sample over-represents likely problems, so it finds defects but overstates the overall error rate",
+                "Random samples are always larger",
+                "Reviewers disagree more on targeted samples"
+              ],
+              "answer": 1,
+              "explanation": "Targeted sampling is deliberately biased toward risky traces. Only a random sample supports an unbiased rate estimate."
+            },
+            {
+              "question": "Which is a sound reason to hold back some promoted failures as held-out records?",
+              "choices": [
+                "To keep the development set small",
+                "So later release decisions are tested on cases not used for tuning",
+                "To hide failures from engineers",
+                "Because held-out records are always easier"
+              ],
+              "answer": 1,
+              "explanation": "If every failure goes into development, the team tunes against all of them and the held-out set loses its power to detect overfitting."
+            },
+            {
+              "question": "The corpus snapshot used for labelling is three months older than the live documents. What should happen?",
+              "choices": [
+                "Nothing, labels never expire",
+                "Check gold quotes against the live corpus, review changed pages and rerun the harness",
+                "Delete the golden set",
+                "Switch off retrieval metrics"
+              ],
+              "answer": 1,
+              "explanation": "Edited or removed pages can invalidate gold quotes and reference answers. Re-validating the set against the live documents keeps scores meaningful."
+            }
+          ],
+          "recap": "Log replayable traces, review a random sample for rates and a targeted sample for defects, promote confirmed failures into versioned records, and monitor query, corpus and model drift.",
+          "workedExample": {
+            "title": "Run a sampling and promotion cycle",
+            "steps": [
+              "Pull the week's traces and draw a simple random sample of fixed size; record the seed so the draw can be reproduced.",
+              "Pull a separate targeted sample using rules: thumbs-down, abstained, lowest retrieval score decile, answers containing numbers, tier-1 topics.",
+              "Have reviewers label each trace with the guideline and a failure stage from the first lesson's table.",
+              "Report the random-sample error rate with its interval separately from the targeted findings.",
+              "For each confirmed failure, write a golden-set record with reference answer and quoted gold span, and assign it to development or held-out by a fixed rule.",
+              "Check corpus snapshot age, model ids and the share of out-of-cluster queries, and decide whether a full harness rerun and judge recalibration are due."
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "stage-first-broken",
+        "module": "decomposing-rag-quality",
+        "skill": "ai.rag-evaluation",
+        "prompt": "A trace shows the gold chunk at rank 2 of the retrieved list, but the final prompt lacks it because a deduplication step removed it. The answer is wrong. Which stage is the first broken one?",
+        "choices": [
+          "Ingestion",
+          "Retrieval",
+          "Context assembly",
+          "Generation"
+        ],
+        "answer": 2,
+        "explanation": "The chunk was indexed and retrieved, so ingestion and retrieval are fine. It was lost between candidates and prompt, which is context assembly. Fixing the prompt wording would not help."
+      },
+      {
+        "id": "faithful-not-true",
+        "module": "decomposing-rag-quality",
+        "skill": "ai.rag-evaluation",
+        "prompt": "Which statement about faithfulness is correct?",
+        "choices": [
+          "It measures whether the answer's claims are supported by the retrieved context, which may itself be stale",
+          "A faithful answer is guaranteed to be true",
+          "It measures whether the right chunk ranked first",
+          "It can only be computed with a reference answer"
+        ],
+        "answer": 0,
+        "explanation": "Faithfulness checks support against context, not against the world. Stale or wrong sources produce faithful but wrong answers, which is why correctness is measured separately."
+      },
+      {
+        "id": "spec-tier-choice",
+        "module": "decomposing-rag-quality",
+        "skill": "ai.evaluation-suites-and-datasets",
+        "prompt": "A team uses one faithfulness threshold for all questions. Leave-entitlement questions and room-booking questions are treated alike. What is the main design flaw?",
+        "choices": [
+          "Thresholds should never be numeric",
+          "Room-booking questions cannot be evaluated",
+          "Faithfulness is unrelated to risk",
+          "The cost of error differs by risk tier, so a single threshold is too loose for high-stakes questions or too strict for low-stakes ones"
+        ],
+        "answer": 3,
+        "explanation": "A quality specification sets tolerances per risk tier so that gates reflect the consequences of errors."
+      },
+      {
+        "id": "synthetic-bias",
+        "module": "building-the-golden-set",
+        "skill": "ai.evaluation-suites-and-datasets",
+        "prompt": "A team builds 5,000 evaluation questions by asking a model to write one question per chunk and reports hit rate@5 of 0.97. Why should they be sceptical?",
+        "choices": [
+          "Hit rate cannot exceed 0.9",
+          "Generated questions echo chunk wording, so retrieval looks easier than it will for real user phrasing",
+          "Five thousand questions is too many",
+          "Generated questions are always unanswerable"
+        ],
+        "answer": 1,
+        "explanation": "Questions derived from a chunk share its vocabulary and sample the corpus unevenly. Mix in real and expert questions and have people review the synthetic ones."
+      },
+      {
+        "id": "kappa-compute",
+        "module": "building-the-golden-set",
+        "skill": "ai.evaluation-suites-and-datasets",
+        "prompt": "Two raters label 100 answers and agree on 80. Rater A says 'correct' on 90 items and rater B says 'correct' on 90. Which statement about kappa is right?",
+        "choices": [
+          "Kappa is 0.80, equal to raw agreement",
+          "Kappa is about 0.50",
+          "Kappa is slightly below zero, because chance agreement is 0.82",
+          "Kappa cannot be computed with two raters"
+        ],
+        "answer": 2,
+        "explanation": "p_o = 0.80 and p_e = 0.9 x 0.9 + 0.1 x 0.1 = 0.82, so kappa = (0.80 - 0.82) / 0.18, about -0.11. When one label dominates, raw agreement of 80 percent is less than what chance alone would produce."
+      },
+      {
+        "id": "held-out-use",
+        "module": "building-the-golden-set",
+        "skill": "ai.evaluation-suites-and-datasets",
+        "prompt": "Which practice best preserves the value of a held-out set?",
+        "choices": [
+          "Tuning prompts on it each week",
+          "Copying its failures into the system prompt",
+          "Sharing it with every contributor as the main dev set",
+          "Using it only for occasional release decisions and retiring or refreshing it once its contents are widely known"
+        ],
+        "answer": 3,
+        "explanation": "A held-out set is valuable only while it is not used to make tuning choices. Frequent use or leaking examples turns it into a development set."
+      },
+      {
+        "id": "hit-vs-recall",
+        "module": "measuring-retrieval",
+        "skill": "ai.rag-evaluation",
+        "prompt": "A comparison question needs two policy sections. The top 5 contains one of them. Hit rate@5 and span recall are respectively:",
+        "choices": [
+          "1 and 0.5",
+          "0 and 0.5",
+          "1 and 1",
+          "0.5 and 0.5"
+        ],
+        "answer": 0,
+        "explanation": "Hit rate counts the question as a hit because at least one relevant chunk is present. Recall over required spans is 1 of 2, which shows the evidence is incomplete."
+      },
+      {
+        "id": "bucket-d",
+        "module": "measuring-retrieval",
+        "skill": "ai.rag-evaluation",
+        "prompt": "At depth 100 a gold chunk still does not appear, and the question says 'cancel' while the passage says 'terminate agreement'. What do you conclude, and what do you try first?",
+        "choices": [
+          "Ranking problem; add a reranker",
+          "Candidate generation problem from a vocabulary gap; try query expansion or hybrid lexical plus dense retrieval",
+          "Ingestion bug; reparse",
+          "Filter bug; remove tenant filter"
+        ],
+        "answer": 1,
+        "explanation": "Since the chunk never surfaces even at depth, reranking cannot rescue it. Vocabulary mismatch points at the candidate generator."
+      },
+      {
+        "id": "filter-miss",
+        "module": "measuring-retrieval",
+        "skill": "ai.rag-evaluation",
+        "prompt": "Replaying retrieval with metadata filters disabled makes the gold chunk appear at rank 2. What is the cause and the fix?",
+        "choices": [
+          "The embedding model is weak; swap it",
+          "Chunks are too long; reduce size",
+          "k is too low; raise k",
+          "The filter or its metadata excluded the chunk; correct the filter logic or metadata"
+        ],
+        "answer": 3,
+        "explanation": "A hit that appears only without the filter shows the filter removed the gold chunk, which is a defect in filter logic or metadata."
+      },
+      {
+        "id": "claim-label",
+        "module": "measuring-generation",
+        "skill": "ai.rag-evaluation",
+        "prompt": "The context says 'support is by email on weekdays'. The answer claims 'phone support is available'. How should the claim be labelled?",
+        "choices": [
+          "Unsupported",
+          "Supported",
+          "Contradicted",
+          "Not a claim"
+        ],
+        "answer": 0,
+        "explanation": "The context neither confirms nor denies phone support; it is silent. That is unsupported, the label that exposes added details."
+      },
+      {
+        "id": "abstention-calc",
+        "module": "measuring-generation",
+        "skill": "ai.rag-evaluation",
+        "prompt": "Of 30 unanswerable questions, a bot refuses 24. Of 120 answerable ones it refuses 6. What are abstention recall and false refusal rate?",
+        "choices": [
+          "0.20 and 0.05",
+          "0.80 and 0.25",
+          "0.80 and 0.05",
+          "0.95 and 0.20"
+        ],
+        "answer": 2,
+        "explanation": "Recall is 24/30 = 0.80. False refusal is 6/120 = 0.05."
+      },
+      {
+        "id": "cited-number",
+        "module": "measuring-generation",
+        "skill": "ai.rag-evaluation",
+        "prompt": "An answer says 'the limit is 45 days [policy#3]'. Policy chunk 3 was retrieved but the text contains only '30 days'. Which check catches this?",
+        "choices": [
+          "Checking that the cited id was retrieved",
+          "Checking that numbers in the answer appear in the cited chunks, or claim-level judging",
+          "Hit rate@k",
+          "False refusal rate"
+        ],
+        "answer": 1,
+        "explanation": "The id exists, so membership passes. Only a test that the number is present in the cited text, or a claim check, detects a misattributed figure."
+      },
+      {
+        "id": "judge-gate",
+        "module": "judges-and-statistics",
+        "skill": "ai.rag-evaluation",
+        "prompt": "A judge agrees with humans on 85 percent of items, but 30 percent of human-FAIL answers are judged PASS. How should it be used for a tier-1 release gate?",
+        "choices": [
+          "Not as the sole gate; use it for triage and keep human review on tier-1 answers, and try to reduce its missed-failure rate",
+          "As the sole unsupervised gate, because 85 percent is high",
+          "Discard all judges permanently",
+          "Lower the human review sample to zero"
+        ],
+        "answer": 0,
+        "explanation": "Missed failures let defects ship. High overall agreement hides the direction of error, so risk-appropriate human review stays."
+      },
+      {
+        "id": "paired-test",
+        "module": "judges-and-statistics",
+        "skill": "ai.evaluation-suites-and-datasets",
+        "prompt": "On 100 paired questions, both pass 70, both fail 14, only the candidate passes 9, only the baseline passes 7. What is the sound conclusion?",
+        "choices": [
+          "The candidate is clearly better by 2 points",
+          "The baseline is clearly better",
+          "Pass rates cannot be compared",
+          "The 2-point net difference comes from 16 discordant items split 9 to 7, which is consistent with chance; more data is needed"
+        ],
+        "answer": 3,
+        "explanation": "Only discordant items inform the comparison, and a 9 to 7 split is close to a coin flip. Add questions rather than concluding."
+      },
+      {
+        "id": "harness-cache-gate",
+        "module": "operating-evaluation",
+        "skill": "ai.evaluation-suites-and-datasets",
+        "prompt": "A release proposes new chunking, a reranker and a prompt rewrite in one change; the harness shows faithfulness down by two points. What is the best response?",
+        "choices": [
+          "Merge, because retrieval hit rate rose",
+          "Delete the faithfulness gate",
+          "Run an ablation applying one change at a time, inspecting retrieval then generation metrics, to attribute the regression",
+          "Increase the sample size of the judge only"
+        ],
+        "answer": 2,
+        "explanation": "Bundled changes cannot be attributed. A stepwise ablation shows which component caused the drop and whether the gain from the others can be kept."
+      },
+      {
+        "id": "prod-random",
+        "module": "operating-evaluation",
+        "skill": "ai.evaluation-suites-and-datasets",
+        "prompt": "A team estimates its production error rate from thumbs-down counts. What is the best correction?",
+        "choices": [
+          "Nothing; thumbs-down is a random sample",
+          "Add a weekly random review of traces for the rate and use thumbs-down and other signals for targeted defect finding",
+          "Stop collecting feedback",
+          "Only review answers longer than 100 words"
+        ],
+        "answer": 1,
+        "explanation": "Feedback is self-selected and misses unnoticed errors. Random review sizes the rate; feedback finds problems."
+      }
+    ]
+  },
+  "project": {
+    "title": "Build an evaluation harness and release report for two RAG variants",
+    "brief": "Choose a public document set of roughly 20 to 40 pages (for example an open-source project's documentation) and take or build two RAG variants over it, differing in one component such as chunk size, retrieval method or prompt. Build a golden set of at least 40 questions with at least four question types and at least five unanswerable cases, each with quoted gold spans, and split it into development and held-out parts. Implement retrieval metrics, a deterministic citation check, a claim-level faithfulness scorer with a human-audited sample, and abstention metrics. Run both variants, compare them with a paired analysis, and write a release recommendation. Constraints: pin model versions and settings, record run metadata, and mark which data is real, expert-style or synthetic. Do not tune on the held-out part.",
+    "deliverables": [
+      "The golden set as a versioned JSONL file with the schema fields, a README describing sources, split rule and limitations",
+      "Harness code that runs retrieval, citation, faithfulness and abstention scoring and writes per-question results plus run metadata",
+      "A calibration note: human labels on at least 30 items, the confusion table versus your automated scorer, and kappa for any two-rater labels",
+      "A comparison report with paired cross-tab, interval, per-slice results, a bucketed failure analysis and a stated release rule",
+      "A one-page release recommendation that states what is and is not demonstrated by the evidence"
+    ],
+    "rubric": [
+      {
+        "criterion": "Golden set quality and hygiene",
+        "weight": 0.25,
+        "excellent": "At least 40 stratified records with verbatim gold spans, meaningful unanswerable cases, documented sources and a development and held-out split with a stated rule; the README names its biases.",
+        "adequate": "The set meets the minimum size and has gold spans, but stratification is thin, a source is undocumented or the split rule is vague.",
+        "insufficient": "Too few records, gold spans not verifiable, no unanswerable cases or no held-out split; tuning on held-out data occurs."
+      },
+      {
+        "criterion": "Metric suite correctness",
+        "weight": 0.25,
+        "excellent": "Retrieval, citation, faithfulness and abstention metrics are implemented correctly, reported by question type, and verified by hand on a handful of cases.",
+        "adequate": "Most metrics are correct but one is mis-specified (for example hit rate used where span recall is needed) or reported only in aggregate.",
+        "insufficient": "Metrics are missing or wrong, or only a single combined score is reported."
+      },
+      {
+        "criterion": "Judge calibration and honesty about error",
+        "weight": 0.2,
+        "excellent": "Human labels on at least 30 items, a confusion table with missed-failure and false-alarm rates, a read of disagreements, and the scorer's role limited accordingly.",
+        "adequate": "A calibration table exists but error direction is not discussed or the sample is not stratified.",
+        "insufficient": "The automated scorer is used without any comparison to human labels."
+      },
+      {
+        "criterion": "Statistical comparison and decision",
+        "weight": 0.2,
+        "excellent": "Paired analysis with an interval or exact test, run-to-run variation considered, slice results shown, and a release rule that matches the evidence.",
+        "adequate": "A paired comparison exists but ignores slices or noise, or the decision is only loosely tied to the numbers.",
+        "insufficient": "Variants are compared on raw scores alone or the decision claims more than the data supports."
+      },
+      {
+        "criterion": "Communication and reproducibility",
+        "weight": 0.1,
+        "excellent": "Run metadata, commands to reproduce, limitations and next steps are clear enough for another engineer to rerun and challenge the results.",
+        "adequate": "The work can be rerun with some effort; limitations are listed only briefly.",
+        "insufficient": "Results cannot be reproduced or limitations are hidden."
+      }
+    ],
+    "skills": [
+      "ai.rag-evaluation",
+      "ai.evaluation-suites-and-datasets"
+    ],
+    "estimatedHours": 8
+  },
+  "simulation": {
+    "title": "Release review for a policy assistant after a retrieval change",
+    "scenario": "You are the evaluation lead for a synthetic internal policy assistant used by employees. The team proposes to ship version 2.5, which changes chunking to smaller chunks with section headers and adds a reranker. The product owner wants to release this week and quotes an increase from 0.80 to 0.84 on the 100-question team set. Your inputs are: the question set (100 items, 20 tier-1, 12 unanswerable, all in development use), the per-question results for both versions, a paired cross-tab (75 both pass, 11 both fail, 9 only 2.5 passes, 5 only 2.4 passes), tier-1 faithfulness 0.92 for 2.4 and 0.88 for 2.5 from a judge whose human calibration shows 20 percent missed failures, and two invalid citations in 2.5 outputs. You must prepare a release review for the product owner and the support lead.",
+    "tasks": [
+      "Assess whether the four-point gain is established: set up the discordant analysis, state what it implies, and say what additional data you would collect.",
+      "Analyse the tier-1 faithfulness drop and the invalid citations: decide what each means for the release, taking the judge's calibration into account.",
+      "Write the decision memo with a clear recommendation (ship, ship with conditions, or hold), the gates you would apply, an ablation plan to isolate chunking versus reranker effects, and the monitoring you require in the first two weeks after any release."
+    ],
+    "rubric": [
+      {
+        "criterion": "Statistical reasoning",
+        "weight": 0.35,
+        "excellent": "Identifies 14 discordant items split 9 to 5, states the gain is consistent with chance, and proposes concrete extra data and a held-out check.",
+        "adequate": "Notes the gain is small or uncertain but does not use the discordant structure or propose specific data.",
+        "insufficient": "Accepts the four-point gain as proof or dismisses it without analysis."
+      },
+      {
+        "criterion": "Risk judgement on tier-1 and citations",
+        "weight": 0.35,
+        "excellent": "Treats the tier-1 drop and invalid citations as blocking or conditional, accounts for the judge's missed failures, and proposes human review of the affected items.",
+        "adequate": "Mentions the drop and citations but does not weigh judge reliability or concrete follow-up.",
+        "insufficient": "Ignores the tier-1 slice or the invalid citations."
+      },
+      {
+        "criterion": "Decision memo quality",
+        "weight": 0.3,
+        "excellent": "Clear recommendation, explicit gates, an ablation that changes one thing per step, and a monitoring plan with owners; written for non-specialists.",
+        "adequate": "Recommendation is clear but gates, ablation or monitoring are incomplete.",
+        "insufficient": "No clear recommendation or no plan to attribute and monitor the change."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "RAGAS: Automated Evaluation of Retrieval Augmented Generation (arXiv:2309.15217)",
+      "url": "https://arxiv.org/abs/2309.15217",
+      "note": "Paper proposing reference-free metrics for retrieval and generation quality in RAG; useful for comparing its metric definitions with the ones you define for your own system."
+    },
+    {
+      "title": "ARES: An Automated Evaluation Framework for Retrieval-Augmented Generation Systems (arXiv:2311.09476)",
+      "url": "https://arxiv.org/abs/2311.09476",
+      "note": "Describes training lightweight judges on synthetic data and using a small human-labelled set for statistical confidence; relevant to the calibration and interval lessons."
+    },
+    {
+      "title": "Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena (arXiv:2306.05685)",
+      "url": "https://arxiv.org/abs/2306.05685",
+      "note": "Studies agreement between model judges and humans and documents position and verbosity biases; read before trusting a judge on your own tasks."
+    },
+    {
+      "title": "BEIR: A Heterogeneous Benchmark for Zero-shot Evaluation of Information Retrieval Models (arXiv:2104.08663)",
+      "url": "https://arxiv.org/abs/2104.08663",
+      "note": "Shows how retrieval methods vary across domains; a reminder that retrieval results on one dataset do not transfer automatically to yours."
+    },
+    {
+      "title": "Introduction to Information Retrieval (Manning, Raghavan, Schutze)",
+      "url": "https://nlp.stanford.edu/IR-book/",
+      "note": "Free online textbook with the standard treatment of relevance judgements, agreement and ranking evaluation behind the retrieval lessons."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "rag-evaluation"
+  ],
+  "accessibilityNotes": "All lessons are text-first: tables are given with row and column headings and every number in a table is also stated in the surrounding prose or worked steps. Code and JSON appear in plain fenced text blocks that screen readers can navigate, with no information carried by colour alone. Exercises use pen and paper arithmetic or a text editor and the terminal, so they can be completed using the keyboard only. Scenario and project material is written so it can be read linearly without images.",
+  "reviewVolatility": "high",
+  "lastReviewed": "2026-10-25"
+}

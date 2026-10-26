@@ -1,0 +1,1240 @@
+{
+  "slug": "ai-output-verification",
+  "version": "1.0.0",
+  "title": "AI Output Verification",
+  "summary": "Learn to stop treating fluent model output as fact. You will tier use cases by risk, then build checks that settle claims with evidence: exact arithmetic and invariants, reference and quote verification, sandboxed execution of generated code, independent recomputation, calibrated model verifiers and well-designed human review. You will combine them into a fail-closed pipeline and measure its recall, precision and residual error honestly.",
+  "school": "ai",
+  "cluster": "AI Evaluation and Reliability",
+  "level": "intermediate",
+  "estimatedHours": 12,
+  "audience": "Developers, data practitioners and evaluation analysts who ship or review LLM features and need per-output assurance, not just average quality scores.",
+  "learnerOutcome": "You can design, implement and measure a layered verification gate for an LLM feature, choosing deterministic, cross-check and human layers by risk, and report the residual error with its limits.",
+  "prerequisites": [
+    "structured-outputs",
+    "llm-evaluation-fundamentals"
+  ],
+  "prerequisiteKnowledge": "Comfortable reading Python and JSON, able to validate structured model output against a schema, and familiar with precision, recall and building a labelled test set.",
+  "objectives": [
+    "Distinguish verifying a single output from evaluating a system and classify claims by the evidence that can settle them",
+    "Assign verification tiers by impact and detectability and express the policy as configuration",
+    "Implement invariant, arithmetic, reference, quote and code-execution checks that return specific, actionable results",
+    "Recompute claims with independent tools and use disagreement between unlike paths to route outputs",
+    "Design and calibrate a model-based verifier that works from supplied evidence and structured verdicts",
+    "Design a human review queue and measure reviewer catch rate with seeded items",
+    "Compose checks into a fail-closed pipeline with auditable decisions",
+    "Estimate recall, precision and residual error from labelled samples and report them with honest limits"
+  ],
+  "skills": [
+    {
+      "skill": "ai.output-verification",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "ai.hallucination-detection",
+      "upTo": "assessed"
+    }
+  ],
+  "roles": [
+    "ai-evaluation-analyst",
+    "llm-application-engineer"
+  ],
+  "modules": [
+    {
+      "id": "verification-foundations",
+      "title": "Verification foundations",
+      "summary": "Separate verifying one output from evaluating a system, classify claims by the kind of evidence that can settle them, and spend checking effort by risk.",
+      "lessons": [
+        {
+          "id": "plausible-versus-verified",
+          "title": "Plausible versus verified output",
+          "minutes": 35,
+          "objectives": [
+            "Distinguish evaluating a system over many cases from verifying one specific output",
+            "Classify a claim as checkable by computation, by lookup, or only by judgment",
+            "Assign every checked output one of three states: verified, refuted or unverifiable"
+          ],
+          "explanation": "A language model is trained to produce text that fits the context, so its output is plausible by construction. Plausible is not the same as true. Verification is the separate act of collecting evidence about one particular output, at the moment it is about to be used, and deciding whether that evidence supports it. This differs from evaluation, which you met in the evaluation fundamentals course: evaluation samples many cases to estimate how often a system is right, while verification inspects the single answer in front of you. A feature with a measured 95 percent pass rate still produces outputs that need a gate, because you cannot tell from the text which 5 percent you are holding.\n\nThe first design question is what kind of evidence could settle a claim. Three families cover most practical cases.\n\n- **Checkable by computation.** Totals, dates, unit conversions, counts, schema conformance, whether code compiles. A program can decide these exactly and cheaply.\n- **Checkable by lookup.** A customer id, a statute number, a product SKU, a quoted sentence, a package name. The truth lives in some system of record or source document, and you fetch it.\n- **Checkable only by judgment.** Whether a summary is fair, whether advice suits this person, whether a tone is appropriate. Evidence here is a human or a carefully calibrated model reading against criteria.\n\nPrefer the earliest family that fits. Computation is cheaper, faster and more repeatable than lookup, and lookup beats judgment. Much of this course is the discipline of rewriting a judgment question into a lookup or computation question, for example turning \"is this invoice summary correct?\" into \"does each number in the summary equal a number in the source?\"\n\nSecond, model the result honestly. A checker that returns only pass or fail forces an unchecked claim into one bucket or the other. Use three states.\n\n```python\nfrom enum import Enum\n\nclass Verdict(str, Enum):\n    VERIFIED = \"verified\"          # evidence found that supports the claim\n    REFUTED = \"refuted\"            # evidence found that contradicts it\n    UNVERIFIABLE = \"unverifiable\"  # no usable evidence either way\n```\n\nUnverifiable is the state teams forget. If a cited document cannot be fetched, the claim is not verified, and it is not refuted either. Collapsing it into \"pass\" is the most common silent failure in verification code. Downstream policy decides what each state does: block, retry, route to a person, or ship with a visible caveat.\n\nFinally, remember the cost side. Every check consumes time, money or reviewer attention, so verification is a budget allocated by risk, which the next lesson covers.",
+          "example": {
+            "title": "A refund email drafted by a model",
+            "body": "Synthetic scenario. A support assistant drafts: \"Your order #88213 shipped on 14 March and will arrive by 19 March. We have refunded 24.99 to your card ending 4417.\"\n\nSplit it into claims and assign evidence families.\n1. Order #88213 exists and belongs to this customer: lookup in the orders table.\n2. Shipped on 14 March: lookup of the shipment event timestamp.\n3. Arrives by 19 March: lookup of the carrier estimate, which can itself be missing, so it may be unverifiable.\n4. Refunded 24.99: lookup of the refund ledger entry, compared by computation to the amount in the text.\n5. Card ending 4417: lookup in the payment record.\n6. Tone is polite and apologetic: judgment, low risk, sampled by a person.\n\nFive of six claims convert to lookups. Only one needs judgment. The arrival date illustrates the third state: if the carrier gives no estimate, the draft must not be marked verified, so policy says to remove the date or route the draft to an agent."
+          },
+          "misconception": {
+            "belief": "If the model is usually right, spot-checking its output is enough, and any answer that looks well-formed can be trusted.",
+            "correction": "Fluency and format carry no information about truth; a fabricated figure is just as well formed as a correct one. Average accuracy tells you how much checking effort the system needs, but it does not tell you which individual output is wrong, so the gate must examine the output itself."
+          },
+          "exercise": {
+            "prompt": "Take this synthetic model answer: 'The Meridian contract renewed on 2 June for 18 months at 4,200 per month, a total of 75,600.' List every claim in it and label each as computation, lookup or judgment. Then write the three-state verdict you would give each claim if the contract system returned no record for Meridian.",
+            "guidance": "Separate the date, the duration, the monthly price, and the total. The total is derivable from the other two by computation, so check it even before any lookup. Remember that with no contract record the lookup claims cannot be marked verified.",
+            "selfCheck": "You found at least five claims, you identified the total as computable (18 x 4,200 = 75,600), and you marked the lookup claims unverifiable rather than failed or passed."
+          },
+          "checkpoint": [
+            {
+              "question": "A feature scores well on a 500-case test set. A new output arrives. What does the test set tell you about this particular output?",
+              "choices": [
+                "Nothing certain; it estimates the error rate but cannot say whether this output is among the errors",
+                "That it is correct, because the system passed the test",
+                "That it is wrong, since test sets only reveal failures",
+                "That it needs no gate if the pass rate exceeds 90 percent"
+              ],
+              "answer": 0,
+              "explanation": "Evaluation estimates how often the system errs across a population. Any single output can still be one of the errors, which is why a per-output gate exists even for strong systems."
+            },
+            {
+              "question": "A verifier tries to fetch a cited policy document and the request times out. Which verdict is most defensible?",
+              "choices": [
+                "Verified, because the document probably exists",
+                "Unverifiable, handled by a policy such as retry or route to a person",
+                "Refuted, because the citation could not be confirmed",
+                "Verified, because the model cited it confidently"
+              ],
+              "answer": 1,
+              "explanation": "No evidence was obtained in either direction. Treating a timeout as pass hides outages and treating it as refuted discards possibly valid output; the honest state is unverifiable with a defined fallback."
+            },
+            {
+              "question": "Which rewrite best converts a judgment check into something cheaper and more repeatable?",
+              "choices": [
+                "Ask a person whether the summary feels accurate",
+                "Ask the model whether it is confident",
+                "Check that each figure in the summary appears in the source table",
+                "Lower the sampling temperature and trust the result"
+              ],
+              "answer": 2,
+              "explanation": "Matching figures against a source is a lookup or computation that a program can run on every output. The other options remain judgments or do not generate evidence at all."
+            }
+          ],
+          "recap": "Verification gathers evidence about one output at use time, unlike evaluation, which estimates population error. Prefer computation over lookup over judgment, and always keep a third state, unverifiable, so missing evidence is never counted as a pass.",
+          "workedExample": {
+            "title": "Verifying one answer with a record",
+            "steps": [
+              "Pick the answer to verify: the draft says the refund was 24.99 for order 88213.",
+              "Name the system of record: the refund ledger keyed by order id, not the model's memory or the draft itself.",
+              "Fetch the ledger rows for order 88213 and handle the empty case explicitly as unverifiable.",
+              "Compare amounts as exact decimals, not floats, and return refuted if they differ and verified if they match.",
+              "Return the verdict together with the evidence row id so a reviewer can reproduce the check later."
+            ]
+          }
+        },
+        {
+          "id": "risk-tiering-what-to-verify",
+          "title": "Risk tiers: deciding what to verify and how hard",
+          "minutes": 35,
+          "objectives": [
+            "Rate an output use case on impact and detectability to place it in a verification tier",
+            "Map each tier to a concrete set of checks and a human-review rule",
+            "Write the tier policy as a machine-readable configuration"
+          ],
+          "explanation": "You cannot verify everything at full strength. A system that runs a database lookup, a code sandbox and a human review on every output will be too slow and costly to use, and teams then quietly switch checks off. The remedy is tiering: spend verification effort in proportion to the damage a wrong output can do.\n\nTwo questions place a use case on the map.\n\n1. **Impact if wrong.** Who is hurt, how badly, and can it be undone? A wrong joke in a chatbot is trivial. A wrong dosage, a wrong legal deadline, a wrong payment amount or a wrong database migration is not. Irreversible actions, such as sending money or deleting data, sit at the top regardless of how likely the error is.\n2. **Detectability.** If the output is wrong, how likely is it that someone notices before harm occurs? An answer shown to an expert who will read it carefully is easier to catch than a value written straight into a ledger by an automated step. Low detectability raises the required verification strength.\n\nA simple scheme uses three tiers.\n\n| Tier | Typical use | Minimum verification |\n|---|---|---|\n| 1 | Drafts a person edits, brainstorming | Format checks, sampled human audit |\n| 2 | Customer-facing facts, summaries of records | Deterministic checks, lookups, automated cross-check, sampled review |\n| 3 | Money, safety, legal, irreversible actions | All of tier 2, plus mandatory human approval, or no automation at all |\n\nTier is a property of the use, not of the model. The same model producing a casual product description is tier 1, and producing a tax figure in a filing is tier 3. Also tier per output field when needed: in one invoice record, the vendor nickname is low risk and the payable amount is high risk.\n\nWrite the policy down as data so it can be reviewed, versioned and tested, rather than scattering if-statements through application code.\n\n```json\n{\n  \"version\": \"2026-10-01\",\n  \"tiers\": {\n    \"1\": {\"checks\": [\"schema\"], \"human_sample_rate\": 0.02},\n    \"2\": {\"checks\": [\"schema\", \"arithmetic\", \"lookup\", \"cross_check\"], \"human_sample_rate\": 0.10},\n    \"3\": {\"checks\": [\"schema\", \"arithmetic\", \"lookup\", \"cross_check\"], \"human_sample_rate\": 1.0, \"block_on_unverifiable\": true}\n  }\n}\n```\n\nThe numbers here are illustrative; derive yours from measured error rates and reviewer capacity. A tiering policy that nobody revisits decays, so schedule a review whenever the use case, model or data source changes.",
+          "example": {
+            "title": "Tiering three features of a synthetic expense app",
+            "body": "Synthetic product: an expense tool that uses a model for three jobs.\n\nA. Suggest a category label (\"Travel\", \"Meals\") for each receipt. A human sees it and can change it in one click. Impact low, detectability high. Tier 1.\nB. Summarise the month's spending for the employee in two paragraphs. Wrong numbers could mislead budgeting but nothing is submitted. Impact medium, detectability medium. Tier 2: every figure in the summary must match the ledger by computation.\nC. Auto-approve claims under a threshold and trigger payment. Impact high, irreversible once paid, detectability low because no person looks at each one. Tier 3: no automatic payment unless deterministic checks and policy rules pass, and a sampled human audit runs after the fact. Many teams would also require approval until measured recall of the checks justifies loosening.\n\nNote the same extraction model feeds all three jobs. The tier follows the action taken on the output."
+          },
+          "misconception": {
+            "belief": "Verification strength should depend on how good the model is, so a stronger model needs fewer checks everywhere.",
+            "correction": "Required strength depends on the consequence of an error and on how likely it is to be caught, not on model quality alone. A very strong model driving an irreversible payment still needs strong gates, while a weak model writing a draft a person rewrites needs very few."
+          },
+          "exercise": {
+            "prompt": "A synthetic HR assistant extracts the start date and salary from signed offer letters into the payroll system, which pays people automatically. Assign a tier to the salary field and to a free-text 'notes' field, justify each using impact and detectability, and write a policy JSON entry (like the example) for the salary field.",
+            "guidance": "Think about reversibility: payroll errors can be corrected but cause real harm and may go unseen for weeks. Use the same keys as the lesson's JSON. Choose block_on_unverifiable deliberately.",
+            "selfCheck": "Salary is tier 3 with lookup against the signed document, arithmetic checks and mandatory approval or equivalent; notes is tier 1 or 2; your JSON has valid syntax and the reasons mention both impact and detectability."
+          },
+          "checkpoint": [
+            {
+              "question": "Which factor most directly raises the required tier of a use case?",
+              "choices": [
+                "The model has a large context window",
+                "The output triggers an irreversible action that nobody reviews first",
+                "The output is longer than 500 words",
+                "The prompt uses few-shot examples"
+              ],
+              "answer": 1,
+              "explanation": "Irreversibility combined with low detectability is what makes errors costly. Model features and output length affect other things but not the consequence of being wrong."
+            },
+            {
+              "question": "A team gives every output the full tier 3 treatment, and reviewers soon start approving items without reading them. What is the best diagnosis?",
+              "choices": [
+                "Reviewers are lazy and need warnings",
+                "Tier 3 is too weak and should add more reviewers",
+                "The verification budget was not allocated by risk, so effort was spread until it stopped being meaningful",
+                "Automated checks should be removed entirely"
+              ],
+              "answer": 2,
+              "explanation": "Uniform maximum effort exhausts attention. Allocating checks by risk keeps human attention for the cases where it matters, which is the reason to tier at all."
+            },
+            {
+              "question": "The same model drafts a casual caption and, in another workflow, fills a field in a customs declaration. How should they be tiered?",
+              "choices": [
+                "Both tier 1, because the model is the same",
+                "Both tier 3, to be safe",
+                "Tier is assigned once per model per organisation",
+                "The caption low and the declaration field high, because tier follows the use"
+              ],
+              "answer": 3,
+              "explanation": "Tier is a property of the use and the action taken on the output. Identical models can sit in different tiers across workflows."
+            }
+          ],
+          "recap": "Tier by impact and detectability, not by model quality. Encode the tiers as reviewable configuration and let the tier decide which checks and what human review rate each output receives.",
+          "workedExample": {
+            "title": "Placing a use case in a tier",
+            "steps": [
+              "Describe the action taken on the output in one sentence, for example 'a payment is released'.",
+              "Rate impact if wrong as low, medium or high, and mark whether the action is reversible.",
+              "Rate detectability by asking who sees each output before it takes effect and how closely they look.",
+              "Combine: any irreversible or high-impact action with low detectability is tier 3; reversible with an attentive reader is tier 1; otherwise tier 2.",
+              "Look up the tier in the policy file and list the exact checks and review rate it requires.",
+              "Record the rating reasons next to the tier so a later reviewer can challenge them."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "deterministic-checks",
+      "title": "Deterministic checks",
+      "summary": "Use invariants, exact arithmetic, reference and quote checks and code execution to settle claims with programs instead of opinions.",
+      "lessons": [
+        {
+          "id": "invariants-and-arithmetic",
+          "title": "Invariants: arithmetic and cross-field checks",
+          "minutes": 40,
+          "objectives": [
+            "Write invariants that an output must satisfy regardless of the model",
+            "Implement exact decimal arithmetic checks on extracted or generated figures",
+            "Check relationships between fields and between the output and its input"
+          ],
+          "explanation": "Schema validation, from the structured outputs course, proves an output has the right shape. An invariant check proves it is consistent. A record can be perfectly typed and still say the invoice total is smaller than one of its lines. Invariants are statements that must hold in every correct output, and you can test them without knowing the right answer in advance.\n\nUseful invariant families:\n\n- **Arithmetic.** Quantity times unit price equals the line amount; lines sum to the subtotal; subtotal plus tax equals total.\n- **Range and domain.** A percentage lies between 0 and 100, a quantity is a positive integer, a currency is in the supported list.\n- **Ordering and relations.** End date not earlier than start date; a child record references a parent that exists; the refund does not exceed the original charge.\n- **Conservation.** Items in a split equal items in the whole; the output mentions every id from the input exactly once.\n- **Input fidelity.** Every number the model reports must appear in, or be derivable from, the source text.\n\nUse exact arithmetic. Binary floating point cannot represent 0.1 exactly, so comparing sums with `==` gives false alarms and, worse, false passes. For money use Python's `decimal.Decimal` built from strings, or integer minor units such as cents. Round once, with a stated rule, at the same place your business does.\n\n```python\nfrom decimal import Decimal, ROUND_HALF_UP\n\ndef check_invoice(inv: dict) -> list[str]:\n    errors = []\n    cent = Decimal(\"0.01\")\n    subtotal = Decimal(\"0\")\n    for i, line in enumerate(inv[\"lines\"]):\n        expected = (Decimal(line[\"qty\"]) * Decimal(line[\"unit_price\"])).quantize(cent, ROUND_HALF_UP)\n        if expected != Decimal(line[\"amount\"]):\n            errors.append(f\"line {i}: {line['qty']} x {line['unit_price']} != {line['amount']}\")\n        subtotal += Decimal(line[\"amount\"])\n    if subtotal != Decimal(inv[\"subtotal\"]):\n        errors.append(f\"subtotal {inv['subtotal']} != sum of lines {subtotal}\")\n    tax = (subtotal * Decimal(inv[\"tax_rate\"])).quantize(cent, ROUND_HALF_UP)\n    if subtotal + tax != Decimal(inv[\"total\"]):\n        errors.append(f\"total {inv['total']} != subtotal + tax {subtotal + tax}\")\n    return errors\n```\n\nNotice what the function returns: a list of specific messages, not a boolean. A message that names the field and both values lets a reviewer, or a retry prompt, act on it. Also notice what an invariant cannot do. If the model hallucinates a quantity and a matching price and amount consistently, every arithmetic check passes. Invariants catch inconsistency, not consistent fabrication, so pair them with checks against the source, covered in the next lesson. Their strength is that they cost almost nothing and run on every output.",
+          "example": {
+            "title": "A synthetic invoice with a transposed digit",
+            "body": "Model-extracted record (synthetic):\n\n{\"lines\":[{\"qty\":\"3\",\"unit_price\":\"12.50\",\"amount\":\"37.50\"},{\"qty\":\"2\",\"unit_price\":\"8.20\",\"amount\":\"16.40\"}],\"subtotal\":\"53.90\",\"tax_rate\":\"0.20\",\"total\":\"64.86\"}\n\nRunning check_invoice: both lines pass (3 x 12.50 = 37.50 and 2 x 8.20 = 16.40), the subtotal passes (37.50 + 16.40 = 53.90). Tax is 53.90 x 0.20 = 10.78, so subtotal plus tax is 64.68. The record says 64.86, so the function returns one error: \"total 64.86 != subtotal + tax 64.68\". The digits 6 and 8 are swapped, a classic extraction slip that looks entirely plausible to a human skimming the page."
+          },
+          "misconception": {
+            "belief": "If the arithmetic in the output adds up, the numbers must be right.",
+            "correction": "Arithmetic consistency only shows the numbers agree with each other. A model can invent a quantity and propagate it correctly through every formula. You also need to confirm the inputs against the source document or system of record."
+          },
+          "exercise": {
+            "prompt": "Write a Python function check_refund(refund, order) for synthetic dicts with Decimal-parsable string fields refund['amount'], refund['currency'], order['total'], order['currency'], order['already_refunded']. It must return a list of error strings for: currency mismatch, non-positive amount, and refund amount plus already_refunded exceeding order total. Write three failing test cases and one passing case.",
+            "guidance": "Use Decimal from strings. Return all errors found, not just the first. Test with amounts such as 10.10 and 0.20 where float sums misbehave.",
+            "selfCheck": "Each broken case triggers exactly its own message, the passing case returns an empty list, and no float() appears in your code."
+          },
+          "checkpoint": [
+            {
+              "question": "Why use Decimal built from strings instead of floats for money checks?",
+              "choices": [
+                "Floats are slower",
+                "Decimal automatically detects fabricated numbers",
+                "Floats cannot represent many decimal fractions exactly, so equality checks misfire",
+                "Python forbids floats in comparisons"
+              ],
+              "answer": 2,
+              "explanation": "Binary floats approximate values like 0.1, so sums and comparisons may differ by tiny amounts. Decimal built from strings keeps exact decimal values, and rounding is explicit."
+            },
+            {
+              "question": "A record passes every arithmetic invariant but the quantity 40 was invented by the model. What does this show?",
+              "choices": [
+                "The invariants are buggy",
+                "The schema validator should have caught it",
+                "Arithmetic checks are worthless",
+                "Invariants detect inconsistency, not consistent fabrication, so source checks are also needed"
+              ],
+              "answer": 3,
+              "explanation": "Consistent invented inputs satisfy every formula. Checks against the source document close this gap."
+            },
+            {
+              "question": "Which return type for a check function best supports debugging and automated retries?",
+              "choices": [
+                "A list of messages naming the field and the conflicting values",
+                "A boolean",
+                "An integer error count",
+                "A float confidence score"
+              ],
+              "answer": 0,
+              "explanation": "Specific messages tell a reviewer what to inspect and can be fed back to the model in a repair prompt. A bare boolean throws that information away."
+            }
+          ],
+          "recap": "Invariants test consistency without knowing the answer: arithmetic, ranges, relations, conservation and input fidelity. Use exact decimals, return precise messages, and remember they cannot catch fabrications that are internally consistent.",
+          "workedExample": {
+            "title": "Adding an invariant to an existing pipeline",
+            "steps": [
+              "List the fields in the output and write each relationship you know in plain words, such as 'total equals subtotal plus tax'.",
+              "Convert every numeric string to Decimal; reject values that fail to parse as a distinct error.",
+              "Implement each relationship as one check that returns a message naming the field and both values.",
+              "Write a test with one deliberately broken record per invariant and confirm exactly that check fires.",
+              "Run the checks over a stored sample of past outputs and inspect the flags to find invariants that are too strict, for example rounding rules."
+            ]
+          }
+        },
+        {
+          "id": "verifying-references-and-quotes",
+          "title": "Verifying identifiers, citations and quotations",
+          "minutes": 40,
+          "objectives": [
+            "Verify that an id, URL or citation resolves to a real record or document",
+            "Implement a normalised exact-quote check against a source text",
+            "Explain why a reference that exists may still fail to support the claim"
+          ],
+          "explanation": "Models readily produce references that look right: a ticket id, a case number, a package name, a URL, a quoted sentence attributed to a source. Each is a specific, checkable object, which makes this one of the highest-value places to verify. It is also where the hallucination detection course's claim-level ideas meet engineering: here the question is narrow, does the thing cited exist, and does it say what is claimed?\n\nTreat the check as two separate stages.\n\n**Stage 1, existence.** Resolve the reference against a system of record. Ids are looked up in a database. Package names are checked against the registry the build actually uses, which matters because attackers register names models tend to invent. DOIs and URLs are resolved, but beware that an HTTP 200 only shows a page exists. Soft 404 pages, redirects to a homepage and paywalls all return success codes. Capture the final URL and check the content, not only the status.\n\n**Stage 2, support.** An existing source can still contradict the claim or never mention it. For quotations the check is mechanical: the quoted string must occur in the source. Normalise both sides first, collapsing whitespace, unifying curly and straight quotes and case, but never allow fuzzy edits that change words.\n\n```python\nimport re, unicodedata\n\ndef norm(s: str) -> str:\n    s = unicodedata.normalize(\"NFKC\", s)\n    s = s.replace(\"\\u2018\", \"'\").replace(\"\\u2019\", \"'\").replace(\"\\u201c\", '\"').replace(\"\\u201d\", '\"')\n    return re.sub(r\"\\s+\", \" \", s).strip().lower()\n\ndef quote_supported(quote: str, source: str) -> bool:\n    q = norm(quote)\n    return len(q) >= 20 and q in norm(source)\n```\n\nThe length floor stops a three-word fragment from matching by accident. When a quote contains an ellipsis the model inserted, split on it and require each segment to appear, in order.\n\nFor paraphrased claims no string match exists. Ask the model to cite the exact span supporting each claim, then verify that the span exists in the source with the quote check, and then separately judge, by a person or a calibrated verifier, whether the span entails the claim. Requiring a span turns an open judgment into a lookup plus a small judgment.\n\nFail closed on resolution errors. A timeout, a rate limit or an unreachable registry makes the reference unverifiable, not valid. Cache successful lookups with an expiry so repeated checks stay cheap, and log which source and version of the record answered.",
+          "example": {
+            "title": "A synthetic answer with three references",
+            "body": "Model output (synthetic): \"According to the refund policy, 'customers may return unopened items within 30 days of delivery' (policy doc POL-114, section 4). See also ticket SUP-5521.\"\n\nChecks.\n1. POL-114 looked up in the policy store: found, version 7, last updated 2026-08-02.\n2. Quote check against POL-114 section 4 text after normalisation: the document actually reads \"Customers may return unopened items within 28 days of delivery\". The quoted string with \"30 days\" is absent, so the quote is refuted even though the document exists and the topic matches.\n3. SUP-5521 looked up: not found in the ticketing system, so refuted as an id. A near-miss like SUP-5512 existing does not rescue it; the model must not be allowed to silently correct it.\n\nResult: refuted on two of three references, so the answer is blocked, and the refuted quote with the true text beside it goes to a reviewer."
+          },
+          "misconception": {
+            "belief": "If a cited URL loads without an error, the citation is verified.",
+            "correction": "A successful load shows only that a page exists. It may be a soft error page, an unrelated page or a document that does not say what the claim says. Verifying a citation means checking the content at the reference against the specific claim."
+          },
+          "exercise": {
+            "prompt": "Given the synthetic source text 'The warranty covers manufacturing defects for 24 months from purchase. It does not cover accidental damage.' and the model quotes 'covers manufacturing defects for twenty-four months', decide whether your quote_supported function accepts it, explain why, and then modify norm or write a second function so that numbers written as words are not silently equated. State the risk of the modification.",
+            "guidance": "Run the function by hand: after normalisation does the quoted string occur? Decide whether semantic equivalence belongs in a string check or in a separate judged step.",
+            "selfCheck": "You concluded the strict check rejects the quote, you did not widen the string match unsafely, and you explained that equating forms risks hiding changed meaning, so such cases go to a judgment step."
+          },
+          "checkpoint": [
+            {
+              "question": "A URL cited by the model returns HTTP 200. What has been established?",
+              "choices": [
+                "The claim is supported",
+                "The citation is fabricated",
+                "The source is authoritative",
+                "The page exists, but support for the claim still needs content checking"
+              ],
+              "answer": 3,
+              "explanation": "A status code only concerns the response. Soft 404s, redirects and unrelated pages also return 200, and even a genuine page may not say what is claimed."
+            },
+            {
+              "question": "Why require a minimum length in a quote check?",
+              "choices": [
+                "A very short quote can occur in the source by chance and give false assurance",
+                "Short strings are not allowed in JSON",
+                "Long quotes load faster",
+                "Normalisation fails on short strings"
+              ],
+              "answer": 0,
+              "explanation": "Three or four common words appear in almost any document. The length floor keeps accidental matches from counting as support."
+            },
+            {
+              "question": "A package registry lookup fails because the registry is rate limiting your server. What should the verifier report?",
+              "choices": [
+                "Verified, since the name looks standard",
+                "Unverifiable, with a retry or review fallback",
+                "Refuted, because the package does not exist",
+                "Verified after lowercasing the name"
+              ],
+              "answer": 1,
+              "explanation": "The lookup produced no evidence about the package. Treating the failure as pass or as refuted both misreport what is known."
+            }
+          ],
+          "recap": "Verify references in two stages: does the cited object exist in a real system of record, and does its content actually support the claim. Use normalised exact matching for quotes, require supporting spans for paraphrases, and treat lookup failure as unverifiable.",
+          "workedExample": {
+            "title": "Verifying a paraphrased claim with a cited span",
+            "steps": [
+              "Change the prompt so each claim carries a source id and an exact supporting span copied from that source.",
+              "Resolve every source id against the document store and mark unknown ids refuted.",
+              "Run quote_supported for each span against its source; a span that is not found makes the claim refuted.",
+              "For spans that are found, run the entailment judgment: does this span really support this claim? Send low-confidence cases to a person.",
+              "Record claim, source id, span and verdicts together so the evidence can be re-read later."
+            ]
+          }
+        },
+        {
+          "id": "verifying-generated-code",
+          "title": "Verifying generated code by execution and tests",
+          "minutes": 40,
+          "objectives": [
+            "Run model-generated code in an isolated process with time and output limits",
+            "Verify behaviour with fixed tests and property-style checks rather than reading the code",
+            "Combine static checks with execution results to decide accept, repair or reject"
+          ],
+          "explanation": "Code is unusual among model outputs because it can be run, and running it produces strong evidence. Reading code and feeling that it looks right is the weakest check available. Verification here means executing the code against specified behaviour, and the expected behaviour has to exist before the code does.\n\nOrder the checks from cheapest and safest to most expensive.\n\n1. **Parse.** Does it parse in the target language? `ast.parse` in Python rejects syntax errors without running anything.\n2. **Static analysis.** A linter or type checker finds undefined names, unused imports and obvious type errors. It also lets you forbid constructs such as network calls, file deletion or `eval` if the task does not need them.\n3. **Execute against examples.** Fixed input-output pairs written by you, not by the same model, since a model that writes both code and tests can encode one misunderstanding twice.\n4. **Property checks.** Assertions that hold for all inputs, such as 'sorting returns the same multiset' or 'output length equals input length'. Generate many random inputs and check the property.\n\nNever run untrusted generated code inside your application process or with your credentials. Use a separate process at minimum, and for anything touching real data a container or sandbox with no network, a read-only filesystem apart from a scratch directory, and limits on CPU time, memory and output size. A timeout is not optional: a generated infinite loop is a normal failure.\n\n```python\nimport subprocess, sys, tempfile, pathlib\n\ndef run_candidate(code: str, test_input: str, timeout_s: int = 5):\n    with tempfile.TemporaryDirectory() as d:\n        path = pathlib.Path(d, \"cand.py\")\n        path.write_text(code)\n        try:\n            p = subprocess.run([sys.executable, \"-I\", str(path)], input=test_input,\n                               capture_output=True, text=True, timeout=timeout_s, cwd=d)\n        except subprocess.TimeoutExpired:\n            return {\"status\": \"timeout\"}\n        return {\"status\": \"ok\" if p.returncode == 0 else \"error\",\n                \"stdout\": p.stdout[:10_000], \"stderr\": p.stderr[:2_000]}\n```\n\nThis sketch bounds time and output but is not a security boundary by itself; a subprocess still has your user's file and network access. Treat real isolation as a deployment concern and confirm current sandbox options in your platform's documentation.\n\nPassing tests shows the code satisfies those tests, not that it is correct. Coverage of edge cases decides how much that pass means, so include empty input, duplicates, large values and malformed input.",
+          "example": {
+            "title": "Verifying a generated median function",
+            "body": "The model returns this Python (synthetic task: 'median of a list of numbers'):\n\ndef median(xs):\n    xs.sort()\n    return xs[len(xs)//2]\n\nRun examples written beforehand.\n- median([3,1,2]) returns 2. Pass.\n- median([5]) returns 5. Pass.\n- median([4,1,3,2]) should be 2.5; the code returns xs[2] = 3. Fail, the even-length case is wrong.\n- A property check: calling median(xs) must not change xs. After the call the input list is sorted in place, so the property fails too.\n\nTwo independent failures were found in seconds, and neither would be obvious to a skimming reader. The verdict is refuted; the failing cases go back to the model in a repair prompt."
+          },
+          "misconception": {
+            "belief": "Generated code that runs without errors and produces sensible-looking output is correct.",
+            "correction": "No crash only shows the code reached the end. It can return wrong values for inputs you did not try. Correctness is established against explicit expected behaviour, including edge cases, never inferred from the absence of an error."
+          },
+          "exercise": {
+            "prompt": "Write four test cases (inputs and expected outputs) and one property for a function the model is asked to produce: dedupe_keep_order(items) which removes duplicates while keeping the first occurrence order. Then write the Python assertions. Describe one buggy implementation that passes your first three cases but fails the fourth.",
+            "guidance": "Include empty list, all-equal list, already-unique list and a list where the order matters. A property could be that the result has no repeated elements and is a subsequence of the input.",
+            "selfCheck": "Your cases include an empty list and an order-sensitive case, your buggy example (such as list(set(items))) is shown to fail on order, and the assertions are syntactically valid."
+          },
+          "checkpoint": [
+            {
+              "question": "Why should the verification tests not be written by the same model call that wrote the code?",
+              "choices": [
+                "The same misunderstanding of the task can appear in both, so the tests agree with the wrong code",
+                "Models cannot write tests",
+                "Tests written by models are too short",
+                "It saves tokens"
+              ],
+              "answer": 0,
+              "explanation": "Shared reasoning produces shared errors. Independent specifications, from a human or separate source, break that correlation."
+            },
+            {
+              "question": "Which is the safest first step when verifying untrusted generated Python?",
+              "choices": [
+                "exec() it inside the web server",
+                "Parse it with ast.parse without running it",
+                "Run it with administrator rights to see all behaviour",
+                "Import it into the main module"
+              ],
+              "answer": 1,
+              "explanation": "Parsing finds syntax errors and lets static rules reject banned constructs without executing anything. Running inside your own process exposes your credentials and data."
+            },
+            {
+              "question": "A candidate passes all tests but the suite has no empty-input case. What can you conclude?",
+              "choices": [
+                "The function is correct",
+                "The tests are invalid",
+                "The function satisfies the tested behaviour only; empty input is unknown",
+                "The function fails on empty input"
+              ],
+              "answer": 2,
+              "explanation": "Passing is evidence only about what was tested. Missing edge cases leave those behaviours unverified rather than correct or incorrect."
+            }
+          ],
+          "recap": "Verify generated code by running it against pre-written examples and properties inside an isolated, time-limited process. Parse and lint first, never let the same call author both code and tests, and remember that a pass covers only what the tests cover.",
+          "workedExample": {
+            "title": "Gate a generated function",
+            "steps": [
+              "Write the specification as examples and properties before asking for code, including empty, even-length and duplicate cases.",
+              "Parse with ast and run a linter; reject on syntax errors or banned constructs.",
+              "Execute each example in the isolated runner with a timeout and capture status and output.",
+              "Run 200 random inputs against each property and keep the first failing input as a counterexample.",
+              "Accept only if all examples and properties pass; otherwise return the counterexamples for one repair attempt, then route to a person."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "independent-cross-checks",
+      "title": "Independent cross-checks",
+      "summary": "Recompute claims with tools, route on disagreement between unlike paths, and use model verifiers only with evidence and calibration.",
+      "lessons": [
+        {
+          "id": "independent-recomputation",
+          "title": "Independent recomputation with tools",
+          "minutes": 40,
+          "objectives": [
+            "Replace a model's calculation or lookup with a tool call and compare the two results",
+            "Choose a comparison rule with an explicit tolerance for each field type",
+            "Decide what to do when the model answer and the tool answer disagree"
+          ],
+          "explanation": "When a claim can be computed, do not ask a second model whether the first one was right. Compute it. Independent recomputation means obtaining the same quantity through a path that does not share the original's failure modes, then comparing. The path can be a SQL query, a spreadsheet formula, a unit-conversion library, a calendar library or a plain Python function.\n\nThe pattern has three parts.\n\n1. **Extract the claim as data.** The model's prose \"average order value was 43.10 across the last five orders\" becomes a structured claim: metric, population, value. Structured outputs from the earlier course make this routine.\n2. **Recompute from the source.** Run the aggregate over the actual rows. The recomputation reads the data directly; it never reads the model's explanation.\n3. **Compare with a rule.** Equality, tolerance or set comparison, chosen per field type.\n\nComparison rules matter more than they look. Integers and ids need exact equality. Money needs exact decimal equality after a declared rounding rule. Ratios computed from rounded inputs need a tolerance, and you should state it as absolute or relative with a reason. Dates compare as parsed dates in one timezone, not as strings. Sets of ids compare as sets, reporting both missing and extra members, because a model that omits one customer and one that invents one fail differently.\n\n```python\nfrom decimal import Decimal\n\ndef compare(claim: Decimal, truth: Decimal, abs_tol: Decimal = Decimal(\"0.005\")) -> str:\n    return \"verified\" if abs(claim - truth) <= abs_tol else \"refuted\"\n\norders = [Decimal(x) for x in (\"30\", \"45\", \"38\", \"52\", \"41\")]\ntruth = (sum(orders) / len(orders)).quantize(Decimal(\"0.01\"))   # 41.20\nprint(compare(Decimal(\"43.10\"), truth))                          # refuted\n```\n\nWhen the answers disagree, resist the instinct to trust the model's number or to average them. The recomputation is only as good as its inputs, so first ask whether the tool was given the same population, period and filters. A large share of disagreements come from different definitions, such as 'last five orders' versus 'last five completed orders', and not from model error. Log the definition used. If definitions match and values differ, the tool result wins and the model's text is regenerated from it.\n\nA deeper design choice is to avoid asking the model for the number at all. Let the model decide which tool to call, then template the number into the answer from the tool result. That removes the failure instead of detecting it, though you still verify that the right tool and arguments were chosen.",
+          "example": {
+            "title": "Checking a model's order-value summary against the database",
+            "body": "Synthetic data: the five most recent orders for a customer have amounts 30, 45, 38, 52 and 41. The model writes: \"The customer's average order value across recent orders is 43.10.\"\n\nRecompute: 30 + 45 + 38 + 52 + 41 = 206; 206 / 5 = 41.20. The claim of 43.10 differs by 1.90, far outside a 0.005 tolerance, so the verdict is refuted.\n\nBefore blaming the model, check the definition. Suppose its tool call had used limit 6, which includes an earlier order of 59: (206 + 59) / 6 = 44.17, still not 43.10, so a different population does not explain the claim. Verdict stands; the answer is regenerated with 41.20 inserted from the query result and the original is logged as a verification failure."
+          },
+          "misconception": {
+            "belief": "Asking another model to double-check arithmetic is just as good as recomputing it with code.",
+            "correction": "A second model call can share the same weaknesses and tends to be agreeable about arithmetic it did not perform. Code that reads the source data and computes the value is deterministic and independent, so it is evidence of a different kind and strength."
+          },
+          "exercise": {
+            "prompt": "Synthetic claim: 'Between 1 and 7 October there were 1,240 sign-ups, up 8 percent from the previous 7 days (1,148).' Write the structured claim as JSON, compute the true percentage change from the two counts using Decimal, and write the comparison rule you would use for each of the three numbers (two integers, one percentage), including a tolerance for the percentage.",
+            "guidance": "Percent change is (new - old) / old x 100. Decide whether the model's 8 percent is rounded and state the tolerance that fits one decimal place of rounding.",
+            "selfCheck": "You computed 92 / 1148 = 8.01 percent, used exact equality for the counts, and justified a tolerance such as 0.5 percentage points because the claim is given to a whole number."
+          },
+          "checkpoint": [
+            {
+              "question": "A tool computes 41.20 and the model said 43.10 for what appears to be the same metric. What should you check first?",
+              "choices": [
+                "Whether to average the two numbers",
+                "Whether both used the same population, period and filters",
+                "Whether the model temperature was high",
+                "Whether the tool is newer than the model"
+              ],
+              "answer": 1,
+              "explanation": "Many disagreements arise from differing definitions. Confirm both measure the same thing before assigning blame, and never average conflicting values."
+            },
+            {
+              "question": "Which comparison rule suits a customer id list returned by the model against the true list?",
+              "choices": [
+                "A tolerance of 5 percent on the count",
+                "Sort and compare the first element only",
+                "Set comparison reporting missing and extra ids",
+                "String similarity above 0.9"
+              ],
+              "answer": 2,
+              "explanation": "Omissions and inventions are different errors. Set comparison reports both, whereas a count tolerance or similarity score can hide them."
+            },
+            {
+              "question": "What design removes a class of arithmetic errors rather than only detecting them?",
+              "choices": [
+                "Instruct the model to be careful",
+                "Increase the context window",
+                "Ask for longer explanations",
+                "Have the model call a tool and insert the tool's number into the answer"
+              ],
+              "answer": 3,
+              "explanation": "If the number comes from a tool result and is templated into the text, the model never has the chance to miscalculate it. You still verify the tool call itself."
+            }
+          ],
+          "recap": "Recompute computable claims from the source of record by an independent path and compare with a field-appropriate rule. Check definitions before blaming the model, and where possible let tools supply numbers so the model cannot misstate them.",
+          "workedExample": {
+            "title": "Recomputing a claim end to end",
+            "steps": [
+              "Extract the claim into fields: metric name, population definition, period and stated value.",
+              "Translate the population definition into a query or function with exactly those filters.",
+              "Run it against the source of record and keep the raw rows used.",
+              "Compare with the rule for that field type and record the tolerance applied.",
+              "On disagreement, first compare definitions, then use the recomputed value to regenerate the answer and log the original as a failure."
+            ]
+          }
+        },
+        {
+          "id": "disagreement-as-a-signal",
+          "title": "Disagreement between independent paths as a routing signal",
+          "minutes": 40,
+          "objectives": [
+            "Design verification paths that differ in method so their errors are less correlated",
+            "Use agreement and disagreement to route outputs rather than to certify them",
+            "Explain how correlated errors make agreement weaker evidence than it appears"
+          ],
+          "explanation": "Sometimes no single check can settle a claim, but two or three different routes to the answer can at least reveal when something is off. The idea is simple: obtain the answer by methods that fail in unlike ways, and compare. When they agree, confidence rises a little. When they disagree, you have found the cases that deserve scarce attention.\n\nWhat counts as a different route? Repeating the same prompt at a different temperature is the weakest form, because the errors come from the same knowledge and the same wording. Stronger routes change something structural.\n\n- A database query versus a retrieval-based answer from documents.\n- The same question answered from two different retrieved passages or two different data sources.\n- A tool-computed value versus the model's direct answer.\n- A different prompt framing, such as extracting facts first and answering second.\n- A model from a different family or provider, whose training data and habits differ.\n\nHere the verification course differs from the hallucination detection course's sampling checks. That material studies repeated sampling of one model to estimate unsupported claims. Here the emphasis is on engineered diversity between verification paths and what you may legitimately conclude from them.\n\nBe careful about what agreement proves. If every path reads the same stale document, or every model shares the same popular misconception, they will agree and all be wrong. Agreement among correlated paths is weak evidence, and agreement is never certification. Disagreement, on the other hand, is a reliable alarm, since at least one path is wrong. Use it asymmetrically: disagreement forces review, agreement only reduces the review rate for lower tiers.\n\n```python\ndef route(answers: dict[str, str], tier: int) -> str:\n    distinct = {a.strip().lower() for a in answers.values() if a is not None}\n    if len(distinct) > 1:\n        return \"human_review\"\n    if len(answers) < 2 or any(a is None for a in answers.values()):\n        return \"human_review\" if tier == 3 else \"sample_review\"\n    return \"sample_review\" if tier == 2 else \"auto_accept\"\n```\n\nNormalise answers before comparing, or trivial formatting differences, such as '1,240' against '1240', will flood reviewers with false disagreements. Track the disagreement rate over time; a sudden rise points to a changed data source, prompt or model.",
+          "example": {
+            "title": "Three paths answer a revenue question",
+            "body": "Synthetic question: \"Which region had the highest Q3 revenue?\"\n\nPath A, SQL over the sales table grouped by region: North.\nPath B, retrieval over the quarterly report PDF, answered by the model: North.\nPath C, the model's direct answer with no tools: East.\n\nA and B are independent in method and agree. C disagrees, and C is the path that had no evidence, so the system resolves toward the evidence-based answer and logs the C failure. Had A said North and B said East, the situation changes: two evidence-based paths conflict, which usually means the report and the table disagree on definitions or dates. That goes to a person, with both sources shown, because a vote cannot settle which source is authoritative."
+          },
+          "misconception": {
+            "belief": "Three out of three systems agreeing means the answer is verified.",
+            "correction": "Agreement certifies correctness only if the paths make independent errors. Paths that share a source document, a prompt or a training-data bias fail together. Treat agreement as a reason for lighter handling at low tiers, and disagreement as a dependable reason for review."
+          },
+          "exercise": {
+            "prompt": "Synthetic case: a model answers a policy question and you can run three paths: (1) the same model with temperature 0.9 asked twice, (2) retrieval from the current policy handbook, (3) lookup in a structured rules table maintained by the legal team. Rank the three by independence from path (2), explain the shared failure mode of each pair, and write a route() call input dict for a disagreement between (2) and (3).",
+            "guidance": "Think about what each path reads and what each could get wrong in the same way. The repeated samples share the model's knowledge entirely.",
+            "selfCheck": "You ranked the rules table as most independent and repeated sampling as least, named stale data as a common failure for the handbook and rules table if either is out of date, and your dict leads route() to human_review."
+          },
+          "checkpoint": [
+            {
+              "question": "Which pair of paths is most likely to make independent errors?",
+              "choices": [
+                "The same model sampled twice",
+                "Two runs with different random seeds",
+                "A SQL aggregate and a document-retrieval answer",
+                "The same prompt phrased with synonyms"
+              ],
+              "answer": 2,
+              "explanation": "A query over structured data and an answer from documents rely on different evidence and mechanisms. Repeated runs of the same model share its knowledge and bias."
+            },
+            {
+              "question": "Two evidence-based paths conflict about a figure. What is the sound handling?",
+              "choices": [
+                "Take the majority vote with a third model",
+                "Average the figures",
+                "Pick the longer answer",
+                "Route to a person with both sources shown, since a vote cannot decide authority"
+              ],
+              "answer": 3,
+              "explanation": "Conflicting sources raise a question of which source is authoritative, which voting cannot resolve. A reviewer needs both pieces of evidence side by side."
+            },
+            {
+              "question": "Why normalise answers before comparing them across paths?",
+              "choices": [
+                "So formatting differences such as 1,240 and 1240 do not create false disagreements",
+                "To make answers shorter",
+                "To hide differences from reviewers",
+                "Because JSON requires it"
+              ],
+              "answer": 0,
+              "explanation": "Without normalisation reviewers receive disagreement alerts that are only formatting noise, which wastes attention and trains them to ignore alerts."
+            }
+          ],
+          "recap": "Engineer diversity between verification paths and treat disagreement as a dependable alarm and agreement as weak, correlation-limited evidence. Normalise before comparing and send conflicts between authoritative sources to a person.",
+          "workedExample": {
+            "title": "Routing by agreement",
+            "steps": [
+              "Choose at least two paths that differ in method, and write down what failure each could share with the others.",
+              "Normalise each answer (case, number format, units, dates) with the same function.",
+              "Compare the normalised values and count distinct answers.",
+              "Apply the routing rule: any disagreement goes to review; agreement lowers but does not remove sampling for tier 2 and 3.",
+              "Log the paths, answers and route so disagreement rate can be tracked per day."
+            ]
+          }
+        },
+        {
+          "id": "model-based-verifiers",
+          "title": "Model-based verifiers and their limits",
+          "minutes": 40,
+          "objectives": [
+            "Design a verifier prompt that judges a claim against supplied evidence and returns a structured verdict",
+            "Name at least three systematic biases of model judges and a mitigation for each",
+            "Calibrate a verifier against labelled examples before relying on it"
+          ],
+          "explanation": "For claims that cannot be reduced to computation or lookup, such as whether a passage supports a statement, a model acting as verifier is often the only scalable option. The evaluation fundamentals course covered judge design in general. Here we focus on using one inside a verification gate, where its verdict affects a specific output.\n\nGive the verifier evidence, not a memory test. The prompt must include the claim and the source passage, and instruct the verifier to decide only from that passage. A verifier asked 'is this true?' answers from its own training data, which is the thing you are trying not to rely on. Ask for a structured verdict so code can act on it.\n\n```json\n{\n  \"claim\": \"Customers may return unopened items within 30 days.\",\n  \"evidence\": \"Customers may return unopened items within 28 days of delivery.\",\n  \"verdict\": \"contradicted\",\n  \"quote_from_evidence\": \"within 28 days of delivery\",\n  \"reason\": \"The evidence states 28 days, not 30.\"\n}\n```\n\nAllow the values `supported`, `contradicted` and `not_enough_information`, mirroring the verified, refuted and unverifiable states. Require the quoted evidence field, then verify mechanically that the quote occurs in the evidence. A verdict that cites text not in the passage is itself discarded.\n\nModel judges show known biases. They tend toward leniency, approving fluent but wrong statements. They can prefer the longer or first-listed option when comparing, prefer text written by themselves or similar models, and be swayed by a confident tone in the claim. Mitigations: ask for a verdict on one claim at a time, randomise order in pairwise comparisons, strip authorship cues, use a model different from the generator when feasible, and make the default for ambiguity `not_enough_information` rather than `supported`.\n\nNever deploy a verifier without measuring it. Build 50 to 200 labelled claim-evidence pairs including subtle contradictions such as changed numbers, negations and scope changes, run the verifier, and compute how many bad claims it catches and how many good claims it wrongly flags. A verifier with good overall accuracy can still miss exactly the subtle errors that matter. Re-measure when you change its model or prompt, since a provider update can shift behaviour. Check the current vendor documentation for model-version pinning options.",
+          "example": {
+            "title": "A verifier prompt and two verdicts",
+            "body": "Synthetic verifier instruction: \"You are given a CLAIM and an EVIDENCE passage. Decide using only the EVIDENCE. Output JSON with verdict (supported, contradicted, not_enough_information), quote_from_evidence and reason. If the evidence does not address the claim, answer not_enough_information.\"\n\nCase 1. CLAIM: \"The warranty covers accidental damage.\" EVIDENCE: \"The warranty covers manufacturing defects for 24 months. It does not cover accidental damage.\" Verdict returned: contradicted, quote \"It does not cover accidental damage\". The quote is found in the evidence, so the verdict is accepted.\n\nCase 2. CLAIM: \"The warranty lasts two years.\" EVIDENCE: same text. Verdict returned: supported, quote \"for 24 months\". The quote is found, but note that equating 24 months with two years is a small inference; it is correct here, which is exactly the kind of case your labelled set should contain to test whether the verifier handles unit-equivalent wording without over-approving."
+          },
+          "misconception": {
+            "belief": "A strong model can be trusted to verify claims, so it does not need to be tested on examples first.",
+            "correction": "Capability on general tasks does not show reliability on your claim types and your evidence format. Verifiers can be lenient about subtle contradictions, which are the costly cases, so their catch rate and false-flag rate must be measured on labelled examples that resemble your data."
+          },
+          "exercise": {
+            "prompt": "Write a verifier prompt and JSON output schema for checking citations in a legal-intake summary (synthetic domain). Then create six claim-evidence pairs for a test set: two clearly supported, two with a changed number or date, and two where the evidence does not address the claim. State the expected verdict for each.",
+            "guidance": "Follow the lesson's pattern: evidence supplied, decision only from evidence, quote required, not_enough_information as the default for ambiguity. Make the contradicted pairs differ from the claim by exactly one detail.",
+            "selfCheck": "Your prompt forbids outside knowledge, your schema includes a quote field, and the six pairs have expected verdicts that a different reader would agree with."
+          },
+          "checkpoint": [
+            {
+              "question": "Why must the verifier prompt supply the evidence passage?",
+              "choices": [
+                "It reduces token cost",
+                "JSON requires evidence",
+                "It forces longer outputs",
+                "Otherwise the verifier answers from its own memory, which is the unreliable thing being checked"
+              ],
+              "answer": 3,
+              "explanation": "A verifier without evidence is another unsupported guess. Grounding the decision in a supplied passage makes the verdict checkable."
+            },
+            {
+              "question": "The verifier returns supported but its quoted text does not occur in the evidence. What do you do?",
+              "choices": [
+                "Discard the verdict and treat it as a verifier failure",
+                "Accept it because the verdict is plausible",
+                "Replace the quote with the nearest sentence",
+                "Average with another verdict"
+              ],
+              "answer": 0,
+              "explanation": "A verdict resting on text that is not in the evidence has no grounding. A mechanical quote check turns a risky judgment into a testable one."
+            },
+            {
+              "question": "Which is a known bias of model judges that a gate must account for?",
+              "choices": [
+                "Always rejecting correct statements",
+                "Leniency toward fluent but wrong claims",
+                "Refusing to output JSON",
+                "Reading only the final sentence of evidence"
+              ],
+              "answer": 1,
+              "explanation": "Judges tend to approve fluent text. Subtle contradictions such as altered numbers are the typical misses, which is why calibration uses them deliberately."
+            }
+          ],
+          "recap": "Use a model verifier only with supplied evidence, a structured three-state verdict and a mechanically checked quote. Expect leniency and other biases, default to not-enough-information, and calibrate on labelled subtle errors before trusting it.",
+          "workedExample": {
+            "title": "Calibrating a verifier",
+            "steps": [
+              "Collect 100 claim-evidence pairs and label each by a person as supported, contradicted or not enough information, including 30 or more subtle contradictions.",
+              "Run the verifier with the final prompt and store the structured verdicts.",
+              "Reject any verdict whose quote is absent from the evidence and count these as failures.",
+              "Compute, for contradicted items, the share the verifier caught; compute, for supported items, the share wrongly flagged.",
+              "Inspect every miss, add targeted instructions or examples, rerun, and store the numbers with the prompt version."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "human-review",
+      "title": "Human review that works",
+      "summary": "Design review queues around evidence, sample reproducibly, and measure reviewer vigilance with seeded items instead of assuming it.",
+      "lessons": [
+        {
+          "id": "designing-a-review-queue",
+          "title": "Designing a human review queue",
+          "minutes": 40,
+          "objectives": [
+            "Specify what a reviewer sees so the decision can be made from the screen alone",
+            "Implement deterministic sampling and escalation rules for a review queue",
+            "Define reviewer outcomes that feed back into checks and the test set"
+          ],
+          "explanation": "Human review is the final verification layer and the most expensive, so its design decides whether it works. A reviewer shown a model answer by itself will tend to judge how it reads. A reviewer shown the answer beside the evidence can judge whether it is right. Design the review screen around the decision.\n\nA good review item contains:\n\n- the output under review, with each checkable claim visibly separated;\n- the evidence for each claim next to it, such as the source passage, the database row or the tool result;\n- the automated check results, including which claims were refuted or unverifiable and why;\n- a small set of outcomes: approve, correct, reject, escalate;\n- a required reason for anything other than approve.\n\nTwo kinds of items enter the queue. **Forced items** failed or could not complete a check, or belong to tier 3, and must be reviewed. **Sampled items** passed all checks and are drawn at a rate set by tier, to measure what the checks miss. Sampling must be unbiased and reproducible. Hashing the output id gives a deterministic decision that cannot be gamed by timing and can be recomputed during an audit.\n\n```python\nimport hashlib\n\ndef sampled(output_id: str, rate: float, salt: str = \"2026-q4\") -> bool:\n    h = hashlib.sha256(f\"{salt}:{output_id}\".encode()).hexdigest()\n    return (int(h[:8], 16) / 0xFFFFFFFF) < rate\n\ndef queue_reason(result: dict, tier: int, output_id: str, rates: dict[int, float]):\n    if result[\"refuted\"] or result[\"unverifiable\"]:\n        return \"forced:check\"\n    if tier == 3:\n        return \"forced:tier3\"\n    return \"sampled\" if sampled(output_id, rates[tier]) else None\n```\n\nEscalation rules protect against queue overload and risky delay. Set a service time per tier, and decide what happens when it passes: tier 3 items stay blocked, tier 1 items may ship with a caveat. Never let an overloaded queue silently turn into auto-approval; make the backlog visible and cap it, either by slowing the system that feeds it or by reducing volume.\n\nEvery reviewer outcome is data. A correction is a labelled error: add it to the evaluation set and ask which automated check should have caught it. A check that repeatedly misses a class of errors earns a new rule. Record the reviewer, the time spent and the outcome, so you can compute throughput and detect drift in how people decide.",
+          "example": {
+            "title": "A synthetic review screen for a policy answer",
+            "body": "Output under review (synthetic): \"Returns are accepted within 30 days (POL-114 s4). Shipping is refunded for faulty items (POL-114 s6).\"\n\nThe queue item shows two rows.\nRow 1. Claim: returns within 30 days. Evidence: POL-114 s4 reads \"within 28 days\". Automated result: quote check refuted. Reviewer options pre-filled: correct to 28 days.\nRow 2. Claim: faulty-item shipping refunded. Evidence: s6 text found, verifier supported with matching quote. Automated result: verified.\n\nThe reviewer corrects row 1, approves row 2 and writes the reason \"figure mismatch with POL-114 s4\". That correction is stored as a labelled error with its category 'number altered from source', and the evaluation team checks that the numeric-fidelity check would now catch it at the source rather than after the fact."
+          },
+          "misconception": {
+            "belief": "A reviewer reading the model's answer carefully will naturally spot the mistakes.",
+            "correction": "Reading the answer alone invites judging fluency, and errors that sound right slip through. Reviewers catch far more when the evidence sits beside each claim and automated flags point at what to inspect, so the review screen has to be designed for checking."
+          },
+          "exercise": {
+            "prompt": "Design a review item for a synthetic loan-pre-screening summary: 'Applicant income is 4,800 per month; debt-to-income ratio 31 percent; employment 6 years.' List the three rows, the evidence each needs (name the system or document), the automated check result you would show, and the outcomes offered. Then write sampled() calls showing that the same id gives the same decision twice.",
+            "guidance": "Each row needs a different evidence source. Include one row whose evidence is unavailable and show it as unverifiable and forced into the queue.",
+            "selfCheck": "Every claim has evidence beside it, at least one is marked unverifiable and forced, and your sampled() demonstration returns identical values for repeated calls."
+          },
+          "checkpoint": [
+            {
+              "question": "What makes sampling by hashing the output id preferable to picking items by hand?",
+              "choices": [
+                "It is unbiased, reproducible and cannot be gamed by timing",
+                "It is faster to type",
+                "It guarantees all errors are caught",
+                "It removes the need for a review rate"
+              ],
+              "answer": 0,
+              "explanation": "Hash-based selection is deterministic for an id, so audits can recompute it, and nobody can steer which outputs are sampled."
+            },
+            {
+              "question": "The review queue backlog grows during a busy week. Which response is wrong?",
+              "choices": [
+                "Throttle the upstream system for tier 3 items",
+                "Auto-approve overdue items silently",
+                "Make the backlog visible and cap it",
+                "Ship tier 1 items with a caveat after the service time"
+              ],
+              "answer": 1,
+              "explanation": "Silent auto-approval converts review into a rubber stamp without telling anyone. Visible limits and explicit per-tier fallbacks keep the decision deliberate."
+            },
+            {
+              "question": "What should happen to a reviewer's correction of a model error?",
+              "choices": [
+                "It is discarded after the fix",
+                "It is emailed to the model vendor automatically",
+                "It is added as a labelled example and prompts a question about which check should have caught it",
+                "It replaces the evaluation set"
+              ],
+              "answer": 2,
+              "explanation": "Corrections are the best source of real failures. Feeding them into the test set and the check design closes the loop."
+            }
+          ],
+          "recap": "Design the review screen around the decision: claims with their evidence and automated flags, a few outcomes, required reasons. Mix forced items with reproducible sampled ones, never let backlog become silent approval, and treat corrections as labelled data.",
+          "workedExample": {
+            "title": "Setting up a queue with sampling",
+            "steps": [
+              "List the outcomes a reviewer can choose and which of them require a written reason.",
+              "Define forced reasons: any refuted or unverifiable claim, and every tier 3 output.",
+              "Choose a sampling rate per tier and a salt, implement the hash-based sampler and unit test that it is stable between runs.",
+              "Choose a maximum backlog and the behaviour at the limit for each tier, such as hold, ship with caveat or throttle upstream.",
+              "Define the feedback path: each correction becomes a labelled example and triggers a question about which check should have caught it."
+            ]
+          }
+        },
+        {
+          "id": "automation-bias-and-reviewer-calibration",
+          "title": "Automation bias and reviewer calibration",
+          "minutes": 35,
+          "objectives": [
+            "Identify conditions that cause reviewers to approve without checking",
+            "Seed a review stream with known-bad items and compute a catch rate",
+            "Choose interventions that raise catch rate without raising reviewer load unsustainably"
+          ],
+          "explanation": "People who review machine output tend to agree with it. This tendency, called automation bias, grows when the system is usually right, when the volume is high, when the screen shows a confident-looking recommendation, and when reviewers are rewarded for speed. A review layer that approves 99 percent of items at four seconds each is probably not checking anything. The uncomfortable fact is that a highly accurate system makes review harder, because errors become rare and attention fades between them.\n\nYou cannot judge reviewer quality from how reviewers say they work. Measure it with seeded items: known-bad outputs, created or collected from earlier real errors, mixed into the live stream without a marker. The fraction of seeded bad items a reviewer corrects or rejects is the catch rate. Seed items must look like genuine outputs, include a range of error types from obvious to subtle, and be refreshed so reviewers cannot memorise them. Tell reviewers the practice exists, so it is an honest quality program rather than a trap, but do not tell them which items are seeds. Treat results as information about the process, since a low rate usually reflects screen design and workload more than character.\n\nInterventions, roughly in order of cost-effectiveness:\n\n1. **Show evidence beside claims**, covered earlier, so verification is the easiest path.\n2. **Hide the model's own confidence and recommendation** until the reviewer records an initial judgment on high-risk items.\n3. **Highlight what changed or what failed** instead of asking for a general read.\n4. **Cap session length and daily volume**, since catch rate falls with fatigue.\n5. **Rotate item types** and keep a share of items hard enough to demand thought.\n6. **Use two independent reviewers for tier 3**, and measure their agreement.\n\nTrack more than approvals. Useful signals: seeded catch rate per reviewer and per error type, median time on item, correction rate over time, and disagreement between reviewers on the same item. A sudden fall in time per item with an unchanged correction rate is a warning sign.\n\nAvoid punishing a poor catch rate; people then stop reporting uncertainty. Use the numbers to improve the screen, training and workload, and to decide how much weight the human layer deserves in your residual risk estimate.",
+          "example": {
+            "title": "A synthetic seeded-item experiment",
+            "body": "Synthetic setup: a team has 200 items per week reviewed by one analyst. They seed 20 known-bad outputs: 8 obviously wrong (a refund amount 10 times too large), 7 with an altered number, 5 with a plausible but unsupported claim.\n\nWeek 1 results with the plain screen: the analyst corrects 11 of 20 seeds, a catch rate of 55 percent. By type: 8/8 obvious, 3/7 altered numbers, 0/5 unsupported claims. Median time per item is 9 seconds.\n\nThe team puts the source passage beside each claim and highlights claims where the automated number check disagreed. Week 3: 16 of 20 seeds caught, 80 percent, with 8/8, 6/7 and 2/5. Median time per item rises to 22 seconds, which the team accepts for tier 3 and handles by lowering the volume per session. The unsupported-claim errors remain hard, so they move to a stronger automated check."
+          },
+          "misconception": {
+            "belief": "Reviewers who are told that the model is 98 percent accurate will review more carefully because they know errors are rare.",
+            "correction": "High stated accuracy makes reviewers expect correctness and relax. Errors become rare enough that vigilance fades, so catch rate drops. The countermeasure is design and measurement: evidence beside claims, workload limits and seeded items."
+          },
+          "exercise": {
+            "prompt": "Synthetic data: 30 seeded bad items went to three reviewers (10 each). Reviewer A caught 9, B caught 6, C caught 3, with median seconds per item of 40, 19 and 7. Compute each catch rate, write two hypotheses about C's result that do not blame the person, and propose one change to the screen or process plus how you would measure whether it helped.",
+            "guidance": "Catch rate is caught divided by seeded. Consider hypotheses about workload, item order, screen design and the type of seeded items each person received.",
+            "selfCheck": "Your rates are 90, 60 and 30 percent, your hypotheses relate to process or design, and your measurement uses a fresh seeded set after the change."
+          },
+          "checkpoint": [
+            {
+              "question": "What is the main reason a very accurate model can worsen review quality?",
+              "choices": [
+                "Accurate models give longer answers",
+                "Rare errors lower vigilance, so reviewers approve more quickly",
+                "Reviewers dislike accurate models",
+                "Accuracy changes the item format"
+              ],
+              "answer": 1,
+              "explanation": "When almost every item is correct, the effort of checking each one seems wasted and attention drifts, so the occasional error is missed."
+            },
+            {
+              "question": "Which measure best shows whether reviewers actually catch errors?",
+              "choices": [
+                "The share of items approved",
+                "Average review time alone",
+                "Catch rate on seeded known-bad items",
+                "Number of items reviewed per day"
+              ],
+              "answer": 2,
+              "explanation": "Seeded items have known ground truth, so the share corrected reflects real detection, unlike approval counts or speed."
+            },
+            {
+              "question": "A seeded-item program is introduced. What is the sound way to use the results?",
+              "choices": [
+                "Rank and punish the lowest performers",
+                "Publish them to customers",
+                "Stop seeding once rates reach 100 percent in one week",
+                "Use them to improve screen design, training and workload and to weight the human layer in risk estimates"
+              ],
+              "answer": 3,
+              "explanation": "Punishing misses discourages honest reporting. Treating low rates as a process signal leads to fixes and to a realistic estimate of what review contributes."
+            }
+          ],
+          "recap": "Reviewers drift toward agreeing with machines, especially when errors are rare. Measure vigilance with unmarked seeded bad items, improve the screen and workload based on catch rate per error type, and never punish the number.",
+          "workedExample": {
+            "title": "Measuring a reviewer's catch rate",
+            "steps": [
+              "Assemble 20 known-bad outputs covering obvious, numeric and unsupported-claim errors, drawn from past real failures where possible.",
+              "Insert them at random positions in the live stream, with no marker visible to the reviewer.",
+              "Record each seed's outcome (caught or missed) and the time spent on it.",
+              "Compute catch rate overall and per error type, for example 11 caught of 20 is 55 percent.",
+              "Change one thing at a time, such as evidence placement, and re-measure with a fresh set of seeds."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "pipeline-and-measurement",
+      "title": "Pipeline and measurement",
+      "summary": "Compose checks into a fail-closed layered pipeline, then measure recall, precision and residual risk with honest limits and audit records.",
+      "lessons": [
+        {
+          "id": "composing-a-verification-pipeline",
+          "title": "Composing a layered verification pipeline",
+          "minutes": 40,
+          "objectives": [
+            "Order checks from cheapest to most expensive and stop early on a refutation",
+            "Return a structured result that records every check, evidence and the final decision",
+            "Implement fail-closed behaviour for timeouts and verifier errors"
+          ],
+          "explanation": "Individual checks become a system when they run in a defined order with a defined way of combining results. The structure that works across many applications is a layered pipeline: cheap deterministic checks first, lookups next, cross-checks and model verifiers after, and humans last. Each layer is only reached when the previous ones have not already decided the outcome.\n\nOrder by cost and by certainty. A schema failure needs no database call. A refuted arithmetic invariant makes a model verifier pointless, since the output is already going to be repaired or rejected. Early exit on refutation saves money and time, but still record that later checks were skipped, so the log shows why.\n\nRepresent every check with one shape so they compose.\n\n```python\nfrom dataclasses import dataclass, field\n\n@dataclass\nclass CheckResult:\n    name: str\n    verdict: str            # \"verified\" | \"refuted\" | \"unverifiable\"\n    detail: str = \"\"\n    evidence_ref: str = \"\"  # id of row, document or tool result\n\n@dataclass\nclass Decision:\n    action: str             # \"accept\" | \"repair\" | \"review\" | \"reject\"\n    results: list[CheckResult] = field(default_factory=list)\n\ndef run_pipeline(output, checks, tier: int) -> Decision:\n    results = []\n    for check in checks:\n        try:\n            r = check(output)\n        except Exception as e:          # a crashing check never means pass\n            r = CheckResult(check.__name__, \"unverifiable\", f\"error: {e}\")\n        results.append(r)\n        if r.verdict == \"refuted\":\n            return Decision(\"repair\", results)\n    if any(r.verdict == \"unverifiable\" for r in results):\n        return Decision(\"review\" if tier >= 2 else \"accept\", results)\n    return Decision(\"accept\" if tier < 3 else \"review\", results)\n```\n\nThe rules inside encode policy: refutation leads to repair or rejection, unverifiable at tier 2 or above leads to review, tier 3 always reaches a person. Keep this policy in one place and test it, because it is the part that actually protects users.\n\nFail closed. A timeout, an exception or a malformed verifier reply must never be interpreted as success. A common bug is a bare `except: pass` around a verifier that then lets everything through whenever the verifier is down. Add per-check timeouts, bound retries, and an alert when the unverifiable rate rises, since that often signals an outage of a dependency rather than model behaviour.\n\nAllow a bounded repair loop: send the refutation messages back to the model once or twice, re-run the pipeline on the new output, and then stop. Unbounded loops burn money and can drift towards output that satisfies the checks but not the user's need.",
+          "example": {
+            "title": "Tracing a synthetic invoice through the pipeline",
+            "body": "Pipeline order for tier 3 invoice extraction: schema, arithmetic, vendor lookup, source-quote check, model verifier, then review.\n\nOutput A: schema passes. Arithmetic fails because total is 64.86, not 64.68. Result: refuted, pipeline stops, decision repair with the message \"total 64.86 != subtotal + tax 64.68\". The vendor lookup and verifier are recorded as skipped.\n\nOutput B, after repair: schema passes, arithmetic passes, vendor lookup returns verified with row id V-318, source-quote check verified, model verifier times out. The verifier result is unverifiable. Because tier is 3 the decision is review regardless, and the reviewer sees four verified checks and one unverifiable, with the reason. The timeout also increments the unverifiable-rate metric for alerting."
+          },
+          "misconception": {
+            "belief": "If a verifier call fails, it is safest to let the output through and log a warning so users are not blocked.",
+            "correction": "Letting output through when verification fails makes the gate disappear exactly when something is wrong. Fail closed: treat the failure as unverifiable and apply the policy for that tier, which may mean retry, hold or send to review."
+          },
+          "exercise": {
+            "prompt": "Implement run_pipeline for a synthetic support-answer use case with three checks you write: length_check (reject empty), ticket_id_check (id must be in a Python set of known ids) and verifier_check (a stub that randomly raises TimeoutError). Write tests for: a refuted id, a verifier timeout at tier 2, a verifier timeout at tier 1, and a fully verified tier 3 output. State the expected action for each before running.",
+            "guidance": "Use the CheckResult and Decision shapes from the lesson. Predict results first, then verify by running tests with the stub made deterministic.",
+            "selfCheck": "Your four expected actions are repair, review, accept and review, and your tests pass with a deterministic stub."
+          },
+          "checkpoint": [
+            {
+              "question": "Why should the pipeline stop at the first refutation?",
+              "choices": [
+                "Later checks are always wrong",
+                "It avoids logging",
+                "It saves cost and time since the output is already being repaired or rejected",
+                "Refutations are never accurate"
+              ],
+              "answer": 2,
+              "explanation": "Once an output is refuted, expensive later checks add little. Recording the skipped checks keeps the log honest about what was and was not run."
+            },
+            {
+              "question": "A check function raises an unexpected exception. What should the pipeline record?",
+              "choices": [
+                "Verified",
+                "Nothing; skip it",
+                "Refuted",
+                "Unverifiable with the error detail"
+              ],
+              "answer": 3,
+              "explanation": "A crash gives no evidence either way. Recording it as unverifiable applies the tier policy and keeps the failure visible."
+            },
+            {
+              "question": "What risk does an unbounded repair loop carry?",
+              "choices": [
+                "Cost growth and drift toward output that satisfies checks but not the user's need",
+                "It reduces review rate",
+                "It improves every output",
+                "It breaks JSON parsing"
+              ],
+              "answer": 0,
+              "explanation": "Repeated retries spend money and can tune the output to the checks rather than the real requirement. A small fixed bound followed by review keeps both in control."
+            }
+          ],
+          "recap": "Layer checks cheapest first, share one result shape, stop early on refutation, and put the decision policy in one tested function. Failures of checks are unverifiable, never success, and repair loops need a hard bound.",
+          "workedExample": {
+            "title": "Building the pipeline step by step",
+            "steps": [
+              "Write each check as a function taking the output and returning a CheckResult with a verdict and evidence reference.",
+              "Wrap every call so an exception or timeout becomes an unverifiable result rather than a crash or a pass.",
+              "Order checks by cost and stop at the first refutation, storing which checks were skipped.",
+              "Encode the decision rules per tier in one function and write unit tests for each combination of verdicts.",
+              "Add a bounded repair loop and metrics for verdict counts, unverifiable rate and review rate."
+            ]
+          }
+        },
+        {
+          "id": "measuring-residual-risk",
+          "title": "Measuring the verifier and estimating residual risk",
+          "minutes": 45,
+          "objectives": [
+            "Compute detection and false-alarm figures for a verification layer from labelled outputs",
+            "Estimate the residual error rate among outputs that were accepted",
+            "Write an audit record that lets a past decision be reconstructed"
+          ],
+          "explanation": "A verification layer is itself a classifier: it flags outputs it believes are faulty and passes the rest. The evaluation fundamentals course gave you the confusion matrix, and the same tool applies here with one twist. What matters to the business is rarely the accuracy of the verifier, but the quality of what gets through it, which is called residual risk.\n\nTake a labelled sample of outputs where a careful person has determined which are truly faulty. Run the pipeline and tabulate.\n\n- **Recall of faults:** faulty outputs flagged divided by all faulty outputs. This is the share of problems the layer catches.\n- **Precision of flags:** faulty outputs among the flagged divided by all flagged. Low precision means reviewers drown in false alarms.\n- **Residual error rate:** faulty outputs among those that passed, divided by all passed.\n\nUse synthetic numbers to see the mechanics. Of 1,000 outputs, 80 are faulty (8 percent). The pipeline flags 100 outputs, of which 60 are truly faulty and 40 are fine. Recall is 60/80 = 75 percent. Precision is 60/100 = 60 percent. The remaining 900 pass, and 20 faulty ones are among them, so residual error is 20/900, about 2.2 percent. Compare with 8 percent unverified: the layer reduced faults reaching users by roughly three quarters, but did not remove them.\n\nRecall depends on error type. Report it per category, since an overall figure of 75 percent can hide 98 percent on arithmetic slips and 20 percent on unsupported claims. Sample size matters too: with 80 faulty items, your recall estimate has a wide uncertainty interval, so report ranges and avoid claiming small differences.\n\nThe sample must resemble production, and production drifts. Re-estimate periodically using the sampled human audits from the review queue, which provide a fresh unbiased sample of passed outputs.\n\nFinally, keep an audit record for each decision, so you can reconstruct why an output was accepted months later.\n\n```json\n{\n  \"output_id\": \"inv-20261024-0091\",\n  \"policy_version\": \"2026-10-01\",\n  \"tier\": 3,\n  \"checks\": [\n    {\"name\": \"arithmetic\", \"verdict\": \"verified\", \"evidence_ref\": \"calc:v3\"},\n    {\"name\": \"vendor_lookup\", \"verdict\": \"verified\", \"evidence_ref\": \"vendor:V-318\"}\n  ],\n  \"decision\": \"review\",\n  \"reviewer_outcome\": \"approve\",\n  \"timestamp\": \"2026-10-24T09:12:40Z\"\n}\n```\n\nReport residual risk with its limits: what was sampled, how many items, which error types are covered, and what is not measured. Honest uncertainty is part of the result.",
+          "example": {
+            "title": "Residual risk with a synthetic month of data",
+            "body": "Synthetic month: 1,000 outputs, 80 truly faulty (determined by careful audit). The verification layer flags 100 outputs: 60 faulty, 40 fine. 900 pass: 20 faulty, 880 fine.\n\nTable: recall 60/80 = 75.0 percent; precision 60/100 = 60.0 percent; false-alarm share of fine outputs 40/920 = 4.3 percent; residual error 20/900 = 2.2 percent.\n\nA breakdown shows the 20 escapes: 2 arithmetic slips, 4 altered numbers and 14 unsupported claims. The team therefore targets unsupported claims first. If reviewer capacity allowed an extra 50 samples of passed outputs per week, those audits would produce an updated estimate of the residual rate and would also find new error types."
+          },
+          "misconception": {
+            "belief": "A verifier that is 95 percent accurate leaves only a 5 percent chance of wrong output reaching users.",
+            "correction": "Accuracy of the verifier is not the residual error among accepted outputs. That depends on how common faults are, the verifier's recall per error type and how many faulty outputs it passes. Compute the residual rate directly from a labelled sample and report it with its uncertainty."
+          },
+          "exercise": {
+            "prompt": "Synthetic data: sample of 500 outputs, 40 truly faulty. The layer flags 70, of which 34 are faulty. Compute recall, precision, the number and share of passed outputs that are faulty, and the unverified fault rate. Then write a two-sentence residual-risk statement including sample size and one limit of the estimate.",
+            "guidance": "Passed outputs are 500 minus 70. Faulty among passed are 40 minus 34. Remember to mention that 40 faulty items give a wide uncertainty range.",
+            "selfCheck": "You computed recall 85 percent, precision about 48.6 percent, 6 faulty among 430 passed (about 1.4 percent), unverified rate 8 percent, and your statement mentions sample size and a limit."
+          },
+          "checkpoint": [
+            {
+              "question": "Of 1,000 outputs 80 are faulty; the layer flags 100 of which 60 are faulty. What is recall?",
+              "choices": [
+                "60 percent",
+                "80 percent",
+                "20 percent",
+                "75 percent"
+              ],
+              "answer": 3,
+              "explanation": "Recall is faulty outputs caught divided by all faulty outputs: 60 of 80, which is 75 percent. The 60 percent figure is the precision of the flags."
+            },
+            {
+              "question": "Why report recall per error category as well as overall?",
+              "choices": [
+                "An overall figure can hide near-total misses on one error type",
+                "Overall recall is illegal to report",
+                "Categories make charts colourful",
+                "It lowers the sample size needed"
+              ],
+              "answer": 0,
+              "explanation": "A blended number can average strong performance on easy errors with weak performance on important ones. Category breakdowns show where the layer is blind."
+            },
+            {
+              "question": "What is the best source of fresh evidence about residual risk after launch?",
+              "choices": [
+                "The verifier's own confidence scores",
+                "Sampled human audits of outputs that passed",
+                "Customer silence",
+                "The model vendor's marketing figures"
+              ],
+              "answer": 1,
+              "explanation": "Random audits of passed outputs are an unbiased sample of what escapes. Confidence scores and silence do not provide ground truth."
+            }
+          ],
+          "recap": "Judge a verification layer by recall per error type, precision of flags and, above all, the residual error among accepted outputs, estimated from labelled samples with stated limits. Keep audit records so decisions can be reconstructed and keep re-estimating.",
+          "workedExample": {
+            "title": "From labelled sample to residual-risk statement",
+            "steps": [
+              "Draw a random sample of outputs and have a careful reviewer label each as faulty or fine, with an error category for faults.",
+              "Run the pipeline and build the 2 by 2 table of flagged versus faulty.",
+              "Compute recall, precision and residual error, for example 60/80, 60/100 and 20/900.",
+              "Break the escaped faults down by category and note the sample size next to each figure.",
+              "Write the statement with scope and limits, and schedule re-estimation from the sampled audit stream."
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "av-01",
+        "module": "verification-foundations",
+        "skill": "ai.output-verification",
+        "prompt": "What is the key difference between evaluating an LLM feature and verifying one of its outputs?",
+        "choices": [
+          "Evaluation estimates error across many cases, whereas verification gathers evidence about the single output about to be used",
+          "Evaluation uses humans and verification uses code",
+          "Verification replaces evaluation once a feature ships",
+          "They are the same activity at different scales of cost"
+        ],
+        "answer": 0,
+        "explanation": "A measured pass rate says how often the system errs but cannot reveal whether this output is one of the errors, so a per-output gate remains necessary."
+      },
+      {
+        "id": "av-02",
+        "module": "verification-foundations",
+        "skill": "ai.output-verification",
+        "prompt": "A system extracts amounts from signed contracts and a payment run uses them without anyone looking at each one. A colleague says the model is very accurate, so a light check is fine. What is the best response?",
+        "choices": [
+          "Agree, because accuracy is the only factor in tiering",
+          "Add a second model to approve every amount and remove all other checks",
+          "Treat it as high tier because the action is costly and unobserved, and size checks to that consequence rather than to model quality",
+          "Reduce checks now and raise them if complaints arrive"
+        ],
+        "answer": 2,
+        "explanation": "Tier follows impact and detectability. An unobserved, hard-to-reverse payment demands strong gates whatever the model's typical accuracy."
+      },
+      {
+        "id": "av-03",
+        "module": "verification-foundations",
+        "skill": "ai.output-verification",
+        "prompt": "A lookup of a cited document times out. Which verdict and handling does a sound pipeline use?",
+        "choices": [
+          "Verified, because a timeout is not an error in the claim",
+          "Unverifiable, with a tier-based fallback such as retry or review",
+          "Refuted, and the answer is discarded permanently",
+          "Verified at low tiers only, without logging"
+        ],
+        "answer": 1,
+        "explanation": "No evidence was gathered either way. Unverifiable keeps the situation honest and lets policy choose the fallback."
+      },
+      {
+        "id": "av-04",
+        "module": "deterministic-checks",
+        "skill": "ai.output-verification",
+        "prompt": "A model-extracted invoice has lines 2 x 8.20 = 16.40 and 3 x 12.50 = 37.50, a subtotal of 53.90, a 20 percent tax rate and a stated total of 64.86. What does an exact arithmetic check report?",
+        "choices": [
+          "The record passes because every line is correct",
+          "The subtotal is wrong and should be 54.90",
+          "The tax rate is invalid since it exceeds 10 percent",
+          "The total should be 64.68, so the record is inconsistent"
+        ],
+        "answer": 3,
+        "explanation": "53.90 x 0.20 = 10.78 and 53.90 + 10.78 = 64.68. The transposed digits in the total make the record inconsistent while every line still checks out."
+      },
+      {
+        "id": "av-05",
+        "module": "deterministic-checks",
+        "skill": "ai.output-verification",
+        "prompt": "Why does passing every arithmetic invariant not prove an extracted record is right?",
+        "choices": [
+          "A fabricated input can be propagated consistently through every formula",
+          "Arithmetic checks only work on integers",
+          "Invariants are only valid for model-generated text",
+          "Schemas make arithmetic checks redundant"
+        ],
+        "answer": 0,
+        "explanation": "Invariants test internal consistency. They cannot tell that a quantity was invented, which needs a check against the source."
+      },
+      {
+        "id": "av-06",
+        "module": "deterministic-checks",
+        "skill": "ai.hallucination-detection",
+        "prompt": "A model answer quotes 'returns accepted within 30 days' from a policy that actually says 28 days. The policy id exists. What is the right verdict for the quote?",
+        "choices": [
+          "Verified because the citation resolves",
+          "Unverifiable because quotes cannot be checked",
+          "Refuted: the document exists but the exact quoted text is not in it",
+          "Verified because 30 and 28 are close"
+        ],
+        "answer": 2,
+        "explanation": "Existence of a source does not establish support. A normalised exact-match quote check finds that the quoted words are absent."
+      },
+      {
+        "id": "av-07",
+        "module": "deterministic-checks",
+        "skill": "ai.output-verification",
+        "prompt": "A generated function passes the five examples you wrote and looks clean. The suite has no empty-input or duplicate cases. What should you conclude?",
+        "choices": [
+          "The function is correct for all inputs",
+          "Only the tested behaviour is verified; edge cases remain unchecked",
+          "The examples are wrong",
+          "The function should be deployed without sandboxing"
+        ],
+        "answer": 1,
+        "explanation": "Passing tests proves behaviour on those tests only. Absent edge cases are unknown, not safe."
+      },
+      {
+        "id": "av-08",
+        "module": "independent-cross-checks",
+        "skill": "ai.output-verification",
+        "prompt": "A SQL aggregate returns 41.20 for average order value while the model's text said 43.10. What do you check first, and what do you do if definitions match?",
+        "choices": [
+          "Average the two figures to reduce error",
+          "Ask the model to explain why it differs and accept its explanation",
+          "Prefer the model figure since it saw more context",
+          "Check that both use the same population and filters; if they match, trust the recomputation and regenerate the text from it"
+        ],
+        "answer": 3,
+        "explanation": "Many disagreements come from different definitions. With matching definitions, the deterministic recomputation is the better evidence."
+      },
+      {
+        "id": "av-09",
+        "module": "independent-cross-checks",
+        "skill": "ai.output-verification",
+        "prompt": "Three paths answer a factual question: the same model sampled twice, a document-retrieval answer, and a rules-table lookup. All agree except one sample. Which statement is most accurate?",
+        "choices": [
+          "Agreement of any three paths verifies the answer",
+          "Repeated samples are the most independent of the three",
+          "Agreement among correlated paths such as repeated samples is weak evidence, while the retrieval and table paths are more independent of each other",
+          "Disagreement should be ignored if most paths agree"
+        ],
+        "answer": 2,
+        "explanation": "Samples from one model share its knowledge and bias. Paths using different evidence fail in different ways and give more informative agreement."
+      },
+      {
+        "id": "av-10",
+        "module": "independent-cross-checks",
+        "skill": "ai.hallucination-detection",
+        "prompt": "A verifier model reads a claim and answers 'supported' with a quote that does not appear in the supplied evidence. How should the gate treat this?",
+        "choices": [
+          "Discard the verdict as ungrounded, since the quote check failed",
+          "Accept it, because the verdict itself seems reasonable",
+          "Accept it if the claim is short",
+          "Average it with the previous verdict"
+        ],
+        "answer": 0,
+        "explanation": "Requiring a quote and checking it mechanically converts a risky judgment into a testable one. An ungrounded verdict has no evidential value."
+      },
+      {
+        "id": "av-11",
+        "module": "human-review",
+        "skill": "ai.output-verification",
+        "prompt": "A review queue for tier 2 outputs grows beyond capacity. The proposed fix is to auto-approve items older than 24 hours. What is the best assessment?",
+        "choices": [
+          "Good: it keeps throughput high with no downside",
+          "Good, provided approvals are logged afterwards",
+          "Poor: it silently converts review into approval; better to cap and expose the backlog and apply explicit per-tier fallbacks",
+          "Neutral: reviewers will not notice the change"
+        ],
+        "answer": 2,
+        "explanation": "Silent auto-approval removes the layer exactly when load is highest. Visible limits and deliberate fallbacks preserve the meaning of review."
+      },
+      {
+        "id": "av-12",
+        "module": "human-review",
+        "skill": "ai.output-verification",
+        "prompt": "Of 20 unmarked known-bad items inserted into a reviewer's stream, 11 are corrected. What is the catch rate and what does it measure?",
+        "choices": [
+          "55 percent, a score of the reviewer's honesty",
+          "55 percent, an estimate of how often this review process detects errors like the seeded ones",
+          "45 percent, the proportion of correct approvals",
+          "90 percent, because 11 of 12 flagged items were real"
+        ],
+        "answer": 1,
+        "explanation": "11 of 20 is 55 percent. Seeded items have known ground truth, so the rate reflects detection by the whole process, including screen design and workload."
+      },
+      {
+        "id": "av-13",
+        "module": "pipeline-and-measurement",
+        "skill": "ai.output-verification",
+        "prompt": "A verifier call raises an unexpected exception in a tier 3 pipeline and the code has a broad except that logs and continues. What is the problem and the fix?",
+        "choices": [
+          "Failure is treated as passing; record it as unverifiable so tier 3 policy sends the output to review",
+          "No problem, because logging is enough",
+          "The fix is to retry indefinitely until it passes",
+          "The fix is to mark the output refuted and repair it"
+        ],
+        "answer": 0,
+        "explanation": "A crashing check provides no evidence. Failing closed means the gate stays effective during outages, and the unverifiable rate becomes an alert signal."
+      },
+      {
+        "id": "av-14",
+        "module": "pipeline-and-measurement",
+        "skill": "ai.output-verification",
+        "prompt": "A sample has 500 outputs of which 40 are faulty. The layer flags 70 outputs, 34 of them faulty. What is the residual error rate among passed outputs?",
+        "choices": [
+          "About 8 percent, because that is the base fault rate",
+          "About 1.4 percent, because 6 faulty outputs are among the 430 that passed",
+          "About 15 percent, because 6 of 40 were missed",
+          "About 51 percent, because 36 flags were wrong"
+        ],
+        "answer": 1,
+        "explanation": "Passed outputs are 500 minus 70, which is 430. Faulty among them are 40 minus 34, which is 6. 6 divided by 430 is about 1.4 percent."
+      }
+    ]
+  },
+  "project": {
+    "title": "Verification gate for an invoice-extraction assistant, with a residual-risk report",
+    "brief": "Build a verification layer for a synthetic assistant that extracts structured invoice records (vendor, lines, subtotal, tax rate, total, due date) from invoice text and writes a one-paragraph payment summary. Use only synthetic invoices that you create: at least 30 invoices, of which at least 12 contain deliberately seeded faults covering arithmetic slips, altered figures versus the source text, invented vendors and unsupported claims in the summary. Implement at least four checks (exact decimal invariants, source-fidelity check that every figure in the summary and record appears in the source, vendor lookup against a small synthetic table, and one model-style or stubbed verifier with a structured verdict), a pipeline with three states and fail-closed behaviour, a tier policy file, and a review-queue rule with deterministic sampling. You may stub model calls with deterministic functions. Constraints: no float arithmetic on money, every verdict carries an evidence reference, and a crashing check must become unverifiable. Measure the gate on your labelled set.",
+    "deliverables": [
+      "Source code for the checks, the pipeline and the sampler, with unit tests",
+      "A tier policy file in JSON or YAML and a short justification of the tier chosen for each field",
+      "A labelled synthetic dataset of at least 30 invoices with fault categories and expected verdicts",
+      "A residual-risk report with the confusion table, recall per fault category, precision, residual error, sample sizes and stated limits"
+    ],
+    "rubric": [
+      {
+        "criterion": "Check design and correctness",
+        "weight": 0.3,
+        "excellent": "Checks use exact decimals, return specific messages with evidence references, handle unverifiable cases, and each has a failing and passing test.",
+        "adequate": "Checks work on typical cases but messages are vague or one check has no failing test.",
+        "insufficient": "Checks use floats, return bare booleans, or crash on malformed input."
+      },
+      {
+        "criterion": "Pipeline policy and fail-closed behaviour",
+        "weight": 0.25,
+        "excellent": "Order is cheap-first with early exit, tier policy is configured and tested, and exceptions and timeouts demonstrably become unverifiable.",
+        "adequate": "Pipeline runs and applies tiers but some failure paths are untested.",
+        "insufficient": "Failures are swallowed as passes or tier policy is hard-coded and untested."
+      },
+      {
+        "criterion": "Dataset and measurement",
+        "weight": 0.25,
+        "excellent": "Dataset covers each fault type including subtle ones, with correct labels; recall, precision and residual error are computed correctly and reported per category with sample sizes.",
+        "adequate": "Dataset is adequate but categories are thin or per-category figures are missing.",
+        "insufficient": "Dataset lacks seeded subtle faults or metrics are miscalculated."
+      },
+      {
+        "criterion": "Review design and honest reporting",
+        "weight": 0.2,
+        "excellent": "Review items show evidence beside claims, sampling is deterministic and tested, and the report states what is not covered and how it would be re-estimated.",
+        "adequate": "Review rule exists but evidence display or limits are only briefly described.",
+        "insufficient": "No review design, or the report claims verification is complete without stating limits."
+      }
+    ],
+    "skills": [
+      "ai.output-verification",
+      "ai.hallucination-detection"
+    ],
+    "estimatedHours": 8
+  },
+  "simulation": {
+    "title": "Incident review: a wrong amount passed the gate",
+    "scenario": "You are the evaluation analyst on a synthetic finance-operations team. Last Tuesday an invoice assistant approved a payable amount of 18,450.00 where the source invoice said 15,840.00, and the discrepancy was found only after payment by a supplier call. The current gate runs a schema check, a vendor lookup and a model verifier that returned 'supported'. Sampled human review is set at 2 percent. The head of finance asks you for a written incident analysis and a fix plan by Friday, and wants to know how often this could be happening unseen.",
+    "tasks": [
+      "Reconstruct which checks ran and explain, using the three verdict states and the audit record concept, why each failed to stop this output",
+      "Propose the minimum new checks and tier policy change that would have caught it, and say what each new check cannot catch",
+      "Design a measurement plan with sample size, seeded items and sampled audits to estimate the residual error rate and the reviewer catch rate, and describe how you would communicate the uncertainty to finance"
+    ],
+    "rubric": [
+      {
+        "criterion": "Root cause analysis",
+        "weight": 0.35,
+        "excellent": "Identifies the missing source-fidelity and arithmetic checks, the unverified verifier, and the low sampling rate, each tied to evidence in the scenario.",
+        "adequate": "Identifies one or two causes with partial reasoning.",
+        "insufficient": "Blames the model or reviewers without examining the gate design."
+      },
+      {
+        "criterion": "Fix proposal with limits",
+        "weight": 0.35,
+        "excellent": "Proposes specific checks, a tier 3 policy for payable amounts and fail-closed rules, and states residual gaps for each fix.",
+        "adequate": "Proposes sensible checks but omits limits or tier policy.",
+        "insufficient": "Proposes only to switch to a better model or add more prompt text."
+      },
+      {
+        "criterion": "Measurement and communication",
+        "weight": 0.3,
+        "excellent": "Plans labelled sampling, seeded items and audits with concrete sizes, and explains uncertainty plainly to a non-technical reader.",
+        "adequate": "Plans measurement but sizes or uncertainty communication are vague.",
+        "insufficient": "No measurement plan or claims the risk will be zero."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "JSON Schema",
+      "url": "https://json-schema.org/",
+      "note": "Specification and guides for validating the shape of structured output, the first layer beneath the semantic checks in this course."
+    },
+    {
+      "title": "Python decimal module documentation",
+      "url": "https://docs.python.org/3/library/decimal.html",
+      "note": "Official reference for exact decimal arithmetic, contexts and rounding modes used in money invariants."
+    },
+    {
+      "title": "NIST AI Risk Management Framework",
+      "url": "https://www.nist.gov/itl/ai-risk-management-framework",
+      "note": "A government framework for governing and measuring AI risk, useful context for tiering and for stating residual risk."
+    },
+    {
+      "title": "Self-Consistency Improves Chain of Thought Reasoning in Language Models (arXiv 2203.11171)",
+      "url": "https://arxiv.org/abs/2203.11171",
+      "note": "Research paper on agreement across sampled reasoning paths; read it alongside the limits of correlated agreement discussed here."
+    },
+    {
+      "title": "Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena (arXiv 2306.05685)",
+      "url": "https://arxiv.org/abs/2306.05685",
+      "note": "Research on the strengths and biases of model judges, including position and verbosity effects relevant to verifier design."
+    },
+    {
+      "title": "OWASP Top 10 for Large Language Model Applications",
+      "url": "https://owasp.org/www-project-top-10-for-large-language-model-applications/",
+      "note": "Security community guidance covering overreliance and insecure output handling, the risks verification gates mitigate."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "ai-guardrails"
+  ],
+  "accessibilityNotes": "All content is text-first: code, JSON and tables appear as plain text blocks that screen readers can read, and no meaning depends on colour. Exercises are doable with keyboard and a text editor only, with no mouse or drag-and-drop interaction, and review-screen examples describe layout in words. Worked examples spell out numbers in full so they do not rely on visual alignment.",
+  "reviewVolatility": "high",
+  "lastReviewed": "2026-10-25"
+}

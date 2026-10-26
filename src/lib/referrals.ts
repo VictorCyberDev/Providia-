@@ -1,5 +1,6 @@
 "use client";
 import { SITE_URL } from "@/lib/config";
+import { authHeader } from "@/lib/supabase/client";
 import { getState, setState } from "@/lib/store";
 
 /**
@@ -50,4 +51,34 @@ export function rememberReferrer(code: string | null | undefined) {
 export function referrerFromCookie() {
   if (typeof document === "undefined") return null;
   return document.cookie.match(/(?:^|; )pv_ref=([a-z0-9]+)/)?.[1] ?? null;
+}
+
+/**
+ * Tracked invite links (M23, additive). Labelling a link with where you share it lets Providia tell which invites led to real use, with no
+ * third-party tracker. The label is a closed list; the server creates the link for the signed-in member (signed out: null, and the plain
+ * invite link above keeps working).
+ */
+export const INVITE_CHANNELS = [
+  { id: "whatsapp", label: "WhatsApp" },
+  { id: "telegram", label: "Telegram" },
+  { id: "x", label: "X" },
+  { id: "instagram", label: "Instagram" },
+  { id: "campus_group", label: "Campus group" },
+  { id: "classroom", label: "Classroom" },
+  { id: "email", label: "Email" },
+  { id: "direct", label: "Other" },
+] as const;
+export type InviteChannel = (typeof INVITE_CHANNELS)[number]["id"];
+
+export async function fetchTrackedInvite(channel: InviteChannel, moment: string = "general"): Promise<string | null> {
+  const headers = await authHeader();
+  if (!headers.Authorization) return null;
+  try {
+    const res = await fetch("/api/partners/referral/links", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ channel, moment }) });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { url?: unknown };
+    return typeof data.url === "string" ? data.url : null;
+  } catch {
+    return null;
+  }
 }

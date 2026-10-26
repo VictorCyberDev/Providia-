@@ -4,15 +4,11 @@ import { ArrowRight, Check, CircleHelp, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { FillBar } from "@/components/ui/FillBar";
 import { cn } from "@/lib/cn";
-import { fitLabel, matchLabel, type EligibilityState, type OpportunityIntel, type Reason } from "@/lib/intel";
+import { fitLabel, type OpportunityIntel, type Reason } from "@/lib/intel";
+import { ELIGIBILITY_LABEL } from "@/lib/trust-glossary";
 import { useRunAction } from "./useIntel";
 
-export const ELIGIBILITY_LABEL: Record<EligibilityState, string> = {
-  eligible: "Eligible on confirmed checks",
-  likely: "Needs review",
-  "not-eligible": "Not eligible on confirmed checks",
-  "cannot-tell": "Need more information",
-};
+export { ELIGIBILITY_LABEL };
 
 const SOURCE: Record<Reason["source"], string> = { "your-profile": "from your profile", "official-source": "from the official page", providia: "Providia’s check" };
 
@@ -53,9 +49,6 @@ export function WhyPanel({ intel }: { intel: OpportunityIntel }) {
         <h2 id="why-h" className="text-[17px] font-[650] text-ink">
           Why you’re seeing this
         </h2>
-        <span aria-hidden className="hidden" data-testid="why-match">
-          {matchLabel(match)}
-        </span>
         <p className="text-[15px] font-[650] text-accent-soft-ink" data-testid="why-fit">
           {fitLabel(match)}
         </p>

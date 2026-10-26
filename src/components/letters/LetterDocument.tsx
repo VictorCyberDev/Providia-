@@ -198,7 +198,7 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
                     <Link href="/app/plan" className="font-semibold text-accent-soft-ink underline underline-offset-[3px]">
                       Plus
                     </Link>{" "}
-                    is unlimited.
+                    has no monthly limit.
                   </p>
                 )
               )}

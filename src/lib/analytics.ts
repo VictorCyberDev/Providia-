@@ -52,3 +52,8 @@ export function send(k: Kind, extra: Record<string, unknown> = {}) {
 export function track(name: string) {
   send("event", { n: name });
 }
+
+/** A submitted search: the term (max 80 chars) and how many listings it returned, so zero-result demand can be seen in aggregate. */
+export function trackSearch(term: string, results: number) {
+  send("event", { n: "search", q: term.slice(0, 80), rc: Math.max(0, Math.floor(results)) });
+}

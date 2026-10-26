@@ -18,7 +18,7 @@ const selDocConsent = (s: State) => s.consents.documents;
 const selApps = (s: State) => s.applications;
 const selVaultFull = (s: State) => s.plan.tier !== "plus" && s.vault.length >= FREE_VAULT_DOCS;
 
-/** Free accounts keep up to 10 documents; Plus is unlimited. */
+/** Free accounts keep up to 10 documents; Plus has no cap. */
 export const FREE_VAULT_DOCS = 10;
 const VAULT_TYPES = Object.entries(DOC_TYPES).filter(([, v]) => v.vault);
 
@@ -76,7 +76,7 @@ export function AddDocumentSheet({ open, onClose, initialType, forApp }: { open:
       {!consent.on ? (
         <DocumentsConsent type={initialType} onAgree={() => undefined} onCancel={onClose} />
       ) : full ? (
-        <CoachUpsell title={`Your Vault is full (${FREE_VAULT_DOCS} documents)`} body="Free accounts keep up to 10 documents. Delete one you no longer need, or get Plus for an unlimited Vault." />
+        <CoachUpsell title={`Your Vault is full (${FREE_VAULT_DOCS} documents)`} body="Free accounts keep up to 10 documents. Delete one you no longer need, or get Plus to remove the 10-document limit." />
       ) : (
         <form
           className="space-y-4"
@@ -143,7 +143,7 @@ export function AddDocumentSheet({ open, onClose, initialType, forApp }: { open:
             </Cue>
           )}
           <Cue tone="neutral" icon={<Info aria-hidden />}>
-            Your file is stored privately in your account (encrypted) and kept on this device for offline use. Only you can open it.
+            Your file is stored privately in your account and kept on this device for offline use. Our storage provider encrypts it at rest, and only your account can open it.
           </Cue>
 
           <Button type="submit" block loading={busy} disabled={!file}>

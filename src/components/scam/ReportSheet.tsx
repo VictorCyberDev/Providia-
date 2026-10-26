@@ -18,8 +18,9 @@ export interface ReportContext {
 }
 
 /**
- * Report sheet (Scam Shield 9.4). Goes to a person on the Trust team (demo: kept
- * on this device only). "I already paid money" shows what to do next — calmly.
+ * Report sheet (Scam Shield 9.4). The report is saved in the inbox table (sendToInbox) and the database trigger emails it
+ * to the owner address (src/app/api/internal/inbox/route.ts). Nothing enforces a review, a reply time or an outcome.
+ * "I already paid money" shows what to do next, calmly.
  */
 export function ReportSheet({ open, onClose, kind = "scam", context }: { open: boolean; onClose: () => void; kind?: "scam" | "error"; context: ReportContext }) {
   const reasons = kind === "scam" ? SCAM_REASONS : ERROR_REASONS;
@@ -42,7 +43,7 @@ export function ReportSheet({ open, onClose, kind = "scam", context }: { open: b
     haptic("success");
     if (paid) setSent(true);
     else {
-      toast(kind === "scam" ? "Report sent. A person on our Trust team will review it." : "Thanks. An editor will check it against the official page.");
+      toast("Report sent to the Providia team.");
       onClose();
     }
   };
@@ -89,7 +90,7 @@ export function ReportSheet({ open, onClose, kind = "scam", context }: { open: b
       open={open}
       onClose={onClose}
       title={kind === "scam" ? "Thanks for looking out for others" : "Report an error"}
-      description={kind === "scam" ? "Tell us what happened. It goes straight to a person on our Trust team." : "Tell us what looks wrong. An editor checks it against the official page."}
+      description={kind === "scam" ? "Tell us what happened. Your report is sent to the Providia team." : "Tell us what looks wrong. Your report is sent to the Providia team."}
       footer={
         <Button block onClick={() => void send()} loading={busy}>
           Send report

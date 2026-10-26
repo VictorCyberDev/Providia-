@@ -7,7 +7,8 @@ export interface PassportEvidenceItem {
   label: string;
   value: string | null;
   status: PassportEvidenceStatus;
-  source: "profile" | "vault" | "cv";
+  /** "mastery": an accepted proof-of-skill artifact (read model over mastery submissions, see src/lib/mastery/passport.ts). */
+  source: "profile" | "vault" | "cv" | "mastery";
   href: string;
   note?: string;
 }

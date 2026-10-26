@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SUPABASE_ON, isAdminEmail, userFromCookies } from "@/lib/supabase/server";
+import { SUPABASE_ON, userFromCookies } from "@/lib/supabase/server";
+import { isConfirmedAdmin } from "@/lib/security/admin-identity";
 
 /**
  * Edge proxy (Next 16 "middleware").
@@ -21,7 +22,7 @@ export async function proxy(request: NextRequest) {
   if (SUPABASE_ON && /^\/admin(\/|$)/.test(request.nextUrl.pathname)) {
     const user = await userFromCookies(request, res);
     if (!user) return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent(request.nextUrl.pathname)}`, request.url));
-    if (!isAdminEmail(user.email)) return NextResponse.rewrite(new URL("/forbidden", request.url), { status: 403 });
+    if (!isConfirmedAdmin(user)) return NextResponse.rewrite(new URL("/forbidden", request.url), { status: 403 });
   }
   const country = request.headers.get("x-vercel-ip-country");
   if (country && /^[A-Z]{2}$/.test(country) && request.cookies.get("pv_country")?.value !== country) {
@@ -32,5 +33,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|icons/|sw.js|manifest.webmanifest|robots.txt|icon.svg).*)"],
+  matcher: ["/((?!_next/static|_next/image|icons/|sw.js|manifest.webmanifest|robots.txt|icon.svg|embed/).*)"],
 };

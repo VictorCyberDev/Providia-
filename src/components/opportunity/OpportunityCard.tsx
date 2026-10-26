@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { Bookmark } from "lucide-react";
-import { countryName, regionFor, type Opportunity } from "@/data";
+import { countryName, regionFor, type CardOpportunity } from "@/data";
 import { cn } from "@/lib/cn";
 import { haptic } from "@/lib/haptics";
 import { useCalmMotion } from "@/lib/motion";
@@ -29,7 +29,7 @@ export function OpportunityCard({
   compact,
   className,
 }: {
-  o: Opportunity;
+  o: CardOpportunity;
   href: string;
   showMatch?: boolean;
   compact?: boolean;
@@ -55,7 +55,7 @@ export function OpportunityCard({
       )}
     >
       <div className="flex items-center gap-2.5">
-        <TrustMark trust={o.trust} />
+        <TrustMark trust={o.trust} lastVerified={o.lastVerified} />
         {fresh && <span className="text-[13px] font-[560] text-info">{fresh}</span>}
         <span className="flex-1" />
         {saved && <Bookmark aria-label="Saved" className="size-4 fill-current text-accent-soft-ink" strokeWidth={2} />}

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { OPPORTUNITIES } from "../src/data/opportunities";
 import { readStore, seed } from "./helpers";
 import { defaultState } from "../src/lib/store";
-import { assessOpportunity, intelProfileOf, matchLabel, opportunityRadar } from "../src/lib/intel";
+import { assessOpportunity, fitLabel, intelProfileOf, opportunityRadar } from "../src/lib/intel";
 import { chideraState } from "./fixtures/chidera";
 
 /** Tests use whichever live listing has an article, since real listings change daily. */
@@ -338,7 +338,7 @@ test.describe("referrals", () => {
     await seed(page, "chidera");
     await page.goto("/app/invite");
     await expect(page.getByTestId("invite-link")).toContainText("/join/");
-    await expect(page.getByTestId("invite-count")).toHaveText("0 friends joined");
+    await expect(page.getByTestId("invite-count")).toHaveText("0 friends active");
     await expect(page.getByRole("list", { name: "Progress toward free Plus" })).toBeVisible();
     await expect(page.getByText("200")).toHaveCount(0);
   });
@@ -367,7 +367,7 @@ test.describe("opportunity intelligence", () => {
     const radar = page.getByTestId("radar");
     await expect(radar).toBeVisible();
     await expect(radar.getByRole("heading", { level: 2 })).toHaveText(top.o.shortTitle);
-    await expect(page.getByTestId("radar-match")).toHaveText(top.match.score === null ? "Can’t tell" : `${top.match.score}%`);
+    await expect(page.getByTestId("radar-fit")).toHaveText(fitLabel(top.match));
     await expect(page.getByTestId("radar-next")).toHaveText(top.next!.action.label);
     await radar.getByRole("link", { name: "See why" }).click();
     await expect(page).toHaveURL(new RegExp(`/app/s/${top.o.slug}`));
@@ -378,7 +378,7 @@ test.describe("opportunity intelligence", () => {
     const intel = assessOpportunity(LIVE, profile, assets, st.applications.find((a) => a.oppId === LIVE.id) ?? null, today);
     await seed(page, "chidera");
     await page.goto(`/app/s/${LIVE.slug}`);
-    await expect(page.getByTestId("why-match")).toHaveText(matchLabel(intel.match));
+    await expect(page.getByTestId("why-fit")).toHaveText(fitLabel(intel.match));
     for (const r of intel.why.strengths) await expect(page.locator("#why").getByText(r.text, { exact: true })).toBeVisible();
     if (intel.next) {
       await expect(page.getByTestId("why-next")).toHaveText(intel.next.action.label);

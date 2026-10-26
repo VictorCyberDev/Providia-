@@ -27,7 +27,7 @@ function parseFrom(from: string): { name?: string; email: string } {
  * otherwise Resend (RESEND_API_KEY). Returns false when it couldn't be sent.
  */
 export async function sendEmail(m: { from: string; to: string; subject: string; html: string; replyTo?: string | null; headers?: Record<string, string> }): Promise<boolean> {
-  const subject = m.subject.slice(0, 180);
+  const subject = m.subject.replace(/[\r\n]+/g, " ").slice(0, 180);
   const brevo = process.env.BREVO_API_KEY;
   if (brevo) {
     const res = await fetch("https://api.brevo.com/v3/smtp/email", {

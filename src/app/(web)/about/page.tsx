@@ -2,19 +2,23 @@ import { COMPANY } from "@/lib/company";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Block, DemoNote, SimplePage } from "@/components/web/SimplePage";
+import { JsonLd } from "@/components/web/JsonLd";
+import { aboutPageLd } from "@/lib/jsonld";
 
-export const metadata: Metadata = { title: "About", description: "Why Providia exists and how it works." };
+export const metadata: Metadata = { title: "About", description: "Why Providia exists and how it works.", alternates: { canonical: "/about" } };
 
 export default function About() {
   return (
-    <SimplePage eyebrow="About" title="Scholarships that fit you, and help to win them." lede="Providia helps students find scholarships they actually qualify for, keep their documents safe, and write applications in their own voice. Built for Nigeria first.">
+    <>
+    <JsonLd data={aboutPageLd({ path: "/about", name: "About Providia", description: "Why Providia exists and how it works.", legalName: COMPANY.legalName })} />
+    <SimplePage eyebrow="About" title="Scholarships that fit you, and help to win them." lede="Providia helps students find scholarships they actually qualify for, keep their documents safe, and write applications in their own voice. Built in Nigeria, for students everywhere.">
       <DemoNote>This is a demo build. Every scholarship, person, organisation and number here is fictional sample data.</DemoNote>
       <Block title="What we believe">
-        <p>Real scholarships never ask you to pay. Neither do we. Trust should come from practices you can check — sources, dates, named editors — not from numbers we can’t back up yet.</p>
+        <p>Real scholarships never ask you to pay. Neither do we. Trust should come from practices you can check, like sources, dates and how AI is used, not from numbers we can’t back up yet.</p>
       </Block>
       <Block title="How it works">
         <p>
-          We read official scholarship pages, check them and date them. Your match score shows its reasons. The AI helps you draft, and you always review and submit on the official portal yourself. <Link href="/editorial">Editorial Policy</Link> ·{" "}
+          We read official scholarship pages, check them and date them. Each match shows its reasons. The AI helps you draft, and you always review and submit on the official portal yourself. <Link href="/methodology">Methodology</Link> · <Link href="/editorial">Editorial Policy</Link> ·{" "}
           <Link href="/ai-policy">AI Usage Policy</Link>
         </p>
       </Block>
@@ -28,5 +32,6 @@ export default function About() {
         </p>
       </Block>
     </SimplePage>
+    </>
   );
 }

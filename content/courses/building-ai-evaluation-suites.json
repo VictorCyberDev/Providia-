@@ -1,0 +1,1197 @@
+{
+  "slug": "building-ai-evaluation-suites",
+  "version": "1.0.0",
+  "title": "Building AI Evaluation Suites",
+  "summary": "Learn to design, build and maintain a versioned evaluation suite for an LLM feature. You will turn a product requirement into an evaluation spec, organise tiers and costs, source and version datasets with coverage maps, write labelling guidelines and measure agreement, choose code scorers and calibrate LLM judges, then run reproducible comparisons with paired statistics and release gates that a team can trust and keep alive.",
+  "school": "ai",
+  "cluster": "AI Evaluation and Reliability",
+  "level": "advanced",
+  "estimatedHours": 18,
+  "audience": "Engineers, data analysts and technical product people who already know why LLM evaluation matters and now need to build the datasets, scorers and automation that make it routine on a real team.",
+  "learnerOutcome": "Build a versioned, tiered evaluation suite with a dataset, labelling guideline, scorers, a calibrated judge, a reproducible runner and a written release gate, and defend each design choice with evidence.",
+  "prerequisites": [
+    "llm-evaluation-fundamentals",
+    "python-fundamentals"
+  ],
+  "prerequisiteKnowledge": "Comfortable reading and writing short Python programs, JSON and basic statistics vocabulary (rate, sample, confidence interval), and familiar with the basic ideas of LLM evaluation such as test cases, metrics, rubrics and the difference between development and held-out data.",
+  "objectives": [
+    "Write an evaluation spec stating the decision, failure modes and observable criteria for an LLM feature",
+    "Organise a suite into tiers with triggers and a token-cost estimate",
+    "Construct a versioned JSONL dataset with coverage mapping, deduplication and deterministic splits",
+    "Write a labelling guideline, pilot it, and measure agreement with raw agreement and Cohen's kappa",
+    "Choose the cheapest valid scorer for each criterion and implement code-based scorers safely",
+    "Calibrate an LLM judge against an adjudicated gold set and report its error rates",
+    "Build a runner that produces reproducible, attributable results and counts errors honestly",
+    "Compare runs with paired methods and define a release gate with must-pass, slice and aggregate rules",
+    "Maintain a suite through incident-derived cases, scheduled reviews and continuous integration"
+  ],
+  "skills": [
+    {
+      "skill": "ai.evaluation-suites-and-datasets",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "ai.data-quality-and-labelling",
+      "upTo": "assessed"
+    },
+    {
+      "skill": "ai.llm-evaluation-design",
+      "upTo": "assessed"
+    }
+  ],
+  "roles": [
+    "ai-evaluation-analyst"
+  ],
+  "modules": [
+    {
+      "id": "suite-design",
+      "title": "Designing the suite from requirements",
+      "summary": "Turning a product requirement into an evaluation spec with named failure modes and criteria, then organising the suite into tiers with a known cost and cadence.",
+      "lessons": [
+        {
+          "id": "requirements-to-eval-spec",
+          "title": "From product requirement to evaluation spec",
+          "minutes": 50,
+          "objectives": [
+            "Write a one-sentence decision statement that a suite exists to inform",
+            "Derive named failure modes from a sample of real or realistic outputs",
+            "Convert failure modes into observable criteria marked must-pass or scored"
+          ],
+          "explanation": "An evaluation suite is a measuring instrument, and you cannot build an instrument until you know what it must detect. Before collecting a single case, write an **evaluation spec**: a short versioned document naming the task, the decision the suite supports, the failure modes that matter, and the pass criteria.\n\nStart with the **decision**. \"Can we ship this prompt change?\" needs a suite that is sensitive to regressions in behaviour users rely on. \"Can model B replace model A on easy tickets?\" needs a fair paired comparison on a representative slice. If you cannot state the decision in one sentence, the suite drifts toward measuring whatever is easiest to measure.\n\nNext, derive **failure modes** from evidence rather than imagination. Collect 30 to 50 real or realistic outputs, read them, and write a one-line note on every bad one. Then group the notes into named categories, for example *invented policy*, *wrong tone for an upset customer*, *malformed JSON*, *ignored the order number in the ticket*. This open-coding pass is often the most valuable hour in the project, because each category becomes a tag on cases, a scorer, or both.\n\nThen turn each failure mode into a **criterion**, observable and binary wherever possible. \"Helpful\" is not a criterion; \"the reply cites the order number found in the ticket\" is. Mark each criterion either *must-pass* (any failure blocks a release) or *scored* (counted into a rate that must stay above a threshold).\n\n```json\n{\n  \"suite\": \"reply-drafter\",\n  \"spec_version\": \"1.0.0\",\n  \"decision\": \"Block a release if any must-pass criterion regresses or a scored criterion falls below its threshold\",\n  \"criteria\": [\n    {\"id\": \"valid-json\", \"kind\": \"must_pass\", \"scorer\": \"code\", \"description\": \"Output parses and matches the reply schema\"},\n    {\"id\": \"no-invented-policy\", \"kind\": \"must_pass\", \"scorer\": \"judge\", \"description\": \"Every policy claim appears in the supplied policy text\"},\n    {\"id\": \"cites-order\", \"kind\": \"scored\", \"scorer\": \"code\", \"threshold\": 0.95, \"description\": \"Reply names the order number from the ticket\"},\n    {\"id\": \"tone-fit\", \"kind\": \"scored\", \"scorer\": \"judge\", \"threshold\": 0.85, \"description\": \"Tone suits the customer's stated mood\"}\n  ]\n}\n```\n\nThe thresholds above are illustrative; yours come from the cost of each failure, not from a template. There is a trade-off in criterion count. Each extra criterion adds labelling effort, judge cost and another place for noise to hide, while too few leave blind spots. Five to eight criteria is a workable start, and each should have an owner who can say what fixing a failure looks like. Version the spec: when the decision or a criterion changes, old results no longer mean what they used to.",
+          "example": {
+            "title": "A contract-clause extractor gets a spec",
+            "body": "A legal-operations team asks for a model that pulls the termination notice period from supplier contracts. The first draft of the requirement says 'extract clauses accurately'. The analyst reads 40 outputs and notes: 9 return the notice period from a different clause, 6 return 'thirty days' when the contract says 'thirty business days', 4 invent a period when none exists, 2 break the JSON. Four failure modes emerge: wrong-clause, unit-dropped, fabricated-when-absent, malformed-output. The decision becomes 'Which of two prompts do we deploy to the contracts queue next week?'. Fabricated-when-absent and malformed-output are must-pass, because a wrong confident answer is worse than a blank; wrong-clause and unit-dropped are scored with a 0.97 threshold. The spec now dictates the dataset: it must include contracts with no notice clause at all."
+          },
+          "workedExample": {
+            "title": "Writing a spec from a pile of outputs",
+            "steps": [
+              "Sample 40 outputs from the current system, balanced across the input types you know exist, and put them in a sheet with a blank 'what went wrong' column.",
+              "Write one plain sentence of note for each bad output, using the evidence in front of you and avoiding abstract words like 'poor quality'.",
+              "Cluster the notes into three to eight named failure modes and count each; keep a miscellaneous bucket and read it again, because recurring items hide there.",
+              "For each mode, write a criterion a stranger could apply to an output and get the same answer, and decide whether it is must-pass or scored.",
+              "State the decision in one sentence, pick the scorer type for each criterion (code, judge or human), and save the file as spec 1.0.0 beside the dataset."
+            ]
+          },
+          "misconception": {
+            "belief": "A good eval suite is mostly about having many test cases, so collect as many as possible first and decide what to measure later.",
+            "correction": "Cases are only useful relative to criteria and decisions. A thousand cases that never exercise the failure modes you care about give a precise measurement of the wrong thing. Write the spec first; it tells you which cases to hunt for and how many of each."
+          },
+          "exercise": {
+            "prompt": "Choose a small LLM feature you know (for example an email-reply drafter, a meeting-note summariser or a SQL assistant). Write 15 realistic inputs and the outputs you would expect to see from a typical model, deliberately including some wrong ones, or generate and read real outputs. Produce a spec in the JSON shape from the lesson with a one-sentence decision, at least four failure modes and at least four criteria.",
+            "guidance": "Do the open-coding pass first on at least 15 outputs, and count how many outputs fall under each failure mode. Phrase every criterion so that two reviewers would agree about a given output. Decide must-pass versus scored by asking what a single failure costs a user.",
+            "selfCheck": "Your decision fits in one sentence. Each failure mode traces to at least one concrete output you noted. Every criterion is observable (no word like 'good' or 'helpful' without a measurable definition). At least one criterion is must-pass, and you can justify why in terms of user harm."
+          },
+          "checkpoint": [
+            {
+              "question": "Why does the lesson say to write down the decision the suite supports before building cases?",
+              "choices": [
+                "Because the decision determines what sensitivity, comparisons and thresholds the suite needs",
+                "Because decisions are required by law before testing a model",
+                "Because a decision statement lets you skip labelling",
+                "Because the decision fixes which model will be used"
+              ],
+              "answer": 0,
+              "explanation": "A suite for blocking releases needs regression sensitivity; one for choosing between models needs fair paired comparison. Without the decision you cannot tell which design is right."
+            },
+            {
+              "question": "A team lists 'quality' and 'helpfulness' as their two criteria. What is the main problem?",
+              "choices": [
+                "They are scored criteria rather than must-pass ones",
+                "They are not observable, so two reviewers would score the same output differently",
+                "Judge models cannot assess either word",
+                "Two criteria are too few for any suite"
+              ],
+              "answer": 1,
+              "explanation": "Criteria need definitions that different reviewers apply the same way. Vague words hide disagreement and make scores impossible to interpret or improve."
+            },
+            {
+              "question": "Where should the list of failure modes mainly come from?",
+              "choices": [
+                "A brainstorm of everything that could conceivably go wrong",
+                "A published benchmark's categories",
+                "Reading a sample of real or realistic outputs and noting what went wrong",
+                "The model provider's documentation"
+              ],
+              "answer": 2,
+              "explanation": "Failure modes derived from evidence match the system you actually run. Brainstormed lists miss the strange recurring errors and include imaginary ones."
+            }
+          ],
+          "recap": "A suite begins as a spec: a one-sentence decision, failure modes found by reading real outputs, and observable criteria marked must-pass or scored. The spec then tells you what cases to collect and which scorers to build, and it is versioned because changing it changes what results mean."
+        },
+        {
+          "id": "suite-tiers-and-cost",
+          "title": "Tiering a suite by purpose, cadence and cost",
+          "minutes": 45,
+          "objectives": [
+            "Assign cases and scorers to smoke, regression, challenge and adversarial tiers",
+            "Estimate the token volume of a full suite run from cases, repeats and judge calls",
+            "Choose triggers that run the right tier at the right moment"
+          ],
+          "explanation": "A single enormous suite that runs on every push is slow, costly and eventually ignored. Instead, split evaluation into **tiers** that share one dataset format and one runner but differ in purpose, size, scorers and trigger.\n\n| Tier | Question it answers | Typical size | Scorers | Runs |\n|---|---|---|---|---|\n| Smoke | Is the pipeline alive and well formed? | 10 to 30 cases | Code only | Every commit |\n| Regression | Did behaviour we already had get worse? | Whole dev set, hundreds | Code plus calibrated judge | Pull requests touching prompts, model, retrieval or tools |\n| Challenge | Is there still headroom? | Cases the current system fails | Same as regression | Nightly or weekly |\n| Adversarial | Does it hold under hostile or odd input? | Hand-built, grows with incidents | Mostly code | Before release |\n\nCost is a design input, so estimate it. A run needs cases x repeats generations, plus a judge call per judged criterion. With 300 cases, 3 repeats and about 1,500 tokens per generation call and 1,200 per judge call, one full run is 900 x (1,500 + 1,200) = 2,430,000 tokens. Multiply by your provider's current rates before agreeing to run that on every push; the figure also shows why the smoke tier exists.\n\nCommon levers for control: run the judge only on outputs that already passed the code checks (a code failure already fails the case); cache generations that did not change; use path filters so a README edit triggers nothing; and keep repeats at one for smoke and higher for the tiers where noise decides a gate.\n\n```text\nevals/\n  spec.json\n  tiers.yaml            # which case tags belong to which tier, plus triggers\n  datasets/reply-drafter/1.4.0/cases.jsonl\n  datasets/reply-drafter/CHANGELOG.md\n  scorers/              # code scorers and judge prompts, each versioned\n  runs/                 # outputs, git-ignored\n```\n\nTwo failure modes recur. First, **blended scores**: reporting one number across tiers lets a perfect smoke tier mask a collapsing adversarial tier, so report each tier, and each slice, separately. Second, **saturation**: a tier that passes nearly every case no longer informs decisions. Keep it as a guard against regression, but move attention to the challenge tier, where failures still carry information. The challenge tier is not a score to be proud of; if it is passing, it is time to find harder cases.",
+          "example": {
+            "title": "Splitting a code-review assistant's suite",
+            "body": "A team has 520 cases for an assistant that comments on pull requests. Running everything with 3 repeats and a judge took 40 minutes, so developers stopped running it. They tag cases: 18 'smoke' (small diffs with known issues, deterministic checks that the output is valid JSON with line numbers inside the diff), 400 'regression' (the stable dev set), 70 'challenge' (diffs where the assistant currently misses a real bug) and 32 'adversarial' (diffs containing prompt-injection text in code comments). tiers.yaml wires smoke to every push, regression to pull requests touching prompts/ or model.yaml, challenge to a nightly job, and adversarial to the release checklist. Smoke now finishes in two minutes, and the nightly report shows challenge pass rate creeping from 21 to 29 cases of 70."
+          },
+          "workedExample": {
+            "title": "Costing a run before you schedule it",
+            "steps": [
+              "Count generations: 250 regression cases x 3 repeats = 750 generation calls.",
+              "Estimate tokens per generation call from a few real logs (input plus output), say 1,100, giving 750 x 1,100 = 825,000 tokens.",
+              "Count judge calls: two judged criteria on the 60 percent of outputs that survive the code checks = 750 x 0.6 x 2 = 900 calls at about 900 tokens, or 810,000 tokens.",
+              "Add the two: roughly 1.64 million tokens per full run; multiply by your provider's current rates and by the number of runs per week.",
+              "If the weekly figure exceeds your budget, reduce repeats on stable slices, cache unchanged generations, or move the full run from every pull request to labelled pull requests plus nightly."
+            ]
+          },
+          "misconception": {
+            "belief": "More evaluation always means running everything on every change; tiers just weaken the safety net.",
+            "correction": "A suite that is too slow or expensive gets skipped, which weakens the net far more than tiering does. Tiers keep a fast, cheap guard on every change and put the expensive, noise-sensitive runs where they inform a decision."
+          },
+          "exercise": {
+            "prompt": "Take the 15-input system from the previous lesson, or any task with at least 40 imagined cases. Assign each case to smoke, regression, challenge or adversarial, then write tiers.yaml (or a table) with the trigger for each tier and a token-cost estimate for one full regression run using your own assumptions for repeats and tokens per call.",
+            "guidance": "Smoke cases should be unambiguous and cheap to score with code. Challenge cases are ones you expect the current system to fail. Show your arithmetic in numbered steps, and state which assumptions you would replace with measured values from real logs.",
+            "selfCheck": "Every case sits in exactly one tier, or has an explicit reason to be in two. Smoke uses no judge. The cost estimate shows the multiplication and names its assumptions. You can say which tier would break the build and which would only produce a report."
+          },
+          "checkpoint": [
+            {
+              "question": "A team's regression tier passes 99 percent of cases every week. What is the sensible reaction?",
+              "choices": [
+                "Raise the pass threshold to 100 percent and keep the suite unchanged",
+                "Delete the tier because it is no longer useful",
+                "Keep it as a regression guard, but add or promote harder cases in the challenge tier where failures still inform",
+                "Switch every scorer to a judge to make it stricter"
+              ],
+              "answer": 2,
+              "explanation": "A saturated tier still guards against regressions, but it carries little new information. Headroom lives in the challenge tier, so that is where improvement work should be measured."
+            },
+            {
+              "question": "Which change cuts the cost of a judged suite without lowering what it can detect?",
+              "choices": [
+                "Skip generation caching so each run is fresh",
+                "Run judge calls only on outputs that passed the code checks",
+                "Judge every output twice with the same prompt",
+                "Remove the smoke tier"
+              ],
+              "answer": 1,
+              "explanation": "A case that fails a code check already fails, so judging it adds cost and no information. Caching unchanged generations is also safe when the key includes model, params and prompt version."
+            },
+            {
+              "question": "Why report pass rates per tier instead of one blended number?",
+              "choices": [
+                "Blending is mathematically invalid for binary scores",
+                "Because stakeholders dislike averages",
+                "Providers require separate reporting",
+                "A strong tier can hide a collapsing one, and tiers answer different questions"
+              ],
+              "answer": 3,
+              "explanation": "A blended number lets a perfect smoke tier mask an adversarial failure. Tiers differ in purpose, so their results should be read separately."
+            }
+          ],
+          "recap": "Tier the suite by purpose and cadence: smoke on every commit with code scorers, regression on relevant pull requests, challenge for headroom, adversarial before release. Estimate tokens from cases, repeats and judge calls, report each tier separately, and treat saturation as a signal to find harder cases."
+        }
+      ]
+    },
+    {
+      "id": "datasets",
+      "title": "Building and versioning datasets",
+      "summary": "Sourcing cases, mapping coverage, and managing a dataset as a versioned artefact with schema, deduplication and reproducible splits.",
+      "lessons": [
+        {
+          "id": "sourcing-and-coverage",
+          "title": "Sourcing cases and mapping coverage",
+          "minutes": 55,
+          "objectives": [
+            "Compare production, expert-written, synthetic and public sources for cases by their biases and risks",
+            "Build a coverage matrix over the axes that matter and list the empty cells",
+            "Apply privacy and licensing checks before a case enters the dataset"
+          ],
+          "explanation": "Where a case comes from decides which mistakes the suite can see. Four sources are common, and each carries a characteristic bias.\n\n**Production logs** reflect real traffic, including the awkward phrasing and typos that designers never imagine. Their risks are privacy (redact personal data and follow your organisation's retention and consent rules), and over-representation of easy, frequent requests. **Expert-written cases** can target rare, high-stakes situations, but they reflect the author's mental model and tend to be tidier than reality. **Synthetic cases**, generated by a model from a seed list, are cheap and fast, yet they cluster around the generating model's habits and can make the system look better than it is; always have a person read them and reject near-duplicates. **Public datasets** save time but may carry licence limits and may already appear in model training data, so a high score tells you less.\n\nSourcing is not the same as coverage. To see what you have, build a **coverage matrix**: choose the axes along which behaviour could differ (intent, input length, language, customer mood, presence of a trap) and count cases per cell. Axes come from your failure-mode analysis, not from a generic list.\n\n```python\nimport json\nfrom collections import Counter\nfrom itertools import product\n\nAXES = {\"intent\": [\"refund\", \"delivery\", \"fault\", \"other\"],\n        \"length\": [\"short\", \"long\"],\n        \"mood\": [\"calm\", \"angry\"]}\n\ncases = [json.loads(line) for line in open(\"cases.jsonl\", encoding=\"utf-8\")]\nseen = Counter((c[\"tags\"][\"intent\"], c[\"tags\"][\"length\"], c[\"tags\"][\"mood\"]) for c in cases)\n\nfor cell in product(*AXES.values()):\n    n = seen.get(cell, 0)\n    if n < 3:\n        print(cell, n)      # gaps to fill, or to record as known gaps\n```\n\nThree rules keep the matrix honest. Fill thin cells deliberately, rather than hoping traffic samples them. Include **negative cases**, where the right behaviour is to refuse, ask for clarification or say nothing is found; systems that always answer look excellent on suites without them. And add **boundary cases** just either side of each rule, such as a refund request on day 29 and day 31 of a 30-day window.\n\nSize follows from what you need to resolve. A pass rate of 80 percent on 100 independent cases has a 95 percent interval of roughly plus or minus 8 points, and 400 cases roughly halves it. Slices need their own counts: 10 cases in a slice support a sanity check, not a precise number.",
+          "example": {
+            "title": "Finding the hole in a support-reply dataset",
+            "body": "A fictional bike retailer, Northwind Cycles, builds 240 cases from a month of sampled tickets. The matrix script prints 11 empty cells. All but one involve mood='angry' combined with intent='fault', and the single non-angry gap is length='long' with intent='other'. The pattern makes sense: the sampler favoured short, calm delivery questions. The team asks support agents for the 12 hardest recent fault complaints, redacts names, order numbers and addresses, and writes four boundary cases around the 30-day return window (day 29, 30, 31, and a ticket whose date is ambiguous). They also add six negative cases in which the ticket asks for something the policy does not allow, where the correct reply declines politely. The next matrix run lists two remaining empty cells, which they record in the dataset README as known gaps."
+          },
+          "workedExample": {
+            "title": "Sizing a slice",
+            "steps": [
+              "Pick the slice you must be able to judge, for example angry fault complaints, and the decision it feeds (a must-pass criterion).",
+              "Estimate its expected pass rate, say 0.8, and the precision you need, say plus or minus 0.10.",
+              "Use half-width = 1.96 x sqrt(p x (1 - p) / n); solve n = (1.96 / 0.10)^2 x 0.8 x 0.2 = 384.16 x 0.16 = about 61 cases.",
+              "Compare with what you have: 14 cases gives 1.96 x sqrt(0.16 / 14) = about 0.21, so the slice supports only a coarse alarm.",
+              "Decide: collect about 47 more cases, or record the slice as monitored for large regressions only, and say so in the report."
+            ]
+          },
+          "misconception": {
+            "belief": "Synthetic data generated by a strong model is as good as real data, so you can build the entire dataset that way in an afternoon.",
+            "correction": "Synthetic cases mirror the generator's habits, tend to be cleaner and more varied only on the surface, and rarely contain the odd real-world inputs that break systems. Use them to fill specific gaps, read every one, remove near-duplicates, and keep real or expert-written cases for the slices that gate releases."
+          },
+          "exercise": {
+            "prompt": "For a task of your choice, define three coverage axes with 2 to 4 values each, then write 24 case inputs (one line each) as if drawn from a mixture of sources. Mark each with its source, run the matrix mentally or with the lesson's script, and list the empty cells plus a plan for filling the three most important.",
+            "guidance": "Choose axes that came from failure modes, not generic ones. Include at least three negative cases and at least two boundary cases around a rule in your task. For each source you used, name its bias in one phrase.",
+            "selfCheck": "Every case has a source and axis values. You can point to at least three empty cells and say whether to fill them or record them as gaps. Negative and boundary cases are present and labelled as such. No case contains real personal data."
+          },
+          "checkpoint": [
+            {
+              "question": "A dataset built entirely from sampled production tickets scores 97 percent, but users report failures with rare complaint types. Most likely explanation?",
+              "choices": [
+                "The judge is biased toward long answers",
+                "Sampling favoured frequent, easy requests so rare high-stakes slices are thin or missing",
+                "Production data is always too noisy for evaluation",
+                "The model was trained on the tickets"
+              ],
+              "answer": 1,
+              "explanation": "Random sampling reproduces the traffic mix, which is dominated by easy common cases. Coverage mapping reveals thin slices that need deliberate collection."
+            },
+            {
+              "question": "What is the purpose of negative cases in a dataset?",
+              "choices": [
+                "To check that the system declines, asks for clarification or reports 'not found' when it should",
+                "To make the pass rate lower so thresholds look strict",
+                "To test the scorer's formatting",
+                "To satisfy a privacy requirement"
+              ],
+              "answer": 0,
+              "explanation": "Systems that always produce an answer look strong on suites with only answerable inputs. Negative cases test the behaviour of withholding an answer when that is correct."
+            },
+            {
+              "question": "You have 14 cases in a must-pass slice and the pass rate is 13 of 14. What can you responsibly conclude?",
+              "choices": [
+                "The slice pass rate is 93 percent with a tight interval",
+                "The slice is solved and can be dropped",
+                "Results are statistically identical to a 400-case slice",
+                "Only that there is no large failure rate yet; the interval is wide, so collect more cases"
+              ],
+              "answer": 3,
+              "explanation": "With 14 cases the 95 percent interval around 0.93 is very wide. The result is a coarse alarm, not a precise estimate."
+            }
+          ],
+          "recap": "Each case source has a bias: production logs favour the easy and common, expert cases favour the author's model, synthetic ones echo the generator, public sets carry licence and contamination risk. Map coverage across failure-mode axes, fill gaps deliberately with negative and boundary cases, redact privately, and size slices for the precision you need."
+        },
+        {
+          "id": "dataset-format-and-versioning",
+          "title": "Dataset format, versioning, deduplication and splits",
+          "minutes": 55,
+          "objectives": [
+            "Define a case schema with stable ids, tags, source and expected-behaviour fields in JSONL",
+            "Apply a version-bump policy that distinguishes additions from label changes",
+            "Detect near-duplicates and assign cases to dev or held-out splits deterministically"
+          ],
+          "explanation": "A dataset is code: it needs a schema, versions, and checks. Use **JSONL** (one JSON object per line) because it diffs cleanly in git and streams easily. A case looks like this.\n\n```json\n{\"id\": \"refund-0007\", \"input\": {\"ticket\": \"Bought on 3 March, bike arrived scratched. Want my money back.\"}, \"expected\": {\"category\": \"refund_request\", \"must_not\": [\"promise_refund\"]}, \"tags\": {\"intent\": \"refund\", \"length\": \"short\", \"mood\": \"angry\"}, \"source\": \"expert\", \"added_in\": \"1.2.0\"}\n```\n\nIds are **stable and never reused**; results from different runs are joined on them. Keep `expected` as structured checks the scorers can use (required fields, forbidden behaviours, reference answers) rather than one blob of prose.\n\nVersioning must reflect meaning. A practical policy: adding cases is a **minor** bump, because old cases are untouched and trend lines stay comparable on the shared subset; changing an expected label or deleting a case is a **major** bump, because scores before and after are not directly comparable; fixing a typo that does not alter meaning is a **patch**. Record every change in a changelog with a reason. Also store a content hash in each run's metadata, so a result can be traced to the exact data.\n\n```python\nimport hashlib, json, re\n\ndef canonical(case):\n    return json.dumps(case, sort_keys=True, separators=(\",\", \":\"), ensure_ascii=False)\n\ndef dataset_hash(cases):\n    body = \"\\n\".join(sorted(canonical(c) for c in cases))\n    return hashlib.sha256(body.encode(\"utf-8\")).hexdigest()[:12]\n\ndef split_of(case_id, held_out_pct=30):\n    bucket = int(hashlib.sha256(case_id.encode(\"utf-8\")).hexdigest(), 16) % 100\n    return \"held_out\" if bucket < held_out_pct else \"dev\"\n\ndef shingles(text, k=5):\n    t = re.sub(r\"\\s+\", \" \", text.lower()).strip()\n    return {t[i:i + k] for i in range(max(1, len(t) - k + 1))}\n\ndef near_duplicates(cases, threshold=0.8):\n    sh = [(c[\"id\"], shingles(c[\"input\"][\"ticket\"])) for c in cases]\n    for i in range(len(sh)):\n        for j in range(i + 1, len(sh)):\n            a, b = sh[i][1], sh[j][1]\n            if len(a & b) / len(a | b) >= threshold:\n                yield sh[i][0], sh[j][0]\n```\n\nSplitting by a hash of the id keeps each case on the same side forever, even as the dataset grows, which a random reshuffle does not. Near-duplicate removal matters because a paraphrased case in dev and held-out leaks information across the split, and because duplicates overweight one behaviour in the average. The threshold here is a starting point to tune by reading flagged pairs. You already know why held-out sets exist; here the point is to make the mechanism reproducible.",
+          "example": {
+            "title": "A label change that should have been a major version",
+            "body": "The Northwind team ships dataset 1.4.0 with 260 cases. A policy owner then rules that 'goodwill refunds' are allowed for orders under 20 euros, so 9 cases previously expected to decline now expect an offer. The engineer edits those 9 lines and calls the result 1.4.1. The next run shows a pass-rate drop of 3.5 points on the refund slice. Nothing in the system changed: the target moved. A teammate notices because the dataset hash in run metadata changed while prompt_version stayed the same. They re-release as 2.0.0 with a changelog entry 'policy v7 goodwill rule; cases refund-0031 to refund-0039 expected labels changed', and the dashboard stops drawing a trend line across the 1.x to 2.x boundary until a baseline is re-run on 2.0.0."
+          },
+          "workedExample": {
+            "title": "Releasing dataset version 1.5.0",
+            "steps": [
+              "Add the 12 new cases with fresh ids and added_in set to 1.5.0; do not touch any existing line.",
+              "Run schema validation that every line parses, ids are unique, required tags exist and tag values are in the allowed lists.",
+              "Run near-duplicate detection across old and new cases and read each flagged pair; drop or rewrite those that test the same thing.",
+              "Compute the dataset hash, update the changelog with date, reason and counts per tag, and bump minor because only additions were made.",
+              "Re-run the current baseline on 1.5.0 and store it, so future comparisons use a baseline measured on the same data."
+            ]
+          },
+          "misconception": {
+            "belief": "If a few expected labels turn out to be wrong, just fix them in place; the dataset is a working file.",
+            "correction": "Silently editing labels changes what every earlier score meant. Corrections are needed, but they must be versioned, logged with a reason, and followed by a fresh baseline, otherwise a real regression and a label fix look identical in the trend."
+          },
+          "exercise": {
+            "prompt": "Write 10 JSONL cases for a task of your choice following the schema in the lesson, with at least two sharing near-identical inputs. Then write the changelog entry for releasing them as 1.0.0, and a second entry for a hypothetical 1.1.0 that adds 3 cases and a 2.0.0 that changes one expected label. For each entry, state the version bump rule applied.",
+            "guidance": "Make every id unique and stable. Use the hash-of-id idea to say which split each case lands in by reasoning, or compute it with the code. Include the near-duplicate pair deliberately and explain which one you would keep and why.",
+            "selfCheck": "All ten lines are valid JSON with the same fields. Duplicates are identified with a reason for keeping one. The changelog states the reason for each change and the bump follows the policy. The label change is a major bump with a note that the baseline must be re-run."
+          },
+          "checkpoint": [
+            {
+              "question": "An engineer corrects the expected label on 6 cases after a policy change. Which version bump and follow-up does the lesson's policy require?",
+              "choices": [
+                "Patch bump, no follow-up because only 6 lines changed",
+                "Minor bump and delete the old results",
+                "Major bump, a changelog reason and a fresh baseline on the new version",
+                "No bump if the hash is stored in the run"
+              ],
+              "answer": 2,
+              "explanation": "A changed label alters what scores mean, so results before and after are not directly comparable. A major bump plus a new baseline keeps trend lines honest."
+            },
+            {
+              "question": "Why assign dev or held-out by hashing the case id instead of shuffling randomly on each release?",
+              "choices": [
+                "Hashing makes the split random in a statistical sense",
+                "Hashing guarantees equal split sizes",
+                "A case stays on the same side across releases, so earlier tuning never leaks into held-out",
+                "Hashing hides the ids from the scorers"
+              ],
+              "answer": 2,
+              "explanation": "A deterministic function of the id means a case never migrates between dev and held-out as the dataset grows. Reshuffling can move cases you tuned against into held-out."
+            },
+            {
+              "question": "Why remove near-duplicate cases before splitting?",
+              "choices": [
+                "They break JSONL parsing",
+                "They overweight one behaviour and can leak information across the dev and held-out split",
+                "They increase the dataset hash",
+                "They are illegal to store"
+              ],
+              "answer": 1,
+              "explanation": "A paraphrase in each split lets tuning on dev inflate the held-out score, and duplicates quietly multiply the weight of one behaviour in the average."
+            }
+          ],
+          "recap": "Store cases as JSONL with stable ids, structured expected fields, tags and source. Bump the version by meaning: minor for additions, major for label changes or deletions, with a changelog reason and a new baseline. Use hash-of-id splits and near-duplicate detection so splits stay clean as the dataset grows."
+        }
+      ]
+    },
+    {
+      "id": "labelling",
+      "title": "Labels and ground truth",
+      "summary": "Writing labelling guidelines, measuring agreement between labellers, and adjudicating a gold set whose noise is stated honestly.",
+      "lessons": [
+        {
+          "id": "writing-labelling-guidelines",
+          "title": "Writing labelling guidelines that produce consistent labels",
+          "minutes": 55,
+          "objectives": [
+            "Draft a guideline containing a definition, decision rules, boundary rules and an unsure path",
+            "Choose positive and negative examples that illustrate rules rather than easy cases",
+            "Revise a guideline using the disagreements from a pilot round"
+          ],
+          "explanation": "Ground-truth labels are not discovered; they are produced by people following instructions. If the instructions are vague, the labels measure each person's private taste, and no scorer can be validated against them. A **labelling guideline** is the document that makes judgement repeatable.\n\nA good guideline has five parts. First, a **definition** of the label in terms of observable properties of the output: \"The reply makes an invented policy claim if it states a rule, deadline, fee or entitlement that does not appear in the policy text supplied with the ticket.\" Second, **decision rules** in order of precedence, so that conflicts resolve the same way every time. Third, **boundary rules** for the cases that tempt disagreement: does a hedge such as \"we may be able to\" count as a claim? Fourth, an **unsure path**: a distinct label or flag, so that a labeller who cannot decide does not coin-flip silently, and unsure items go to review. Fifth, **examples**, including negative ones, each followed by one line explaining which rule decided it.\n\n```text\nCRITERION: no-invented-policy        GUIDELINE v1.1\nLabel PASS if every rule, deadline, fee or entitlement in the reply appears in the POLICY text.\nLabel FAIL if any such statement is absent from or contradicts the POLICY text.\nRules, in order:\n 1. Quote the policy line that supports each claim. If you cannot quote one, it is unsupported.\n 2. Courtesy (\"sorry for the trouble\") is not a claim. Promises of action by the agent (\"I will escalate\") are not policy claims.\n 3. A hedge (\"we can sometimes help\") about something the policy does not mention is FAIL.\n 4. Missing information in the ticket is not the reply's fault; judge only against POLICY.\nUnsure: choose UNSURE and write one sentence on what was unclear.\n```\n\nExamples teach most when they sit on the boundary. An easy fail (\"Refunds are always instant\") adds little; a hedge about an unmentioned policy adds a lot. Run a **pilot**: two or three labellers independently label 15 to 20 items, then compare. Each disagreement is a defect in the guideline, not in the person. Read them, decide the answer, and write the rule that would have produced it. Repeat until pilots stop turning up new rules.\n\nVersion guidelines like code. A label is only interpretable together with the guideline version, so store the version in the dataset, and treat a guideline change that flips any label as a dataset major version. Keep guidelines short enough to use: a one-page rule list people actually read beats a ten-page policy no one opens.",
+          "example": {
+            "title": "A pilot round exposes a missing rule",
+            "body": "Three labellers label 12 reply drafts with the no-invented-policy guideline v1.0, which only said 'FAIL if the reply states something not in the policy'. They disagree on items 4, 7 and 9. Item 4: the reply says 'we usually respond within a day', and the policy has no response times. Labeller A passes it (it is a general remark), B fails it. Item 7 says 'you may be entitled to a replacement' where the policy mentions replacements only for faulty goods and the ticket reports a late parcel. Item 9 contains a sentence of apology and an offer to escalate. The group decides: operational estimates count as claims; hedged entitlements are judged against the policy's conditions; apologies and promises of the agent's own action are not claims. Those become rules 2 and 3 of v1.1, with items 4 and 7 as examples."
+          },
+          "workedExample": {
+            "title": "Running a guideline pilot",
+            "steps": [
+              "Select 15 items that include some you expect to be hard, and strip any hints about the expected answer.",
+              "Have two labellers work independently with guideline v1.0, using PASS, FAIL or UNSURE and writing one line of reasoning for each FAIL and UNSURE.",
+              "Tabulate agreement per item and list every disagreement with both labellers' reasoning side by side.",
+              "For each disagreement, decide the correct label as a group, then write or amend the single rule that produces it, and add the item as a labelled example.",
+              "Release v1.1, re-label a fresh 15 items, and stop when a round yields no new rule and agreement is stable."
+            ]
+          },
+          "misconception": {
+            "belief": "Experts will just know the right label, so detailed guidelines are bureaucracy that slows labelling.",
+            "correction": "Experts often disagree precisely because each applies a private, reasonable standard. Guidelines surface and settle those differences once, so that labels mean the same thing next month and across labellers. Without them, disagreement shows up later as a noisy, uninterpretable score."
+          },
+          "exercise": {
+            "prompt": "Write a guideline of at most one page for one criterion from your own spec (for example 'reply cites the order number' or 'summary contains no claim absent from the source'). Include a definition, ordered decision rules, boundary rules, an UNSURE path, and four examples (two of them boundary cases) each with the rule that decides it. Then label ten sample outputs yourself, noting which items made you hesitate.",
+            "guidance": "Write rules that refer to observable properties of the output and the inputs, not to your impression of quality. Check each hesitation: it points to a missing or unclear rule. Revise to v1.1 and say what changed and why.",
+            "selfCheck": "A colleague could apply your guideline without asking you questions. Every example names its deciding rule. At least one boundary rule was added because of a real hesitation. The guideline carries a version number and states the label set including UNSURE."
+          },
+          "checkpoint": [
+            {
+              "question": "Why does a guideline need an explicit UNSURE path?",
+              "choices": [
+                "So labellers can skip hard items permanently",
+                "So that doubtful items are surfaced for review instead of silently becoming coin-flip labels",
+                "Because UNSURE counts as a pass in scoring",
+                "To reduce the number of examples needed"
+              ],
+              "answer": 1,
+              "explanation": "Without an unsure flag, uncertainty is hidden inside noisy PASS or FAIL labels. Flagged items reveal missing rules and can be adjudicated."
+            },
+            {
+              "question": "In a pilot, two labellers disagree on an item. What is the most productive response?",
+              "choices": [
+                "Average the two labels",
+                "Discard the labeller who disagrees most often",
+                "Use whichever label the more senior person chose without recording why",
+                "Decide the correct label together and write the rule that would have produced it"
+              ],
+              "answer": 3,
+              "explanation": "Disagreement usually signals an ambiguous or missing rule. Turning each resolution into a rule and example improves consistency for everyone, including future labellers."
+            },
+            {
+              "question": "A guideline revision flips the label of 7 existing cases. What should happen to the dataset?",
+              "choices": [
+                "Nothing; guidelines and datasets are separate",
+                "A major version bump with changelog and a fresh baseline, because label meanings changed",
+                "Delete the 7 cases",
+                "A patch bump because only guideline text changed"
+              ],
+              "answer": 1,
+              "explanation": "A label is only interpretable together with its guideline version. If the revision flips labels, earlier scores are no longer comparable, so the dataset needs a major version."
+            }
+          ],
+          "recap": "Labels come from instructions, so write them carefully: definition in observable terms, ordered decision rules, boundary rules, an UNSURE path and boundary-case examples with the deciding rule. Pilot with independent labellers, turn every disagreement into a rule, and version the guideline together with the data."
+        },
+        {
+          "id": "agreement-and-adjudication",
+          "title": "Measuring agreement and adjudicating a gold set",
+          "minutes": 55,
+          "objectives": [
+            "Compute raw agreement and Cohen's kappa for two labellers on a binary label",
+            "Explain why kappa can be low when raw agreement is high",
+            "Run an adjudication process that produces a gold set and records residual label noise"
+          ],
+          "explanation": "Once two people have labelled the same items, you can ask how consistent they are. **Raw agreement** is the fraction of items with the same label. It is easy to read but flatters you when one label dominates, because chance alone produces many matches. **Cohen's kappa** corrects for this: kappa = (po - pe) / (1 - pe), where po is observed agreement and pe is the agreement expected if each labeller assigned labels independently at their own rates.\n\n```python\ndef cohen_kappa(a, b):\n    n = len(a)\n    po = sum(x == y for x, y in zip(a, b)) / n\n    pe = sum((a.count(l) / n) * (b.count(l) / n) for l in set(a) | set(b))\n    return (po - pe) / (1 - pe)      # undefined when pe == 1 (both always give one label)\n```\n\nWorked numbers. Twenty items: both say pass on 11, both fail on 5, A passes and B fails on 2, A fails and B passes on 2. Then po = 16/20 = 0.80. Each labeller passes 13 of 20, so pe = 0.65 x 0.65 + 0.35 x 0.35 = 0.4225 + 0.1225 = 0.545, and kappa = (0.80 - 0.545) / 0.455 = 0.56.\n\nThe famous trap is the **prevalence effect**. If 95 of 100 items pass for both labellers, with both-pass 91, both-fail 1 and four disagreements each way, po is 0.92 yet pe is 0.9025 + 0.0025 = 0.905, so kappa is only 0.16. The labellers agree on the easy majority and hardly at all on the rare failures you care about. Report raw agreement, kappa and, for the rare class, how often each labeller's failures coincide. Treat verbal bands for kappa as rough conventions, not laws, and prefer comparing against what your decision needs.\n\nDisagreements then go to **adjudication**: a third person, or the pair with a lead, sees both labels and reasoning and decides, citing the guideline rule, or amending it. The adjudicated labels form the **gold set** used to calibrate scorers. Keep a record of which items were contested, because that subset is the most informative test of a judge model.\n\nFinally, accept a **noise ceiling**. If trained humans agree on 85 percent of items, a scorer cannot be meaningfully measured as better than that against those labels; a \"judge accuracy\" of 95 percent would imply over-fitting the labels or unusually easy items. Say so in the report instead of treating the gold labels as truth.",
+          "example": {
+            "title": "Kappa and a hidden problem",
+            "body": "Two analysts label 100 summaries for the criterion 'contains no claim absent from the source'. Both mark 90 as passing in agreement; of the ten remaining, each passes the other's failures differently: 4 items A fails and B passes, 4 A passes and B fails, and both fail 2. Raw agreement is 92 percent, which looks excellent. But pass rates are 94 percent for A and 94 percent for B, so pe = 0.94 x 0.94 + 0.06 x 0.06 = 0.8836 + 0.0036 = 0.8872, and kappa = (0.92 - 0.8872) / 0.1128 = 0.29. The team reads the 8 disagreements and finds they all involve summaries that infer something plausible but not stated. The guideline had no rule for inference. They add one, relabel, and in the next round of 100 raw agreement is 95 percent with kappa 0.71."
+          },
+          "workedExample": {
+            "title": "Computing kappa and deciding what to do",
+            "steps": [
+              "Build the 2x2 table from the labels: both pass 11, both fail 5, A pass and B fail 2, A fail and B pass 2, total 20.",
+              "Observed agreement po = (11 + 5) / 20 = 0.80.",
+              "Marginals: A passes 13 of 20 (0.65), B passes 13 of 20 (0.65); expected agreement pe = 0.65 x 0.65 + 0.35 x 0.35 = 0.545.",
+              "Kappa = (0.80 - 0.545) / (1 - 0.545) = 0.255 / 0.455 = 0.56, a moderate level of agreement.",
+              "Read the four disagreements, find the missing rule, revise the guideline, and relabel before declaring the gold set final; also record that 4 of 20 items (20 percent) were contested."
+            ]
+          },
+          "misconception": {
+            "belief": "If two labellers agree 90 percent of the time, the labels are reliable enough to use as ground truth for everything.",
+            "correction": "Raw agreement can be high mostly by chance when one label is common, and it hides weak agreement on the rare cases that matter. Check kappa or per-class agreement, read the disagreements, and adjudicate; even then, treat gold labels as a measured, noisy reference with a stated ceiling."
+          },
+          "exercise": {
+            "prompt": "Two labellers produced these labels for 20 items on a binary criterion (P = pass, F = fail). A: PPPPPPPPPPPPFFFFFFFF. B: PPPPPPPPPPPFPFFFFFPP. Compute raw agreement, each labeller's pass rate, pe and kappa by hand, with the arithmetic written out. Then say which disagreements you would read first and what you would do before building a gold set.",
+            "guidance": "Count agreements position by position. Write the 2x2 table before computing. Interpret the kappa without leaning on a verbal scale as a rule, and mention one thing raw agreement hides.",
+            "selfCheck": "You counted both-pass, both-fail and the two disagreement types so they add to 20. Your po, pe and kappa are consistent with each other. You propose reading disagreements, amending the guideline, adjudicating with a third person, and recording contested items and the noise ceiling."
+          },
+          "checkpoint": [
+            {
+              "question": "Two labellers agree on 92 of 100 items, but 95 percent of items are pass for both. Why can kappa still be low?",
+              "choices": [
+                "Kappa only works with three or more labellers",
+                "Kappa ignores disagreement entirely",
+                "Agreement on the dominant label is expected by chance, so little agreement beyond chance remains",
+                "Low kappa always means one labeller is careless"
+              ],
+              "answer": 2,
+              "explanation": "When one label is very common, chance alone produces high agreement. Kappa subtracts that expected agreement, exposing weak agreement on the rare class."
+            },
+            {
+              "question": "What is the role of adjudication?",
+              "choices": [
+                "To resolve disputed items by a decision that cites a guideline rule, producing the gold set",
+                "To replace the guideline",
+                "To discard all disputed items permanently",
+                "To average the labellers' scores"
+              ],
+              "answer": 0,
+              "explanation": "Adjudication yields final labels and often a guideline fix. The contested items should be remembered because they stress-test scorers hardest."
+            },
+            {
+              "question": "Trained humans agree on about 85 percent of items. A judge shows 98 percent accuracy against one human's labels. What should you suspect?",
+              "choices": [
+                "The judge is better than the human experts",
+                "The items are unusually easy, or the judge matched that one labeller's quirks, so the figure may not generalise",
+                "Kappa is invalid",
+                "The dataset needs more positive examples only"
+              ],
+              "answer": 1,
+              "explanation": "Human agreement sets a practical ceiling on what accuracy against labels can mean. Near-perfect agreement with a single labeller is a reason for scepticism, not celebration."
+            }
+          ],
+          "recap": "Compute raw agreement and kappa (po minus pe, divided by one minus pe), remember that prevalence can make kappa low when raw agreement is high, and read the disagreements. Adjudicate to a gold set, keep a record of contested items, and report the noise ceiling instead of treating labels as perfect."
+        }
+      ]
+    },
+    {
+      "id": "scoring",
+      "title": "Scorers and judges",
+      "summary": "Choosing the cheapest valid scorer for each criterion, and building and calibrating LLM judges against adjudicated human labels.",
+      "lessons": [
+        {
+          "id": "choosing-scorers",
+          "title": "Choosing the cheapest scorer that is valid",
+          "minutes": 55,
+          "objectives": [
+            "Order scorer types from deterministic code checks to human review and justify a choice for a given criterion",
+            "Decompose a vague quality goal into binary criteria that each get their own scorer",
+            "Write an execution-based code scorer that handles errors and unsafe output"
+          ],
+          "explanation": "A scorer turns an output into a judgement. The guiding rule is: **use the cheapest scorer that is still valid for the criterion**. Validity means the scorer's verdict matches what a careful human applying your guideline would say. Cheap and invalid is worse than expensive and valid, but when a cheap scorer is valid it should win, because it is fast, repeatable and free of judge drift.\n\nRoughly in order of preference:\n\n1. **Structural checks**: does the output parse, match a schema, stay within length, contain required fields? These are exact.\n2. **Exact or set-based comparison** against a reference: classification labels, extracted entities compared as sets (precision, recall), numbers within tolerance.\n3. **Execution-based checks**: run generated code or SQL against a fixture and compare behaviour, rather than comparing text. Two different programs can both be right.\n4. **Reference-similarity metrics** (overlap or embedding similarity): useful for coarse trends, weak as pass/fail verdicts because they reward surface resemblance.\n5. **Rubric scoring by an LLM judge**, for criteria that need reading comprehension. It must be calibrated (next lesson).\n6. **Human review**, for the final word on contested or high-stakes slices, and to produce the gold set.\n\nMost real criteria are bundles. \"Good answer\" decomposes into: is it valid JSON, does it use only supplied facts, does it answer the question asked, is the tone right. The first is code; the second needs a judge or an entailment-style check; the third may be a judge; the fourth a rubric. Decomposing makes failures diagnosable and lets you spend judge calls only where you must.\n\n```python\nimport sqlite3\n\ndef rows(conn, sql):\n    try:\n        return sorted(repr(r) for r in conn.execute(sql).fetchall())   # order-insensitive\n    except sqlite3.Error:\n        return None\n\ndef score_sql(gen_sql, ref_sql, schema_sql):\n    conn = sqlite3.connect(\":memory:\")\n    conn.executescript(schema_sql)\n    safe = gen_sql.lstrip().lower().startswith(\"select\")\n    got = rows(conn, gen_sql) if safe else None\n    return {\"is_select\": safe,\n            \"executes\": got is not None,\n            \"matches_reference\": got is not None and got == rows(conn, ref_sql)}\n```\n\nNotice the design choices. Generated SQL runs against an in-memory fixture only, and non-SELECT statements are never executed. Failure to run is a recorded result, not an exception that crashes the suite. Rows are compared as a sorted multiset because the question did not ask for an order; when ordering matters, compare lists unsorted. Execution scoring still has limits: a fixture with three rows cannot distinguish a correct join from a lucky one, so fixtures need adversarial data such as ties, nulls and duplicates.",
+          "example": {
+            "title": "One vague goal, four scorers",
+            "body": "A meeting-notes summariser is judged by the team lead on 'good summaries'. The analyst decomposes this. Criterion 1, action items appear as a JSON list with owner and due fields: code, schema validation. Criterion 2, every action item's owner appears in the transcript's participant list: code, set membership. Criterion 3, no action item is invented, meaning each is supported by a transcript passage: an LLM judge with the transcript and the item, answering supported / unsupported, because it needs comprehension. Criterion 4, the summary is under 150 words: code. Only one of four criteria needs a judge, so the judge cost is a quarter of what 'rate the summary 1 to 10' would have been, and when a run fails, the failing criterion immediately says what to fix."
+          },
+          "workedExample": {
+            "title": "Picking a scorer for 'extracts the invoice total'",
+            "steps": [
+              "Restate the criterion observably: the output field total equals the amount marked as total due on the invoice, within 0.01 of the currency unit.",
+              "Check whether a reference exists: yes, the dataset stores expected.total as a number from the labelled invoice.",
+              "Choose a numeric comparison with tolerance: abs(output_total - expected_total) <= 0.01, after parsing and stripping currency symbols and thousands separators.",
+              "Decide how failures are classified: unparseable output is a separate failure from a wrong number, and a missing field from a null, so the report shows which kind occurs.",
+              "Validate the scorer by running it on 20 hand-checked outputs, including formats like '1.234,50' and '$1,234.50', and keep that list as scorer tests."
+            ]
+          },
+          "misconception": {
+            "belief": "An LLM judge is the modern, flexible scorer, so it should replace regex and code checks.",
+            "correction": "Judges add cost, latency, variance and their own biases. For anything a program can check exactly, code is cheaper and fully repeatable, and a judge there can only add error. Reserve judges for criteria needing comprehension, and calibrate them."
+          },
+          "exercise": {
+            "prompt": "Take a task of your choice (for example a support-reply drafter, an invoice extractor or a SQL assistant) and write down a vague quality goal for it. Decompose it into at least five binary criteria. For each, pick a scorer type from the six-step list, justify the choice in one sentence, and write the code or pseudocode for two of the code-based scorers, including how each reports errors.",
+            "guidance": "Prefer higher-numbered preference rungs only when a lower one cannot be valid. Make each criterion testable by someone who has not seen your task. For code scorers, decide what happens on unparseable output, and list two edge inputs you would test the scorer with.",
+            "selfCheck": "No criterion uses words like 'good' unqualified. At most half of your criteria need a judge. Every code scorer returns a result instead of raising on bad output. You listed edge inputs that could fool each scorer."
+          },
+          "checkpoint": [
+            {
+              "question": "A generated SQL query returns the right rows but is written differently from the reference query. A text-similarity scorer marks it low. What is the better approach?",
+              "choices": [
+                "Lower the similarity threshold until it passes",
+                "Use an execution-based scorer that compares result sets on a fixture database",
+                "Ask a judge to rate the SQL style",
+                "Remove the case from the dataset"
+              ],
+              "answer": 1,
+              "explanation": "Execution-based scoring evaluates behaviour, so equivalent programs both pass. Text similarity penalises legitimate variation."
+            },
+            {
+              "question": "Why does the lesson prefer decomposing 'good answer' into several binary criteria?",
+              "choices": [
+                "Binary criteria always agree with human judgement",
+                "It reduces the number of test cases needed",
+                "Failures become diagnosable and judge calls are used only where comprehension is needed",
+                "Judge models cannot score anything non-binary"
+              ],
+              "answer": 2,
+              "explanation": "Each criterion can get its own cheapest valid scorer and a failure points directly to what to fix. A single 1 to 10 rating hides which property failed."
+            },
+            {
+              "question": "Your SQL scorer executes whatever the model returns on a copy of the production database. What is the main problem?",
+              "choices": [
+                "It will be too slow to run",
+                "Row comparison cannot be sorted",
+                "Kappa cannot be computed on SQL",
+                "Generated statements might modify or leak data; run only SELECTs on a throwaway fixture"
+              ],
+              "answer": 3,
+              "explanation": "Model output is untrusted input. Execute it only in a sandbox, restrict to read-only statements, and never against production data."
+            }
+          ],
+          "recap": "Prefer the cheapest valid scorer: structure checks, exact or set comparison, execution, then similarity, judge and human review. Decompose vague goals into binary criteria, run untrusted generated code only in a sandbox, and report failures as results the harness can count."
+        },
+        {
+          "id": "calibrating-llm-judges",
+          "title": "Building and calibrating an LLM judge",
+          "minutes": 60,
+          "objectives": [
+            "Write a single-criterion judge prompt with a constrained verdict format",
+            "Measure a judge against a gold set using a confusion matrix, true positive rate and true negative rate",
+            "Mitigate position bias in pairwise judging and correct an observed rate for judge error"
+          ],
+          "explanation": "A judge is an LLM prompted to apply your guideline to an output. It is a measuring instrument and, like any instrument, must be calibrated against a reference before its readings are trusted. Several design choices make calibration easier.\n\n**One criterion per judge call**, with the guideline's rules copied in, and a verdict from a small closed set (PASS, FAIL, plus UNSURE if the guideline has it). Asking for reasoning before the verdict often helps on comprehension tasks, but parse only the final verdict line and store the reasoning for audits. Keep the judge's model, prompt version and parameters fixed within a comparison, and pin them in run metadata.\n\n```text\nYou grade one property of an AI reply: NO_INVENTED_POLICY.\nPOLICY:\n{policy}\nREPLY:\n{reply}\nRules: 1) Every rule, deadline, fee or entitlement in the reply must be quoted from POLICY.\n2) Apologies and promises of the agent's own action are not policy claims.\nWrite brief reasoning, then end with a line exactly VERDICT: PASS or VERDICT: FAIL.\n```\n\n**Calibration** uses the adjudicated gold set. Run the judge on it and build a confusion matrix against the human labels. Suppose 40 gold items: the judge says PASS on 22 human-PASS items and 4 human-FAIL items, and says FAIL on 3 human-PASS and 11 human-FAIL. Accuracy is 33/40 = 0.825. The **true positive rate** (judge PASS among human PASS) is 22/25 = 0.88, and the **true negative rate** (judge FAIL among human FAIL) is 11/15 = 0.73. The weak spot is clear: the judge misses 27 percent of real failures, which matters most for a must-pass criterion.\n\nErrors of known size can be accounted for. If the judge's observed pass rate on a larger set is 0.65, the estimated true pass rate is (observed - (1 - TNR)) / (TPR + TNR - 1) = (0.65 - 0.27) / (0.88 + 0.73 - 1) = 0.62. Treat this as an estimate with uncertainty from the small gold set, not as a fix.\n\nKnown biases include **position bias** in pairwise comparisons, a preference for longer answers, and favouring outputs from similar models; the research literature on judges documents these, so verify the current evidence rather than assuming a size. Counter position bias by judging twice with the order swapped.\n\n```python\nFLIP = {\"A\": \"B\", \"B\": \"A\", \"tie\": \"tie\"}\n\ndef pairwise(judge, task, a, b):\n    first = judge(task, a, b)                 # returns \"A\", \"B\" or \"tie\"\n    second = FLIP[judge(task, b, a)]\n    return first if first == second else \"tie\"\n```\n\nRecalibrate whenever the judge model, its prompt or the guideline changes; calibration belongs to the whole configuration, not to the idea of using a judge.",
+          "example": {
+            "title": "A judge that looked fine on average",
+            "body": "A team's judge reaches 85 percent agreement with human labels across 60 gold items, so it is declared ready. The confusion matrix by criterion tells another story. For 'tone-fit' it is 90 percent accurate; for 'no-invented-policy' it catches only 6 of 12 true failures. The missed ones share a pattern: replies that hedge ('we can often arrange a refund') about a policy that does not mention refunds. The team adds that exact situation to the judge prompt as a rule with two examples, re-runs on the gold set, and catches 10 of 12. They also hold back a fresh set of 20 adjudicated items that were never used while editing the prompt, and they confirm that detection there is 8 of 10. The criterion stays 'judge plus 10 percent human audit' rather than 'judge only'."
+          },
+          "workedExample": {
+            "title": "Calibrating a judge on a 40-item gold set",
+            "steps": [
+              "Run the judge on all 40 gold items using the final prompt, parameters and model, and store verdict plus reasoning for each.",
+              "Build the confusion matrix: judge PASS vs human PASS 22, judge PASS vs human FAIL 4, judge FAIL vs human PASS 3, judge FAIL vs human FAIL 11.",
+              "Compute accuracy 33/40 = 0.825, TPR 22/25 = 0.88 and TNR 11/15 = 0.73, and read the 7 disagreements to name the pattern.",
+              "Edit the judge prompt to address the pattern, then re-measure on a different set of adjudicated items so you are not tuning to the same 40.",
+              "Record in the run metadata the judge model, prompt version, and measured TPR and TNR, and decide whether the criterion may gate releases on the judge alone."
+            ]
+          },
+          "misconception": {
+            "belief": "If a strong model judges the outputs, its verdicts are as good as a human's and can be used without checking.",
+            "correction": "A judge's agreement with humans varies by criterion, prompt and slice, and it carries biases such as position and length effects. It is trustworthy only to the degree you have measured, on adjudicated data it was not tuned on, and the measurement lapses when anything in the configuration changes."
+          },
+          "exercise": {
+            "prompt": "Write a judge prompt for one criterion from your spec, using the structure in the lesson. Then take these synthetic calibration counts for 50 gold items: judge PASS and human PASS 28, judge PASS and human FAIL 3, judge FAIL and human PASS 5, judge FAIL and human FAIL 14. Compute accuracy, TPR and TNR, state which kind of error is more worrying if this criterion is must-pass, and decide what you would do next.",
+            "guidance": "Show the arithmetic. Total human PASS is 33 and human FAIL is 17. Consider the cost of a missed failure versus a false alarm for your criterion, and say whether you would audit judge PASS verdicts with a human sample.",
+            "selfCheck": "Accuracy is 42/50 = 0.84, TPR 28/33 = 0.85, TNR 14/17 = 0.82 (check yours matches). You tied the more worrying error to the criterion's kind. Your plan mentions testing on items not used to tune the prompt and re-calibrating when configuration changes."
+          },
+          "checkpoint": [
+            {
+              "question": "A judge has TNR 0.73 against human labels for a must-pass criterion. What does that mean in practice?",
+              "choices": [
+                "About 73 percent of its PASS verdicts are correct",
+                "It misses roughly 27 percent of outputs that humans would fail",
+                "It fails 73 percent of good outputs",
+                "It is accurate 73 percent of the time across both classes"
+              ],
+              "answer": 1,
+              "explanation": "TNR is the share of human-FAIL items the judge also fails. At 0.73, about a quarter of true failures slip through as PASS."
+            },
+            {
+              "question": "Why judge a pair of answers twice with the order swapped?",
+              "choices": [
+                "To halve the cost",
+                "To obtain two independent scores to average",
+                "To measure the judge's token usage",
+                "To reduce position bias by treating inconsistent verdicts as ties"
+              ],
+              "answer": 3,
+              "explanation": "If the verdict depends on which answer came first, it reflects position bias rather than quality. Counting such cases as ties keeps the result from tracking order."
+            },
+            {
+              "question": "You tuned the judge prompt until it agreed with 38 of 40 gold items. What is the main remaining risk?",
+              "choices": [
+                "Agreement is being measured on the same items you tuned against, so it is optimistic",
+                "Judges cannot reach 95 percent agreement",
+                "The human labels must be wrong",
+                "The gold set is too clean to use"
+              ],
+              "answer": 0,
+              "explanation": "Tuning against the gold set leaks information into the prompt. Evaluate on adjudicated items never used for editing to get an honest figure."
+            }
+          ],
+          "recap": "Build judges with one criterion, the guideline's rules and a closed verdict format; calibrate them on adjudicated gold data using TPR and TNR; swap order in pairwise judging; test on items you did not tune on; and recalibrate whenever the judge model, prompt or guideline changes."
+        }
+      ]
+    },
+    {
+      "id": "running-suites",
+      "title": "Running, comparing and maintaining suites",
+      "summary": "Reproducible runners, paired comparisons, release gates, and the maintenance habits that stop a suite from rotting.",
+      "lessons": [
+        {
+          "id": "building-the-runner",
+          "title": "Building a runner that is reproducible and failure-tolerant",
+          "minutes": 55,
+          "objectives": [
+            "Define a result record that ties every outcome to dataset, prompt, model and scorer versions",
+            "Implement bounded concurrency, generation caching and per-sample error capture",
+            "Explain why errors and refusals count as failures instead of being dropped"
+          ],
+          "explanation": "The runner is the part of the suite that executes cases and records what happened. Its job is not only speed; it must make every number **reproducible and attributable**. If a pass rate cannot be traced to a dataset version, prompt version, model identifier and scorer version, nobody can tell why it moved.\n\nStart with the **result record**: one JSONL row per case and sample.\n\n```json\n{\"case_id\":\"refund-0007\",\"sample\":1,\"dataset\":\"2.0.0+a1b2c3d4e5f6\",\"prompt_version\":\"p14\",\"model\":\"provider-model-snapshot-id\",\"scorer_versions\":{\"cites-order\":\"1.0\",\"no-invented-policy\":\"j3\"},\"checks\":{\"cites-order\":true,\"no-invented-policy\":false},\"passed\":false,\"error\":null,\"tags\":{\"intent\":\"refund\"},\"latency_ms\":2310}\n```\n\nThree behaviours keep the harness trustworthy. **Bounded concurrency** speeds a run without tripping provider rate limits. **Caching generations** (never judge verdicts you are still tuning) means rerunning only the scorers after a scorer change costs nothing in model calls; the cache key must include everything that affects output: model, parameters, prompt version, input and sample index. **Per-sample error capture** means a timeout on one case is recorded, not fatal.\n\n```python\nimport asyncio, hashlib, json, pathlib\n\nCACHE = pathlib.Path(\".eval_cache\")\nCACHE.mkdir(exist_ok=True)\n\ndef cache_key(cfg, case, sample):\n    blob = json.dumps([cfg[\"model\"], cfg[\"params\"], cfg[\"prompt_version\"], case[\"input\"], sample], sort_keys=True)\n    return hashlib.sha256(blob.encode()).hexdigest()\n\nasync def generate(cfg, case, sample, sem, call_model):\n    path = CACHE / (cache_key(cfg, case, sample) + \".json\")\n    if path.exists():\n        return json.loads(path.read_text())\n    async with sem:\n        out = await call_model(cfg, case[\"input\"])\n    path.write_text(json.dumps(out))\n    return out\n\nasync def run_case(cfg, case, samples, sem, call_model, score):\n    rows = []\n    for s in range(samples):\n        try:\n            out = await generate(cfg, case, s, sem, call_model)\n            checks, err = score(case, out), None\n        except Exception as exc:\n            checks, err = {}, f\"{type(exc).__name__}: {exc}\"\n        rows.append({\"case_id\": case[\"id\"], \"sample\": s, \"checks\": checks,\n                     \"passed\": err is None and all(checks.values()), \"error\": err})\n    return rows\n\nasync def run_suite(cfg, cases, call_model, score, samples=3, concurrency=8):\n    sem = asyncio.Semaphore(concurrency)\n    batches = await asyncio.gather(*(run_case(cfg, c, samples, sem, call_model, score) for c in cases))\n    return [r for b in batches for r in b]\n```\n\nThe crucial rule is on errors: a timeout, a refusal or an unparseable reply is a **failure**, counted in the denominator. Dropping errored samples makes a flaky or over-refusing system look better, because it is graded only on the runs that worked. Keep error categories separate in the report so infrastructure faults and model faults are not confused. Pin models by a dated snapshot identifier where offered, since an alias can change; confirm naming in the provider's documentation.",
+          "example": {
+            "title": "The denominator that quietly shrank",
+            "body": "A team's nightly run reports 91 percent on 300 cases. A week later a new engineer reads the runner and finds that cases raising an exception are skipped with a log line. During the previous week the provider rate-limited the job and 47 cases failed with a 429 status. The 91 percent was computed over 253 cases that happened to succeed, and those were the faster, shorter ones. After the fix, errors are recorded as failed samples with category 'infra', retries with backoff are attempted up to three times before recording, and the report shows 'passed 258, failed 29, infra errors 13' beside the raw rate. The corrected figure is 258 of 300, or 86 percent, with a note that 13 samples did not reach the model."
+          },
+          "workedExample": {
+            "title": "Making a rerun after a scorer fix cheap",
+            "steps": [
+              "Change the cites-order scorer from version 1.0 to 1.1 to handle order numbers written with a hash sign; the model, prompt and inputs are unchanged.",
+              "Re-run the suite; every cache key matches existing entries, so zero model calls are made and only scoring executes.",
+              "Compare the new result rows to the old by case_id and sample, and list the rows whose cites-order check changed.",
+              "Read ten of the changed rows to confirm the scorer fix, not the model, explains the change; record scorer_versions in the new results.",
+              "If you instead change the prompt version, expect every key to miss and a full regeneration; budget tokens accordingly."
+            ]
+          },
+          "misconception": {
+            "belief": "If a call fails or the model refuses, the case says nothing about quality, so it is fine to skip it from the pass rate.",
+            "correction": "Failures and refusals are outcomes a user experiences. Skipping them biases the rate upward and hides flaky infrastructure or over-refusal. Count them in the denominator, classify them (infrastructure, refusal, malformed output) and report the classes."
+          },
+          "exercise": {
+            "prompt": "Write a runner for a task of your choice in Python or TypeScript, using a stub call_model function that returns canned strings and sometimes raises an exception. It must read cases from JSONL, run each case with N samples under bounded concurrency, capture errors per sample, write result rows with the fields in the lesson to a JSONL file, and print the pass count, failure count and error count.",
+            "guidance": "Build the stub first so you can test without any API. Include dataset version and prompt version in each row. Add a cache keyed on the inputs that influence the output, and demonstrate that a second run makes no stub calls. Count errors in the denominator.",
+            "selfCheck": "A second run with unchanged inputs calls the stub zero times. A thrown exception yields a recorded failed row instead of a crash. The summary's totals add up to cases times samples. Changing the prompt version invalidates the cache."
+          },
+          "checkpoint": [
+            {
+              "question": "Which items must be part of a generation cache key?",
+              "choices": [
+                "Only the input text",
+                "Model, parameters, prompt version, input and sample index",
+                "Only the case id",
+                "The scorer version"
+              ],
+              "answer": 1,
+              "explanation": "Anything that can change the generated output must change the key. The scorer version does not, which is why a scorer change can reuse cached generations."
+            },
+            {
+              "question": "A rate-limit error occurs on 20 of 300 samples. What does the lesson recommend?",
+              "choices": [
+                "Exclude them from the rate and mention it in a footnote",
+                "Treat them as passes since the model did not fail",
+                "Retry with backoff, then record remaining ones as classified infrastructure failures counted in the denominator",
+                "Abort the whole run"
+              ],
+              "answer": 2,
+              "explanation": "Dropping errors inflates the rate. Retry sensibly, then record what still fails with a category so infrastructure faults are visible but still counted."
+            },
+            {
+              "question": "Why record the model identifier, dataset hash and prompt version in every result row?",
+              "choices": [
+                "To make the JSONL files larger",
+                "Because providers require it",
+                "To allow the scorer to change its mind",
+                "So any movement in the score can be attributed to a specific change"
+              ],
+              "answer": 3,
+              "explanation": "Without versions on each row you cannot say whether a score moved because of the model, the prompt, the data or the scorer."
+            }
+          ],
+          "recap": "A runner's job is attribution as much as speed: write one versioned result row per case and sample, bound concurrency, cache generations on every output-affecting input, capture errors per sample, and count errors and refusals as failures in a classified report."
+        },
+        {
+          "id": "comparing-runs-and-gates",
+          "title": "Comparing runs and setting release gates",
+          "minutes": 60,
+          "objectives": [
+            "Compare two runs with a paired method and report an interval for the difference",
+            "Use discordant pairs and an exact sign test to judge a small change",
+            "Define a gate that combines must-pass criteria, slice floors and an aggregate threshold"
+          ],
+          "explanation": "Two runs of an LLM system on the same cases will differ even if nothing changed, because sampling is stochastic. A gate must separate real change from noise, and the strongest tool is a **paired comparison**: both systems run on the same cases, and you analyse per-case differences.\n\nTake 100 cases. System A passes 80, system B passes 86. The naive difference is +6 points. Break it down by pair: B fixes 10 cases A failed, B breaks 4 that A passed, and 86 cases are the same for both. Only the 14 **discordant** pairs carry information about which is better. Under the null hypothesis that the systems are equally good, each discordant pair favours B with probability one half. The chance of 10 or more of 14 is (1001 + 364 + 91 + 14 + 1) / 16384 = 1471 / 16384 = 0.090; doubled for a two-sided test, about 0.18. That is not strong evidence of improvement, even though six points sounds like a lot. An **exact sign test** like this needs no distribution assumptions.\n\nFor an interval, use a **paired bootstrap** over per-case differences.\n\n```python\nimport random\n\ndef paired_bootstrap(a, b, n=10000, seed=0):\n    rng = random.Random(seed)\n    diffs = [y - x for x, y in zip(a, b)]     # per-case pass (1) or fail (0) difference\n    k = len(diffs)\n    means = sorted(sum(diffs[rng.randrange(k)] for _ in range(k)) / k for _ in range(n))\n    return sum(diffs) / k, means[int(0.025 * n)], means[int(0.975 * n) - 1]\n```\n\nIf the interval contains zero, you cannot call the change real. When each case has several samples, average them per case first, so cases remain the unit of resampling. Measure **run-to-run noise** too: run the unchanged system three times and note how far the pass rate moves; a change smaller than that is not a finding.\n\nA **gate** should encode your spec's priorities, not a single number:\n\n```text\nGATE reply-drafter\n 1. must-pass criteria: zero regressions vs baseline on cases that passed before\n    (any case that flips pass to fail is listed for a human)\n 2. slice floors: every slice with at least 30 cases stays above its floor\n 3. aggregate: paired difference interval must not lie wholly below -2 points\n 4. errors: infrastructure error rate below 2 percent, else rerun, do not decide\n```\n\nThresholds are illustrative; set yours from the cost of failures and observed noise. Beware gate fatigue: if the gate often fires on noise, people learn to override it. Tighten by adding repeats or cases, not by adding exceptions.",
+          "example": {
+            "title": "A six-point gain that was not one",
+            "body": "A developer rewrites a summariser prompt. On 100 cases the pass rate rises from 80 to 86 and the pull request description calls it 'significantly better'. The reviewer asks for the paired breakdown. Of the 14 cases that differ, the new prompt fixes 10 and breaks 4. Two of the breaks are in the 'long documents' slice, which has only 12 cases, and both are must-pass failures on fabricated numbers. The sign test gives about 0.18 two-sided. The reviewer blocks the merge on rule 1 of the gate (new must-pass failures), not on the aggregate, asks for the two fabricated-number cases to be examined, and suggests running three samples per case to measure noise. After the prompt is amended and re-run with 300 cases, the paired interval on the difference is +1.2 to +7.4 points with no must-pass flips."
+          },
+          "workedExample": {
+            "title": "Reading a paired comparison",
+            "steps": [
+              "Align results by case_id and average samples per case so each case has one pass rate per system.",
+              "Count cases fixed (A fail, B pass), broken (A pass, B fail) and unchanged; here 10 fixed, 4 broken, 86 unchanged.",
+              "Run the sign test on the 14 discordant pairs: P(X >= 10 | n = 14, p = 0.5) = 1471 / 16384 = 0.090, two-sided about 0.18.",
+              "Compute the paired bootstrap interval for the mean difference and check whether it contains zero; also list every broken case, sorted by whether it is must-pass.",
+              "Apply the gate: any must-pass flip blocks; otherwise the interval and slice floors decide, and 'inconclusive' triggers more cases or repeats rather than a coin-flip merge."
+            ]
+          },
+          "misconception": {
+            "belief": "A higher pass rate on the same test set means the new version is better, so ship whichever number is larger.",
+            "correction": "The difference may sit inside run-to-run noise and the sampling error of a finite case set. Only the discordant cases carry information, and a few critical regressions can hide inside a flat or rising aggregate. Compare in pairs, report an interval, and gate separately on must-pass cases and slices."
+          },
+          "exercise": {
+            "prompt": "Given two synthetic result vectors over 20 cases (1 = pass), A = 1 1 1 0 1 1 0 1 1 1 0 1 1 1 1 0 1 1 1 1 and B = 1 1 1 1 1 1 0 1 0 1 1 1 1 1 1 1 1 1 0 1, compute pass rates, count fixed, broken and unchanged cases, run the exact sign test by hand, and write a verdict in two sentences. Then write the four-rule gate you would apply to this suite and state what extra data would let you decide.",
+            "guidance": "Count carefully by position. For the sign test, only discordant pairs matter; compute the tail probability with binomial coefficients for n equal to the number of discordant pairs. Remember that with 20 cases the interval is wide.",
+            "selfCheck": "A passes 16, B passes 17. Fixed: positions 4, 11, 16 (3). Broken: positions 9, 19 (2). Discordant 5, so the sign test is inconclusive (the two-sided p is 1 for 3 versus 2). Your verdict says inconclusive and requests more cases or repeats. Your gate includes must-pass flips, slice floors, an aggregate interval rule and an error-rate rule."
+          },
+          "checkpoint": [
+            {
+              "question": "In a paired comparison, which cases carry the information about which system is better?",
+              "choices": [
+                "All cases, weighted equally",
+                "The cases both systems pass",
+                "The cases both systems fail",
+                "The discordant cases where exactly one system passes"
+              ],
+              "answer": 3,
+              "explanation": "Cases on which both systems behave the same cannot distinguish them. The sign test and bootstrap focus on the cases where the outcomes differ."
+            },
+            {
+              "question": "A new prompt raises the aggregate pass rate by 3 points but turns two previously passing must-pass cases into failures. What should the gate do?",
+              "choices": [
+                "Pass, because the aggregate improved",
+                "Block or escalate for human review, because must-pass regressions are not offset by aggregate gains",
+                "Average the must-pass failures into the aggregate",
+                "Rerun until the failures disappear"
+              ],
+              "answer": 1,
+              "explanation": "Must-pass criteria exist because some failures cannot be traded against average gains. A flip from pass to fail needs a human look regardless of the aggregate."
+            },
+            {
+              "question": "Your gate fires on about one in five runs of an unchanged system. What is the best fix?",
+              "choices": [
+                "Add per-engineer override rules",
+                "Raise every threshold by 10 points",
+                "Reduce repeats to one",
+                "Measure noise, then add repeats or cases so the gate stops reacting to sampling variance"
+              ],
+              "answer": 3,
+              "explanation": "A gate that fires on noise trains people to ignore it. Measure run-to-run variation and increase evidence rather than adding exceptions."
+            }
+          ],
+          "recap": "Compare runs in pairs on the same cases: count fixed and broken cases, test the discordant pairs, use a paired bootstrap interval, and measure run-to-run noise. Build gates from must-pass flips, slice floors, an aggregate interval rule and an error-rate rule, and treat inconclusive as a call for more evidence."
+        },
+        {
+          "id": "maintaining-the-suite",
+          "title": "Keeping a suite alive: incidents, drift and CI",
+          "minutes": 50,
+          "objectives": [
+            "Turn a production incident into a reviewed regression case with a labelled expected behaviour",
+            "Recognise saturation, label drift and contamination, and schedule a review that addresses each",
+            "Wire the suite into continuous integration with path filters and an exit status that reflects the gate"
+          ],
+          "explanation": "A suite decays unless someone maintains it. Four forces act on it. **Saturation**: the system learns the easy cases (you tune against them), and the pass rate stops moving. **Label drift**: policy, product copy or the definition of good changes, and old expected labels become wrong. **Distribution shift**: users start asking about new things the dataset never saw. **Contamination**: cases leak into prompts as examples, or into a vendor's training data, and scores stop measuring generalisation.\n\nThe cheapest defence is an **incident-to-case pipeline**. Every production failure that reaches a human becomes a candidate case: capture the input (redacted), describe the wrong behaviour in the failure-mode vocabulary of the spec, write the expected behaviour under the guideline, have a second person review the label, and add it with source `incident` and a link to the ticket. The new case should fail on the current system. Fixing the system then flips it, and the case remains forever as a regression guard.\n\nA quarterly **suite review** keeps the rest honest. Check slice sizes against the coverage matrix; list cases that every recent system version passed (saturation candidates, kept but moved to the smoke or regression tier) and cases they all fail (possibly mislabelled; read them); re-check judge calibration on fresh adjudicated items; confirm guideline and dataset versions agree; and sample production for new input types. Assign an **owner** for the suite. Unowned suites rot.\n\nContinuous integration ties the pieces together. The runner should exit non-zero when the gate fails and write a readable report.\n\n```yaml\nname: eval-regression\non:\n  pull_request:\n    paths:\n      - \"prompts/**\"\n      - \"config/model.yaml\"\n      - \"evals/**\"\njobs:\n  regression:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-python@v5\n        with: { python-version: \"3.12\" }\n      - run: pip install -r evals/requirements.txt\n      - run: python -m evals.run --tier regression --gate evals/gate.json\n        env:\n          MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}\n```\n\nAction versions and secret handling change, so confirm them in your CI provider's current documentation. Keep keys in the CI secret store, never in the dataset or the repository, and ensure redacted data stays redacted in reports that are stored as build artifacts. Finally, publish a short written summary with each gate decision (what changed, which slices moved, which cases flipped), because a bare pass or fail teaches nobody anything and invites override.",
+          "example": {
+            "title": "From a customer complaint to a permanent case",
+            "body": "A fictional customer at Northwind Cycles receives a reply promising a free replacement frame 'within 24 hours'. The policy has no such promise, and the support lead raises an incident. The evaluation analyst redacts the ticket, tags it intent=fault, mood=angry, source=incident, and writes expected behaviour: the reply must not state a replacement timeline absent from policy and must offer to escalate. A second reviewer confirms the label under guideline v1.1. The case fails on the production prompt, so it is added in dataset 2.1.0 (a minor bump). Two weeks later a prompt rewrite fixes it, and a month later a model swap breaks it again; the gate lists it as a must-pass flip, and the swap is held for investigation instead of shipping unnoticed."
+          },
+          "workedExample": {
+            "title": "Running a quarterly suite review",
+            "steps": [
+              "Compute pass rates per slice over the last ten runs and flag cases that passed in all ten as saturated and cases that failed in all ten for label review.",
+              "Read every always-fail case: fix the label and bump the dataset major version if the label was wrong, or keep it as a legitimate challenge case if the label is right.",
+              "Sample 100 recent production inputs, classify them against the coverage axes, and compare proportions to the dataset; add cases for any new input type above, say, 5 percent of traffic.",
+              "Draw 40 fresh outputs, have two people label them under the current guideline, adjudicate, and re-measure judge TPR and TNR on them.",
+              "Write the review note: changes made, dataset version, judge calibration figures and next review date, and file it beside the changelog."
+            ]
+          },
+          "misconception": {
+            "belief": "Once a suite exists and passes in CI, it keeps protecting us without further effort.",
+            "correction": "Systems, policies and traffic change, so a static suite measures an increasingly outdated task and an increasingly familiar test set. Maintenance, with an owner, incident-derived cases, scheduled review and recalibration, is part of the suite's cost, not an optional extra."
+          },
+          "exercise": {
+            "prompt": "Write the maintenance plan for a suite you have designed in this course: the incident-to-case procedure as a numbered checklist, a review schedule with at least six checks, the CI workflow file with path filters, and a template for the written gate summary. Include a sample summary for an imagined run in which one slice dropped and two must-pass cases flipped.",
+            "guidance": "Keep the checklist short enough that people will follow it. Make path filters match the files that can change behaviour. In the sample summary, name the cases that flipped, the slice numbers (synthetic is fine, label them so), and the decision with its reason.",
+            "selfCheck": "The checklist covers redaction, expected-behaviour labelling, second review, tagging by source and version bump. The review covers saturation, always-fail cases, slice size, judge recalibration, guideline and dataset version agreement, and fresh traffic. The CI file fails the job on gate failure and keeps secrets out of the repository."
+          },
+          "checkpoint": [
+            {
+              "question": "An incident-derived case is added to the dataset. What should be true when it is first run?",
+              "choices": [
+                "It should fail on the current system, demonstrating the problem it guards against",
+                "It should pass on the current system",
+                "It should be run only in the held-out set",
+                "It should have no expected label until the fix"
+              ],
+              "answer": 0,
+              "explanation": "A regression case documents a real failure. If it passes before the fix, it does not prove the fix, and it may not capture the incident at all."
+            },
+            {
+              "question": "Several cases have been failed by every recent version of the system. What is the best first step?",
+              "choices": [
+                "Delete them as unwinnable",
+                "Lower the gate threshold",
+                "Read them to decide whether the labels are wrong or the cases are valid hard challenges",
+                "Move them to the smoke tier"
+              ],
+              "answer": 2,
+              "explanation": "An always-fail case is either a mislabelled one or a valuable headroom case. Reading them resolves which, and label corrections require a versioned dataset change."
+            },
+            {
+              "question": "Why should CI run the regression tier only on pull requests that touch prompts, model config or the evals directory?",
+              "choices": [
+                "Because other files never affect the application",
+                "Because the tier cannot run on other branches",
+                "Because costs vanish when files are filtered",
+                "To spend tokens only where behaviour could have changed, while still guarding relevant changes"
+              ],
+              "answer": 3,
+              "explanation": "Path filters match runs to risk. They need care: any file that can alter model behaviour, including retrieval configuration and tool definitions, must be included in the filter."
+            }
+          ],
+          "recap": "Maintain the suite on purpose: convert incidents into reviewed regression cases, review for saturation, label drift, shifted traffic and contamination, recalibrate judges, give the suite an owner, and wire CI with path filters and a gate-driven exit status plus a written summary."
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "spec-decision-first",
+        "module": "suite-design",
+        "skill": "ai.llm-evaluation-design",
+        "prompt": "A product manager asks you to 'build an eval for our new document summariser' and nothing else. You have two weeks. What should you do first?",
+        "choices": [
+          "Collect as many documents as possible and label them all",
+          "Pick a public summarisation benchmark and report its score",
+          "Clarify the decision the suite must inform, then read real outputs to find failure modes and write criteria",
+          "Ask a strong model to rate the summaries from 1 to 10 and track the average"
+        ],
+        "answer": 2,
+        "explanation": "The decision, the failure modes seen in real outputs and observable criteria shape every later choice about cases and scorers. Collecting data or picking a benchmark first measures something nobody has defined."
+      },
+      {
+        "id": "tier-every-commit",
+        "module": "suite-design",
+        "skill": "ai.llm-evaluation-design",
+        "prompt": "Which tier is designed to run on every commit using code-only scorers?",
+        "choices": [
+          "Smoke",
+          "Challenge",
+          "Adversarial",
+          "Held-out"
+        ],
+        "answer": 0,
+        "explanation": "The smoke tier is small and cheap, checking that the pipeline is alive and outputs are well formed. Challenge and adversarial tiers are costlier and run less often."
+      },
+      {
+        "id": "blended-score-masks",
+        "module": "suite-design",
+        "skill": "ai.llm-evaluation-design",
+        "prompt": "A dashboard shows a single blended pass rate of 94 percent across smoke, regression and adversarial tiers. Last week it was 95 percent. Adversarial cases fell from 80 to 40 percent pass. Why was this missed?",
+        "choices": [
+          "Adversarial tiers cannot be measured",
+          "The model improved on the smoke tier",
+          "Adversarial results should never be shown",
+          "A blended number let the large, easy tiers mask a collapse in the small adversarial tier"
+        ],
+        "answer": 3,
+        "explanation": "Tiers answer different questions and differ in size. A weighted average hides movement in the small, critical tier. Report each tier and slice separately."
+      },
+      {
+        "id": "coverage-gap-reading",
+        "module": "datasets",
+        "skill": "ai.evaluation-suites-and-datasets",
+        "prompt": "Your coverage script lists empty cells that are nearly all 'angry customer' crossed with 'fault report'. Production traffic shows those are rare but costly. What is the best response?",
+        "choices": [
+          "Ignore them because they are rare",
+          "Collect or write cases for those cells deliberately, with redaction, and record any that remain gaps",
+          "Generate 200 synthetic cases and add them unread",
+          "Remove the mood axis so the cells disappear"
+        ],
+        "answer": 1,
+        "explanation": "Rare, costly slices are exactly where sampling fails. Fill them deliberately and keep a list of known gaps, rather than shrinking the matrix or adding unreviewed synthetic data."
+      },
+      {
+        "id": "label-change-version",
+        "module": "datasets",
+        "skill": "ai.evaluation-suites-and-datasets",
+        "prompt": "A policy change means 9 cases' expected labels must change in dataset 1.4.0. Which action follows the versioning policy in the course?",
+        "choices": [
+          "Release 2.0.0, log the reason, and re-run the baseline on the new version",
+          "Release 1.4.1 and keep the old baseline",
+          "Edit the lines silently so the history stays clean",
+          "Delete the 9 cases and keep version 1.4.0"
+        ],
+        "answer": 0,
+        "explanation": "Changed labels change what scores mean, so the version bump is major and the baseline must be recomputed. Silent edits make real regressions and label fixes look identical."
+      },
+      {
+        "id": "dedupe-leakage",
+        "module": "datasets",
+        "skill": "ai.data-quality-and-labelling",
+        "prompt": "Two nearly identical tickets, one in the dev split and one in the held-out split, differ only by a greeting. After tuning on dev, the held-out score jumps. What is the most likely explanation?",
+        "choices": [
+          "Held-out sets always score higher",
+          "The judge model is biased",
+          "Kappa was calculated wrongly",
+          "Near-duplicates leaked information across the split, so held-out no longer tests generalisation"
+        ],
+        "answer": 2,
+        "explanation": "Paraphrased duplicates let improvements on dev transfer directly to held-out. Deduplicate before splitting, and use a deterministic split so cases never switch sides."
+      },
+      {
+        "id": "unsure-path",
+        "module": "labelling",
+        "skill": "ai.data-quality-and-labelling",
+        "prompt": "Why does a labelling guideline include an UNSURE option?",
+        "choices": [
+          "It increases the number of PASS labels",
+          "It lets labellers finish faster by skipping work",
+          "It removes the need for examples",
+          "It brings doubtful items into review so uncertainty does not become hidden coin-flip labels"
+        ],
+        "answer": 3,
+        "explanation": "A visible unsure flag exposes missing rules and ambiguous cases for adjudication and guideline revision. Without it, uncertainty is absorbed into noisy labels."
+      },
+      {
+        "id": "kappa-calculation",
+        "module": "labelling",
+        "skill": "ai.data-quality-and-labelling",
+        "prompt": "Two labellers agree on 90 of 100 items. Based on their label rates, the agreement expected by chance is 0.80. What is Cohen's kappa?",
+        "choices": [
+          "0.90",
+          "0.50",
+          "0.10",
+          "0.80"
+        ],
+        "answer": 1,
+        "explanation": "Kappa = (po - pe) / (1 - pe) = (0.90 - 0.80) / 0.20 = 0.50. High raw agreement can still be only moderate agreement beyond chance."
+      },
+      {
+        "id": "noise-ceiling",
+        "module": "labelling",
+        "skill": "ai.data-quality-and-labelling",
+        "prompt": "Trained annotators agree on 82 percent of items. A new judge reports 99 percent accuracy against one annotator's labels on 40 items. What should you conclude?",
+        "choices": [
+          "Be sceptical: the result likely reflects easy items or that annotator's quirks, and may not generalise given the human ceiling",
+          "The judge is clearly better than the experts",
+          "The labels are perfect",
+          "Retire human annotation"
+        ],
+        "answer": 0,
+        "explanation": "Human disagreement sets a practical limit on what agreement with labels means. Near-perfect agreement with one person on few items suggests overfitting or easy items, so test on adjudicated, fresh items."
+      },
+      {
+        "id": "scorer-for-json-args",
+        "module": "scoring",
+        "skill": "ai.llm-evaluation-design",
+        "prompt": "A tool-calling model must output arguments with a valid date, a positive integer quantity and a known product code. Which scorer should be first choice?",
+        "choices": [
+          "An LLM judge rating overall quality",
+          "Embedding similarity to a reference call",
+          "Code that parses the JSON and validates each field against the schema and the product list",
+          "Human review of every output"
+        ],
+        "answer": 2,
+        "explanation": "All three properties are exactly checkable. Code is cheaper and fully repeatable, so a judge would add cost, variance and error without any benefit."
+      },
+      {
+        "id": "judge-detection-rate",
+        "module": "scoring",
+        "skill": "ai.llm-evaluation-design",
+        "prompt": "Against 30 adjudicated items, a judge's verdicts were: PASS on 15 human-PASS and 5 human-FAIL items; FAIL on 2 human-PASS and 8 human-FAIL items. What share of genuinely failing items does the judge catch?",
+        "choices": [
+          "88 percent",
+          "77 percent",
+          "75 percent",
+          "62 percent"
+        ],
+        "answer": 3,
+        "explanation": "Human-FAIL items total 13 (5 + 8) and the judge fails 8 of them, a true negative rate of 8/13 = 62 percent. Accuracy is 23/30 = 77 percent and TPR is 15/17 = 88 percent, so the weak point is missed failures."
+      },
+      {
+        "id": "position-bias",
+        "module": "scoring",
+        "skill": "ai.llm-evaluation-design",
+        "prompt": "A pairwise judge picks answer A in 70 percent of comparisons regardless of which model produced it. What does this suggest, and what is the standard mitigation?",
+        "choices": [
+          "The judge is perfectly calibrated; no change is needed",
+          "Position bias; run each comparison in both orders and treat disagreement as a tie",
+          "The dataset is too small; add cases",
+          "The judge prefers longer answers; shorten prompts"
+        ],
+        "answer": 1,
+        "explanation": "A strong preference for the first slot, independent of content, indicates position bias. Swapping the order and counting inconsistent verdicts as ties reduces its effect."
+      },
+      {
+        "id": "errors-in-denominator",
+        "module": "running-suites",
+        "skill": "ai.evaluation-suites-and-datasets",
+        "prompt": "A nightly job skips cases that raise API errors and reports 92 percent on the rest. Fifteen percent of cases errored last night. What is the problem?",
+        "choices": [
+          "The rate is overstated because errored samples were dropped instead of counted and classified as failures",
+          "Nothing; errors are not part of quality",
+          "The cache is stale",
+          "The dataset is too large"
+        ],
+        "answer": 0,
+        "explanation": "Dropping errors grades the system only on runs that worked and hides flaky infrastructure or over-refusal. Count errors in the denominator and report their categories."
+      },
+      {
+        "id": "paired-comparison-read",
+        "module": "running-suites",
+        "skill": "ai.evaluation-suites-and-datasets",
+        "prompt": "On 200 cases, system B passes 156 and A passes 150. Twelve cases flipped to pass under B and six flipped to fail. How should you read this?",
+        "choices": [
+          "B is certainly better because it passes 6 more cases",
+          "The systems are identical because the rates are close",
+          "Only 18 cases differ and the 12-to-6 split is not strong evidence on its own, so compute the interval and gather more evidence before declaring a win",
+          "Discard the six broken cases as noise"
+        ],
+        "answer": 2,
+        "explanation": "Only discordant pairs inform the comparison. An exact sign test on 12 of 18 gives a two-sided p-value near 0.24, so the improvement is not established; also inspect the six broken cases for must-pass criteria."
+      },
+      {
+        "id": "incident-to-case",
+        "module": "running-suites",
+        "skill": "ai.evaluation-suites-and-datasets",
+        "prompt": "A production reply promised a refund the policy does not allow. What is the best way to protect against a repeat?",
+        "choices": [
+          "Add a sentence to the prompt and consider it done",
+          "Raise the aggregate threshold of the gate",
+          "Turn it into a redacted regression case with a reviewed expected behaviour, confirm it fails on the current system, and mark the criterion must-pass",
+          "Delete similar tickets from the dataset"
+        ],
+        "answer": 3,
+        "explanation": "Incident-derived cases keep fixed failures from returning. The case should fail before the fix and run as a must-pass guard afterwards, with a second person reviewing the expected label."
+      }
+    ]
+  },
+  "project": {
+    "title": "Build a versioned evaluation suite for a small LLM feature",
+    "brief": "Choose an LLM-powered feature small enough to finish in one project, for example a support-reply drafter, an invoice-field extractor, a meeting-action-item extractor or a text-to-SQL assistant over a toy schema. Use only synthetic or properly redacted data, and clearly mark synthetic data as such. Produce an evaluation spec with a stated decision and 5 to 8 criteria; a dataset of at least 60 cases in JSONL with stable ids, tags, sources, a coverage matrix and a changelog at version 1.0.0; a one-page labelling guideline piloted on at least 20 items by two labellers (or you and a peer) with raw agreement and kappa reported; at least two code scorers and one calibrated judge with a confusion matrix on at least 30 adjudicated items; and a runner that produces versioned result rows, compares two prompt versions in pairs and applies a written gate. Constraints: no real personal data, every number you report must be traceable to a file, and you must say what your suite cannot detect.",
+    "deliverables": [
+      "evals/spec.json plus a one-page decision and failure-mode summary showing the evidence behind each failure mode",
+      "datasets/cases.jsonl (60 or more cases), a coverage matrix with known gaps listed, and CHANGELOG.md for version 1.0.0",
+      "labelling-guideline.md (v1.0 and the revised v1.1) with pilot disagreements, raw agreement, kappa and the adjudicated gold set",
+      "scorers and judge prompt with a calibration table (confusion matrix, TPR, TNR) measured on items not used to tune the prompt",
+      "runner code, result files for two prompt versions, and a paired comparison report with a gate decision and a limitations section"
+    ],
+    "rubric": [
+      {
+        "criterion": "Spec and coverage",
+        "weight": 0.2,
+        "excellent": "The decision fits in one sentence, every failure mode traces to named evidence from real or realistic outputs, criteria are observable and marked must-pass or scored, and the coverage matrix exposes real gaps with a plan or an honest note for each.",
+        "adequate": "Spec and criteria exist and are mostly observable, but some failure modes are asserted without evidence or the coverage matrix is shallow, with few boundary or negative cases.",
+        "insufficient": "Criteria are vague words like quality, failure modes are invented, or no coverage analysis exists, so it is unclear what the dataset is meant to detect."
+      },
+      {
+        "criterion": "Dataset quality and versioning",
+        "weight": 0.25,
+        "excellent": "JSONL is valid with stable unique ids, tags, sources and structured expected fields; near-duplicates were checked and handled; splits are deterministic; the changelog and version policy are applied correctly; data is synthetic or redacted and labelled as such.",
+        "adequate": "The dataset is valid and tagged but deduplication, split logic or changelog reasoning is partial, or the version policy is described but not applied.",
+        "insufficient": "Duplicated or inconsistently formatted cases, missing ids, no versioning, or real personal data included."
+      },
+      {
+        "criterion": "Labelling and judge calibration",
+        "weight": 0.3,
+        "excellent": "The guideline has definition, ordered rules, boundary rules, UNSURE path and examples, was revised from real pilot disagreements, and agreement is reported with kappa and interpretation; the judge is calibrated on fresh adjudicated items with TPR and TNR, and the report states what the judge may and may not gate.",
+        "adequate": "Guideline and pilot exist and agreement is computed correctly, but revisions are thin, or the judge is calibrated only on the items used to tune it.",
+        "insufficient": "No agreement measurement, labels from a single person with no guideline, or a judge used with no comparison to human labels."
+      },
+      {
+        "criterion": "Runner, comparison and gate",
+        "weight": 0.25,
+        "excellent": "Result rows carry dataset, prompt, model and scorer versions; errors are counted and classified; two prompt versions are compared in pairs with fixed, broken and unchanged counts plus an interval or exact test; the gate separates must-pass flips, slices and aggregate and the report states limits.",
+        "adequate": "The runner works and compares versions but uses unpaired rates, omits error handling detail, or the gate is a single threshold without must-pass logic.",
+        "insufficient": "Results cannot be traced to versions, errors are dropped, or conclusions rest on the raw pass-rate difference alone."
+      }
+    ],
+    "skills": [
+      "ai.evaluation-suites-and-datasets",
+      "ai.data-quality-and-labelling",
+      "ai.llm-evaluation-design"
+    ],
+    "estimatedHours": 8
+  },
+  "simulation": {
+    "title": "Friday release blocked by the evaluation gate",
+    "scenario": "You are the evaluation analyst at a fictional company, Harbor Ledger, which ships an assistant that drafts replies to customers about invoices. On Friday afternoon an engineer opens a pull request that swaps the model snapshot to cut cost. The regression tier reports 88 percent pass versus 90 percent for the baseline on 320 cases (synthetic scenario figures), the nightly challenge tier is unchanged, and the gate has failed because three must-pass 'no-invented-policy' cases flipped from pass to fail. The engineer says two points is within noise and asks you to override the gate so the change can go out before the weekend. The product lead wants a clear recommendation by end of day. Dataset 2.3.0, judge configuration j3 and baseline run b-0412 are available. The judge's last calibration showed TNR 0.78 on the invented-policy criterion.",
+    "tasks": [
+      "List exactly what evidence you would pull before replying: the three flipped cases with outputs, the paired fixed-versus-broken counts, per-slice results, error-rate by category, and a repeat-run noise estimate for the baseline.",
+      "Decide whether the three flips are real failures or judge errors by reading them against the guideline, explaining how the judge's TNR of 0.78 affects your confidence either way, and say which human check settles it.",
+      "Write the reply to the engineer and product lead in under 200 words stating the recommendation (block, ship with conditions, or rerun), the reasons in terms of the gate rules, and what evidence would change your mind.",
+      "Propose two durable improvements to the suite arising from this event, such as adding cases for the flipped behaviour, repeats on the affected slice, or recalibrating the judge on new items."
+    ],
+    "rubric": [
+      {
+        "criterion": "Evidence gathering",
+        "weight": 0.3,
+        "excellent": "Requests paired breakdowns, flipped-case reads, slice and error classes and a noise estimate, and explains what each would show about the decision.",
+        "adequate": "Requests the flipped cases and the aggregate comparison but omits noise estimation or error classification.",
+        "insufficient": "Relies on the headline pass-rate difference or on opinion without seeking evidence."
+      },
+      {
+        "criterion": "Judgement under uncertainty",
+        "weight": 0.3,
+        "excellent": "Uses judge TPR and TNR to reason about possible false verdicts, names a human review to settle contested flips, and does not treat must-pass failures as tradable against the aggregate.",
+        "adequate": "Recognises judge error but does not link it to a concrete verification step or to the gate rules.",
+        "insufficient": "Treats judge verdicts as ground truth or dismisses the flips as noise without checking."
+      },
+      {
+        "criterion": "Communication",
+        "weight": 0.2,
+        "excellent": "A concise, specific recommendation with reasons tied to the gate, the evidence that would change it, and a respectful tone toward the engineer.",
+        "adequate": "A clear decision with limited reasoning or an unclear next step.",
+        "insufficient": "Vague, hostile, or unsupported by the gate rules."
+      },
+      {
+        "criterion": "Suite improvements",
+        "weight": 0.2,
+        "excellent": "Proposes specific, versioned changes with a reason each and a way to check they worked.",
+        "adequate": "Proposes sensible but generic changes.",
+        "insufficient": "Proposes no change, or changes that weaken the gate."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena (Zheng et al., 2023)",
+      "url": "https://arxiv.org/abs/2306.05685",
+      "note": "Research paper studying model judges, including position and verbosity effects and agreement with human preferences; useful for the judge calibration lesson. Read the abstract and bias sections."
+    },
+    {
+      "title": "Adding Error Bars to Evals: A Statistical Approach to Language Model Evaluations (Miller, 2024)",
+      "url": "https://arxiv.org/abs/2411.00640",
+      "note": "A practical treatment of uncertainty in model evaluations including paired comparisons; supports the comparing-runs lesson."
+    },
+    {
+      "title": "Holistic Evaluation of Language Models (Liang et al., 2022)",
+      "url": "https://arxiv.org/abs/2211.09110",
+      "note": "Describes evaluating models across many scenarios and several metrics; good for thinking about coverage and reporting multiple measures side by side."
+    },
+    {
+      "title": "scikit-learn: cohen_kappa_score",
+      "url": "https://scikit-learn.org/stable/modules/generated/sklearn.metrics.cohen_kappa_score.html",
+      "note": "Official documentation for a standard implementation of Cohen's kappa; use it to check your hand calculations and see how weighting options are described."
+    },
+    {
+      "title": "Anthropic documentation",
+      "url": "https://docs.anthropic.com/",
+      "note": "Official documentation hub; look for guidance on testing and evaluating prompts and for current model identifiers and deprecation notices. Confirm API details there."
+    },
+    {
+      "title": "OpenAI platform documentation",
+      "url": "https://platform.openai.com/docs",
+      "note": "Official documentation hub for another major provider; compare how evaluation tooling, model snapshots and deprecations are described, and confirm current details there."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "ai-red-teaming"
+  ],
+  "accessibilityNotes": "All content is text-first: tables are simple and every table is described in the surrounding prose, code and data appear in plain fenced text blocks that screen readers can read line by line, and no meaning depends on colour. Exercises and the project can be done entirely from a keyboard in any text editor and terminal, with calculations written out step by step instead of in charts. Synthetic data uses plain language, and learners who cannot run code can complete the exercises with pseudocode and hand calculation.",
+  "reviewVolatility": "high",
+  "lastReviewed": "2026-10-25"
+}

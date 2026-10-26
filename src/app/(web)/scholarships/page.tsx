@@ -8,11 +8,13 @@ import { AdSlot } from "@/components/web/AdSlot";
 import { DiscoveryAcquisition } from "@/components/web/DiscoveryAcquisition";
 import { PublicCard } from "@/components/web/HubList";
 import { BROWSE_COUNTRIES, countrySlug } from "@/components/web/countries";
-import { countryName, getOpportunities, regionFor, type Opportunity } from "@/data";
+import { countryName, getOpportunities, regionFor, toCardOpportunity, type Opportunity } from "@/data";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { TOPICS, cycle } from "@/components/web/topics";
 import { NATIONALITY_OPTS, destinationsOf } from "@/data/global";
 import { normalizeSearchQuery, searchIndexability, searchOpportunities, type SearchParamsLike } from "@/lib/search";
+import { JsonLd } from "@/components/web/JsonLd";
+import { collectionPageLd } from "@/lib/jsonld";
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<SearchParamsLike> }): Promise<Metadata> {
   const raw = await searchParams;
@@ -24,7 +26,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
     title: q ? `Scholarship search results for “${q}”` : `Scholarships${where} for ${who} ${cycle()} (Fully Funded and Open Now)`,
     description: q
       ? `Search Providia's current scholarship and funding opportunities for ${q}.`
-      : `Open scholarships${where.toLowerCase().replace(" abroad", " in the UK, USA, Canada, Europe, Asia and Africa")} for ${who.toLowerCase()}, with deadlines, eligibility and funding checked against official pages every day.`,
+      : `Open scholarships${where.toLowerCase().replace(" abroad", " in the UK, USA, Canada, Europe, Asia and Africa")} for ${who.toLowerCase()}, with deadlines, eligibility and funding checked against official pages, with the date each was last checked.`,
     alternates: { canonical: indexability.canonical },
     robots: indexability.index ? undefined : { index: false, follow: indexability.follow },
   };
@@ -114,12 +116,21 @@ export default async function ScholarshipsHub({ searchParams }: { searchParams: 
     kind ? { key: "kind" as const, label: labelFrom(KIND_OPTIONS, kind) } : null,
   ].filter((item): item is NonNullable<typeof item> => Boolean(item));
   const advancedActive = Boolean(level || field || funding || kind);
+  const heading = needle ? `Results for “${q.trim()}”` : dest || nat ? `Scholarships${dest ? ` in ${countryName(dest)}` : ""}${nat ? ` for ${countryName(nat)} citizens` : ""}` : "Scholarships";
 
   return (
     <div className="mx-auto max-w-[1200px] px-5 pb-16 pt-6 lg:px-10 lg:pt-12">
+      <JsonLd
+        data={collectionPageLd({
+          path: searchIndexability(raw).canonical,
+          name: heading,
+          description: "Open scholarships and funding opportunities with deadlines and official sources.",
+          items: open,
+        })}
+      />
       <header className="mb-8 flex flex-col gap-2.5">
         <h1 className="text-[34px] font-[740] leading-10 tracking-[-0.035em] lg:text-[48px] lg:leading-[52px]">
-          {needle ? `Results for “${q.trim()}”` : dest || nat ? `Scholarships${dest ? ` in ${countryName(dest)}` : ""}${nat ? ` for ${countryName(nat)} citizens` : ""}` : "Scholarships"}
+          {heading}
         </h1>
         <p className="text-[15px] text-ink-3">
           <span className="tabular">{open.length}</span> open · {query.sort === "relevance" ? "best text matches first" : "nearest deadlines first"} · local to {countryName(viewer)} first{cookieCountry ? "" : " (we couldn’t detect your country, so we’re showing Nigeria)"}
@@ -278,7 +289,7 @@ export default async function ScholarshipsHub({ searchParams }: { searchParams: 
                 <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                   {grouped[g.key]!.map((o) => (
                     <li key={o.id} className="flex">
-                      <PublicCard o={o} />
+                      <PublicCard o={toCardOpportunity(o)} />
                     </li>
                   ))}
                 </ul>

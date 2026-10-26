@@ -1,0 +1,1271 @@
+{
+  "slug": "production-llm-architecture",
+  "version": "1.0.0",
+  "title": "Production LLM Architecture",
+  "summary": "Take an LLM feature from a working prototype to a service you can operate. You will map the request path and its failure domains, size capacity in tokens and concurrency, protect shared quota with admission control, budget latency, design safe caches and model routing around cost per successful task, instrument traces, quality signals and SLO burn-rate alerts, and plan retries, fallbacks, staged releases and data governance. The course is about durable architecture patterns, with code in Python and TypeScript, not about any one vendor's API.",
+  "school": "ai",
+  "cluster": "LLM Application Engineering",
+  "level": "advanced",
+  "estimatedHours": 20,
+  "audience": "Backend and full-stack engineers who have built an LLM application with a model gateway, versioned prompts and basic tracing, and now must make it handle real traffic, shared quotas, cost pressure, provider incidents and safe change.",
+  "learnerOutcome": "Produce and defend a production architecture for an LLM feature: failure-domain map and decision records, a capacity and cost model, admission and caching design, an observability and SLO plan with burn-rate alerts, and a degradation, release and data-retention plan.",
+  "prerequisites": [
+    "build-llm-applications"
+  ],
+  "prerequisiteKnowledge": "Completed Build LLM Applications or equivalent: you can structure an application into layers, call a model through a gateway, version prompts and read a basic trace. Comfortable reading Python and TypeScript and basic probability and arithmetic.",
+  "objectives": [
+    "Map the request path of an LLM feature, classify stages as hot, warm or cold, and identify failure domains and their blast radius",
+    "Record provider-coupling and design decisions in ADRs and isolate vendors behind a capability-declaring adapter",
+    "Estimate in-flight concurrency and tokens per minute from a traffic profile and compare them with quotas",
+    "Design admission control with token-based buckets, per-tenant limits, priority classes and early rejection",
+    "Budget latency in percentiles, parallelise independent stages and weigh streaming and hedging trade-offs",
+    "Design cache layers with safe keys and cascaded model routing, and compute cost per successful task",
+    "Instrument traces, quality signals and SLO burn-rate alerts that make LLM features diagnosable",
+    "Plan retries, circuit breakers, fallback ladders, release manifests and data retention for safe operation"
+  ],
+  "skills": [
+    {
+      "skill": "ai.llm-app-architecture",
+      "upTo": "assessed"
+    },
+    {
+      "skill": "ai.ai-observability",
+      "upTo": "practised"
+    },
+    {
+      "skill": "ai.production-ai-reliability",
+      "upTo": "learning"
+    },
+    {
+      "skill": "ai.llm-cost-and-latency",
+      "upTo": "assessed"
+    }
+  ],
+  "roles": [
+    "llm-application-engineer",
+    "ai-engineer-generalist"
+  ],
+  "modules": [
+    {
+      "id": "request-path-and-decisions",
+      "title": "Request paths, failure domains and architecture decisions",
+      "summary": "Map the end-to-end path of an LLM request, find which components fail together, and record the choices that decide provider coupling so they can be reviewed and reversed.",
+      "lessons": [
+        {
+          "id": "request-path-and-failure-domains",
+          "title": "Mapping the request path and its failure domains",
+          "minutes": 45,
+          "objectives": [
+            "Draw the end-to-end request path of an LLM feature and label each stage as hot, warm or cold",
+            "Identify the failure domains that share a quota, region or dependency and state each one's blast radius",
+            "Declare a time budget, criticality and failure behaviour for every hot-path stage",
+            "Compute the composite availability of serial dependencies"
+          ],
+          "explanation": "A production LLM request is not one call to a model. It is a path through several stages, and every stage can be slow, wrong or absent. Draw that path as text before you write any architecture prose.\n\n```\nclient -> edge/API -> auth + tenant lookup -> admission control\n       -> context assembly (history, retrieval, policy)\n       -> model gateway -> provider\n       -> output validation / guardrails -> persistence -> response\n```\n\nThree terms organise the analysis. The **hot path** is every stage the user waits for. The **warm path** is work the request triggers but that finishes later, such as writing the trace, updating usage counters or enqueuing a quality sample. The **cold path** is scheduled work: evaluation runs, index rebuilds, cost reports. Anything not needed to produce the response belongs off the hot path.\n\nA **failure domain** is a set of components that fail together because they share something: a provider account quota, a region, a database, a deploy. The **blast radius** of a fault is how many users and features sit inside the domain it hits. Look for hidden sharing. Two features that seem independent but draw on one tokens-per-minute quota are a single domain, because a burst in one starves the other.\n\nEvery hot-path stage needs a declared contract: a time budget, whether it is critical, and what happens when it fails.\n\n```ts\ntype OnFailure = \"fail\" | \"skip\" | \"fallback\";\ninterface Stage { name: string; budgetMs: number; critical: boolean; onFailure: OnFailure; }\n\nconst hotPath: Stage[] = [\n  { name: \"auth\",       budgetMs: 50,   critical: true,  onFailure: \"fail\" },\n  { name: \"retrieval\",  budgetMs: 400,  critical: true,  onFailure: \"fallback\" },\n  { name: \"history\",    budgetMs: 100,  critical: false, onFailure: \"skip\" },\n  { name: \"model\",      budgetMs: 9000, critical: true,  onFailure: \"fallback\" },\n  { name: \"validation\", budgetMs: 50,   critical: true,  onFailure: \"fail\" },\n];\n```\n\nThe key rule is that a degradation must preserve the feature's invariants. Skipping history costs some fluency but keeps the answer correct. Skipping retrieval in a grounded assistant removes the grounding itself, so the honest fallback is a refusal with a handoff to a human, not an ungrounded guess. Deciding this per stage in advance is far cheaper than discovering it mid-incident.\n\nFinally, availability composes. Stages in series multiply: dependencies at 99.9%, 99.9% and 99.5% give roughly 99.3% for requests that need all three. Only optional stages and genuine redundancy beat that number.",
+          "example": {
+            "title": "Support assistant for a fictional helpdesk product",
+            "body": "Synthetic scenario. \"Northwind Helpdesk\" (fictional) offers a chat assistant that answers customer questions from its knowledge base. Its hot path is: API gateway, session lookup, vector search in one region, a call to one hosted model, a citation check, response. Its warm path writes a trace and increments the tenant's usage counter. Its cold path re-embeds changed articles nightly.\n\nOn a Tuesday the vector store in that region is unavailable for 20 minutes. Because the assistant is grounded, the team had already decided in an ADR that retrieval is critical with a fallback of \"refuse and offer a human handoff\". Customers see \"I cannot look that up right now, would you like to talk to an agent?\" and the handoff queue grows, but no customer receives an invented policy. The usage counter, being warm path, keeps working from a local buffer. The same incident without that decision would have produced fluent answers with no sources."
+          },
+          "workedExample": {
+            "title": "Building a failure-domain map",
+            "steps": [
+              "List every stage between the client and the final response, including the ones that feel invisible such as auth, rate limiting and output validation.",
+              "Mark each stage hot, warm or cold by asking whether the user's response would be wrong or late without it.",
+              "For each stage write down what it shares with other stages or features: provider account, region, database, queue, deploy pipeline.",
+              "Group stages that share a dependency into one failure domain and count which features and tenants sit inside it.",
+              "Choose fail, skip or fallback for each hot-path stage, then test the choice against the feature's invariants (for example, never answer without a source).",
+              "Multiply the availability of serial critical stages to find the real ceiling and compare it with the target you promised."
+            ]
+          },
+          "misconception": {
+            "belief": "If the model provider advertises high availability, my application has the same availability.",
+            "correction": "Your availability is bounded by every critical stage in series, so it is lower than the weakest one. Provider uptime says nothing about your retrieval store, your auth service or your own deploys, and it does not cover quota exhaustion, which is a failure from your side of the contract. Multiply the serial stages, then improve the product by making stages optional or redundant."
+          },
+          "exercise": {
+            "prompt": "A contract-summarisation feature has seven stages: upload to object storage, virus scan, text extraction, chunking, one model call per chunk, a merge call, and delivery by email. Using the checklist from the worked example, produce a table with one row per stage and columns for hot/warm/cold, shared dependencies, failure behaviour and time budget. Assume the user receives the summary by email within five minutes and that the model provider account is shared with a chat feature. Then name the two failure domains that worry you most and say which feature each can take down.",
+            "guidance": "Start by deciding whether the feature is truly hot-path: an email delivery within minutes suggests most stages are warm, which changes the budgets. Look for the shared provider quota explicitly. For each stage choose a failure behaviour and justify it in one sentence tied to an invariant, such as \"never email a partial summary as if complete\". Keep the table to plain text so it can be read linearly.",
+            "selfCheck": "Your table has seven rows and every row has a failure behaviour that preserves an invariant. You identified the shared provider quota as a cross-feature domain. You can state which stages are warm and why the five-minute promise permits retries. You computed or estimated composite availability for the serial critical stages rather than quoting a single component's figure."
+          },
+          "checkpoint": [
+            {
+              "question": "A grounded assistant cannot reach its retrieval store. Which hot-path behaviour best preserves the feature's invariants?",
+              "choices": [
+                "Return a refusal with a handoff option, because answering without sources breaks the grounding guarantee",
+                "Skip retrieval and answer from the model's general knowledge so the user is never blocked",
+                "Retry the model call until retrieval returns, holding the connection open",
+                "Return a cached answer to the most similar earlier question regardless of tenant"
+              ],
+              "answer": 0,
+              "explanation": "Degrading must keep the invariant the feature promises. A grounded assistant promises sources, so the safe fallback is an honest refusal with handoff. The other options either drop the grounding or risk wrong or leaked content."
+            },
+            {
+              "question": "Two features use the same provider account and tokens-per-minute quota. A batch job in feature A exhausts the quota. What does this show?",
+              "choices": [
+                "Feature B must have a bug in its retry logic",
+                "The two features share a failure domain even though their code is independent",
+                "Quotas only affect batch workloads, so feature B is unaffected",
+                "The provider is the only failure domain, so nothing can be done in the application"
+              ],
+              "answer": 1,
+              "explanation": "A failure domain is defined by shared resources, not by code structure. The shared quota couples the features, and the remedy is architectural: separate quotas or accounts, or admission control that reserves capacity for the interactive feature."
+            },
+            {
+              "question": "Three serial critical dependencies have availability 99.9%, 99.9% and 99.5%. Which statement about requests needing all three is correct?",
+              "choices": [
+                "It is 99.5%, the weakest link",
+                "It is about 99.77%, the average of the three",
+                "Their availability is about 99.3%, lower than any single dependency",
+                "It is 99.9%, because the two best dependencies dominate"
+              ],
+              "answer": 2,
+              "explanation": "Serial availabilities multiply: 0.999 x 0.999 x 0.995 is about 0.993. The result is always at or below the weakest component, which is why optional stages and redundancy matter."
+            }
+          ],
+          "recap": "Draw the request path and classify stages as hot, warm or cold. Group stages that share a quota, region or database into failure domains, and give every hot-path stage a budget, a criticality and a failure behaviour that keeps the feature's invariants. Serial availability multiplies, so the whole is weaker than its parts."
+        },
+        {
+          "id": "decision-records-and-provider-coupling",
+          "title": "Decision records and the real cost of provider coupling",
+          "minutes": 45,
+          "objectives": [
+            "Write an architecture decision record with context, options, decision and consequences for an LLM design choice",
+            "List the coupling surfaces between an application and a model provider beyond the HTTP client",
+            "Implement a thin adapter interface that declares model capabilities and fails at startup when one is missing",
+            "Estimate the exit cost of a provider choice in engineering and evaluation effort"
+          ],
+          "explanation": "Decisions in an LLM system are cheap to make and expensive to undo once they harden into code. An **architecture decision record** (ADR) is a short document that fixes the context, the options considered, the choice and the consequences, so the reasoning outlives the people who made it. For LLM systems the highest-value ADRs cover provider coupling, where prompts live, how output is validated and what the fallback ladder is.\n\nCoupling to a provider happens on more surfaces than the HTTP client:\n\n- request and response shapes, including how tool calls and structured output are expressed\n- streaming event formats and how token usage is reported\n- tokenizer behaviour, which changes your length estimates\n- safety filters and refusal styles, which change what users see\n- prompt wording tuned to one model's habits\n- evaluation baselines, which are valid only for the model that produced them\n\nAn **adapter layer**, sometimes called an anti-corruption layer, normalises the first three into your own types so the rest of the codebase never imports a vendor SDK type. Keep it thin and honest. A lowest-common-denominator interface hides useful features; a leaky one pretends all models are interchangeable. The compromise is to declare capabilities and check them when the application starts.\n\n```python\nfrom dataclasses import dataclass\nfrom typing import Protocol\n\n@dataclass(frozen=True)\nclass Reply:\n    text: str\n    input_tokens: int\n    output_tokens: int\n    finish: str  # \"stop\" | \"length\" | \"tool\" | \"filtered\" | \"error\"\n\nclass ChatModel(Protocol):\n    name: str\n    capabilities: frozenset[str]  # e.g. {\"json_schema\", \"tools\", \"stream\"}\n    def complete(self, messages: list[dict], *, deadline_s: float, max_tokens: int) -> Reply: ...\n\ndef require(model: ChatModel, needed: set[str]) -> None:\n    missing = needed - model.capabilities\n    if missing:\n        raise RuntimeError(f\"{model.name} lacks {sorted(missing)}\")\n```\n\nCalling `require` at startup turns a silent runtime degradation into a deployment failure, which is exactly where you want to find it. Map every vendor finish reason onto your own small set, because a truncated reply (`length`) and a blocked one (`filtered`) need different handling from `stop`.\n\nAn abstraction does not make switching free. The adapter removes code changes; it does not remove the need to re-run evaluations, re-tune prompts and re-check cost. State the exit cost in the ADR as engineering days for adapter work plus evaluation and prompt rework.",
+          "example": {
+            "title": "An ADR for building or buying a gateway",
+            "body": "Synthetic ADR excerpt for a team of three engineers.\n\nTitle: ADR-007 Model gateway, build versus adopt a hosted gateway product.\nContext: two features, one provider today, a second provider wanted within two quarters for resilience. Traffic is modest. The team has no on-call rotation yet.\nOptions: (A) a 300-line in-house adapter plus retry module; (B) a hosted gateway product; (C) call the SDK directly everywhere.\nDecision: A, because B adds a new always-on dependency to the hot path, which enlarges the failure domain, and C makes the second provider a rewrite.\nConsequences: we own retries and usage accounting; we must write adapter tests; revisit when we exceed three providers or need centralised key management. Exit cost to B estimated at 4 engineering days since all calls pass through one interface.\nStatus: accepted, review date set for the next architecture review."
+          },
+          "workedExample": {
+            "title": "Writing a decision record that survives review",
+            "steps": [
+              "State the context in three or four sentences: the forces, constraints and traffic, without describing the solution yet.",
+              "List at least three options, including 'do nothing' or the simplest one, and give each one a fair sentence of pros and cons.",
+              "Write the decision as one sentence that names the chosen option and the main reason it beat the others.",
+              "Record consequences in both directions: what becomes easier, what becomes harder, and what you now must monitor or test.",
+              "Estimate the cost of reversing the decision in engineering days and name the trigger that should reopen it."
+            ]
+          },
+          "misconception": {
+            "belief": "If I put a provider-neutral abstraction in front of the model, I can switch providers in an afternoon.",
+            "correction": "The abstraction removes only the code changes. Prompts tuned to one model, structured-output behaviour, tokenizer differences, refusal styles, latency and cost profiles all change on a switch, and your evaluation baselines no longer apply. A realistic switch includes re-running the evaluation set, adjusting prompts and re-checking spend and latency, which is why the ADR must carry an honest exit-cost estimate."
+          },
+          "exercise": {
+            "prompt": "Write an ADR of about 250 words for this decision. Context (synthetic): an internal tool that drafts replies to customer emails uses the SDK of one hosted model provider directly in 14 files. The company wants to be able to fail over to a second provider and to compare two models on the same traffic. Compare at least three options, such as keeping direct SDK calls, introducing an in-house adapter, and adopting a third-party gateway. Include a capability list (for example, structured output and streaming) that the adapter must declare, and an exit-cost estimate in engineering days with your assumptions.",
+            "guidance": "Use the five-part structure from the worked example. Make the decision hinge on a named force, such as team size or hot-path dependency count, not on taste. In the consequences section include at least one thing that becomes harder. Keep numbers labelled as estimates and list what would make you revisit the choice.",
+            "selfCheck": "Your ADR has context, three options, a one-sentence decision with a reason, two-directional consequences and a revisit trigger. The capability list includes at least one capability that some models lack. The exit-cost estimate includes evaluation and prompt rework, not only code changes. A colleague could disagree with the decision using only what is written."
+          },
+          "checkpoint": [
+            {
+              "question": "Which of these is a coupling surface between an application and a model provider that an HTTP-client wrapper alone does NOT remove?",
+              "choices": [
+                "The base URL of the API endpoint",
+                "Prompts tuned to one model's habits and evaluation baselines produced by that model",
+                "The name of the environment variable that holds the key",
+                "The JSON field names of the request body"
+              ],
+              "answer": 1,
+              "explanation": "A wrapper can normalise URLs and field names, but prompt wording and evaluation baselines are tied to a specific model's behaviour. Those are the costs that remain after the code is abstracted."
+            },
+            {
+              "question": "An adapter declares capabilities such as json_schema and tools. Why call a require() check during application startup?",
+              "choices": [
+                "It lets the application download the missing capability from the provider automatically",
+                "It speeds up every later request by caching capability lookups",
+                "A missing capability becomes a failed deployment instead of a silent runtime degradation for users",
+                "It removes the need to evaluate the new model before release"
+              ],
+              "answer": 2,
+              "explanation": "Failing at startup surfaces the mismatch before traffic arrives. It does not add capabilities or replace evaluation; it simply moves discovery of the problem to the cheapest moment."
+            },
+            {
+              "question": "A team chooses an in-house adapter over a hosted gateway. Which consequence belongs in the ADR?",
+              "choices": [
+                "The team now owns retries, usage accounting and adapter tests, but avoids a new hot-path dependency",
+                "The decision can never be reversed",
+                "Provider outages no longer affect the application",
+                "Evaluation of the second provider is no longer needed"
+              ],
+              "answer": 0,
+              "explanation": "A good ADR records trade-offs in both directions. Owning the adapter increases maintenance but keeps the failure domain smaller. No choice removes provider outages or makes evaluation unnecessary."
+            }
+          ],
+          "recap": "An ADR records context, options, the decision and its consequences so the reasoning is reusable. Provider coupling reaches well past the HTTP client into prompts, behaviour and baselines, so a thin adapter with declared capabilities and an honest exit-cost estimate is the realistic goal."
+        }
+      ]
+    },
+    {
+      "id": "capacity-and-admission",
+      "title": "Capacity planning and admission control",
+      "summary": "Size a feature in tokens and concurrency, compare the result with the quotas you hold, and protect shared capacity with per-tenant limits, priorities and early rejection.",
+      "lessons": [
+        {
+          "id": "capacity-math-for-tokens-and-concurrency",
+          "title": "Capacity math for tokens and concurrency",
+          "minutes": 50,
+          "objectives": [
+            "Use Little's law to estimate in-flight model calls from arrival rate and latency",
+            "Convert a request profile into tokens per minute and compare it with a provider quota",
+            "Apply retry and headroom factors to a capacity estimate and justify them",
+            "Explain why tight output-token limits protect both quota and latency"
+          ],
+          "explanation": "Capacity planning for LLM features starts with two quantities that web teams rarely track: tokens and concurrency. Provider limits are typically expressed as requests per minute and tokens per minute, sometimes separately for input and output. Exact rules differ between providers and change over time, so read the current rate-limit documentation for the account tier you use.\n\n**Little's law** links concurrency to latency: the average number of requests in flight equals the arrival rate multiplied by the average time each spends in the system. If 12 requests arrive each second and each takes 6 seconds, about 72 calls are in flight at once. That number sizes your connection pools, worker counts and any provider concurrency cap. Long generations are the cause: a response that streams for ten seconds occupies a slot for ten seconds.\n\nTokens per minute follow from the average request shape. Output tokens are produced one after another, so they dominate latency; input tokens are processed in a faster parallel phase but still count against quota and cost. Many limiters also reserve the maximum output you request when the call starts, not the amount actually generated. A sloppy `max_tokens` of 4,000 on a feature whose answers average 300 can therefore reserve more quota than it uses. Set it near the real tail of the output distribution.\n\n```python\nfrom dataclasses import dataclass\n\n@dataclass\nclass Load:\n    peak_rps: float\n    mean_latency_s: float\n    in_tokens: int\n    out_tokens: int\n\ndef estimate(load: Load, retry_factor: float = 1.2, headroom: float = 1.3) -> dict:\n    inflight = load.peak_rps * load.mean_latency_s\n    tpm = load.peak_rps * 60 * (load.in_tokens + load.out_tokens)\n    return {\n        \"inflight\": round(inflight),\n        \"tpm_raw\": round(tpm),\n        \"tpm_planned\": round(tpm * retry_factor * headroom),\n    }\n```\n\n`retry_factor` accounts for calls repeated after failures; `headroom` covers growth and bursts that peak above the planned peak. Both are judgement calls, so write them in the design with a reason, and compare `tpm_planned` against the quota you actually hold. If the plan exceeds it, you have three levers: reduce tokens (shorter prompts, tighter output), shape demand (queue and shed, next lesson) or buy more capacity. Always check the plan with a load test at realistic prompt sizes, because averages hide a heavy tail of long requests that consume most of the budget.",
+          "example": {
+            "title": "Sizing a support assistant for a launch (synthetic numbers)",
+            "body": "Synthetic profile measured from a pilot: peak 12 requests per second, mean latency 6 seconds, average 2,500 input tokens and 400 output tokens.\n\nIn flight: 12 x 6 = 72 concurrent calls.\nTokens per request: 2,500 + 400 = 2,900.\nRaw tokens per minute: 12 x 60 x 2,900 = 2,088,000.\nPlanned with retry factor 1.2 and headroom 1.3: 2,088,000 x 1.56 = 3,257,280, about 3.3 million.\n\nThe team holds a quota of 2,000,000 tokens per minute (synthetic). Even the raw figure exceeds it by about 4 percent, so the plan fails before any growth. Options the team lists: trim the average prompt from 2,500 to 1,800 tokens through retrieval tuning (raw tpm becomes 12 x 60 x 2,200 = 1,584,000), cap output at 500, and request a quota increase for the remaining planned peak."
+          },
+          "workedExample": {
+            "title": "From a traffic profile to a capacity verdict",
+            "steps": [
+              "Collect the peak requests per second, the mean and p95 latency, and the average and p95 input and output tokens from traces, not from guesses.",
+              "Compute in-flight calls with Little's law: peak rate multiplied by mean latency in seconds.",
+              "Compute raw tokens per minute: peak rate x 60 x (input tokens + output tokens).",
+              "Multiply by a stated retry factor and a stated headroom factor, and write the reason for each next to the number.",
+              "Compare the planned figure with the quota you hold and list which lever (fewer tokens, demand shaping, more quota) closes any gap."
+            ]
+          },
+          "misconception": {
+            "belief": "Provider limits are measured in requests per minute, so counting requests is enough to plan capacity.",
+            "correction": "Limits are usually also expressed in tokens, and a few long requests can consume more quota than hundreds of short ones. Plan with both the request rate and the token profile, include the heavy tail, and remember that some limiters reserve the requested maximum output at call time, so an oversized max_tokens wastes quota."
+          },
+          "exercise": {
+            "prompt": "Use this synthetic profile: peak 20 requests per second for an interactive feature, mean latency 4.5 seconds, average 1,800 input tokens, average 350 output tokens. A nightly batch job adds a constant 5 requests per second of 6,000 input and 800 output tokens for two hours. Compute in-flight calls, raw and planned tokens per minute (state your retry factor and headroom), for the interactive load alone and for interactive plus batch overlapping. The quota is 4,000,000 tokens per minute (synthetic). Write the verdict in two sentences and name the first lever you would pull.",
+            "guidance": "Do the interactive calculation first, then add batch tokens per minute: 5 x 60 x 6,800. Remember that overlapping is the dangerous case, so judge the sum, not the parts. Show every multiplication. Choose factors you can defend and say so; there is no single correct pair.",
+            "selfCheck": "You computed in-flight calls for each load. Your token figures match the arithmetic, including the batch contribution of 2,040,000 tokens per minute. The verdict compares the overlapped planned figure with the quota. The lever you chose addresses the actual cause, for example scheduling the batch away from the interactive peak."
+          },
+          "checkpoint": [
+            {
+              "question": "12 requests arrive per second and each takes 6 seconds on average. About how many calls are in flight?",
+              "choices": [
+                "2",
+                "18",
+                "6",
+                "72"
+              ],
+              "answer": 3,
+              "explanation": "Little's law says in-flight equals arrival rate times time in system: 12 x 6 = 72. This sizes pools and concurrency caps."
+            },
+            {
+              "question": "A feature's answers average 300 tokens but max_tokens is set to 4,000. Why can this hurt even though outputs are short?",
+              "choices": [
+                "Some rate limiters reserve the requested maximum at call time, so quota is held that is never used",
+                "The model always generates exactly max_tokens tokens",
+                "Larger max_tokens makes input tokens cost more",
+                "Providers refuse requests where max_tokens exceeds the average"
+              ],
+              "answer": 0,
+              "explanation": "Behaviour varies by provider, but reserving the maximum at admission is common, so oversized limits shrink effective capacity. Tighten max_tokens near the real tail of outputs, and check current documentation."
+            },
+            {
+              "question": "Why is a capacity estimate built from average token counts alone risky?",
+              "choices": [
+                "Averages are always lower than the true peak by a fixed percentage",
+                "A heavy tail of long requests can consume most of the quota while the average looks safe",
+                "Token counts cannot be measured from traces",
+                "Quotas are enforced on the average, so averages are exact"
+              ],
+              "answer": 1,
+              "explanation": "Distributions of prompt and output lengths are usually skewed. Use percentiles and a load test with realistic long inputs, since the tail drives quota exhaustion and latency spikes."
+            }
+          ],
+          "recap": "In-flight calls equal arrival rate times latency, and capacity is a token budget as much as a request budget. Build the estimate from measured profiles, state your retry and headroom factors, compare with the actual quota, and keep max_tokens tight."
+        },
+        {
+          "id": "admission-control-and-load-shedding",
+          "title": "Admission control and load shedding",
+          "minutes": 50,
+          "objectives": [
+            "Implement a token bucket whose cost is measured in model tokens rather than requests",
+            "Design per-tenant limits and priority classes so one tenant cannot starve the others",
+            "Choose between queueing, rejecting and degrading when demand exceeds capacity",
+            "Derive bucket parameters from a provider quota and a reservation policy"
+          ],
+          "explanation": "When demand exceeds capacity, something has to give. **Admission control** makes that choice deliberately, at the front door, instead of letting it happen randomly deep inside the system where timeouts and retries pile up. Without it, overload converts into long queues, then timeouts, then retries that add yet more load: a retry storm.\n\nThe basic tool is the **token bucket**. A bucket holds up to `capacity` units and refills at a constant rate. A request takes units equal to its cost and is admitted only if enough are present. Using model tokens as the unit makes the limiter match how providers meter you, so one 20,000-token request correctly weighs more than ten tiny ones.\n\n```ts\nclass TokenBucket {\n  private level: number;\n  private last: number;\n  constructor(private capacity: number, private refillPerSec: number, private now: () => number = Date.now) {\n    this.level = capacity;\n    this.last = this.now();\n  }\n  tryTake(cost: number): { ok: true } | { ok: false; retryAfterSec: number } {\n    const t = this.now();\n    this.level = Math.min(this.capacity, this.level + ((t - this.last) / 1000) * this.refillPerSec);\n    this.last = t;\n    if (cost <= this.level) {\n      this.level -= cost;\n      return { ok: true };\n    }\n    return { ok: false, retryAfterSec: Math.ceil((cost - this.level) / this.refillPerSec) };\n  }\n}\n```\n\nA request whose cost exceeds `capacity` can never succeed, so reject it immediately as too large rather than telling the client to retry. Estimate cost at admission from input tokens plus a tight output cap, then reconcile with real usage afterwards.\n\nThree design rules follow. First, limit **per tenant** as well as globally, so one customer's bulk import cannot consume the shared quota. Second, use **priority classes**: reserve most capacity for interactive work and let batch use the leftover, shedding batch first. Third, bound every queue by the latency budget. If a request would wait longer than the user will, queueing it only wastes work; reject it early.\n\nRejections should be informative: HTTP 429 for \"you are over your limit\" and 503 for \"the service is overloaded\", each with a `Retry-After` header (defined in RFC 9110) when you can estimate one. Clients should respect it and add jitter to their backoff. The alternative to rejecting is **degrading**: serve a shorter output, a cheaper model or a cached answer under pressure. Decide which options each feature allows before the first overload.",
+          "example": {
+            "title": "A bulk import starves everyone (synthetic)",
+            "body": "Synthetic incident. A multi-tenant document tool calls one model account with a shared quota of 2,000,000 tokens per minute. At 10:02 tenant \"Acme\" starts a bulk import of 3,000 documents, each about 8,000 tokens. The import worker has no limiter, so within a minute it consumes most of the quota. Interactive users from other tenants now receive 429 responses from the provider, the gateway retries them immediately, and p95 latency for everyone rises from 5 seconds to timeout.\n\nFix: a global limiter that reserves 70 percent of the quota for interactive traffic, a per-tenant bucket inside each class, and the import moved to the batch class with its own queue. During the next import interactive requests are unaffected, and the batch simply takes longer. The support message for Acme explains the import will now take about 40 minutes (24 million tokens at the batch share of 600,000 per minute) instead of the roughly 12 minutes it took when it ignored everyone else."
+          },
+          "workedExample": {
+            "title": "Deriving limiter settings from a provider quota",
+            "steps": [
+              "Start from the quota you hold: 2,000,000 tokens per minute (synthetic) is about 33,333 tokens per second.",
+              "Split by class: reserve 70 percent for interactive, which is 1,400,000 tokens per minute or about 23,333 per second, and leave 30 percent for batch.",
+              "Cap each tenant inside the interactive class at 10 percent, which is 140,000 tokens per minute or about 2,333 tokens per second of refill.",
+              "Set the bucket capacity to the burst you want to allow, for example 30 seconds of refill, which is roughly 70,000 tokens, and confirm it exceeds your largest legitimate single request.",
+              "Choose a queue limit from the latency budget: if the interactive budget is 8 seconds and a call takes 5, admit no request that would wait more than about 3 seconds."
+            ]
+          },
+          "misconception": {
+            "belief": "If the provider already rate-limits me, I do not need my own admission control.",
+            "correction": "Provider limits protect the provider, not your users. Without your own limits, a single tenant or a batch job can burn the shared quota, the provider returns errors to everyone, and your retries make it worse. Admission control lets you decide who is served, who waits and who is told no, before the provider decides randomly for you."
+          },
+          "exercise": {
+            "prompt": "Design the admission policy for this synthetic system: shared quota 3,000,000 tokens per minute; two classes (interactive chat and nightly summarisation); about 200 tenants, of which the largest three generate half the traffic; interactive latency budget 6 seconds with a typical call of 4 seconds. Write the limiter parameters as a table (class share, per-tenant cap, bucket capacity, queue wait limit), the exact response a client receives when over its limit (status code, headers and message), and one degradation option you would offer instead of rejecting. Then write three test cases for the token bucket, including one for a request larger than capacity.",
+            "guidance": "Follow the derivation in the worked example with your own numbers, and state each percentage as a policy decision. For the tests, inject a fake clock so refill is deterministic, and think about boundaries: exactly enough tokens, one token short, and a cost larger than capacity. Mention Retry-After only if you can compute a sensible value.",
+            "selfCheck": "Your table is internally consistent: class shares sum to the quota and every per-tenant cap is derived, not guessed. The over-limit response distinguishes 429 from 503 and gives a retry hint. The degradation option keeps the feature honest, for example a shorter answer clearly labelled. Your tests include the oversize case and use a fake clock."
+          },
+          "checkpoint": [
+            {
+              "question": "Why measure token-bucket cost in model tokens rather than in requests?",
+              "choices": [
+                "Requests cannot be counted reliably in a distributed system",
+                "It matches how provider quotas are metered, so one very large request is weighed correctly",
+                "Tokens are cheaper to compute than request counts",
+                "Provider limits never depend on request size"
+              ],
+              "answer": 1,
+              "explanation": "Quotas are commonly expressed in tokens, and request sizes vary widely. A request-count limiter would treat a 20,000-token call like a 200-token one and fail to protect the quota."
+            },
+            {
+              "question": "A request costs 90,000 tokens but the tenant bucket capacity is 70,000. What should the limiter do?",
+              "choices": [
+                "Queue it until the bucket refills past 90,000",
+                "Admit it and let the provider reject it",
+                "Reject it immediately as too large, because waiting will never make it fit",
+                "Return 429 with a Retry-After of one second"
+              ],
+              "answer": 2,
+              "explanation": "The bucket never holds more than its capacity, so the cost can never be satisfied. Telling the client to retry would loop forever; a clear 'too large' rejection lets them split the request."
+            },
+            {
+              "question": "An interactive budget is 8 seconds and a call takes about 5 seconds. A new request would wait 10 seconds in the queue. What is the best policy?",
+              "choices": [
+                "Reject or degrade it immediately, since queueing beyond the budget wastes work the user will not wait for",
+                "Queue it, because every request must eventually be served",
+                "Admit it and double the timeout",
+                "Move it to the front of the queue so it finishes first"
+              ],
+              "answer": 0,
+              "explanation": "Queues should be bounded by the latency budget. A request that cannot finish in time consumes quota and capacity for a result nobody will use; rejecting early is cheaper and gives the client a chance to react."
+            }
+          ],
+          "recap": "Admission control decides who is served under overload. Use token-based buckets, per-tenant limits and priority classes, bound queues by the latency budget, reject with 429 or 503 and a retry hint, and plan degradations in advance."
+        }
+      ]
+    },
+    {
+      "id": "latency-and-cost-design",
+      "title": "Designing for latency and cost",
+      "summary": "Break latency into measurable parts, restructure stages for parallelism, layer caches safely and route requests across model tiers using cost per successful task as the yardstick.",
+      "lessons": [
+        {
+          "id": "latency-budgets-and-parallel-stages",
+          "title": "Latency budgets, parallel stages and streaming trade-offs",
+          "minutes": 50,
+          "objectives": [
+            "Decompose end-to-end latency into queue, context, first-token and decode components",
+            "Allocate a percentile-based latency budget across stages and check it against traces",
+            "Restructure independent stages to run in parallel with per-stage timeouts",
+            "Decide when hedged requests and streaming are appropriate and what they cost"
+          ],
+          "explanation": "Users judge latency at two moments: when the first text appears and when the answer is complete. Decompose both before optimising anything. A request spends time in queue wait, context assembly, the network, **time to first token** (TTFT, driven mainly by processing the input) and **decode time**, which is roughly the number of output tokens multiplied by the interval between generated tokens. For long answers decode dominates: 400 output tokens at a measured 50 tokens per second is 8 seconds of generation, regardless of how fast the first token arrived. Measure these rates from your own traces; they differ by model, load and time of day.\n\nBudget with percentiles, not means. Set a target for the whole request, such as p95 under 10 seconds, then allocate it to stages. Adding up the stage p95 values overstates the total because worst cases rarely coincide, while using means hides the tail users actually feel, so verify any allocation against end-to-end traces.\n\nThree architectural levers matter most.\n\n1. **Parallelise independent stages.** Retrieval, history loading and policy pre-checks do not depend on one another, so total wait becomes the slowest of them rather than their sum.\n2. **Shorten the critical path.** Smaller prompts lower TTFT. Tighter output limits and compact formats lower decode time.\n3. **Hedge the tail with care.** If a call has not returned after the normal p95, send an identical second request and use whichever answers first, cancelling the other. This costs some extra tokens and only suits idempotent calls. Do not hedge while the provider is rate limiting you, because it adds load to an already saturated system. The ideas come from the \"Tail at Scale\" paper listed in the references.\n\n```python\nimport asyncio\n\nasync def bounded(coro, seconds, default=None):\n    try:\n        return await asyncio.wait_for(coro, timeout=seconds)\n    except (asyncio.TimeoutError, ConnectionError):\n        return default\n\nasync def build_context(req):\n    history, docs = await asyncio.gather(\n        bounded(load_history(req.session_id), 0.15, default=[]),\n        bounded(search(req.query), 0.40, default=None),\n    )\n    if docs is None:\n        raise GroundingUnavailable()\n    return history, docs\n```\n\nHere the context stage costs at most 0.40 seconds instead of 0.55, and a slow history load degrades quietly while a missing retrieval result fails loudly, matching the criticality declared for each stage.\n\n**Streaming** improves perceived latency because text appears while decode continues, but it does not shorten total generation. It also collides with checks that need the complete output, such as schema validation, citation verification and content filters. Choose per feature: buffer and check sentence by sentence, stream only free text while validating structured parts at the end, or show a clearly marked draft that can be retracted.",
+          "example": {
+            "title": "Users say the assistant is slow, but p95 first-token time is fine",
+            "body": "Synthetic traces for a report-drafting feature: queue wait 0.05 s, context assembly 0.5 s, TTFT 0.8 s, average output 900 tokens at about 45 tokens per second.\n\nDecode time: 900 / 45 = 20 seconds. Total: 0.05 + 0.5 + 0.8 + 20 = 21.35 seconds, so decode is about 94 percent of the wait. A team that spends a sprint cutting TTFT from 0.8 to 0.5 seconds saves 0.3 seconds out of 21.\n\nBetter moves: ask the model for a more compact structure, cap output at 600 tokens with a \"continue\" action, stream so the first paragraph appears after about 1.4 seconds, and move the long final polish to a background step the user can open later. The team confirms with traces that p95 output length falls to 520 tokens after the compact format change."
+          },
+          "workedExample": {
+            "title": "Building a latency budget",
+            "steps": [
+              "Fix the target as a percentile of the whole request, for example p95 under 10 seconds, and say whether it concerns first token or completion.",
+              "Instrument stages so you can read each one's p50 and p95 from traces, and measure output tokens and generation rate.",
+              "Estimate decode time as output tokens divided by tokens per second and compare it with the rest; if decode dominates, work on output length first.",
+              "Identify independent stages and run them in parallel with per-stage timeouts that match each stage's criticality.",
+              "Allocate remaining budget to stages with a safety margin, then verify the sum against real end-to-end p95, not by adding stage p95 values."
+            ]
+          },
+          "misconception": {
+            "belief": "Streaming makes the model generate faster.",
+            "correction": "Streaming changes when the user sees tokens, not how long generation takes. Total time is unchanged; perceived responsiveness improves because reading starts earlier. It also makes validation harder because the full output is not available before display, so streaming is a design trade-off, not a free speed-up."
+          },
+          "exercise": {
+            "prompt": "A synthetic feature answers questions about a customer's invoices. Its measured components are: auth 40 ms, history load 90 ms, invoice lookup 320 ms, policy pre-check 60 ms, TTFT 700 ms, an average output of 520 tokens at 55 tokens per second, and output validation 30 ms. Compute the sequential total, then redesign the context stage so independent steps run in parallel and compute the new total. State whether the p95 target of 12 seconds is credible and which single change would help most. Write the asyncio code for the parallel stage with timeouts and decide what each failure does.",
+            "guidance": "Decode time is 520 / 55 seconds, which you should compute precisely before looking at anything else. Decide which context steps are independent; the policy pre-check might need the invoice data, so say whether it does. Choose different failure behaviours for the optional and critical steps. A budget table in plain text with columns for stage, p95, parallel group and failure behaviour is enough.",
+            "selfCheck": "Your sequential and parallel totals are both shown with arithmetic. You noticed that decode time dominates and used that in your recommendation. The parallel stage uses per-step timeouts and distinguishes optional from critical failures. You did not claim that adding stage p95 values gives an exact end-to-end p95."
+          },
+          "checkpoint": [
+            {
+              "question": "A response averages 800 output tokens at 40 tokens per second, with TTFT of 0.6 seconds. Roughly how long until the answer is complete?",
+              "choices": [
+                "About 20 seconds, because decode time of 800 / 40 dominates",
+                "About 0.6 seconds, since TTFT determines total time",
+                "About 8 seconds, because tokens are generated in parallel",
+                "About 40 seconds, because latency equals the token rate"
+              ],
+              "answer": 0,
+              "explanation": "Decode time is output tokens divided by generation rate: 800 / 40 = 20 seconds, plus the small TTFT. Output length is usually the largest lever for long answers."
+            },
+            {
+              "question": "Retrieval (400 ms budget) and history load (150 ms budget) are independent. What is the context stage's worst-case wait if they run in parallel with those timeouts?",
+              "choices": [
+                "About 550 ms, the sum of both",
+                "About 400 ms, the slower of the two",
+                "About 150 ms, the faster of the two",
+                "About 275 ms, the average"
+              ],
+              "answer": 1,
+              "explanation": "Parallel stages complete when the slowest finishes, so the wait is bounded by the larger timeout. Sequential execution would cost 550 ms."
+            },
+            {
+              "question": "Which situation makes hedged requests a poor choice?",
+              "choices": [
+                "The provider is already rate limiting you, so the extra request adds load to a saturated system",
+                "The call is idempotent and p99 latency is much higher than p50",
+                "The extra tokens for a small fraction of requests are acceptable",
+                "The slower duplicate can be cancelled once one response returns"
+              ],
+              "answer": 0,
+              "explanation": "Hedging trades extra load for lower tail latency. When capacity is the problem, extra requests worsen the situation. The other options describe the conditions where hedging works."
+            }
+          ],
+          "recap": "Break latency into queue, context, first-token and decode parts and budget with percentiles. Decode often dominates, independent stages should run in parallel with per-stage timeouts, and streaming and hedging are trade-offs with real costs."
+        },
+        {
+          "id": "caching-layers-and-keys",
+          "title": "Caching layers, cache keys and invalidation",
+          "minutes": 50,
+          "objectives": [
+            "Distinguish provider prompt caching, exact-match, semantic and retrieval caches and name the risk of each",
+            "Construct a cache key that includes every input that influences the output, including tenant and prompt version",
+            "Order a prompt so a stable prefix can be reused",
+            "Define invalidation and what must never be cached"
+          ],
+          "explanation": "Caching an LLM response is riskier than caching a web page, because the key is an entire conversation and the content may be private. Think in layers, from safest to riskiest.\n\n**Provider prompt caching.** Some providers can reuse the processed form of a stable prompt prefix, which can reduce latency and input cost for repeated prefixes. Minimum sizes, lifetimes and billing of cached tokens differ, so read the current documentation. Your part is structural: put stable content such as system instructions, tool definitions and fixed reference text first, and volatile content such as the user message and retrieved passages last. Keep timestamps and request ids out of the prefix, because a single changed character defeats reuse.\n\n**Exact-match response cache.** The key is a hash of everything that influences the output. This suits repeated identical inputs, such as classifying or extracting from the same document, and works best with deterministic settings.\n\n**Semantic cache.** The query is embedded and the stored answer of a close neighbour is returned when similarity passes a threshold. It raises hit rates for paraphrased questions, but a pair that differs in one decisive word, such as \"cancel\" and \"pause\", can look nearly identical in embedding space. Use it only where a wrong hit is tolerable, choose the threshold from labelled pairs, and never share entries across tenants or permission levels.\n\n**Retrieval and tool-result caches** are safe when their lifetime matches how fresh the data must be.\n\n```python\nimport hashlib\nimport json\n\ndef cache_key(tenant_id, model, prompt_version, params, messages):\n    payload = {\"t\": tenant_id, \"m\": model, \"p\": prompt_version, \"params\": params, \"msgs\": messages}\n    blob = json.dumps(payload, sort_keys=True, separators=(\",\", \":\"), ensure_ascii=False)\n    return \"llm:v1:\" + hashlib.sha256(blob.encode(\"utf-8\")).hexdigest()\n```\n\nIncluding the prompt version means a prompt release invalidates old entries automatically; `v1` versions the key format itself.\n\nKnown failure modes:\n\n- **Missing tenant in the key** returns one customer's answer, built from their private documents, to another.\n- **Stale sources:** an answer built from a document that later changed. Include a content version of retrieved documents in the key or use a short lifetime.\n- **Caching bad results:** never store truncated replies (`finish` not equal to `stop`), refusals caused by transient errors, or outputs that failed validation.\n- **Stampedes:** when a popular entry expires, many requests recompute it at once. Allow only one in-flight computation per key.\n\nMeasure hit rate, and for semantic caches sample hits regularly and judge whether the cached answer was actually right for the new question.",
+          "example": {
+            "title": "A cache key without a tenant (synthetic incident)",
+            "body": "Synthetic scenario. A knowledge assistant for several companies caches answers keyed by a hash of the user question and the model name. Company A's employee asks \"What is our parental leave policy?\" and the answer, drawn from Company A's handbook, is cached for 24 hours. Company B's employee asks the same question an hour later and receives Company A's policy.\n\nNothing crashed and no error appeared in logs; the only signal was a confused user report. The fix was to add tenant id and the retrieved documents' content version to the key, expire entries when a tenant re-indexes, and add a test that two tenants asking the same question never share an entry. A review also removed the semantic cache from the permissioned features and kept it only for the public product FAQ, where one answer is correct for everyone."
+          },
+          "workedExample": {
+            "title": "Designing the cache for one feature",
+            "steps": [
+              "List every input that can change the output: tenant, user permissions, model identifier, prompt version, sampling parameters, retrieved content version and the messages themselves.",
+              "Decide which layers are allowed: the provider prefix cache for stable instructions, an exact-match cache for repeated inputs, and a semantic cache only if wrong hits are tolerable.",
+              "Write the cache-key function including all inputs from step one and add a unit test that changing any single input changes the key.",
+              "Define lifetime and invalidation: a time-to-live matched to data freshness, plus explicit invalidation when prompts or source documents change.",
+              "List what is never cached, such as truncated or invalid outputs, and add a single-flight guard for popular keys."
+            ]
+          },
+          "misconception": {
+            "belief": "A semantic cache is a free win: it only saves money and the answers are the same.",
+            "correction": "Similar questions are not identical questions. A semantic cache can return a confident answer to a different question, and it can cross permission boundaries if entries are shared. It is a quality and security trade-off that needs a similarity threshold validated on labelled pairs, tenant isolation and ongoing sampling of hits."
+          },
+          "exercise": {
+            "prompt": "Design the caching plan for a synthetic contract-clause lookup feature. Facts: 30 tenants; each tenant uploads private contracts; answers cite clauses; the same questions repeat often within a tenant (\"What is the notice period?\"); contracts are re-indexed weekly or on upload; the system prompt is 1,500 tokens and rarely changes. Write the layers you would use and refuse, the exact inputs of the cache key, a ttl and invalidation rule, and three tests. One test must prove that tenant isolation holds. Write the key function in Python.",
+            "guidance": "Decide first whether any semantic caching is acceptable for private, permissioned documents and justify the answer. Include the document index version in the key so a re-index invalidates entries. Think about what happens to entries when a prompt version changes. For the tests, vary one input at a time and assert that the keys differ.",
+            "selfCheck": "Your key includes tenant, model, prompt version, parameters, messages and the index version. You gave a reasoned position on semantic caching for private data. Invalidation covers both re-indexing and prompt changes. Your isolation test would fail on the buggy key from the example."
+          },
+          "checkpoint": [
+            {
+              "question": "Where should timestamps and request ids go in a prompt if you want provider prefix caching to help?",
+              "choices": [
+                "After the stable prefix, or out of the prompt entirely, because any change in the prefix defeats reuse",
+                "At the very start, so each prefix is unique",
+                "Anywhere, since prefix caching ignores small differences",
+                "Inside the system instructions, so the model can use them"
+              ],
+              "answer": 0,
+              "explanation": "Prefix reuse depends on the early part of the prompt being identical across requests. Put volatile content last or leave it out. Details differ by provider, so confirm in the current docs."
+            },
+            {
+              "question": "A response cache key is built from the question and model name only. Which failure is most likely in a multi-tenant product?",
+              "choices": [
+                "The cache will refuse to store answers longer than 100 words",
+                "One tenant receives an answer that was generated from another tenant's private data",
+                "Prompt releases will be blocked until the cache expires",
+                "The model will run at a lower temperature"
+              ],
+              "answer": 1,
+              "explanation": "Anything that influences the answer must be in the key. Without a tenant, identical questions share entries, which is a data leak rather than a mere stale answer."
+            },
+            {
+              "question": "Which output should never be written to the response cache?",
+              "choices": [
+                "A reply that finished normally and passed validation",
+                "A classification result for a document that has not changed",
+                "A reply that stopped because it hit the output limit and failed validation",
+                "A reply with the prompt version recorded in the key"
+              ],
+              "answer": 2,
+              "explanation": "Truncated or invalid outputs would be replayed to later users, repeating the failure. Cache only results that finished normally and passed the checks you rely on."
+            }
+          ],
+          "recap": "Layer caches from safest to riskiest, build keys from every input that changes the output including tenant and prompt version, plan invalidation, and never cache bad outputs. Treat semantic caching as a quality and security trade-off."
+        },
+        {
+          "id": "routing-tiers-and-unit-economics",
+          "title": "Routing tiers and cost per successful task",
+          "minutes": 55,
+          "objectives": [
+            "Compute cost per successful task including retries, escalations and gate checks",
+            "Design a cascade with an objective gate and logging that records tier and outcome",
+            "Quantify a cascade's saving and the assumptions it depends on",
+            "Identify where cost controls and metering should live in the architecture"
+          ],
+          "explanation": "Cost per call is the wrong unit. The business pays for cost per **successful task**: every model call, retry, escalation and check, divided by the number of tasks that ended acceptably. A cheap model that fails often and triggers a second call to an expensive one can cost more than calling the expensive one once.\n\nA **cascade** tries a cheaper path first and escalates only when a gate rejects the result. The architecture has four parts: a rule or classifier that picks the starting tier, the tiers themselves, the gate, and logging of tier and outcome for every request so that you can learn from real traffic. Gates should be objective where possible: schema validation, a citation check, a confidence rule or a small verification step.\n\nThe arithmetic below uses synthetic price units, not real prices. Suppose the large tier costs 8 units per 1,000 tokens, the small tier costs 1 unit, and a typical request is 3,000 tokens. Always using the large tier costs 24 units. In a cascade where every request starts on the small tier and 30 percent escalate, the expected cost is 3 + 0.3 x 24 = 10.2 units, a saving of 57.5 percent. Honest accounting then adds the gate's own cost and the extra latency of escalated requests, which pay for two calls.\n\nThe saving rests on three quantities you must measure, not assume: the escalation rate, the gate's false-accept rate (bad answers that pass), and the small tier's quality on the cases it keeps. A lax gate quietly lowers quality; a strict one escalates everything and erases the saving. Evaluate on labelled real traffic and repeat after every model or prompt change, since a routing rule tuned for one model version may not hold for the next.\n\n```python\ndef answer(task, small, large, gate, log):\n    r = small.complete(task)\n    if gate(task, r):\n        log(tier=\"small\", escalated=False, tokens=r.input_tokens + r.output_tokens)\n        return r\n    r2 = large.complete(task)\n    spent = (r.input_tokens + r.output_tokens) + (r2.input_tokens + r2.output_tokens)\n    log(tier=\"large\", escalated=True, tokens=spent)\n    return r2\n```\n\nNotice that the escalated branch logs the tokens of both calls, so cost per successful task stays honest. Routing is only one lever; caching, shorter prompts, tight output limits and non-urgent work moved to discounted asynchronous modes, where a provider offers them, are others. Architecturally, put cost controls in one place, usually the gateway: per-feature budgets, per-tenant metering and a kill switch for runaway spend. The dedicated cost and performance course goes deeper into optimisation techniques.",
+          "example": {
+            "title": "Pricing a cascade for ticket triage (synthetic numbers)",
+            "body": "Synthetic scenario. A ticket-triage feature handles 100,000 tickets a month. Each request is about 3,000 tokens. Price units as above: small 1 per 1,000 tokens, large 8 per 1,000 tokens.\n\nAll large: 100,000 x 24 = 2,400,000 units.\nCascade, measured on a labelled sample of 1,000 tickets: 30 percent escalate. Cost per ticket 3 + 0.3 x 24 = 10.2, so 1,020,000 units, a saving of 1,380,000 (57.5 percent).\n\nThe labelled sample also shows that of the 700 tickets the small tier kept, 21 were wrong (3 percent), whereas the large tier alone was wrong on 1.5 percent of all tickets. The gate is letting through errors the large tier would have avoided. The team tightens the gate so 38 percent escalate: cost becomes 3 + 0.38 x 24 = 12.12 units per ticket, and the kept-set error rate drops. Whether the extra 1.92 units per ticket is worth it is a product decision, now backed by numbers."
+          },
+          "workedExample": {
+            "title": "Costing a routed feature",
+            "steps": [
+              "Define success operationally, for example 'a valid answer that passed the gate and was not corrected by the user', and count tasks that meet it.",
+              "Sum all tokens for every call made for each task: first attempt, retries, escalation and any gate or verification call.",
+              "Convert tokens to cost using the current price list from your provider's pricing page, separating input from output tokens.",
+              "Divide total cost by the number of successful tasks, and compare with the single-model baseline measured the same way.",
+              "Sample accepted and escalated cases for manual review to estimate the gate's false-accept rate before trusting the saving."
+            ]
+          },
+          "misconception": {
+            "belief": "Routing every request to the cheapest model that can answer it always lowers total cost.",
+            "correction": "Cost per call is not cost per successful task. Failures, retries and escalations add calls, a weak gate lets wrong answers through, and the router and gate have their own cost and latency. A cascade saves money only when the escalation rate is low and the gate is accurate, which must be measured on real traffic and re-measured when models or prompts change."
+          },
+          "exercise": {
+            "prompt": "Compute and decide, using synthetic price units: small tier 1 unit per 1,000 tokens, large tier 10 units per 1,000 tokens, requests of 2,000 tokens, 200,000 requests a month. Option A is large only. Option B is a cascade with 25 percent escalation and a gate that is a rule check costing nothing. Option C is a cascade with 40 percent escalation but a model-based gate costing 0.5 units per request. Compute monthly cost for each, the saving of B and C against A, and the break-even escalation rate for B (the rate at which B costs the same as A). Then list three measurements you would require before approving B in production and say where in the architecture you would record them.",
+            "guidance": "Cost per request: large is 20 units, small is 2 units. For a cascade, every request pays the small call and escalated requests also pay the large call. For break-even set 2 + e x 20 = 20 and solve for e. Treat the gate cost as paid on every request. Your three measurements should mention the false-accept rate and something about latency.",
+            "selfCheck": "Your monthly figures are A 4,000,000 units, B 1,400,000 and C 2,000,000 plus the gate cost of 100,000, so 2,100,000. The break-even rate for B is 90 percent. You noticed that B's saving is not credible unless the gate's false-accept rate is measured, and you placed logging in the gateway."
+          },
+          "checkpoint": [
+            {
+              "question": "A cascade starts every request on a cheap tier that costs 3 units and escalates 30% to a large tier that costs 24 units. What is the expected cost per request?",
+              "choices": [
+                "7.2 units",
+                "27 units",
+                "10.2 units",
+                "8.4 units"
+              ],
+              "answer": 2,
+              "explanation": "Everyone pays 3 for the first attempt, and 30 percent also pay 24: 3 + 0.3 x 24 = 10.2. Forgetting the first attempt gives 7.2, and adding both tiers for everyone gives 27."
+            },
+            {
+              "question": "Which metric best reflects what a routed feature really costs the business?",
+              "choices": [
+                "Total spend on all calls divided by tasks that ended acceptably",
+                "Average price per 1,000 tokens of the cheapest model",
+                "Number of requests that reached the first tier",
+                "Average latency of the large tier"
+              ],
+              "answer": 0,
+              "explanation": "Cost per successful task captures retries, escalations and gate checks as well as the price of any single call, so it is the comparable figure across designs."
+            },
+            {
+              "question": "A cascade's gate is very lenient and accepts almost every small-tier answer. What is the most likely consequence?",
+              "choices": [
+                "Costs rise sharply because everything escalates",
+                "Cost looks excellent but quality quietly drops because wrong answers pass",
+                "Latency of escalated requests doubles",
+                "The large tier becomes unavailable"
+              ],
+              "answer": 1,
+              "explanation": "A lenient gate keeps the escalation rate low, which flatters the cost figure, but it lets incorrect answers through. This is why the false-accept rate must be measured on labelled data."
+            }
+          ],
+          "recap": "Judge cost by successful task, not by call. A cascade saves money only when escalations are rare and the gate is accurate, both measured on real traffic, with logging and cost controls centralised at the gateway."
+        }
+      ]
+    },
+    {
+      "id": "observability-and-quality-signals",
+      "title": "Observability, quality signals and SLOs",
+      "summary": "Trace each request through its stages, watch output quality as well as uptime, detect drift, and turn objectives into burn-rate alerts with an ordered triage routine.",
+      "lessons": [
+        {
+          "id": "span-design-for-llm-calls",
+          "title": "Span design for LLM calls",
+          "minutes": 50,
+          "objectives": [
+            "Design a span tree that mirrors the stages of an LLM request and records one span per model attempt",
+            "Choose attributes that make latency, cost and failure diagnosable without storing raw prompts by default",
+            "Carry trace context across queues and background jobs",
+            "Explain why metric labels and span attributes have different cardinality limits"
+          ],
+          "explanation": "One log line per request cannot explain a slow or wrong answer in a pipeline of retrieval, generation and validation. **Distributed tracing** records one **trace** per request, made of nested **spans**, each with a start, a duration, a status and key-value **attributes**. OpenTelemetry is the widely used vendor-neutral standard, and it has been developing conventions specifically for generative AI. Their status and attribute names change, so consult the current semantic conventions instead of copying names from a course.\n\nDesign the span tree to mirror your own stages, not an SDK's internals:\n\n```\nrequest        tenant_hash, feature, outcome\n  admit        queue_wait_ms, decision\n  context\n    retrieve   docs_returned, cache_hit\n    history\n  llm.call     model, prompt_version, attempt, tokens, finish\n  validate     passed, failure_reason\n```\n\nCreate one span per model **attempt**, with the attempt number. A retried request then shows two `llm.call` spans, one failed and one successful, instead of one mysteriously slow call. Record the model identifier actually served, the prompt version, input and output tokens, the finish reason, whether a cache answered and whether this was a fallback. Add a cost estimate computed from your own price table so spend can be sliced by feature.\n\nDo not store raw prompts and outputs as default attributes. They contain personal and confidential data, inflate storage and are often readable by many engineers. Capture payloads for a small sampled fraction, redacted, with short retention and restricted access, and add flagged failures when your policy allows it.\n\n```python\nfrom opentelemetry import trace\n\ntracer = trace.get_tracer(\"assistant.llm\")\n\ndef traced_call(model, prompt_version, attempt, fn):\n    with tracer.start_as_current_span(\"llm.call\") as span:\n        span.set_attribute(\"app.llm.model\", model.name)\n        span.set_attribute(\"app.llm.prompt_version\", prompt_version)\n        span.set_attribute(\"app.llm.attempt\", attempt)\n        reply = fn()\n        span.set_attribute(\"app.llm.input_tokens\", reply.input_tokens)\n        span.set_attribute(\"app.llm.output_tokens\", reply.output_tokens)\n        span.set_attribute(\"app.llm.finish\", reply.finish)\n        return reply\n```\n\nThe `app.` prefix marks these as the application's own attribute names.\n\nTrace context must also cross asynchronous boundaries. Put the trace id in queue messages and job records so warm-path work, such as a quality sample or a retry, can be linked back to the request that caused it. Finally, mind **cardinality**. A tenant id is fine as a span attribute, where each value is stored with one trace, but as a metric label it creates one time series per tenant and can overwhelm a metrics backend. Derive metrics from a few low-cardinality dimensions, such as feature, model and outcome, and use traces to drill into individual tenants.",
+          "example": {
+            "title": "Reading a slow trace",
+            "body": "Synthetic trace for one request, durations in seconds, shown as plain text.\n\nrequest            total 13.4   outcome=ok  feature=invoice-qa\n  admit            0.02\n  context          0.46\n    retrieve       0.44         docs_returned=6 cache_hit=false\n    history        0.09\n  llm.call         #1 8.00      attempt=1 model=model-a finish=error (timeout)\n  llm.call         #2 4.90      attempt=2 model=model-a finish=stop input_tokens=2100 output_tokens=380\n  validate         0.03         passed=true\n\nA user reported \"it took 14 seconds\". The aggregate dashboard showed a normal mean. The trace shows the cause at once: the first attempt consumed an 8-second timeout before a retry succeeded in 4.9 seconds. The fix was not a faster model but a shorter first-attempt timeout with a hedge, plus an alert on the proportion of requests with attempt greater than 1."
+          },
+          "workedExample": {
+            "title": "Diagnosing a latency complaint from traces",
+            "steps": [
+              "Find a trace for the reported request using the request or session id, and open its span tree.",
+              "Identify the span with the largest share of the total duration, and check whether it is a single call or several attempts.",
+              "Read the attributes on that span: model served, prompt version, token counts, finish reason, cache hit and attempt number.",
+              "Compare the same span in a handful of healthy traces for the same feature to see whether the difference is the model, the input size or the retry.",
+              "Turn the finding into a change plus a measurement, such as a timeout adjustment and an alert on retried-request rate."
+            ]
+          },
+          "misconception": {
+            "belief": "To debug LLM behaviour, log every full prompt and response for every request, indefinitely.",
+            "correction": "Full payloads are high-risk data: they hold personal and confidential content, inflate storage and are widely readable. Record structured metadata for every request, capture redacted payload samples with short retention and restricted access, and keep failed or flagged cases when policy permits. You can debug most incidents from attributes and a sampled payload."
+          },
+          "exercise": {
+            "prompt": "Design the tracing for a synthetic feature: a contract-review assistant that retrieves clauses, calls a model, validates the output against a JSON schema and writes the result to a queue for a human reviewer. Produce the span tree as indented text, the attributes for each span, the sampling and redaction policy for payloads, and the way the trace id reaches the reviewer's queue. Name two metrics derived from spans and the labels you would allow on them, and one label you would refuse and why.",
+            "guidance": "Mirror your own stages, one span per model attempt. For payloads decide the sample rate, what is redacted, who may read it and how long it lives; give numbers and label them as policy choices. For the refused label think about cardinality and about whether it identifies a person. A plain-text tree is enough.",
+            "selfCheck": "Your tree has a span per stage and per attempt. Attributes include model, prompt version, tokens, finish reason and fallback flag. Payload capture is sampled, redacted and time-limited with access rules. The trace id is stored in the queue message. You refused a high-cardinality or personal label and explained why."
+          },
+          "checkpoint": [
+            {
+              "question": "A request is retried once after a timeout. What does a good trace design show for the model step?",
+              "choices": [
+                "Two llm.call spans, one per attempt, with the attempt number as an attribute",
+                "One llm.call span with a longer duration and no attempt information",
+                "No span, because retries are an implementation detail",
+                "A single span whose duration is the average of both attempts"
+              ],
+              "answer": 0,
+              "explanation": "One span per attempt makes the failed first call and the successful second call visible. A merged span hides the cause of slow requests."
+            },
+            {
+              "question": "Why is it risky to use tenant id as a metric label?",
+              "choices": [
+                "Tenant ids cannot be converted to strings",
+                "Each distinct value creates its own time series, which can overwhelm the metrics backend",
+                "Metric labels are not allowed to contain identifiers",
+                "It makes the metric values negative"
+              ],
+              "answer": 1,
+              "explanation": "Cardinality grows with the number of label values. Keep metric labels to a few bounded dimensions and use traces, where one value is stored per trace, to drill into a tenant."
+            },
+            {
+              "question": "A background job triggered by a request writes a quality sample. How can it be linked to the original request?",
+              "choices": [
+                "Match them by timestamp, since both happen around the same time",
+                "Log the user's full prompt in the job so it can be searched",
+                "Include the trace id in the queue message or job record so the job's spans join the same trace",
+                "It cannot be linked; background work is outside tracing"
+              ],
+              "answer": 2,
+              "explanation": "Context propagation through the message carries identity across the asynchronous gap. Timestamp matching is unreliable and copying prompts spreads sensitive data."
+            }
+          ],
+          "recap": "Trace the request as nested spans that mirror your stages, one span per model attempt, with attributes for model, prompt version, tokens, finish reason and cost. Keep raw payloads out by default, propagate trace ids across queues, and respect metric cardinality."
+        },
+        {
+          "id": "quality-signals-and-drift-detection",
+          "title": "Quality signals and drift detection",
+          "minutes": 50,
+          "objectives": [
+            "Separate availability, latency and output-quality signals and name measurable proxies for quality",
+            "Compare a recent rate against a baseline using a two-proportion z-score and state its limits",
+            "List the sources of drift in an LLM application and the control for each",
+            "Design a sampled review loop that calibrates an automated judge against human labels"
+          ],
+          "explanation": "A model endpoint can return HTTP 200 all day while answers get worse. Infrastructure monitoring tells you the service is up; **quality signals** tell you the output is still good. Collect three tiers.\n\n**Automatic checks on every response** are cheap and objective: schema-valid rate, citation-valid rate (do cited sources exist and support the claim), refusal rate, truncation rate (finish reason `length`), and the distribution of output length. **Behavioural signals** come from users: explicit thumbs, regenerate clicks, copy or accept actions, edits to the draft, abandoned sessions. They are noisy and biased towards people who bother, so use them for trends rather than absolute truth. **Sampled review** is slow but authoritative: humans, or an automated judge calibrated against humans, score a random sample, with extra sampling of low-signal cases.\n\nAn LLM used as a judge is itself a model that drifts and has biases. Calibrate it: have people label a few hundred items, measure how often the judge agrees, and re-check agreement when the judge model or its rubric changes.\n\n**Drift** has several sources, each with a control:\n\n- the provider changes the model behind a moving alias: pin versions where available and record the served model id\n- you change a prompt, index or parameter: version everything and gate releases\n- the data changes, for example new documents or stale ones: version the index and monitor retrieval hit rates\n- the users change: segment signals by feature, language and tenant cohort\n\nTo detect a shift in a rate, compare a recent window with a baseline.\n\n```python\nfrom math import sqrt\n\ndef rate_shift(p0: float, n0: int, p1: float, n1: int) -> float:\n    \"\"\"z-score for the difference between a recent rate p1 and a baseline rate p0.\"\"\"\n    p = (p0 * n0 + p1 * n1) / (n0 + n1)\n    se = sqrt(p * (1 - p) * (1 / n0 + 1 / n1))\n    return (p1 - p0) / se if se else 0.0\n```\n\nWith baseline refusals of 2.0 percent over 5,000 requests and a recent hour of 3.1 percent over 1,200, the pooled rate is about 2.21 percent, the standard error about 0.47 points, and z is about 2.3. That is suggestive, not conclusive. If you test many metrics every hour, some will cross a threshold by chance, so use a larger window or a higher threshold for paging and treat marginal signals as prompts to look.\n\nAdd a daily **golden set**: a fixed collection of representative inputs run through the live configuration, scored the same way each time. Because the inputs never change, any change in score points at the system, not at traffic.",
+          "example": {
+            "title": "A refusal spike after a quiet provider change (synthetic)",
+            "body": "Synthetic scenario. A claims-assistant team uses a model alias and records the model id returned by each response. On Thursday the daily golden-set run shows schema-valid rate unchanged at 99.4 percent but refusal rate rising from 1.8 to 4.9 percent over 300 items. Production traffic shows the same direction. The served model identifier field changed from one dated version to another on Wednesday night, though the team never edited its configuration.\n\nInvestigation: the alias had been repointed. The new version refuses more often on prompts that mention medical terms, because the team's prompt says \"do not give medical advice\" and the new model applies the instruction more strictly. The team pins the previous version for the affected feature, rewrites the instruction to describe exactly what to refuse and what to answer, re-runs the golden set on the new version and moves back to it only after refusal rate returns to its old range. The unchanged schema-valid rate would have hidden the whole episode."
+          },
+          "workedExample": {
+            "title": "Setting up a drift check for one feature",
+            "steps": [
+              "Choose three or four automatic signals that match the feature's risk, such as schema-valid rate, citation-valid rate, refusal rate and output-length distribution.",
+              "Record the served model id, prompt version and index version on every request so any change in a signal can be matched to a change in configuration.",
+              "Build a golden set of 100 to 300 representative inputs with expected properties, and run it on a schedule against the live configuration.",
+              "Define the comparison: baseline window, recent window, minimum sample size and an alert threshold, using a z-score or simple control chart.",
+              "Add a weekly human review of a random sample plus the lowest-signal cases, and track the agreement of any automated judge with those labels."
+            ]
+          },
+          "misconception": {
+            "belief": "If error rates and latency look normal, the AI feature is working.",
+            "correction": "Operational health says the system responded, not that the response was good. Quality can degrade with a changed model, prompt, index or user mix while every infrastructure metric stays green. You need output-quality signals, a golden set that runs on a schedule, and sampled human review to see this."
+          },
+          "exercise": {
+            "prompt": "You run a synthetic invoice-extraction feature. Baseline: schema-valid rate 98.5 percent over 20,000 requests. This afternoon: 97.4 percent over 1,500 requests. Compute the pooled rate, the standard error and the z-score with the rate_shift formula, showing each step to four decimals. Decide whether you would page someone, open a ticket or keep watching, and justify it with the numbers and with the multiple-comparisons problem. Then list the five configuration facts you would check first (for example, served model id), and design the golden set: how many items, how you choose them, and how you score them.",
+            "guidance": "Compute p = (p0 n0 + p1 n1) / (n0 + n1), then se = sqrt(p (1-p) (1/n0 + 1/n1)), then z = (p1 - p0) / se. Remember that a higher z-score needs a bigger effect or sample. Say what you would do next regardless of the score, since a modest z-score can still hide a real problem confined to one document type. Golden-set items should cover every input type, including hard and adversarial ones.",
+            "selfCheck": "Your arithmetic is shown at each step and gives a z-score of roughly minus 3.3 (a drop of about 1.1 points). Your decision refers to both the size of the effect and the number of metrics being checked. The five checks include model id, prompt version and index version. The golden set covers input types, has fixed scoring and runs on a schedule."
+          },
+          "checkpoint": [
+            {
+              "question": "Which signal can reveal a quality regression that HTTP error rate and latency would miss?",
+              "choices": [
+                "A drop in CPU usage on the gateway hosts",
+                "A rising rate of schema-invalid or truncated responses, or a changed refusal rate",
+                "A larger number of open database connections",
+                "A change in the number of deployed replicas"
+              ],
+              "answer": 1,
+              "explanation": "Output-content signals measure what the model returned, which infrastructure metrics cannot. A request can succeed technically while returning a truncated or refused answer."
+            },
+            {
+              "question": "A feature uses a model alias. The served model id recorded on responses changes overnight and refusal rate jumps. What is the most likely explanation?",
+              "choices": [
+                "A surge of users asking sensitive questions, which is the only possible cause of a refusal change",
+                "The golden set must be broken because it never changes",
+                "The provider repointed the alias to a new model version with different behaviour",
+                "Network latency alters the model's policy decisions"
+              ],
+              "answer": 2,
+              "explanation": "Recording the served model id lets you connect a behaviour change to a configuration change. Pinning a version and re-running the golden set confirms and contains it. A fixed golden set is specifically useful because only the system can change its score."
+            },
+            {
+              "question": "A z-score of 2.3 on one hourly metric appears among 40 metrics you check every hour. What is the sensible reading?",
+              "choices": [
+                "It is suggestive but, with so many comparisons, some crossings happen by chance, so investigate before paging",
+                "It proves a regression and requires an immediate rollback",
+                "It is meaningless and should be ignored",
+                "It means the baseline sample was too large"
+              ],
+              "answer": 0,
+              "explanation": "Checking many metrics frequently produces false positives. Treat a marginal value as a reason to look at traces and the golden set, and reserve paging for larger, persistent or multi-signal shifts."
+            }
+          ],
+          "recap": "Monitor output quality, not only uptime: automatic checks, behavioural signals and calibrated sampled review. Record the served model, prompt and index versions, run a daily golden set, and interpret rate shifts with their statistical limits in mind."
+        },
+        {
+          "id": "slos-burn-rates-and-triage",
+          "title": "SLOs, error budgets and incident triage",
+          "minutes": 55,
+          "objectives": [
+            "Define service level indicators for an LLM feature that include validity, latency and cost",
+            "Compute an error budget and a burn rate from an availability-style SLO",
+            "Derive a paging threshold from the fraction of budget you are willing to spend in a window",
+            "Follow an ordered triage checklist that separates changes, upstream faults, traffic and tenant effects"
+          ],
+          "explanation": "A **service level indicator** (SLI) is a measured ratio of good events to all events. A **service level objective** (SLO) is the target for that ratio over a window, such as 99 percent over 28 days. The remainder is the **error budget**: the amount of badness you may spend while still meeting the objective.\n\nFor an LLM feature, define \"good\" to mean more than \"HTTP 200\". A reasonable SLI counts a request as good if it returned an answer that passed validation within the latency target, for example 10 seconds. Keep separate SLIs for first-token latency on streamed features, for quality proxies such as schema-valid rate, and for cost, for instance the share of requests under a per-request spend limit. A single blended number hides which part broke.\n\nWith 1,200,000 requests in 28 days and a 99 percent SLO, the budget is 1 percent, or 12,000 bad requests. The **burn rate** is the observed bad fraction divided by the allowed fraction. A 5 percent bad fraction is a burn rate of 5, which would exhaust the 28-day budget in 28 / 5 = 5.6 days.\n\nPage on burn rate rather than on raw error percentage. Choose the fraction of budget you refuse to lose quickly. Spending 2 percent of a 28-day budget in one hour means a burn rate of 0.02 x (28 x 24) = 13.44. Require the condition on a long window and a short window together, so that the alert fires for a real, current problem and clears quickly after recovery.\n\n```python\ndef burn_rate(bad: int, total: int, slo: float) -> float:\n    if total == 0:\n        return 0.0\n    return (bad / total) / (1 - slo)\n\ndef should_page(bad_1h, total_1h, bad_5m, total_5m, slo=0.99, threshold=13.44):\n    return (burn_rate(bad_1h, total_1h, slo) > threshold\n            and burn_rate(bad_5m, total_5m, slo) > threshold)\n```\n\nThe threshold is a policy choice, not a standard. Slower burns, say a rate of 3 over six hours, deserve a ticket rather than a page.\n\nWhen an alert fires, work through an ordered checklist, cheapest question first:\n\n1. **What changed?** Prompt, model alias, index, flag, deploy, parameter. Most incidents follow a change.\n2. **Is it upstream?** Error classes from the provider, its status page, quota usage.\n3. **Is it traffic?** Volume, input length, new feature or tenant, a batch job.\n4. **Is it one tenant or segment?** Slice by tenant, language and feature.\n5. **Which SLI broke?** Validity, latency or cost point to different causes.\n\nStabilise first, using a rollback, a flag or a fallback, and diagnose afterwards.",
+          "example": {
+            "title": "Two alerts on the same afternoon (synthetic)",
+            "body": "Synthetic service: 1,200,000 requests per 28 days, so about 1,786 requests per hour on average. SLO: 99 percent of requests are valid and answered within 10 seconds. Paging threshold: burn rate above 13.44 on both a 1-hour and a 5-minute window.\n\n14:00 to 15:00: bad fraction is 5 percent. Burn rate = 0.05 / 0.01 = 5. Below the paging threshold, so a ticket is opened. Budget used in that hour: 1,786 x 0.05 = about 89 bad requests, which is 0.7 percent of the 12,000 budget.\n\n16:00 to 17:00: bad fraction is 20 percent. Burn rate = 20, and the 5-minute window agrees, so the on-call is paged. Bad requests in the hour: 1,786 x 0.20 = about 357, roughly 3 percent of the budget. The on-call asks the checklist questions in order: a prompt release went out at 15:55, so the first action is a rollback to the previous manifest, and diagnosis happens afterwards."
+          },
+          "workedExample": {
+            "title": "Turning an SLO into an alert",
+            "steps": [
+              "State the SLI precisely: what counts as a good request, including validation and the latency target, and the window, for example 28 days.",
+              "Compute the error budget as the total expected requests multiplied by one minus the SLO.",
+              "Choose the fraction of budget you refuse to burn quickly, for example 2 percent in one hour, and derive the burn-rate threshold from the window length.",
+              "Write the alert to require the threshold on a long window and a short window together, and define a slower ticket-level alert for gradual burns.",
+              "Attach a runbook with the ordered checklist, the rollback command and the contacts, and rehearse it once before an incident."
+            ]
+          },
+          "misconception": {
+            "belief": "A good SLO for an AI feature is the percentage of requests that return HTTP 200.",
+            "correction": "A 200 response can contain a refusal, truncated text, invalid JSON or an answer that arrived after the user gave up. Define a good request as one that passed validation inside the latency target, track quality proxies and cost separately, and alert on burn rate so the page reflects how fast the budget is going."
+          },
+          "exercise": {
+            "prompt": "A synthetic claims-summary feature expects 3,000,000 requests in 28 days and has an SLO of 99.5 percent good requests (valid, within 12 seconds). Compute the error budget in requests and the average requests per hour. Derive the burn-rate threshold for spending 5 percent of the budget in 6 hours (show the formula) and 2 percent in 1 hour. For an observed bad fraction of 3 percent over the last hour, compute the burn rate and the time to exhaustion, and decide whether to page. Then write the five-question triage checklist as a runbook entry for this feature, adding one feature-specific check for each question.",
+            "guidance": "The allowed bad fraction is 0.005, so the budget is 3,000,000 x 0.005. A window of w hours spending fraction f of budget has burn rate f x (28 x 24) / w. Compare your observed burn rate with each threshold before deciding. For the runbook, give each checklist step a concrete command or dashboard name, even if invented for this exercise.",
+            "selfCheck": "Your budget is 15,000 bad requests and about 4,464 requests per hour. Thresholds are 5 percent in 6 hours (28 x 24 x 0.05 / 6 = 5.6) and 2 percent in 1 hour (13.44). The observed burn rate of 6 exhausts the budget in about 4.7 days. Your decision follows from comparing these numbers, and the runbook has five ordered checks."
+          },
+          "checkpoint": [
+            {
+              "question": "A 99% SLO covers 1,200,000 requests in 28 days. How many bad requests may occur before the objective is missed?",
+              "choices": [
+                "120,000",
+                "1,200",
+                "99,000",
+                "12,000"
+              ],
+              "answer": 3,
+              "explanation": "The error budget is the total multiplied by one minus the SLO: 1,200,000 x 0.01 = 12,000."
+            },
+            {
+              "question": "With a 99% SLO and a 28-day window, the observed bad fraction is 5%. What is the burn rate and what does it imply?",
+              "choices": [
+                "5, so the 28-day budget would be gone in about 5.6 days at that pace",
+                "0.05, so the budget is nearly untouched",
+                "99, so the service is down",
+                "1, so the budget lasts exactly 28 days"
+              ],
+              "answer": 0,
+              "explanation": "Burn rate is the observed bad fraction (0.05) divided by the allowed fraction (0.01), which is 5. At five times the sustainable pace, 28 days of budget lasts 28 / 5 = 5.6 days."
+            },
+            {
+              "question": "An alert fires. Which triage step should come first?",
+              "choices": [
+                "Rewrite the prompt to be more detailed",
+                "Ask what changed recently: prompt, model alias, index, flag or deploy",
+                "Switch to the most expensive model for all traffic",
+                "Wait an hour to see whether the metric recovers"
+              ],
+              "answer": 1,
+              "explanation": "Most incidents follow a change, and checking recent changes is the cheapest and highest-yield question. Stabilise by rolling back or flagging off, then diagnose."
+            }
+          ],
+          "recap": "Define SLIs that count only validated, on-time answers, compute the budget and burn rate, and page on burn rate over paired windows. Triage in a fixed order, starting with what changed, and stabilise before diagnosing."
+        }
+      ]
+    },
+    {
+      "id": "reliability-and-controlled-change",
+      "title": "Degradation, controlled change and data governance",
+      "summary": "Handle failures with bounded retries, breakers and fallback ladders, ship changes as versioned manifests through staged gates, and govern the user data that traces and caches collect.",
+      "lessons": [
+        {
+          "id": "retries-breakers-and-fallback-ladders",
+          "title": "Retries, circuit breakers and fallback ladders",
+          "minutes": 55,
+          "objectives": [
+            "Classify errors as retryable or not and justify each classification",
+            "Implement jittered backoff that respects the remaining deadline and a retry budget",
+            "Describe the states of a circuit breaker and when each transition happens",
+            "Design a fallback ladder in which every rung passes the same validation"
+          ],
+          "explanation": "Failures in LLM systems are mostly transient or capacity related: timeouts, 429 responses, 5xx errors, truncated streams. The design question is not whether to retry but how to retry without making things worse.\n\n**Classify before retrying.** Retry timeouts, connection resets, 429 and 5xx responses, honouring a `Retry-After` header when present. Do not retry errors your own request caused, such as invalid parameters, an over-long context or failed authentication, because they fail identically each time. A `filtered` finish is a content decision, not a transient fault.\n\n**Bound the retries.** Use exponential backoff with full jitter, meaning a random delay between zero and the exponential cap, so many clients do not retry in lockstep. Set a maximum attempt count and respect the **remaining deadline**: never start an attempt that cannot finish inside what the user will wait. Add a **retry budget**, for example retries may not exceed 10 percent of recent first attempts. Once it is spent, fail fast. Without a budget, a provider incident multiplies your load by the attempt count at the worst moment.\n\n```ts\nasync function withRetry<T>(\n  fn: (signal: AbortSignal) => Promise<T>,\n  o: { maxAttempts: number; baseMs: number; capMs: number; deadlineAt: number; isRetryable: (e: unknown) => boolean },\n): Promise<T> {\n  for (let attempt = 1; ; attempt++) {\n    const remaining = o.deadlineAt - Date.now();\n    if (remaining <= 0) throw new Error(\"deadline exceeded\");\n    const ctrl = new AbortController();\n    const timer = setTimeout(() => ctrl.abort(), remaining);\n    try {\n      return await fn(ctrl.signal); // fn must pass the signal to the HTTP client\n    } catch (e) {\n      if (attempt >= o.maxAttempts || !o.isRetryable(e)) throw e;\n      const delay = Math.random() * Math.min(o.capMs, o.baseMs * 2 ** (attempt - 1));\n      if (Date.now() + delay >= o.deadlineAt) throw e;\n      await new Promise((r) => setTimeout(r, delay));\n    } finally {\n      clearTimeout(timer);\n    }\n  }\n}\n```\n\nA **circuit breaker** has three states. Closed: calls flow and failures are counted. Open: after too many failures, calls fail immediately or go to the fallback for a cool-down period. Half-open: a few probe calls are allowed; success closes the circuit and failure reopens it. The breaker protects the provider from your retries and your users from long timeouts.\n\nA **fallback ladder** is ordered by fidelity: retry the same model, use an alternate model or provider, serve a cached or templated answer, then give an honest \"unavailable\" with a handoff. Every rung must pass the same output validation, because a different model produces different shapes and styles. Exercise the lower rungs regularly on a small share of traffic or in rehearsals, since a fallback that has never run usually fails when needed. Under stress, a **brownout** switches off the most expensive optional features first, such as re-ranking or long outputs, to protect the core path.",
+          "example": {
+            "title": "A retry storm and its repair (synthetic)",
+            "body": "Synthetic scenario. 200 gateway instances each serve about 5 requests per second to one provider account (1,000 requests per second total). The provider starts returning 429 for a quarter of calls. The gateway retries immediately, up to three more times, with no delay and no budget.\n\nEffect: of 1,000 requests, 250 fail first time and generate up to 750 more calls, so offered load climbs towards 1,750 requests per second just as the provider is limiting. Failures grow, which produces more retries.\n\nRepair: retries use full jitter with a 200 ms base and a 5 second cap, honour Retry-After, stop when the remaining deadline is under the expected call time, and are capped at 10 percent of first attempts, so extra load stays near 100 requests per second. After 50 failures in 10 seconds the breaker opens and sends traffic to the fallback ladder: an alternate model first, then an honest \"try again shortly\" message. Half-open probes close the breaker once the provider recovers."
+          },
+          "workedExample": {
+            "title": "Designing the failure policy for one call",
+            "steps": [
+              "List every error the call can produce and mark each as retryable (timeout, reset, 429, 5xx) or not (bad request, auth, over-long context, content filtered).",
+              "Set the attempt limit, base delay and cap for full-jitter backoff, and make every attempt check the remaining deadline.",
+              "Define a retry budget as a fraction of first attempts and the behaviour when it is exhausted.",
+              "Set the circuit breaker thresholds: failure count or rate, window, cool-down length and number of half-open probes.",
+              "Write the fallback ladder in order, state the validation each rung must pass, and schedule how you will exercise the lower rungs."
+            ]
+          },
+          "misconception": {
+            "belief": "More retries always make a system more reliable.",
+            "correction": "Retries help with brief, independent faults but hurt during overload because they multiply load on a dependency that is already struggling. Reliability comes from bounded, jittered retries that respect deadlines, a retry budget, a circuit breaker and a tested fallback, not from retrying harder."
+          },
+          "exercise": {
+            "prompt": "Write the failure policy for a synthetic feature with these facts: the user waits at most 12 seconds; a normal model call takes 4 seconds; the primary and alternate models are on different accounts; the feature must never return an answer without a validated citation. Produce a table of error types with retry decisions, backoff parameters, the retry budget, breaker thresholds, the fallback ladder with at least four rungs and the validation each rung needs, and one brownout rule. Then say which rung you would exercise weekly on 1 percent of traffic and why. Finally, work out how many attempts are possible inside 12 seconds given a 4 second call and show whether a second attempt on the same model fits.",
+            "guidance": "Count the deadline carefully: a second 4-second attempt after a first that timed out at 8 seconds does not fit, so explain what a shorter first-attempt timeout or an immediate alternate-model attempt changes. Tie each fallback rung to the invariant that citations must be valid. Keep every number labelled as a policy choice.",
+            "selfCheck": "Your table distinguishes retryable from non-retryable errors with reasons. Every attempt is bounded by the remaining deadline and your arithmetic about the 12-second window is explicit. The ladder has four or more rungs, each with the same citation validation. You chose a rung to exercise regularly and explained why untested fallbacks are risky."
+          },
+          "checkpoint": [
+            {
+              "question": "Which error should NOT be retried?",
+              "choices": [
+                "A 400 response saying the context is too long, because the same request will fail again",
+                "A connection reset while reading the response",
+                "A 503 response from the provider",
+                "A request timeout with no response"
+              ],
+              "answer": 0,
+              "explanation": "Errors caused by the request itself are deterministic, so retrying only wastes quota and time. Transient network and server errors are the proper candidates for bounded retries."
+            },
+            {
+              "question": "Why use full jitter in exponential backoff?",
+              "choices": [
+                "It makes every client wait exactly the same time, which is fair",
+                "It spreads retries randomly so many clients do not hit the dependency at the same moments",
+                "It removes the need for a maximum attempt count",
+                "It guarantees the retry will succeed"
+              ],
+              "answer": 1,
+              "explanation": "Without randomness, clients that failed together retry together, recreating the spike. Jitter spreads the load, but attempt limits and deadlines are still required."
+            },
+            {
+              "question": "A circuit breaker is half-open. What happens?",
+              "choices": [
+                "All traffic is sent to the dependency at reduced speed",
+                "The dependency is disabled until an engineer resets it",
+                "A few probe requests are allowed; success closes the circuit and failure reopens it",
+                "Every failed request is retried twice before failing"
+              ],
+              "answer": 2,
+              "explanation": "Half-open is the cautious test of recovery. A small number of probes avoids flooding a recovering dependency and gives a clear signal for closing or reopening."
+            }
+          ],
+          "recap": "Retry only transient errors, with jitter, deadlines and a budget. Use a breaker to stop hammering a failing dependency, and a fallback ladder in which every rung passes the same validation and is exercised regularly."
+        },
+        {
+          "id": "release-manifests-canaries-and-data-governance",
+          "title": "Release manifests, canary gates and data governance",
+          "minutes": 55,
+          "objectives": [
+            "Define a release manifest that bundles prompt, model, index, parameters and flags into one versioned unit",
+            "Roll out a change through offline evaluation, shadow, canary and ramp stages with automatic halt rules",
+            "Explain why rollback must restore the whole manifest and not only code",
+            "List the data stores that hold user content and set retention, redaction and deletion rules for each"
+          ],
+          "explanation": "In an LLM application, behaviour is defined by more than code. The prompt text, model identifier, retrieval index, sampling parameters, tool schemas and feature flags all change what users receive. Treat the combination as one releasable unit, a **release manifest**, and version it as a whole.\n\n```json\n{\n  \"release\": \"2026-10-25.3\",\n  \"prompt\": { \"id\": \"support-answer\", \"version\": 14 },\n  \"model\": { \"primary\": \"pinned-model-id-a\", \"fallback\": \"pinned-model-id-b\" },\n  \"retrieval\": { \"index_version\": \"kb-2026-10-24\", \"top_k\": 6 },\n  \"params\": { \"max_tokens\": 500, \"temperature\": 0.2 },\n  \"flags\": { \"semantic_cache\": false }\n}\n```\n\n**Rollback means restoring the whole manifest.** If the prompt lives in a database or flag service and only the application code is rolled back, the faulty prompt stays live. **Pin and record:** use specific model versions where the provider offers them, and stamp the manifest id on every trace so a change in behaviour can be tied to a change in configuration.\n\nRoll out in stages: offline evaluation on the golden set, **shadow traffic** (the candidate runs on copies of real requests and its results are compared but never shown), a **canary** on a small share of users, then a ramp. Each stage has an automatic gate and a halt rule.\n\n```python\ndef canary_verdict(base: dict, cand: dict, min_n: int = 500) -> str:\n    if cand[\"n\"] < min_n:\n        return \"wait\"\n    if cand[\"valid_rate\"] < base[\"valid_rate\"] - 0.02:\n        return \"halt\"\n    if cand[\"p95_s\"] > base[\"p95_s\"] * 1.2:\n        return \"halt\"\n    if cand[\"cost_per_task\"] > base[\"cost_per_task\"] * 1.15:\n        return \"halt\"\n    return \"continue\"\n```\n\nThe thresholds are examples; set yours from the SLOs and the noise you observe. A **kill switch**, a flag that disables the feature or forces the fallback without a deploy, is cheap, but only useful if it is tested.\n\n**Data governance** covers traces, caches, evaluation sets and feedback logs, all of which contain user content. For each store decide what is kept, for how long, who may read it, whether it is redacted and where it lives. A deletion request must reach every store, including caches and evaluation data derived from the original, or you must document why it cannot. Check what your provider does with submitted data, and any retention controls it offers, in its current terms. Obligations depend on jurisdiction and contract, so confirm with your privacy or legal owner instead of assuming.",
+          "example": {
+            "title": "A prompt change that rollback did not fix (synthetic)",
+            "body": "Synthetic incident. At 11:40 the team publishes prompt version 14 to a configuration service and deploys application code in the same release. Validation failures climb. At 12:05 an engineer rolls back the application code. Failures continue, because version 14 of the prompt remains in the configuration service and the older code already reads the newest prompt.\n\nThe postmortem actions: introduce a manifest that names prompt version 14, the index version and parameters; make the deploy tool restore a manifest rather than a code tag; stamp the manifest id on traces; and add a canary stage so a 5 percent share would have shown the validation drop in about ten minutes. The canary gate in the example compares valid rate, p95 latency and cost per task, and halts automatically when valid rate falls more than two points below baseline."
+          },
+          "workedExample": {
+            "title": "Shipping a prompt change safely",
+            "steps": [
+              "Write the candidate as a new manifest, changing only the prompt version, so the effect of the change is isolated.",
+              "Run the golden set offline and compare it with the current manifest; stop if validity or the quality score falls beyond the agreed margin.",
+              "Run the candidate in shadow on copies of real traffic and compare outputs, latency and cost without exposing users.",
+              "Release to a small canary share, evaluate the gate automatically once the minimum sample size is reached and halt on any breach.",
+              "Ramp in steps, keep the previous manifest ready, record the manifest id on traces and test that the kill switch and rollback actually work."
+            ]
+          },
+          "misconception": {
+            "belief": "Rolling back a bad release means redeploying the previous version of the code.",
+            "correction": "In an LLM application the prompt, model, index and parameters are often stored outside the code. A code rollback leaves them as they are. Bundle everything that shapes behaviour into one versioned manifest and roll back to the previous manifest as a unit, then verify from trace stamps that the old manifest is serving."
+          },
+          "exercise": {
+            "prompt": "Create the release and governance plan for a synthetic feature whose prompt, model id and retrieval index are all updated independently by different people. Write the manifest in JSON, the staged rollout (offline, shadow, canary, ramp) with a numeric gate for each stage and the minimum sample size, a halt rule and the exact rollback action. Then add a data-retention table for four stores (traces, response cache, evaluation set, user feedback) with columns for contents, retention period, redaction, access and how a deletion request reaches it. Mark every number as a policy choice, and name one question you would send to your privacy or legal owner.",
+            "guidance": "Reuse the canary function but replace the thresholds with ones derived from your own SLOs and justify at least one. For the retention table, start from what each store would reveal if leaked, then choose the shortest retention that still serves its purpose. Think specifically about how a deletion request reaches the response cache and the evaluation set.",
+            "selfCheck": "Your manifest holds every behaviour-defining input and has a unique release id. Each rollout stage has a numeric gate and sample size, and rollback restores the manifest. The retention table covers all four stores with a deletion path for each. You framed legal questions as questions rather than assuming compliance."
+          },
+          "checkpoint": [
+            {
+              "question": "A faulty prompt is stored in a configuration service. The team redeploys the previous application code, but answers stay wrong. What is the most likely reason?",
+              "choices": [
+                "The model remembers the old prompt and must be retrained",
+                "The prompt is part of the release but was not rolled back with the code",
+                "Rollbacks only take effect after seven days",
+                "The previous code cannot read the configuration service"
+              ],
+              "answer": 1,
+              "explanation": "Behaviour depends on the prompt, model, index and parameters as well as code. A release manifest lets you restore all of them together."
+            },
+            {
+              "question": "What is the purpose of a shadow stage in a staged rollout?",
+              "choices": [
+                "To run the candidate on copies of real requests and compare results without showing them to users",
+                "To show the candidate to a small share of users",
+                "To replace offline evaluation entirely",
+                "To test the kill switch by turning the feature off"
+              ],
+              "answer": 0,
+              "explanation": "Shadow traffic exposes the candidate to real input variety with no user impact. A canary, by contrast, is the first stage where real users see the candidate's output."
+            },
+            {
+              "question": "A user requests deletion of their data. Which statement reflects good governance?",
+              "choices": [
+                "Deleting the primary database row is enough, because other stores are temporary",
+                "Traces are exempt because engineers use them for debugging",
+                "The request must reach every store that holds the content, including caches and derived evaluation data, or the exception must be documented",
+                "Deletion only applies to the provider, not to the application's own stores"
+              ],
+              "answer": 2,
+              "explanation": "Copies of user content tend to spread to traces, caches and evaluation sets. Without a deletion path for each, the request is only partly honoured. Confirm legal requirements with the responsible owner."
+            }
+          ],
+          "recap": "Version prompt, model, index, parameters and flags as one manifest, roll out through shadow and canary stages with automatic halt rules, and roll back by restoring the manifest. Treat every store of user content as governed, with retention, access and deletion rules."
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "a01-grounded-store-outage",
+        "module": "request-path-and-decisions",
+        "skill": "ai.llm-app-architecture",
+        "prompt": "A grounded question-answering feature loses access to its document store for ten minutes during business hours. The team must decide the hot-path behaviour. Which choice best keeps the feature's promise?",
+        "choices": [
+          "Answer from the model's general knowledge with a small unverified label",
+          "Refuse to answer and offer a human handoff, because answers without sources would break the grounding promise",
+          "Return the most similar cached answer, whichever tenant produced it",
+          "Hold each request open until the store returns, up to thirty minutes"
+        ],
+        "answer": 1,
+        "explanation": "A degradation must keep the invariant the feature promises. Grounded answers promise sources, so an honest refusal with handoff is correct. The other options remove the grounding, risk leaking another tenant's content, or make users wait with no result."
+      },
+      {
+        "id": "a02-serial-availability",
+        "module": "request-path-and-decisions",
+        "skill": "ai.llm-app-architecture",
+        "prompt": "A request needs three serial critical dependencies with availability of 99.9 percent, 99.9 percent and 99.5 percent. Roughly what availability can you promise for such requests?",
+        "choices": [
+          "About 99.77 percent",
+          "About 99.9 percent",
+          "About 99.3 percent",
+          "About 99.5 percent"
+        ],
+        "answer": 2,
+        "explanation": "Serial availabilities multiply: 0.999 x 0.999 x 0.995 is about 0.993. The product is always below the weakest component, so promises based on one dependency are optimistic."
+      },
+      {
+        "id": "a03-capability-check",
+        "module": "request-path-and-decisions",
+        "skill": "ai.llm-app-architecture",
+        "prompt": "The team switches production to a model that does not support the structured-output feature the code relies on. The adapter declares model capabilities and checks them at startup. What happens when the new configuration is deployed?",
+        "choices": [
+          "The capability check fails and blocks the deployment before users see degraded output",
+          "Requests succeed but return plain text that downstream parsers reject at runtime",
+          "Traffic is automatically routed back to the old model without any configuration",
+          "The adapter converts text into JSON with a regular expression so nothing changes"
+        ],
+        "answer": 0,
+        "explanation": "Declaring capabilities and checking them at startup turns a silent runtime degradation into a deployment failure, the cheapest place to find it. Without the check, the problem appears as parser errors in production."
+      },
+      {
+        "id": "a04-inflight-sizing",
+        "module": "capacity-and-admission",
+        "skill": "ai.llm-cost-and-latency",
+        "prompt": "A feature peaks at 20 requests per second and the mean latency of a call is 4 seconds. What should connection pools and concurrency caps be sized against?",
+        "choices": [
+          "About 5 calls in flight, from latency divided by arrival rate",
+          "About 24 calls in flight, from adding the two figures",
+          "About 20 calls in flight, because it equals the request rate",
+          "About 80 calls in flight, plus headroom, from arrival rate times latency"
+        ],
+        "answer": 3,
+        "explanation": "Little's law gives in-flight calls as arrival rate times time in system: 20 x 4 = 80. Pools sized to the request rate would starve when generation is slow."
+      },
+      {
+        "id": "a05-oversize-request",
+        "module": "capacity-and-admission",
+        "skill": "ai.llm-app-architecture",
+        "prompt": "A token bucket has a capacity of 50,000 tokens. A tenant submits a request estimated at 65,000 tokens and the limiter replies 429 with Retry-After: 10. What is wrong with this design?",
+        "choices": [
+          "Retry-After should be longer, because ten seconds is too short for any request",
+          "The request can never fit in the bucket, so retrying is futile and it should be rejected as too large",
+          "The bucket should grow automatically whenever a request exceeds its capacity",
+          "Nothing is wrong, since the client will succeed after ten seconds"
+        ],
+        "answer": 1,
+        "explanation": "A bucket never holds more than its capacity, so a cost above it cannot be satisfied. A clear 'too large' rejection lets the client split the request, while a retry hint creates a loop that never ends."
+      },
+      {
+        "id": "a06-bulk-import-starvation",
+        "module": "capacity-and-admission",
+        "skill": "ai.llm-app-architecture",
+        "prompt": "One tenant starts a bulk import and, with no limiter on the import worker, the shared model quota is exhausted. Interactive users of other tenants start receiving errors. Which redesign addresses the cause?",
+        "choices": [
+          "Reserve capacity for interactive traffic, add per-tenant buckets, and put the import in a batch class that is shed first",
+          "Increase gateway retries so provider 429 responses are absorbed",
+          "Ask the provider for a higher limit and make no application change",
+          "Cache all interactive answers for 24 hours"
+        ],
+        "answer": 0,
+        "explanation": "The failure is shared capacity with no admission control. Per-tenant limits and priority classes decide who is served under pressure. More retries add load, a higher limit only delays the problem, and caching does not protect the quota from the batch."
+      },
+      {
+        "id": "a07-cache-key-leak",
+        "module": "latency-and-cost-design",
+        "skill": "ai.llm-cost-and-latency",
+        "prompt": "A shared knowledge assistant caches answers using a hash of the question and model name. A tenant receives another tenant's policy text. What is the correct fix?",
+        "choices": [
+          "Reduce the cache lifetime to one minute so leaks are shorter",
+          "Switch to a semantic cache so matching is more precise",
+          "Add tenant id and the retrieved content version to the key, and test that tenants never share entries",
+          "Hash the key with a stronger algorithm"
+        ],
+        "answer": 2,
+        "explanation": "Everything that influences the output must be part of the key, and tenant isolation must be tested. Shorter lifetimes still leak, semantic matching is looser rather than safer, and a stronger hash does not change which inputs the key reflects."
+      },
+      {
+        "id": "a08-cascade-cost",
+        "module": "latency-and-cost-design",
+        "skill": "ai.llm-cost-and-latency",
+        "prompt": "A cascade sends every request to a small tier costing 2 units. Of these, 25 percent escalate to a large tier costing 20 units. Always using the large tier costs 20 units. What are the cascade's expected cost per request and saving?",
+        "choices": [
+          "5 units, a saving of 75 percent",
+          "22 units, a saving of 0 percent",
+          "9 units, a saving of 55 percent",
+          "7 units, a saving of 65 percent"
+        ],
+        "answer": 3,
+        "explanation": "Every request pays the small call and a quarter also pay the large one: 2 + 0.25 x 20 = 7, which is 13 below 20 or 65 percent. Counting only escalations gives 5, and adding the large call for everyone gives 22."
+      },
+      {
+        "id": "a09-decode-dominates",
+        "module": "latency-and-cost-design",
+        "skill": "ai.llm-cost-and-latency",
+        "prompt": "Users complain that long reports feel slow. Traces show TTFT of 0.7 seconds, but average output is 1,000 tokens at 40 tokens per second. Which change targets the main cause?",
+        "choices": [
+          "Reduce TTFT further with a smaller prompt, because TTFT sets the total time",
+          "Shorten or restructure the output and stream it so reading starts early, because decode time of about 25 seconds dominates",
+          "Add gateway replicas so each generation runs faster",
+          "Enable a semantic cache for all requests"
+        ],
+        "answer": 1,
+        "explanation": "Decode time is output tokens divided by rate, here 1,000 / 40 = 25 seconds, so output length is the main lever. Replicas do not speed up one generation, and a semantic cache helps only repeated questions."
+      },
+      {
+        "id": "a10-payload-logging",
+        "module": "observability-and-quality-signals",
+        "skill": "ai.ai-observability",
+        "prompt": "An audit finds that every request's full prompt and response are stored as span attributes with one-year retention and broad access. What should change?",
+        "choices": [
+          "Record structured metadata by default, and sample and redact payloads with short retention and restricted access",
+          "Keep everything but encrypt the span storage and leave access unchanged",
+          "Delete all tracing, since traces are inherently unsafe",
+          "Move the payloads into the metrics system"
+        ],
+        "answer": 0,
+        "explanation": "Metadata answers most diagnostic questions, while payloads hold confidential content and need sampling, redaction, short retention and tight access. Removing tracing loses diagnosability, and metrics systems are a worse home for payloads."
+      },
+      {
+        "id": "a11-golden-set-refusals",
+        "module": "observability-and-quality-signals",
+        "skill": "ai.ai-observability",
+        "prompt": "The daily golden-set run shows an unchanged schema-valid rate but refusal rate up from 2 to 5 percent. The served model id changed overnight although your configuration did not. What do you do first?",
+        "choices": [
+          "Ignore it, since the schema-valid rate is unchanged",
+          "Lower the sampling temperature to reduce refusals",
+          "Pin the previous model version for the feature, then investigate prompt behaviour on the new version using the golden set",
+          "Raise the SLO target to 100 percent"
+        ],
+        "answer": 2,
+        "explanation": "The recorded model id ties the change to a provider-side alias move, so the quick containment is pinning. Unchanged validity does not mean unchanged quality, and temperature or SLO changes do not address a new model's behaviour."
+      },
+      {
+        "id": "a12-burn-rate-calc",
+        "module": "observability-and-quality-signals",
+        "skill": "ai.ai-observability",
+        "prompt": "A feature has a 99.5 percent SLO over 28 days. In the last hour 3 percent of requests were bad. What is the burn rate and what does it imply?",
+        "choices": [
+          "0.03, so the budget is barely used",
+          "3, so the budget lasts about 9 days",
+          "0.6, so the budget is safe",
+          "6, so the budget would be exhausted in about 4.7 days if sustained"
+        ],
+        "answer": 3,
+        "explanation": "The allowed bad fraction is 0.005, so burn rate is 0.03 / 0.005 = 6, and 28 / 6 is about 4.7 days. Using 1 percent as the allowed fraction would give 3, which is the common slip."
+      },
+      {
+        "id": "a13-retry-storm",
+        "module": "reliability-and-controlled-change",
+        "skill": "ai.production-ai-reliability",
+        "prompt": "The provider begins returning 429 for a quarter of calls. Each of 200 gateway instances retries failed calls three times immediately. What happens, and what is the better design?",
+        "choices": [
+          "Retries absorb the limit so users see no failures; add more retries",
+          "Offered load multiplies and keeps the provider saturated; use jittered backoff, honour Retry-After, add a retry budget and a circuit breaker",
+          "The provider ignores duplicate requests, so nothing changes",
+          "Retries are harmless because rate-limit errors do not count against quota"
+        ],
+        "answer": 1,
+        "explanation": "Immediate retries amplify load at the worst moment. Jitter spreads them, Retry-After respects the provider's signal, a budget caps the extra load and a breaker stops hammering a failing dependency."
+      },
+      {
+        "id": "a14-manifest-rollback",
+        "module": "reliability-and-controlled-change",
+        "skill": "ai.llm-app-architecture",
+        "prompt": "A bad prompt version caused wrong answers. The prompt lives in a configuration service. The team rolls back application code, but answers remain wrong. Why, and what design prevents it?",
+        "choices": [
+          "The prompt is part of the release but was not rolled back; version the whole manifest and restore it as a unit",
+          "Code rollbacks take days to apply, so wait for caches to clear",
+          "The model learned the bad prompt and must be retrained",
+          "Rolling back code also rolls back model weights, which caused the issue"
+        ],
+        "answer": 0,
+        "explanation": "Behaviour is shaped by the prompt, model, index and parameters as well as code. A manifest that bundles them can be restored together, and the manifest id on traces verifies what is serving."
+      },
+      {
+        "id": "a15-half-open",
+        "module": "reliability-and-controlled-change",
+        "skill": "ai.production-ai-reliability",
+        "prompt": "In a circuit breaker, what does the half-open state do?",
+        "choices": [
+          "Permanently disables the dependency until an engineer resets it",
+          "Sends all traffic to the dependency at reduced speed",
+          "Lets a small number of probe requests through; success closes the circuit and failure reopens it",
+          "Retries every failed request twice before failing"
+        ],
+        "answer": 2,
+        "explanation": "Half-open is a controlled test of recovery. A few probes avoid flooding a dependency that may still be unhealthy while giving a clear signal to close or reopen."
+      }
+    ]
+  },
+  "project": {
+    "title": "Production architecture pack for a grounded assistant",
+    "brief": "Design, and document in plain text, the production architecture for a synthetic grounded policy-question assistant. Inputs (synthetic): 40 business tenants with private document sets; peak 15 requests per second, mean model latency 5 seconds; average 2,200 input and 350 output tokens; a shared provider quota of 2,000,000 tokens per minute; an interactive latency target of p95 under 10 seconds; every answer must carry a valid citation; a nightly batch re-summarises each tenant's documents. Produce a design document, a capacity and cost model, an observability and SLO plan, and a degradation and release plan. Use your own explicit assumptions where inputs are missing, label every assumed number, and show all arithmetic. Do not name real prices; use abstract cost units. Choose tools sparingly and tell the reader to confirm current provider documentation.",
+    "deliverables": [
+      "Design document of at most six pages: text request-path diagram, stage table (hot/warm/cold, budget, criticality, failure behaviour), failure-domain analysis, and two ADRs including provider coupling",
+      "Capacity and cost model as a runnable script or worked table: in-flight calls, raw and planned tokens per minute against the quota, admission-control parameters, cache plan with cache key, and cost per successful task for a routing option",
+      "Observability and SLO plan: span tree with attributes, payload sampling and redaction policy, quality signals and golden set, SLIs and SLO, derived burn-rate thresholds and a triage runbook",
+      "Degradation and release plan: retry policy with budget, breaker thresholds, a fallback ladder with validation, a release manifest, canary gates with sample sizes, rollback action and a data-retention table"
+    ],
+    "rubric": [
+      {
+        "criterion": "Architecture and failure-domain reasoning",
+        "weight": 0.3,
+        "excellent": "Request path covers every stage; hot, warm and cold work are separated; shared quotas and dependencies form named failure domains with blast radius; each hot-path stage has a budget and a failure behaviour that preserves the citation invariant; two ADRs show real alternatives, consequences and exit cost.",
+        "adequate": "Path and stage table are complete, but failure domains are only partly identified or one failure behaviour breaks an invariant; ADRs state a choice with limited consideration of alternatives or consequences.",
+        "insufficient": "Stages are missing, failure behaviour is absent or unsafe (for example answering without a source), or ADRs are opinions with no options or consequences."
+      },
+      {
+        "criterion": "Capacity, latency and cost model",
+        "weight": 0.25,
+        "excellent": "Arithmetic is correct and shown: in-flight calls, tokens per minute with stated retry and headroom factors compared with the quota, a derived admission policy with per-tenant and class limits, a tenant-safe cache key, and cost per successful task including gate cost and the false-accept assumption.",
+        "adequate": "Main calculations are correct but some factors are unstated, the admission policy is not derived from the quota, or cost ignores escalation or gate overhead.",
+        "insufficient": "Calculations are wrong or missing, tokens are ignored in favour of request counts, the cache key omits tenant, or cost is reported per call only."
+      },
+      {
+        "criterion": "Observability and SLO design",
+        "weight": 0.25,
+        "excellent": "Span tree has one span per attempt with useful attributes; payloads are sampled, redacted and time-limited; quality signals include a golden set and calibrated review; the SLI counts only valid on-time answers, and burn-rate thresholds are derived with shown arithmetic and paired windows; the runbook starts with what changed.",
+        "adequate": "Spans and SLO are sound but payload policy, quality signals or threshold derivation is thin or partly asserted rather than derived.",
+        "insufficient": "Observability is generic logging, the SLI is HTTP success, thresholds are invented without derivation, or raw prompts are stored by default."
+      },
+      {
+        "criterion": "Reliability, change control and governance",
+        "weight": 0.2,
+        "excellent": "Retries are classified, jittered, deadline-aware and budgeted; the breaker and a multi-rung fallback ladder each pass the same validation and have a rehearsal plan; the manifest bundles all behaviour inputs; canary gates have numeric thresholds and sample sizes; rollback restores the manifest; retention and deletion are defined per store.",
+        "adequate": "Most elements are present but one is vague, for example the rollback action, deletion path or rehearsal plan is not specified.",
+        "insufficient": "Retries are unbounded, fallbacks are untested or unvalidated, rollback means redeploying code only, or user-data stores have no retention or deletion rules."
+      }
+    ],
+    "skills": [
+      "ai.llm-app-architecture",
+      "ai.llm-cost-and-latency",
+      "ai.ai-observability",
+      "ai.production-ai-reliability"
+    ],
+    "estimatedHours": 8
+  },
+  "simulation": {
+    "title": "Incident review: latency and cost spike after a release",
+    "scenario": "Synthetic scenario. You are the on-call engineer for a multi-tenant grounded assistant. At 14:10 a release goes out that changes the prompt (version 14 to 15) and enables a semantic cache for all tenants. By 14:40 the dashboard shows: p95 latency up from 7 s to 16 s, the share of requests with two or more model attempts up from 3 percent to 22 percent, tokens per request up 35 percent, schema-valid rate down from 99.2 to 96.8 percent, and a support ticket from tenant Orion saying an answer cited a document that Orion does not own. Provider status shows no incident. Quota use is at 94 percent of the minute limit. Your SLO is 99 percent good requests over 28 days, with a paging threshold of burn rate 13.44. The previous manifest is still stored. You have 30 minutes to stabilise and a written account due the next day.",
+    "tasks": [
+      "Apply the triage checklist in order and write down the evidence from the scenario that supports or rules out each step. Compute the burn rate if 3.2 percent of requests are bad against the 99 percent SLO and decide whether it pages.",
+      "State the immediate stabilisation actions, in order, including the rollback of the manifest and the kill switch for the semantic cache, and explain how you will verify from traces that the previous manifest is serving.",
+      "Explain the most likely causes of each symptom (retry share, token growth, validity drop, cross-tenant citation) and which one is a data-isolation incident that needs escalation to the privacy owner.",
+      "Write a blameless postmortem with timeline, contributing factors, and at least five corrective actions (for example canary gate, tenant-scoped cache key, retry budget, golden-set run before release) with owners left as roles."
+    ],
+    "rubric": [
+      {
+        "criterion": "Triage and evidence use",
+        "weight": 0.35,
+        "excellent": "Follows the ordered checklist, starts from the recent change, cites specific numbers from the scenario for each step, computes the burn rate correctly and reaches a justified paging decision.",
+        "adequate": "Reaches a plausible diagnosis but skips steps or cites evidence loosely, or the burn-rate arithmetic has a small error.",
+        "insufficient": "Starts with speculation about the provider or model quality, ignores the release as the likely cause, or gives no calculation."
+      },
+      {
+        "criterion": "Stabilisation and risk handling",
+        "weight": 0.35,
+        "excellent": "Rolls back the whole manifest, switches off the semantic cache, verifies through trace stamps, treats the cross-tenant citation as a data-isolation incident with escalation, and protects quota while recovering.",
+        "adequate": "Rolls back and disables the cache but verification or escalation of the isolation issue is missing or late.",
+        "insufficient": "Proposes only a code rollback, more retries or a bigger quota, or treats the cross-tenant citation as a normal quality complaint."
+      },
+      {
+        "criterion": "Postmortem quality",
+        "weight": 0.3,
+        "excellent": "Blameless timeline, causal reasoning linking each symptom to a cause, and five or more specific preventive actions that address detection, release process and design (tenant-scoped keys, canary gates, retry budget).",
+        "adequate": "Timeline and causes are present but corrective actions are generic or fewer than five.",
+        "insufficient": "Blames individuals, lists no causes, or offers vague actions such as 'be more careful'."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "OpenTelemetry documentation",
+      "url": "https://opentelemetry.io/docs/",
+      "note": "The vendor-neutral tracing and metrics standard. Use it to learn spans, attributes and context propagation, and to check the current status of the semantic conventions for generative AI."
+    },
+    {
+      "title": "Site Reliability Engineering Workbook (Google)",
+      "url": "https://sre.google/workbook/table-of-contents/",
+      "note": "Free online book with chapters on service level objectives, error budgets and alerting on burn rate. Good for deepening the SLO and paging material from the observability module."
+    },
+    {
+      "title": "Exponential Backoff and Jitter (AWS Architecture Blog)",
+      "url": "https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/",
+      "note": "Explains why randomised delays reduce contention among retrying clients and compares jitter strategies. Useful when designing the retry policy."
+    },
+    {
+      "title": "The Tail at Scale (Dean and Barroso, Communications of the ACM, 2013)",
+      "url": "https://research.google/pubs/the-tail-at-scale/",
+      "note": "Paper on tail latency in large systems, including hedged requests. Read it to understand when duplicating a slow request helps and what it costs."
+    },
+    {
+      "title": "RFC 9110: HTTP Semantics",
+      "url": "https://www.rfc-editor.org/rfc/rfc9110",
+      "note": "Defines HTTP semantics including the Retry-After header and status code classes. Use it when designing rejection responses for admission control."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "production-ai-reliability"
+  ],
+  "accessibilityNotes": "All content is text-first. Code, JSON and request-path diagrams appear in plain fenced text blocks that screen readers can navigate, and no information is carried by colour alone. Worked numbers are written out step by step rather than shown only in charts. Exercises and the project are done in a text editor and terminal with no mouse, drawing tool or spreadsheet required, and deliverables may be written as plain-text tables. There are no time limits on exercises, so allow extra time for the project.",
+  "reviewVolatility": "high",
+  "lastReviewed": "2026-10-25"
+}

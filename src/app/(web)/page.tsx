@@ -7,8 +7,8 @@ import { JsonLd } from "@/components/web/JsonLd";
 import { SITE_URL } from "@/lib/config";
 
 export const metadata: Metadata = {
-  title: { absolute: "Providia: scholarships for international students, checked daily" },
-  description: "Fully funded scholarships, fellowships and grants for international students in the UK, USA, Canada, Europe, Asia and Africa, checked against official pages every day. Find ones you qualify for and get help applying.",
+  title: { absolute: "Providia: scholarships for international students, checked against official pages" },
+  description: "Fully funded scholarships, fellowships and grants for international students in the UK, USA, Canada, Europe, Asia and Africa, checked against official pages, with the date of each check. Find ones you qualify for and get help applying.",
   alternates: { canonical: "/" },
 };
 

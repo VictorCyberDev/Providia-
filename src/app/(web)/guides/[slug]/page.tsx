@@ -5,7 +5,7 @@ import { GUIDES, guideBySlug } from "@/content/guides";
 import { topicBySlug } from "@/components/web/topics";
 import { JsonLd } from "@/components/web/JsonLd";
 import { PublicCard } from "@/components/web/HubList";
-import { getOpportunities } from "@/data";
+import { getOpportunities, toCardOpportunity } from "@/data";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { SITE_URL } from "@/lib/config";
 import { guideMetadata } from "@/lib/seo";
@@ -89,7 +89,7 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
             <h2 className="text-[23px] font-[700] leading-[30px] tracking-[-0.02em] text-ink">Open now: {first.title.toLowerCase()}</h2>
             <div className="grid gap-3">
               {live.map((o) => (
-                <PublicCard key={o.id} o={o} />
+                <PublicCard key={o.id} o={toCardOpportunity(o)} />
               ))}
             </div>
             <Link href={`/scholarships/for/${first.slug}`} className="font-semibold text-accent-soft-ink underline underline-offset-[3px]">

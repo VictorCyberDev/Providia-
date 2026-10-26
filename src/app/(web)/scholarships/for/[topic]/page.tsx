@@ -72,7 +72,7 @@ export default async function TopicHub({ params }: { params: Promise<{ topic: st
       </nav>
       <header className="mb-6 flex flex-col gap-2.5">
         <h1 className="text-[34px] font-[740] leading-10 tracking-[-0.035em] lg:text-[48px] lg:leading-[52px]">{t.title} {cycle()}</h1>
-        <p className="text-[15px] text-ink-3"><span className="tabular">{listings.length}</span> open · checked against official pages · updated daily</p>
+        <p className="text-[15px] text-ink-3"><span className="tabular">{listings.length}</span> open · every listing shows when it was last checked</p>
         {t.intro.map((p) => <p key={p} className="max-w-[720px] text-[17px] leading-[26px] text-ink-2">{p}</p>)}
       </header>
 

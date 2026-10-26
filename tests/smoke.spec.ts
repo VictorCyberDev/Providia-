@@ -127,7 +127,10 @@ test.describe("platform", () => {
     await page.goto("/");
     const content = await page.locator('meta[name="robots"]').evaluateAll((els) => els.map((e) => e.getAttribute("content")).join(" "));
     expect(content).not.toMatch(/noindex/);
-    const sitemap = await (await request.get("/sitemap.xml")).text();
+    // /sitemap.xml is an index: read every file it lists, so the assertion covers the whole public set.
+    const index = await (await request.get("/sitemap.xml")).text();
+    const files = [...index.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]!).pathname);
+    const sitemap = (await Promise.all(files.map(async (f) => (await request.get(f)).text()))).join("\n");
     expect(sitemap).toContain("/scholarships/nigeria");
     expect(sitemap).not.toMatch(/\/scholarships\/(eritrea|comoros|somalia)</);
     for (const path of ["/", "/scholarships", "/guides", "/scholarships/for/nigerian-students"]) {

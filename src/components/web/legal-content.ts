@@ -39,6 +39,7 @@ const P = (...paras: string[]) => paras.join("\n\n");
 
 const WE = `${COMPANY.legalName}${COMPANY.address ? `, ${COMPANY.address}` : `, ${COMPANY.country}`}`;
 const PRICE = `${PLUS.label} a ${PLUS.period}`;
+const PLUS_MONTHS = `${PLUS.monthOptions.slice(0, -1).join(", ")} or ${PLUS.monthOptions[PLUS.monthOptions.length - 1]} months`;
 
 export const POLICIES: Policy[] = [
   {
@@ -49,7 +50,7 @@ export const POLICIES: Policy[] = [
     version: "1.1",
     updated: "2026-10-08",
     summary: [
-      { icon: "lock", title: "Your documents are private", body: "Only you see them. They’re encrypted and never shared unless you choose to." },
+      { icon: "lock", title: "Your documents are private", body: "Stored in a private area that only your account can read, and never shared unless you choose to." },
       { icon: "ban", title: "We don’t sell your data", body: "Ever. Ads appear only on public articles, never inside your account." },
       { icon: "sparkles", title: "AI reads only what you pick", body: "And your data isn’t used to train AI models." },
       { icon: "trash", title: "Delete anytime", body: "One document or your whole account, with a 30-day grace period." },
@@ -74,7 +75,7 @@ export const POLICIES: Policy[] = [
           "Free-trial check: when you start the free Plus trial, we keep a coded version of your network address (made with a secret key so the address can’t be read back from it; never the address itself), so the same network can’t claim the trial again and again. We delete it after 12 months (legitimate interests: preventing abuse of the free trial).",
           "Payment data: when you buy Providia Plus, our payment provider handles your card or bank details. We receive only the payment status, amount, date and the last four digits of a card.",
           "Usage and device data: the pages and features you use, your device type and browser, and your approximate country, which we work out from your network so we can show local scholarships. We don’t store your IP address for this.",
-          "Anonymous visit counts: to see how many people visit, which pages and features are used, for how long and where visitors come from, we count visits without cookies or anything stored on your device. Each visit gets a code made from a key that changes every day, so a visit can’t be linked to you or to your visits on other days, and your IP address is never stored. We use these totals to improve Providia and plan our marketing (legitimate interests).",
+          "Anonymous visit counts: to see how many people visit, which pages and features are used, for how long and where visitors come from, we count visits without cookies or anything stored on your device. Each visit gets a code made from a key that changes every day, so a visit can’t be linked to you or to your visits on other days, and your IP address is never stored. When you search the opportunity list we also count the words you searched for and whether anything was found, with the same daily code and never tied to your account; terms that look like personal details are discarded, and a term is only used in totals once several different visitors have searched it. If you join through an invite link, we remember who invited you and, to prevent fake accounts, compare a one-way code of your network with the inviter's; the inviter never sees who you are. We count whether invited accounts became active. Providia widgets embedded on other sites set no cookies and record only an anonymous load count per partner. We use these totals to improve Providia and plan our marketing (legitimate interests).",
         ),
       },
       {
@@ -91,7 +92,7 @@ export const POLICIES: Policy[] = [
         id: "documents",
         title: "Documents & results",
         structure: P(
-          "We ask for your agreement before your first document upload or results entry. Documents are stored encrypted in your private Vault and are visible only to you. They are used only when you attach them to an application or pick them for an AI draft.",
+          "We ask for your agreement before your first document upload or results entry. Documents are stored in your private Vault, which only your account can read, and our storage provider encrypts them at rest. They are used only when you attach them to an application or pick them for an AI draft.",
           `Documents are stored with our database provider in the ${PROVIDERS.database.where}. We keep them until you delete them. If you delete your account, they are erased 30 days later.`,
         ),
       },
@@ -208,8 +209,8 @@ export const POLICIES: Policy[] = [
     title: "Terms of Service",
     nav: "Terms of Service",
     description: "The agreement between you and Providia.",
-    version: "1.1",
-    updated: "2026-10-08",
+    version: "1.2",
+    updated: "2026-10-16",
     summary: [
       { icon: "ban", title: "We never charge to apply", body: "Providia never asks for application fees or bank details for a scholarship." },
       { icon: "alert", title: "No guaranteed awards", body: "Scholarship providers decide. We help you find and prepare." },
@@ -250,9 +251,9 @@ export const POLICIES: Policy[] = [
         id: "plans",
         title: "Plans and payments",
         structure: P(
-          `Providia is free to use. Providia Plus costs ${PRICE} in Nigeria, billed in naira through ${PROVIDERS.payments.who}. It renews automatically each month until you cancel. Prices include VAT where it applies.`,
-          "You can cancel at any time in Me › Plan. You keep Plus until the end of the period you’ve paid for. Refunds follow our Refund & Cancellation Policy.",
-          "Free trial: you can try Plus free for 7 days, once per account and once per network (internet connection) in any 12 months. Creating extra accounts to get more trials isn’t allowed.",
+          `Providia is free to use. Providia Plus costs ${PRICE} in Nigeria, billed in naira through ${PROVIDERS.payments.who}. You pay in advance for ${PLUS_MONTHS} at a time. Plus does not renew automatically: when the period you paid for ends, your account returns to the free plan unless you pay again. Prices include VAT where it applies.`,
+          "Because Plus does not renew automatically, there is nothing to cancel and you are not charged again unless you choose to pay again. You keep Plus until the end of the period you’ve paid for. Refunds follow our Refund & Cancellation Policy.",
+          "Free trial: you can try Plus free for 7 days, and no card is needed to start it. Each account can have one trial, and each network (internet connection) can start one trial in any 12 months. Creating extra accounts to get more trials isn’t allowed.",
         ),
       },
       {
@@ -288,7 +289,7 @@ export const POLICIES: Policy[] = [
         structure: `These terms are governed by the laws of the Federal Republic of Nigeria. If there’s a problem, contact us first (${contactLine("legal")}) and we’ll try to resolve it. If we can’t, the courts of Nigeria have jurisdiction, without removing any right you have to bring a claim where you live.`,
       },
     ],
-    versions: [{ v: "1.1", date: "2026-10-08", summary: "Referral reward is now 3 months", changes: [{ kind: "changed", text: "Reaching the referral goal now gives 3 months of Plus (was 12)." }, { kind: "added", text: "The free 7-day trial is once per account and once per network in any 12 months." }] }, FIRST()],
+    versions: [{ v: "1.2", date: "2026-10-16", summary: "Plus is prepaid and does not renew automatically", changes: [{ kind: "changed", text: "Plus is paid in advance for 1, 3 or 12 months and does not renew automatically (the Terms said it renewed monthly)." }, { kind: "changed", text: "Removed the instruction to cancel in Me › Plan: there is nothing to cancel." }, { kind: "changed", text: "The free trial wording now says no card is needed and that each account has one trial." }] }, { v: "1.1", date: "2026-10-08", summary: "Referral reward is now 3 months", changes: [{ kind: "changed", text: "Reaching the referral goal now gives 3 months of Plus (was 12)." }, { kind: "added", text: "The free 7-day trial is once per account and once per network in any 12 months." }] }, FIRST()],
   },
   {
     slug: "disclaimer",
@@ -339,22 +340,22 @@ export const POLICIES: Policy[] = [
     title: "Editorial Policy",
     nav: "Editorial Policy",
     description: "How Providia researches, checks, updates and corrects every opportunity listing.",
-    version: "1.0",
-    updated: EFFECTIVE,
+    version: "1.1",
+    updated: "2026-10-16",
     summary: [
-      { icon: "file", title: "Every listing has a source", body: "Linked to the official page, with a “Last verified” date." },
-      { icon: "refresh", title: "Checked every day", body: "New opportunities added, closed ones removed." },
+      { icon: "file", title: "Every listing has a source", body: "Linked to the official page, with a “Last checked” date." },
+      { icon: "refresh", title: "Every check is dated", body: "New opportunities are added and closed ones removed." },
       { icon: "shield", title: "Scam checks on everything", body: "Warning signs are flagged, never promoted." },
       { icon: "scale", title: "Sponsorship is labelled", body: "Paid listings meet the same rules." },
     ],
     sections: [
-      { id: "process", title: "How listings are made", structure: "Every day we search for new scholarships, fellowships and grants and re-check existing ones. Details are taken from the official source and summarised in our own words with AI assistance, then checked against the source before publishing." },
-      { id: "sources", title: "Sources and verification", structure: "We use official sources: the provider’s own site, government and university portals and embassies. “Verified” means the listing was confirmed on an official source on the date shown. Details we couldn’t confirm are marked “check the official page” and never stated as fact." },
+      { id: "process", title: "How listings are made", structure: "We search opportunity feeds for new scholarships, fellowships and grants, and listings whose deadline has passed are removed. Existing listings are re-checked by hand, not on a fixed schedule, which is why each one shows the date it was last checked. Details are taken from the official source and summarised in our own words with AI assistance, then checked against the source before publishing." },
+      { id: "sources", title: "Sources and check dates", structure: "We use official sources: the provider’s own site, government and university portals and embassies. Each listing shows the date we last checked it against an official source, and a label such as “Checked 3 days ago”, or “Checked over 21 days ago” once the check is older than 21 days. The label tells you when we last looked. It is not a guarantee that the details are still current, so always confirm on the official page before you apply. Details we couldn’t confirm are marked “check the official page” and never stated as fact." },
       { id: "corrections", title: "Corrections", structure: `Spotted a mistake or a closed listing? Use “Report a problem” on the listing, or ${contactLine("editorial")}. We check reports within 2 working days and update or remove the listing.` },
-      { id: "sponsorship", title: "Sponsorship and affiliate links", structure: "Sponsored listings carry a “Sponsored” label and must pass the same checks. Sponsorship never earns the “Verified” mark and doesn’t change how we rank matches." },
+      { id: "sponsorship", title: "Sponsorship and affiliate links", structure: "Sponsored listings carry a “Sponsored” label and must pass the same checks. Sponsorship doesn’t change how a listing is checked or labelled, and doesn’t change how we rank matches." },
       { id: "ads", title: "Advertising", structure: "Ads appear only on public articles and hubs, never inside your account, and never next to warning listings or scam content." },
     ],
-    versions: [FIRST()],
+    versions: [{ v: "1.1", date: "2026-10-16", summary: "Check dates, not a daily claim", changes: [{ kind: "changed", text: "Removed the statements that listings are searched and re-checked every day. Listings show the date they were last checked." }, { kind: "changed", text: "Existing listings are re-checked by hand, not on a fixed schedule." }] }, FIRST()],
   },
   {
     slug: "accessibility",
@@ -392,7 +393,7 @@ export const POLICIES: Policy[] = [
     ],
     sections: [
       { id: "encryption", title: "Encryption", structure: "All traffic uses HTTPS with HSTS. Data and documents are encrypted at rest by our database and storage provider." },
-      { id: "vault", title: "Vault design", structure: "Each person’s documents are stored privately and access rules stop anyone else’s account from reading them. Files are shown through short-lived links. Deleting a document gives you a few seconds to undo, then it’s permanently removed." },
+      { id: "vault", title: "Vault design", structure: "Each person’s documents are stored privately and access rules stop anyone else’s account from reading them. Files are opened by your signed-in account and storage rules block other accounts. Deleting a document gives you a few seconds to undo, then it’s permanently removed." },
       { id: "account", title: "Account security", structure: "Passwords are stored only as a secure hash. Sign-in codes are sent by email only, never by SMS or WhatsApp. You can see and sign out your devices, and we alert you to new sign-ins." },
       { id: "disclosure", title: "Responsible disclosure", structure: `Found a security issue? ${contactLine("security").replace(/^./, (c) => c.toUpperCase())} with details and steps to reproduce. Please don’t access other people’s data or disrupt the service. We’ll acknowledge within 3 working days and won’t take legal action over good-faith research.` },
       { id: "incidents", title: "Incidents", structure: "If a breach puts your data at risk, we’ll notify the Nigeria Data Protection Commission within 72 hours and tell affected users without undue delay, including what happened and what to do." },
@@ -403,23 +404,23 @@ export const POLICIES: Policy[] = [
     slug: "refunds",
     title: "Refund & Cancellation Policy",
     nav: "Refund & Cancellation",
-    description: "How to cancel Providia Plus and when you can get a refund.",
-    version: "1.1",
-    updated: "2026-10-08",
+    description: "How Providia Plus ends and when you can get a refund.",
+    version: "1.2",
+    updated: "2026-10-16",
     summary: [
-      { icon: "refresh", title: "Cancel anytime", body: "In Me › Plan. The reason is optional." },
+      { icon: "refresh", title: "No automatic renewal", body: "You pay in advance. Nothing renews unless you pay again." },
       { icon: "file", title: "You keep Plus until the end", body: "Of the period you paid for. Nothing is deleted." },
       { icon: "scale", title: "7-day refund on your first payment", body: "If Plus isn’t for you." },
       { icon: "ban", title: "Never a fee to apply", body: "Scholarship applications are always free here." },
     ],
     sections: [
-      { id: "cancel", title: "Cancelling", structure: "Cancel anytime in Me › Plan. Plus stays active until the end of the month you’ve paid for, then your account moves to the free plan. Your documents, drafts and applications aren’t deleted." },
-      { id: "refunds", title: "Refunds", structure: P(`If you’re not happy with your first Plus payment, ask for a refund within 7 days (${contactLine("billing")}) and we’ll refund it in full.`, "After that, payments aren’t refunded except where we charged you by mistake, the service didn’t work as described, or the law requires it. Refunds go back to the original payment method and usually arrive within 5–10 working days, depending on your bank."), },
-      { id: "failed", title: "Failed payments", structure: "If a renewal fails, we’ll try again over the next few days and tell you in the app and by email. You keep Plus for a 3-day grace period while you update your payment method." },
-      { id: "changes", title: "Price changes", structure: "We’ll tell you at least 30 days before a price change affects your subscription. You can cancel before it takes effect." },
+      { id: "cancel", title: "Ending Plus", structure: "Plus does not renew automatically, so you don’t need to cancel to avoid another charge. Plus stays active until the end of the period you’ve paid for, then your account moves to the free plan. Your documents, drafts and applications aren’t deleted." },
+      { id: "refunds", title: "Refunds", structure: P(`If you’re not happy with your first Plus payment, ask for a refund within 7 days (${contactLine("billing")}) and we’ll refund it in full through Paystack. The Plus time from that payment ends when the refund is processed.`, "After that, payments aren’t refunded except where we charged you by mistake, the service didn’t work as described, or the law requires it. Refunds go back to the original payment method and usually arrive within 5–10 working days, depending on your bank."), },
+      { id: "failed", title: "Failed payments", structure: "Plus does not renew, so there are no renewal payments to fail and there is no grace period. If a payment doesn’t go through, Plus isn’t switched on. You can try again from the Plan page. Plus only starts after Paystack confirms your payment." },
+      { id: "changes", title: "Price changes", structure: "A price change doesn’t affect a period you’ve already paid for. The price is always shown before you pay." },
       { id: "referral", title: "Plus earned through referrals", structure: `Plus earned through the referral programme is free, lasts ${PLUS.referralRewardMonths} months and has no cash value, so there’s nothing to refund. If you’re already paying, the free months are added after your paid period.` },
     ],
-    versions: [{ v: "1.1", date: "2026-10-08", summary: "Referral reward is now 3 months", changes: [{ kind: "changed", text: "Plus earned through referrals now lasts 3 months (was 12)." }] }, FIRST()],
+    versions: [{ v: "1.2", date: "2026-10-16", summary: "Plus is prepaid; no renewal or grace period", changes: [{ kind: "changed", text: "Plus does not renew automatically, so there is nothing to cancel. Removed the cancel in Me › Plan instruction." }, { kind: "removed", text: "Removed the failed renewal retries and the 3-day grace period: Plus does not renew." }, { kind: "changed", text: "Price changes: removed the 30-day notice for subscriptions. A change never affects a period already paid for." }, { kind: "changed", text: "Refunds are made through Paystack and the Plus time from that payment ends when the refund is processed." }] }, { v: "1.1", date: "2026-10-08", summary: "Referral reward is now 3 months", changes: [{ kind: "changed", text: "Plus earned through referrals now lasts 3 months (was 12)." }] }, FIRST()],
   },
   {
     slug: "acceptable-use",
@@ -456,6 +457,7 @@ export const STORAGE_TABLE: Array<{ name: string; type: string; category: string
   { name: "pv:state:v2", type: "Local storage", category: "Strictly necessary", purpose: "Your settings and recent items on this device, and your cookie choice with its date and policy version", expires: "Until you clear site data" },
   { name: "pv_country", type: "Cookie", category: "Strictly necessary", purpose: "Two-letter country code so we can show local scholarships. Your IP address is never stored", expires: "24 hours" },
   { name: "pv_ref", type: "Cookie", category: "Strictly necessary", purpose: "Remembers the invite link you arrived from, so the friend who invited you gets credit", expires: "30 days" },
+  { name: "pv_xid", type: "Cookie", category: "Analytics", purpose: "A random identifier that lets us test wording and layout changes. Only set if you allow analytics; never combined with your account", expires: "180 days" },
   { name: "providia-vault", type: "IndexedDB", category: "Strictly necessary", purpose: "Keeps a copy of documents you open so they load quickly and work offline", expires: "Until you delete them or clear site data" },
   { name: "Set by analytics partner", type: "Cookie", category: "Analytics", purpose: "Counts visits and feature use. Only with your consent", expires: "Up to 13 months" },
   { name: "Set by advertising partners", type: "Cookie", category: "Advertising", purpose: "Shows and measures ads on public articles, personalised only with your consent", expires: "Up to 13 months" },

@@ -1,0 +1,1189 @@
+{
+  "slug": "knowledge-graph-plus-rag",
+  "version": "1.0.0",
+  "title": "Knowledge Graph plus RAG",
+  "summary": "Add a knowledge graph to a retrieval-augmented generation system so it can answer connected, multi-hop and corpus-wide questions that top-k similarity search cannot. You will design a question-driven schema, extract facts with an LLM behind deterministic validators, resolve duplicate entities, keep provenance, freshness and access control correct as documents change, retrieve with validated graph queries, and assemble cited context. You finish by evaluating the combined system stage by stage against a vector-only baseline.",
+  "school": "ai",
+  "cluster": "RAG and Knowledge Systems",
+  "level": "advanced",
+  "estimatedHours": 18,
+  "audience": "Engineers who have built a working RAG application and now face questions that span several documents, need complete lists, or concern entire corpora, and who must decide whether and how to add a graph layer.",
+  "learnerOutcome": "You can decide from evidence whether a graph is justified, build and validate a small knowledge graph linked to source chunks, run hybrid graph and vector retrieval with safe queries and cited context, and report honestly how it compares with a vector-only baseline.",
+  "prerequisites": [
+    "build-a-rag-application"
+  ],
+  "prerequisiteKnowledge": "You have completed Build a RAG Application: you can ingest and chunk documents idempotently, retrieve with filters, assemble budgeted context, validate citations and evaluate with a golden set. You can read and write intermediate Python and you have seen a query language such as SQL.",
+  "objectives": [
+    "Classify questions as lookup, bridge, aggregation, direction or global from their gold evidence, and decide when a graph is justified",
+    "Choose between property graph and RDF triple models and link chunks to entities for bidirectional retrieval",
+    "Derive a closed, versioned schema with domain, range and unique keys from a question inventory",
+    "Extract facts with an LLM behind verbatim-quote, typing and quarantine controls",
+    "Resolve mentions to entities with keys, blocking, thresholds and reversible links, and measure the result",
+    "Maintain provenance, freshness and source-based access control on an updating graph",
+    "Link questions to seeds and retrieve with templates, validated generated queries or bounded expansion under read-only safeguards",
+    "Assemble cited, budgeted context from subgraphs and chunks and evaluate the pipeline per stage and per class against a vector baseline"
+  ],
+  "skills": [
+    {
+      "skill": "ai.knowledge-graph-retrieval",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "ai.rag-pipeline-design",
+      "upTo": "assessed"
+    }
+  ],
+  "roles": [
+    "rag-engineer"
+  ],
+  "modules": [
+    {
+      "id": "why-graphs-for-rag",
+      "title": "When a graph earns its place",
+      "summary": "Identify the question types that similarity search cannot answer, choose a graph data model, and link graph entities to the text chunks that support them.",
+      "lessons": [
+        {
+          "id": "multi-hop-questions-and-vector-limits",
+          "title": "Multi-hop questions and where vector search stops",
+          "minutes": 40,
+          "objectives": [
+            "Classify questions as lookup, bridge, aggregation or direction questions from their gold evidence",
+            "Explain why top-k similarity cannot assemble a chain of facts that no single passage contains",
+            "Decide from a question inventory whether a graph is justified or a cheaper fix would do"
+          ],
+          "explanation": "A vector index answers one question well: which stored passages look most like this text? That is enough when the answer sits inside one passage. It breaks when the answer is assembled from facts that live in different documents and are joined only by an entity the question never names. These are *multi-hop* questions.\n\nTake \"Which products are affected by the Kestrel Alloys recall?\" The question names a supplier. The supplier notice lists part numbers. A separate bill-of-materials page links part numbers to products, and the product pages never mention Kestrel. Embedding similarity ranks the notice high and the product pages low, because the product pages share no vocabulary with the question. The model then answers from half the chain, and it usually does so fluently.\n\nThree question shapes expose the limit:\n\n- **Bridge questions** need a hop through an entity the question does not mention (supplier to part to product).\n- **Aggregation questions** ask \"how many\", \"list every\" or \"which of all\". Top-k returns k passages, the true set may be larger than k, and the model counts only what it was shown.\n- **Direction questions** such as \"who reports to Ana\" against \"who does Ana report to\". Passages contain both phrasings and embeddings blur the direction.\n\nA graph helps because a traversal is exact: start at the Kestrel node, follow SUPPLIES edges to parts and USED_IN edges to products, and you get a complete set, as complete as the graph is. The price is real. You must define a schema, extract and validate facts, resolve duplicate entities, keep the graph in step with changing documents and secure it. A wrong graph yields confident wrong paths.\n\nSo the decision is evidence-driven. For each question in your inventory, write down the gold evidence and count how many separate chunks are needed and whether any one chunk holds them together. Questions that need two or more chunks with no co-located passage are graph candidates. If they are a small minority, cheaper remedies you already know (larger chunks, query rewriting, multi-query retrieval) may serve. If they are a large share of high-value questions, the graph earns its keep.\n\nWhatever you build must also beat plain vector retrieval on the hop-requiring class without losing ground on lookup questions. Keep the vector-only pipeline as a permanent baseline, because \"the graph version feels smarter\" is not evidence.",
+          "example": {
+            "title": "Triage of a synthetic question set for Halden Marine",
+            "body": "Halden Marine (synthetic company) makes pumps. Seven labelled questions, with the chunks needed to answer each:\n\n```python\nquestions = [\n    {\"id\": \"Q1\", \"text\": \"What is the warranty on the P-200 pump?\",            \"gold_chunks\": [\"warranty-3\"]},\n    {\"id\": \"Q2\", \"text\": \"Which products use parts from Kestrel Alloys?\",       \"gold_chunks\": [\"notice-7\", \"bom-12\", \"bom-13\"]},\n    {\"id\": \"Q3\", \"text\": \"How many suppliers are in Norway?\",                   \"gold_chunks\": [\"sup-1\", \"sup-4\", \"sup-9\", \"sup-11\"]},\n    {\"id\": \"Q4\", \"text\": \"Who approves a deviation on the hull line?\",          \"gold_chunks\": [\"org-2\"]},\n    {\"id\": \"Q5\", \"text\": \"Which plants depend on a supplier that failed audit?\",\"gold_chunks\": [\"audit-5\", \"sup-4\", \"plant-2\"]},\n    {\"id\": \"Q6\", \"text\": \"Who does the quality lead report to?\",                \"gold_chunks\": [\"org-2\"]},\n    {\"id\": \"Q7\", \"text\": \"Name the product with the longest lead time.\",        \"gold_chunks\": [\"lead-1\", \"lead-2\", \"lead-3\"]},\n]\n\ndef needs_graph(q, colocated):\n    # colocated: set of chunk ids that already contain the joined facts\n    return len(q[\"gold_chunks\"]) >= 2 and not any(c in colocated for c in q[\"gold_chunks\"])\n\ncandidates = [q[\"id\"] for q in questions if needs_graph(q, colocated=set())]\nprint(candidates)   # ['Q2', 'Q3', 'Q5', 'Q7']\n```\n\nFour of seven need joined evidence, so Q2 is a bridge, Q3 and Q7 are aggregations, and Q5 is a two-hop bridge. Q1, Q4 and Q6 are single-passage lookups that vector search already handles. Q7 is really a database query, which flags that some aggregation questions belong in a table, not a graph."
+          },
+          "workedExample": {
+            "title": "Deciding from the inventory in five passes",
+            "steps": [
+              "Write the gold evidence for every question in the inventory, naming the exact chunks or documents rather than topics.",
+              "Count the chunks each question needs and mark whether a single chunk already contains the joined facts.",
+              "Label each question lookup, bridge, aggregation or direction, and flag aggregations that a relational table would answer better.",
+              "Compute the share of questions needing joined evidence and the share of business value they carry, since five rare but critical questions can outweigh fifty trivial ones.",
+              "Write the decision with a stated threshold, the cheaper alternatives you tried first, and the baseline measurement you will compare against."
+            ]
+          },
+          "misconception": {
+            "belief": "A knowledge graph is a smarter replacement for the vector index, so once it exists you can retire embeddings.",
+            "correction": "Graphs and vectors fail differently. Vector search handles fuzzy wording and single-passage lookups; graphs handle joins and exact sets but only for entities and relations you modelled. Production systems keep both and route or combine them, and they keep the vector-only baseline for comparison."
+          },
+          "exercise": {
+            "prompt": "Take 20 questions from a domain you know (or the synthetic Halden set above, extended). For each write the gold chunks, then classify it as lookup, bridge, aggregation or direction. Compute the share that needs joined evidence and write a half-page recommendation: graph, cheaper fix, or neither.",
+            "guidance": "Use the needs_graph rule but also read each question: a question needing two chunks that are always adjacent in one document is not a graph case. Note any aggregation that a SQL table would answer better. State the threshold at which you would commit to a graph and why.",
+            "selfCheck": "Every question has a stated class and a gold chunk list. Your recommendation cites the counted share, names at least one question that should stay with vector search, and says what result would make you change your mind."
+          },
+          "checkpoint": [
+            {
+              "question": "A user asks 'Which products are affected by the Kestrel recall?'. The top-5 vector results are all supplier notices. What is the most likely explanation?",
+              "choices": [
+                "The embedding model is too small and must be replaced with a larger one",
+                "The product pages never mention the supplier, so no single chunk is similar to the whole question",
+                "Top-k should be raised to 50, which will always surface the product pages",
+                "Supplier notices are written in a different language from product pages"
+              ],
+              "answer": 1,
+              "explanation": "The needed evidence is split across chunks that share no wording with the question. A bigger model or larger k may help by luck, but the structural cause is the missing bridge entity."
+            },
+            {
+              "question": "Which question is the weakest candidate for a graph?",
+              "choices": [
+                "What is the standard warranty period for the P-200 pump?",
+                "List every supplier located in Norway",
+                "Which plants depend on a supplier that failed its last audit?",
+                "Which parts are shared by the P-200 and the P-310?"
+              ],
+              "answer": 0,
+              "explanation": "A single-passage lookup is served well by vector retrieval. The other three need joins or complete sets across documents."
+            },
+            {
+              "question": "Why keep a vector-only baseline after the graph pipeline works?",
+              "choices": [
+                "Because graph databases cannot return text",
+                "Because regulators require two systems",
+                "To use as a fallback only when the graph database is offline",
+                "To measure whether the graph improves hop-requiring questions without hurting lookups"
+              ],
+              "answer": 3,
+              "explanation": "Without a baseline you cannot tell whether added complexity pays off. The comparison should be made per question class, since graphs can help one class and hurt another."
+            }
+          ],
+          "recap": "Multi-hop, aggregation and direction questions are where top-k similarity fails because no single passage holds the chain. Decide on a graph from counted evidence in your question inventory, and keep the vector baseline as the yardstick."
+        },
+        {
+          "id": "property-graphs-and-triples",
+          "title": "Property graphs, RDF triples and the chunk bridge",
+          "minutes": 40,
+          "objectives": [
+            "Compare the property graph and RDF triple models on relationship properties, query language and interoperability",
+            "Apply the node-versus-property rule to a modelling decision and justify it",
+            "Design Chunk and Document nodes that connect entities back to their supporting text"
+          ],
+          "explanation": "A graph is a set of things and the typed links between them, but databases disagree about how much structure a link may carry. Two models dominate retrieval work.\n\n**Property graph.** Nodes carry one or more labels (Supplier, Part) and key-value properties. Relationships are directed, have exactly one type such as SUPPLIES, and may carry properties of their own, for example since or source_chunk. Languages in this family, Cypher being the best known, describe patterns that look like drawings: `(s:Supplier)-[:SUPPLIES]->(p:Part)`. Because an edge can hold properties, provenance can live directly on the edge.\n\n**RDF triples.** Every fact is a subject, predicate, object statement, identified with IRIs and queried with SPARQL. A triple cannot carry properties by itself. To say \"Kestrel supplies part P-114, according to notice 7\" you reify the statement, use named graphs, or use RDF-star where your store supports it. The payoff is shared vocabularies, formal ontologies and inference, which matter when you must integrate with published linked data.\n\nFor most RAG teams a property graph is the lower-friction start, with RDF the better choice when interoperability or reasoning is a requirement. Both can be generated from the same extracted facts, so keep your extraction output store-neutral and write loaders for whichever store you use.\n\n**Node or property?** Make something a node when you will traverse through it, when several things share it, or when you need to attach facts to it. A supplier's name is a property of a Supplier node. A country becomes a node if you will ask \"which suppliers share a country with Kestrel\". If everything is a node the graph explodes with trivial vertices; if everything is a property, traversal is impossible.\n\n**The bridge to text.** A graph alone loses the nuance of documents, so retrieval systems keep both. Add Document nodes for provenance and Chunk nodes that hold passage text and an id, then connect them: `(:Chunk)-[:MENTIONS]->(:Entity)` and `(:Chunk)-[:PART_OF]->(:Document)`. Now a traversal can finish by returning the passages that justify a path, and a vector hit on a chunk can start a traversal from the entities it mentions. That two-way link between chunks and entities is what makes graph retrieval a complement to RAG instead of a replacement.",
+          "example": {
+            "title": "The same fact in three shapes",
+            "body": "Fact (from synthetic notice 7): \"Kestrel Alloys supplies bearing housing P-114, which is used in the P-200 pump.\"\n\nProperty graph in Cypher:\n\n```cypher\nMERGE (k:Supplier {supplier_id: \"SUP-0007\"}) SET k.name = \"Kestrel Alloys\"\nMERGE (p:Part {part_id: \"P-114\"}) SET p.name = \"Bearing housing\"\nMERGE (pr:Product {sku: \"P-200\"})\nMERGE (k)-[r:SUPPLIES]->(p) SET r.source_chunk = \"notice-7#c2\", r.since = date(\"2024-03-01\")\nMERGE (p)-[:USED_IN]->(pr)\nMERGE (c:Chunk {chunk_id: \"notice-7#c2\"})\nMERGE (c)-[:MENTIONS]->(k)\nMERGE (c)-[:MENTIONS]->(p)\n```\n\nRDF in Turtle (provenance requires an extra statement node):\n\n```text\n@prefix ex: <https://example.org/halden/> .\nex:SUP-0007 a ex:Supplier ; ex:name \"Kestrel Alloys\" ; ex:supplies ex:P-114 .\nex:P-114 a ex:Part ; ex:usedIn ex:P-200 .\nex:stmt1 a ex:SupplyStatement ; ex:supplier ex:SUP-0007 ; ex:part ex:P-114 ; ex:sourceChunk \"notice-7#c2\" .\n```\n\nNeutral record that an extractor would emit and either loader would consume:\n\n```json\n{\"subject\": \"SUP-0007\", \"predicate\": \"SUPPLIES\", \"object\": \"P-114\", \"source_chunk\": \"notice-7#c2\"}\n```\n\nNote that the Cypher version attached provenance to the edge in one line, while the RDF version needed an extra node to say the same thing."
+          },
+          "workedExample": {
+            "title": "Modelling a sentence as a graph fragment",
+            "steps": [
+              "Underline every entity in the sentence and decide for each whether it will be traversed through, shared or annotated, which makes it a node.",
+              "Name the relationship with a verb-like type in a fixed direction and decide which properties belong on it, such as dates and the source chunk id.",
+              "Choose a stable identifier for each node, such as a part number, rather than the surface text of the name.",
+              "Add the Chunk node and a MENTIONS edge to every entity the passage names, plus the PART_OF link to its Document.",
+              "Write one query that crosses the new fragment and a neighbour, to check that the model supports the question you built it for."
+            ]
+          },
+          "misconception": {
+            "belief": "A knowledge graph and a vector index are rival storage choices, so the team must choose one.",
+            "correction": "They store different things. The graph stores entities and relations, the vector index stores passage embeddings. The Chunk-MENTIONS-Entity link lets a query move from text to entities and back, so the two are usually joined in one pipeline."
+          },
+          "exercise": {
+            "prompt": "Model these four sentences twice, once as a property graph and once as triples: (1) Ana Reyes leads Quality. (2) Quality audits Plant Bergen. (3) Plant Bergen assembles the P-200. (4) The audit report of 2025-02-11 found a calibration gap at Plant Bergen. Then add the Chunk and Document nodes for a source file audit-2025.pdf.",
+            "guidance": "Decide for each noun whether it is a node or a property and write one sentence of justification. Put the report date and finding on a node or on an edge and argue for your choice. Draw the result as an indented text outline if you cannot use a diagramming tool.",
+            "selfCheck": "People, units, plants and products are nodes; the justification mentions traversal or sharing. Your model can answer 'who is responsible for the plant that assembles the P-200' by path. Every fact can be traced to a Chunk and a Document."
+          },
+          "checkpoint": [
+            {
+              "question": "In a property graph, where can the id of the supporting chunk be stored for one specific SUPPLIES fact?",
+              "choices": [
+                "Only on the Supplier node",
+                "It cannot be stored; provenance is impossible in graphs",
+                "Only in a separate relational database",
+                "On the SUPPLIES relationship as a property"
+              ],
+              "answer": 3,
+              "explanation": "Relationships in a property graph can hold properties, so the fact-level provenance goes on the edge. Putting it on the node would mix up all of that supplier's facts."
+            },
+            {
+              "question": "When should 'country' be modelled as its own node instead of a text property?",
+              "choices": [
+                "Never, because properties are always faster",
+                "Only when the country has more than 100 characters",
+                "When questions such as 'which suppliers share a country' require traversing through it",
+                "Whenever the extractor is uncertain about the value"
+              ],
+              "answer": 2,
+              "explanation": "A value becomes a node when it is shared and traversed through. Otherwise it is a property, and making it a node adds vertices without enabling new questions."
+            },
+            {
+              "question": "Which statement about RDF triples versus property graphs is accurate?",
+              "choices": [
+                "RDF cannot represent provenance in any form",
+                "A plain triple has no properties of its own, so fact-level metadata needs reification, named graphs or RDF-star",
+                "Property graphs cannot use directed edges",
+                "SPARQL and Cypher are the same language with different names"
+              ],
+              "answer": 1,
+              "explanation": "The triple model is minimal by design and metadata about a statement needs an extra mechanism. That is the main practical cost to weigh against interoperability."
+            }
+          ],
+          "recap": "Property graphs give edges labels and properties; RDF gives shared vocabularies and inference at the cost of reifying provenance. Model entities as nodes when you traverse or share them, and always link chunks to the entities they mention."
+        }
+      ]
+    },
+    {
+      "id": "building-the-graph",
+      "title": "Designing and extracting the graph",
+      "summary": "Derive a closed schema from questions, then extract facts with an LLM behind deterministic validators and a quarantine path.",
+      "lessons": [
+        {
+          "id": "schema-from-questions",
+          "title": "Designing the graph schema from your questions",
+          "minutes": 45,
+          "objectives": [
+            "Derive labels, relationship types and properties from a question inventory rather than from the documents",
+            "Specify domain and range for each relationship type and define uniqueness constraints",
+            "Decide between a closed and an open schema and state the consequences for extraction"
+          ],
+          "explanation": "Schema design for a retrieval graph starts from the questions, not from the documents. Documents contain thousands of facts, and extracting all of them produces a large, noisy graph that answers nothing in particular. A question-driven schema asks, for each question you must support, which path would answer it, then keeps only the node labels and relationship types on those paths.\n\nThe artifact you produce is small: a list of **node labels** with an identifier property, a list of **relationship types** each with a *domain* (allowed source label) and *range* (allowed target label), and the properties each carries. Domain and range are the most useful constraints you can write, because they let a validator reject an extracted `(Part)-[:SUPPLIES]->(Supplier)` before it enters the graph, which is a direction error an LLM extractor makes easily.\n\n**Uniqueness.** Every label needs a stable key: a part number, a supplier id, an employee id. Declare a uniqueness constraint in the database so that two loads cannot create two nodes for one entity. Names are poor keys, since \"Kestrel Alloys\" and \"Kestrel Alloys Ltd\" would split. When no natural key exists you will mint ids during entity resolution, covered later.\n\n**Closed or open schema.** In a *closed* schema the extractor may only emit labels and types from your list; anything else is dropped or quarantined. You get a clean, queryable graph and predictable Cypher, but you miss facts outside the schema. An *open* schema lets the model invent relation names. You capture more, but you get hundreds of near-synonymous types (SUPPLIES, PROVIDES, SELLS_TO) that fragment every traversal. For question-answering systems a closed core with a reviewed process for adding types is the sound default.\n\n**Relationship naming.** Choose one direction per type and document it. If you need both views, query backwards rather than storing mirror edges. Prefer specific types over a generic RELATED_TO, because a traversal over RELATED_TO has no meaning to filter on.\n\nTreat the schema as versioned. Store a schema version on the graph, and bump it when you add a type, because older extraction results were produced under different rules.",
+          "example": {
+            "title": "A schema derived from five questions about Halden Marine",
+            "body": "Questions the graph must support (synthetic):\n\n1. Which products contain parts from supplier X?\n2. Which plants assemble product Y?\n3. Who leads the unit that audits plant Z?\n4. Which audits found findings that are still open?\n5. Which suppliers failed an audit in the last year?\n\nResulting schema (YAML-style text):\n\n```yaml\nschema_version: 1\nnodes:\n  Supplier: {key: supplier_id, props: [name, country]}\n  Part:     {key: part_id,     props: [name]}\n  Product:  {key: sku,         props: [name]}\n  Plant:    {key: plant_id,    props: [name, city]}\n  Unit:     {key: unit_id,     props: [name]}\n  Person:   {key: person_id,   props: [name]}\n  Audit:    {key: audit_id,    props: [date, outcome]}\n  Finding:  {key: finding_id,  props: [status, summary]}\nrelationships:\n  SUPPLIES:      {domain: Supplier, range: Part}\n  USED_IN:       {domain: Part,     range: Product}\n  ASSEMBLES:     {domain: Plant,    range: Product}\n  LEADS:         {domain: Person,   range: Unit}\n  AUDITS:        {domain: Unit,     range: [Plant, Supplier]}\n  RESULT_OF:     {domain: Finding,  range: Audit}\n  ABOUT:         {domain: Audit,    range: [Plant, Supplier]}\n```\n\n```cypher\nCREATE CONSTRAINT supplier_key IF NOT EXISTS FOR (s:Supplier) REQUIRE s.supplier_id IS UNIQUE;\nCREATE CONSTRAINT part_key IF NOT EXISTS FOR (p:Part) REQUIRE p.part_id IS UNIQUE;\n```\n\nConfirm the exact constraint syntax in the documentation of your database version, since it differs between products and releases. Notice that question 4 forced a Finding label with a status property, and no question needed Contract or Invoice, so those stay out of version 1."
+          },
+          "workedExample": {
+            "title": "From questions to a schema in five steps",
+            "steps": [
+              "For each question write the path it needs as a chain of entity kinds and verbs, such as Supplier supplies Part used in Product.",
+              "Merge the chains into a list of labels and relationship types, removing any that no question uses.",
+              "For each label pick a stable key property and write the uniqueness constraint; for each relationship write its domain, range and direction.",
+              "Add the properties that questions filter on, such as status or date, and leave out properties no question reads.",
+              "Record a schema version and write down which question exercises each type, so you can later remove types nobody tests."
+            ]
+          },
+          "misconception": {
+            "belief": "The best schema is the one that captures everything the documents say, so the extractor should be free to invent relationship types.",
+            "correction": "Open extraction produces many near-synonymous relation names that fragment traversals and make queries unpredictable. A closed, question-driven schema with a reviewed path for adding types keeps the graph queryable and testable."
+          },
+          "exercise": {
+            "prompt": "Write a schema for a synthetic software company, 'Quillfold', with these questions: (1) Which services depend on the payments service? (2) Which team owns each service? (3) Which incidents involved services owned by the platform team? (4) Which runbooks cover a given service?",
+            "guidance": "List labels with keys, relationships with domain and range, and the properties each needs. Add two uniqueness constraints in any Cypher dialect you know and note that you will check the syntax. Justify one thing you chose to leave out.",
+            "selfCheck": "Each question can be traced to a path of your labels and types. Every relationship has a single documented direction and a specific name. You can explain why Incident is a node rather than a property of Service, and what extra relationship type you would need to add the question 'who was on call'."
+          },
+          "checkpoint": [
+            {
+              "question": "What do domain and range on a relationship type allow a validator to do?",
+              "choices": [
+                "Speed up vector search by reducing the embedding dimension",
+                "Reject an extracted edge whose endpoints have the wrong labels, such as a Part supplying a Supplier",
+                "Automatically merge duplicate entities",
+                "Guarantee that the source passage is quoted verbatim"
+              ],
+              "answer": 1,
+              "explanation": "Domain and range are type constraints on endpoints. They catch direction and category errors at load time, but do nothing for duplicates or quote checks."
+            },
+            {
+              "question": "A team's open-schema extraction produced SUPPLIES, PROVIDES and SELLS_TO with the same meaning. What is the main consequence?",
+              "choices": [
+                "Traversals must list every synonym or silently miss facts",
+                "The graph becomes smaller and faster",
+                "The database refuses to load the relationships",
+                "Embedding similarity automatically unifies them"
+              ],
+              "answer": 0,
+              "explanation": "Synonymous types split one relation into several, so a query on one name misses the others. A closed vocabulary prevents that fragmentation."
+            },
+            {
+              "question": "Why is a company name a poor uniqueness key for a Supplier node?",
+              "choices": [
+                "Names are too long to index",
+                "Names change only in leap years",
+                "Databases cannot index text properties",
+                "The same supplier appears under variants like 'Kestrel Alloys' and 'Kestrel Alloys Ltd', which would create duplicate nodes"
+              ],
+              "answer": 3,
+              "explanation": "Surface names vary between documents. A stable identifier or a resolved canonical id prevents one real entity splitting into several nodes."
+            }
+          ],
+          "recap": "Derive labels and relationship types from the questions you must answer, constrain them with domain, range and unique keys, and prefer a closed vocabulary that you extend deliberately and version."
+        },
+        {
+          "id": "llm-extraction-with-validation",
+          "title": "Extracting facts with an LLM and validating them",
+          "minutes": 50,
+          "objectives": [
+            "Build an extraction step that returns schema-constrained records with a verbatim evidence quote",
+            "Implement validators for labels, domain and range and evidence presence",
+            "Route failed or uncertain records to quarantine instead of loading them"
+          ],
+          "explanation": "Turning prose into graph facts is a pipeline, not a prompt. For each chunk, ask a model to return records in a fixed shape, then run deterministic checks before anything reaches the database. The model proposes; code disposes.\n\nA record needs five fields: the subject mention, the predicate, the object mention, the *evidence quote*, and the chunk id. Constrain the predicate to your schema's relationship types with structured output or a JSON schema (confirm the current API mechanism in your provider's documentation). The evidence quote is the key defence: instruct the model to copy the shortest span of the chunk that states the fact, then check in code that the quote is an exact substring of the chunk. A fabricated fact rarely comes with a real quote that supports it.\n\nThe validators, in order of cost:\n\n1. **Shape**: valid JSON, known predicate, non-empty mentions.\n2. **Evidence**: the quote occurs in the chunk text after whitespace normalisation, and both mentions occur in or near the quote.\n3. **Typing**: after entity resolution, the endpoint labels satisfy the relationship's domain and range.\n4. **Plausibility**: values such as dates parse, and quantities are in range.\n\nTypical extractor failures to design for: reversed direction (\"Part P-114 supplies Kestrel\"), unresolved pronouns (\"it is used in the P-200\" with no subject), over-extraction of speculative statements (\"may supply\"), and negation lost (\"does not supply\"). Add rules to the prompt, such as skipping hedged or negated statements, but never rely on the prompt alone; add negative test chunks to your test set.\n\nRecords that fail go to a **quarantine** table with the reason, not into the graph and not into the bin. Quarantine is how you learn: a review of fifty rejected records tells you whether the prompt, the schema or the chunking is at fault. Keep model name, prompt version and schema version on every record so you can re-extract selectively.\n\nExtraction cost scales with corpus size and chunk count, and is paid again whenever you change the prompt or schema. Extract each chunk once per (chunk hash, prompt version, schema version) and cache the result, using the same discipline as your embedding cache.",
+          "example": {
+            "title": "A validator for extracted supply facts",
+            "body": "```python\nimport re\nfrom dataclasses import dataclass\n\nALLOWED = {\"SUPPLIES\": (\"Supplier\", \"Part\"), \"USED_IN\": (\"Part\", \"Product\")}\n\n@dataclass\nclass Fact:\n    subject: str\n    predicate: str\n    object: str\n    quote: str\n    chunk_id: str\n\ndef norm(s: str) -> str:\n    return re.sub(r\"\\s+\", \" \", s).strip().lower()\n\ndef validate(f: Fact, chunk_text: str, label_of) -> str | None:\n    # Return None if the fact is acceptable, otherwise the rejection reason.\n    if f.predicate not in ALLOWED:\n        return \"unknown_predicate\"\n    if norm(f.quote) not in norm(chunk_text):\n        return \"quote_not_in_chunk\"\n    if norm(f.subject) not in norm(f.quote) or norm(f.object) not in norm(f.quote):\n        return \"mention_not_in_quote\"\n    dom, rng = ALLOWED[f.predicate]\n    if label_of(f.subject) != dom or label_of(f.object) != rng:\n        return \"domain_range_violation\"\n    return None\n\nchunk = \"Kestrel Alloys supplies the bearing housing P-114. The housing is used in the P-200 pump.\"\ngood = Fact(\"Kestrel Alloys\", \"SUPPLIES\", \"P-114\", \"Kestrel Alloys supplies the bearing housing P-114\", \"notice-7#c2\")\nbad  = Fact(\"P-114\", \"SUPPLIES\", \"Kestrel Alloys\", \"Kestrel Alloys supplies the bearing housing P-114\", \"notice-7#c2\")\nlabels = {\"Kestrel Alloys\": \"Supplier\", \"P-114\": \"Part\"}.get\nprint(validate(good, chunk, labels))  # None\nprint(validate(bad, chunk, labels))   # domain_range_violation\n```\n\nThe reversed-direction fact has a perfectly real quote and passes the substring checks. Only the typing check catches it, which is why the checks are layered. A pronoun failure looks different: the quote \"It is used in the P-200 pump\" fails mention_not_in_quote because the subject mention is not in the span, so the record goes to quarantine rather than creating an edge to a guessed entity."
+          },
+          "workedExample": {
+            "title": "Extracting from one chunk safely",
+            "steps": [
+              "Send the chunk with the closed predicate list and instructions to skip hedged or negated statements and to copy a verbatim evidence span.",
+              "Parse the response as JSON against your schema and drop anything with an unknown predicate or empty mention.",
+              "Check that each quote is a substring of the chunk after whitespace normalisation, and that both mentions appear in the quote.",
+              "Resolve the mentions to entities, then check domain and range against the relationship type.",
+              "Load accepted facts with chunk id, model, prompt version and schema version; write rejected ones to quarantine with their reason."
+            ]
+          },
+          "misconception": {
+            "belief": "If the extraction prompt is written carefully and the model is strong, validation is optional.",
+            "correction": "Model output is probabilistic, and some errors, such as flipped direction or a plausible fabricated relation, read as correct. Deterministic validators plus quarantine are what make an extraction pipeline trustworthy and measurable, regardless of model strength."
+          },
+          "exercise": {
+            "prompt": "Write a validate function in Python or TypeScript like the one above for a schema of your own with three predicates. Create ten synthetic test chunks that include: a correct fact, a reversed fact, a pronoun-only statement, a hedged statement ('may supply'), a negated statement, and an invented fact with a quote that is not in the chunk. Run them against hand-written model outputs and print the rejection reasons.",
+            "guidance": "You do not need to call a model; hand-write what a flawed extractor would return. Make sure at least two failures are caught by different validators. Add a counter of rejection reasons so you can see the distribution.",
+            "selfCheck": "Every flawed record is rejected with a different, correct reason, the correct fact passes, and your counter shows the distribution. You can explain which failure no validator can catch (a true-looking fact with a real quote that the source asserts wrongly) and where review would catch it."
+          },
+          "checkpoint": [
+            {
+              "question": "Why require the model to return a verbatim evidence quote and then check it in code?",
+              "choices": [
+                "It makes extraction cheaper because the quote replaces the subject",
+                "It lets you skip entity resolution",
+                "It guarantees the direction of the relationship is correct",
+                "A fabricated fact seldom comes with a real supporting span, so the substring check filters many invented records"
+              ],
+              "answer": 3,
+              "explanation": "The quote check ties each fact to the source text. It does not prove direction or entity identity, which the typing and resolution steps handle."
+            },
+            {
+              "question": "An extracted record says (P-114)-[:SUPPLIES]->(Kestrel Alloys) with a real quote from the chunk. Which check should reject it?",
+              "choices": [
+                "The substring check on the quote",
+                "The JSON parse check",
+                "Domain and range typing against the schema",
+                "The embedding cache lookup"
+              ],
+              "answer": 2,
+              "explanation": "The quote is real, but a Part cannot be the source of SUPPLIES. Only the typing check against the schema catches reversed direction."
+            },
+            {
+              "question": "What is the main purpose of a quarantine table for rejected records?",
+              "choices": [
+                "To store passwords for the database",
+                "To hold rejected records with reasons so reviewers can see whether prompt, schema or chunking is at fault",
+                "To speed up vector queries",
+                "To permanently delete low-quality documents"
+              ],
+              "answer": 1,
+              "explanation": "Rejected records are diagnostic data. Reviewing them shows the failure pattern, whereas silently discarding them hides it."
+            }
+          ],
+          "recap": "Extraction is propose-then-check: constrain the model to your schema, demand a verbatim quote, run layered deterministic validators, quarantine failures, and cache results by chunk, prompt and schema version."
+        }
+      ]
+    },
+    {
+      "id": "quality-and-lifecycle",
+      "title": "Entity quality and the living graph",
+      "summary": "Resolve mentions into entities and keep the graph auditable, fresh and access-controlled as documents change.",
+      "lessons": [
+        {
+          "id": "entity-resolution",
+          "title": "Entity resolution: one real thing, one node",
+          "minutes": 50,
+          "objectives": [
+            "Normalise names and use blocking to generate candidate duplicate pairs without comparing everything",
+            "Apply deterministic keys, similarity thresholds and a review band to decide merge, link or keep apart",
+            "Compute pair precision and recall on a labelled sample and explain why false merges are costlier than false splits"
+          ],
+          "explanation": "Extraction hands you *mentions*, strings in text. The graph needs *entities*, one node per real-world thing. \"Kestrel Alloys\", \"Kestrel Alloys Ltd\", \"KESTREL\" and \"the Kestrel plant\" may be one supplier, two, or a supplier and a site. If you create a node per mention, a traversal from one name misses facts attached to the others. If you merge too eagerly, you fuse different companies and every path through the merged node is false. Entity resolution (ER) is the discipline of deciding.\n\n**Order of attack, cheapest first.**\n\n1. *Deterministic keys.* If a mention carries a part number, tax id or email domain, match on that. Exact keys are the only fully reliable evidence.\n2. *Normalisation.* Lowercase, strip punctuation and legal suffixes (ltd, inc, gmbh), fold accents, collapse spaces.\n3. *Blocking.* Comparing every pair is quadratic: 50,000 mentions give nearly 1.25 billion pairs. Blocking groups mentions by a cheap key, such as the first token or a phonetic code, and compares only within blocks.\n4. *Scoring.* Within a block, score pairs by string similarity plus context, such as shared country or shared neighbouring entities. Embedding similarity of names can help with aliases but is weak on short strings and confuses similar names.\n5. *Decision bands.* Above a high threshold merge, below a low one keep apart, and between them send to a review queue or ask an LLM judge with the evidence shown. Treat the LLM verdict as one signal and keep the audit trail.\n\n**Merge or link.** Destructive merges are hard to undo. A safer pattern keeps each mention as a node or property and connects them with a `SAME_AS` edge carrying score and method, with queries resolving through canonical nodes. A wrong link is then a deletion, not an archaeology project.\n\n**Asymmetric costs.** A false split loses recall: some facts are not found. A false merge corrupts precision: wrong facts are asserted with confidence, and access control or provenance may be mixed. In most question-answering settings, bias your thresholds towards keeping apart and fix splits with review.\n\nMeasure it. Hand-label a few hundred candidate pairs as same, different or unsure, then compute pair precision and recall at your thresholds. Re-measure whenever you change normalisation or add a source.",
+          "example": {
+            "title": "Blocking and thresholds on eight synthetic mentions",
+            "body": "```python\nimport re, itertools\nSUFFIX = re.compile(r\"\\b(ltd|inc|gmbh|llc|as)\\b\\.?\")\n\ndef normalise(s: str) -> str:\n    s = s.lower()\n    s = re.sub(r\"[^\\w\\s]\", \" \", s)\n    s = SUFFIX.sub(\" \", s)\n    return re.sub(r\"\\s+\", \" \", s).strip()\n\nmentions = [\n    (\"m1\", \"Kestrel Alloys Ltd\", \"NO\"), (\"m2\", \"Kestrel Alloys\", \"NO\"),\n    (\"m3\", \"KESTREL ALLOYS AS\", \"NO\"),  (\"m4\", \"Kestrel Foods\", \"UK\"),\n    (\"m5\", \"Norvik Metals\", \"NO\"),      (\"m6\", \"Norvik Metal Works\", \"NO\"),\n    (\"m7\", \"Halden Marine\", \"NO\"),      (\"m8\", \"Halden Marine Inc.\", \"US\"),\n]\n\nblocks = {}\nfor mid, name, country in mentions:\n    blocks.setdefault(normalise(name).split()[0], []).append((mid, normalise(name), country))\n\nfor key, group in blocks.items():\n    for (a, an, ac), (b, bn, bc) in itertools.combinations(group, 2):\n        print(key, a, b, an == bn, ac == bc)\n```\n\nOutput (block key, pair, names equal after normalising, same country):\n\n```text\nkestrel m1 m2 True True      -> merge: same normalised name and country\nkestrel m1 m3 True True      -> merge\nkestrel m2 m3 True True      -> merge\nkestrel m1 m4 False False    -> keep apart: \"kestrel foods\" differs, country differs\nkestrel m2 m4 False False    -> keep apart\nkestrel m3 m4 False False    -> keep apart\nnorvik  m5 m6 False True     -> review: similar names, same country\nhalden  m7 m8 True False     -> review: same name, different country\n```\n\nThree pairs inside the Kestrel block merge, but Kestrel Foods stays separate even though it shares a block. Two pairs go to review because the evidence conflicts. Blocking cut the 28 possible pairs among eight mentions to 8 comparisons (6 + 1 + 1)."
+          },
+          "workedExample": {
+            "title": "Resolving a batch of mentions",
+            "steps": [
+              "Group mentions that share an exact key such as a part number or tax id and assign them one canonical id.",
+              "Normalise the remaining names by lowercasing, removing punctuation and legal suffixes, and folding accents.",
+              "Create blocks using the first normalised token and generate candidate pairs only within blocks.",
+              "Score each pair with name similarity and context features, then apply merge, review and keep-apart thresholds.",
+              "Write SAME_AS edges with score and method for accepted pairs, send review pairs to a queue, and log the decisions for later measurement."
+            ]
+          },
+          "misconception": {
+            "belief": "If two names are very similar, they are the same entity, so a high string-similarity score is enough to merge.",
+            "correction": "Similar names often denote different entities (Kestrel Alloys and Kestrel Foods, or the same company name in two countries). Similarity is evidence, not proof, and it should be combined with keys and context, with a review band for conflicts."
+          },
+          "exercise": {
+            "prompt": "Using the eight mentions above, add four more of your own that include one trap (same name, different entity) and one alias (an abbreviation). Write the blocking key, the decision for every compared pair, and a short rule for what goes to review. Then hand-label your pairs and compute pair precision and recall for your rule.",
+            "guidance": "Pair precision is correct merges divided by all merges you made. Pair recall is correct merges divided by all true same-entity pairs. Show the counts, not only the ratios. Say whether your threshold favours merging or keeping apart, and why.",
+            "selfCheck": "Every pair has a decision with a reason, your precision and recall are computed from shown counts, and the trap is not merged without review. You can explain which error type your rule risks more and why that is the right bias for your domain."
+          },
+          "checkpoint": [
+            {
+              "question": "A corpus has 20,000 mentions. Why is blocking used before pairwise comparison?",
+              "choices": [
+                "Blocking improves the accuracy of embeddings",
+                "All-pairs comparison grows quadratically, so a cheap key limits comparisons to plausible candidates",
+                "Blocking removes the need for thresholds",
+                "Databases cannot compare strings without it"
+              ],
+              "answer": 1,
+              "explanation": "Twenty thousand mentions give roughly 200 million pairs. Blocking trades a small risk of missing a pair in different blocks for a large reduction in cost."
+            },
+            {
+              "question": "Which error is generally more damaging in a question-answering knowledge graph?",
+              "choices": [
+                "A false merge, because it asserts facts about the wrong entity with confidence",
+                "A false split, because the graph looks bigger",
+                "Both are equally harmless",
+                "Neither, because the LLM corrects them"
+              ],
+              "answer": 0,
+              "explanation": "A false split loses facts you can still find by review. A false merge produces confident false paths and may mix access rights, so thresholds should usually favour keeping apart."
+            },
+            {
+              "question": "Why use a SAME_AS link instead of a destructive merge?",
+              "choices": [
+                "Links are required by the Cypher language",
+                "Links make the graph smaller",
+                "Merged nodes cannot be queried",
+                "A wrong link can be removed, while undoing a merged node means reconstructing which facts belonged to which entity"
+              ],
+              "answer": 3,
+              "explanation": "Reversibility is the point. Keeping mentions and linking them with a score and method preserves the audit trail and makes corrections cheap."
+            }
+          ],
+          "recap": "Resolve mentions to entities with keys first, then normalisation, blocking, scoring and a review band. Prefer reversible links, bias towards keeping apart, and measure pair precision and recall on labelled samples."
+        },
+        {
+          "id": "provenance-freshness-and-access",
+          "title": "Provenance, freshness and access on a living graph",
+          "minutes": 45,
+          "objectives": [
+            "Store fact-level provenance and validity so that every edge can be traced and expired",
+            "Update the graph idempotently when a source document changes or is deleted",
+            "Apply source-document access rules to edges so graph retrieval cannot leak restricted facts"
+          ],
+          "explanation": "A graph that nobody can audit and nobody can update is a liability. Three properties keep it trustworthy: provenance, freshness and access control, and all three follow from one decision, which is that facts belong to sources.\n\n**Provenance.** Every edge records the chunk it came from, the document version, the extraction run and the method (rule, model, human). With this, an answer can cite the passage behind each hop, a reviewer can check a suspicious edge, and you can delete everything that a bad run produced. A fact asserted by two documents should keep both sources, for example as two SUPPORTED_BY links or a list property, because deleting one document must not delete a fact that another still supports.\n\n**Freshness.** Documents change and facts expire. Record `valid_from` and, when a document states it, `valid_to`, but do not confuse those with *extraction time*. When a source document is edited, the clean pattern is: recompute its chunks, find the facts whose only support was an old chunk, remove those supports, then write the new facts under deterministic ids. Using an edge id built from subject, predicate, object and source, loading with MERGE makes the job idempotent: running it twice leaves the same graph, mirroring how you keyed chunks in the vector index.\n\n**Contradiction.** Two sources may disagree about a supplier's country. Do not silently overwrite. Keep both with provenance and apply an explicit authority rule, for example a newer effective date from a higher-authority source wins, and make that rule visible in the answer when the conflict matters.\n\n**Access.** Chunk permissions in the vector index are not enough if the graph holds facts extracted from restricted documents. A traversal could surface \"Plant Bergen failed audit\" from a staff-only report to a public user, with no restricted chunk ever retrieved. The rule is that an edge is visible to a user only if at least one supporting source is visible to that user. Enforce it inside the query (filter on the support's audience), not after the answer is written, and test it with questions a restricted user must not be able to answer.\n\nFinally, plan deletion. Retention and correction requests arrive; a graph whose facts cannot be traced to deletable sources cannot honour them.",
+          "example": {
+            "title": "Idempotent load, source refresh and an audience filter",
+            "body": "```cypher\n// Idempotent write of one extracted fact with provenance (parameters supplied by code)\nMERGE (s:Supplier {supplier_id: $sid})\nMERGE (p:Part {part_id: $pid})\nMERGE (s)-[r:SUPPLIES]->(p)\n  ON CREATE SET r.created_at = datetime()\nMERGE (c:Chunk {chunk_id: $chunk_id})\nMERGE (r2:Support {support_id: $support_id})\n  SET r2.doc_version = $doc_version, r2.audience = $audience, r2.extracted_by = $method\nMERGE (r2)-[:FROM_CHUNK]->(c)\nMERGE (r2)-[:SUPPORTS_FACT_OF]->(s)\n```\n\nHere `support_id` is a hash of (subject, predicate, object, chunk_id), so repeating the load changes nothing. In this variation each supporting source is its own Support node, which is a way to give a fact several sources while using plain property graph features.\n\nRefreshing after a document edit:\n\n```cypher\n// 1. remove old supports from this document\nMATCH (sup:Support)-[:FROM_CHUNK]->(c:Chunk {doc_id: $doc_id})\nWHERE sup.doc_version <> $new_version\nDETACH DELETE sup;\n// 2. delete SUPPLIES edges that now have no support left (repeat per relationship type)\nMATCH (s:Supplier)-[r:SUPPLIES]->(p:Part)\nWHERE NOT EXISTS { MATCH (:Support)-[:SUPPORTS_FACT_OF]->(s) }\nDELETE r;\n```\n\nThe second query is deliberately simplified. A production design needs to attach supports to the specific edge or statement, since linking to the supplier node cannot tell which of its facts lost support. Reaching that design is part of the exercise below.\n\nVisibility filter in a read query: `WHERE any(sup IN supports WHERE sup.audience IN $user_audiences)`."
+          },
+          "workedExample": {
+            "title": "Handling an edited policy document",
+            "steps": [
+              "Re-chunk the edited document and compute the new chunk ids and hashes against those stored for the document.",
+              "Re-extract only changed chunks, validate the results and prepare Support records with deterministic ids.",
+              "Delete the Support records whose chunks no longer exist or whose text changed.",
+              "Delete each statement that now has zero supports and log its id and previous sources for audit.",
+              "Run the golden questions that touch those entities and confirm the changed fact appears and the old one does not."
+            ]
+          },
+          "misconception": {
+            "belief": "If restricted documents are filtered out of the vector search, the graph is automatically safe.",
+            "correction": "Facts extracted from a restricted document live on in the graph as edges and nodes even if its chunks are never retrieved. Access has to be carried onto edges through their supports and enforced inside the traversal query."
+          },
+          "exercise": {
+            "prompt": "Fix the simplified refresh query above. Design the support structure so that each Support is attached to exactly one fact (for example by modelling the fact as a Statement node with subject, predicate, object links), then write the delete queries that remove a statement only when its last support is gone. Add a visibility filter query and three test cases: a public user, a staff user and a user with no audience.",
+            "guidance": "Work in plain Cypher-like pseudocode if you do not have a database; check syntax details against your database's manual. Test the case where two documents support one fact and only one is deleted. State what happens to the nodes left with no edges.",
+            "selfCheck": "A fact with two supports survives deletion of one source, a fact with one support disappears, and the public user cannot see a staff-only fact even though the traversal reaches the node. You also explain how you would purge facts for a document removal request."
+          },
+          "checkpoint": [
+            {
+              "question": "A fact is supported by two documents and one is deleted. What should happen to the edge?",
+              "choices": [
+                "Delete it, since it came from a removed document",
+                "Move it to a new database",
+                "Mark it false",
+                "Keep it, because another document still supports it"
+              ],
+              "answer": 3,
+              "explanation": "Provenance should be many-to-one so that a fact is removed only when its last support disappears."
+            },
+            {
+              "question": "Why can a graph leak information even when the vector search enforces chunk permissions?",
+              "choices": [
+                "Graphs do not support permissions at all",
+                "Vector search ignores metadata",
+                "Facts extracted from restricted chunks persist as edges that a traversal can reach without retrieving the chunk",
+                "Cypher always returns all nodes"
+              ],
+              "answer": 2,
+              "explanation": "The restriction must travel with the fact. Otherwise traversal exposes the information without touching any restricted passage."
+            },
+            {
+              "question": "What makes a repeated load of the same extracted fact idempotent?",
+              "choices": [
+                "Using random ids for each load",
+                "Deterministic ids for supports and MERGE-style writes",
+                "Disabling uniqueness constraints",
+                "Writing to a new database each time"
+              ],
+              "answer": 1,
+              "explanation": "Deterministic keys let the same fact map to the same node or edge. Random ids create duplicates on every run."
+            }
+          ],
+          "recap": "Facts belong to sources: store provenance on every edge, key writes deterministically, expire facts when their last support goes, and enforce document access inside traversals."
+        }
+      ]
+    },
+    {
+      "id": "graph-retrieval",
+      "title": "Retrieving from the graph",
+      "summary": "Link questions to seeds, then fetch facts with templates, validated generated queries or bounded expansion while controlling cost and risk.",
+      "lessons": [
+        {
+          "id": "entity-linking-and-seeding",
+          "title": "Entity linking: choosing where the traversal starts",
+          "minutes": 45,
+          "objectives": [
+            "Link question mentions to graph entities using an alias index, embeddings and candidate-constrained model calls",
+            "Seed a traversal from both the question entities and the entities mentioned in vector-retrieved chunks",
+            "Abstain or ask a clarifying question when seeds are missing or ambiguous"
+          ],
+          "explanation": "Every graph retrieval begins with seeds: the nodes where a traversal starts. Seed quality sets the ceiling for everything downstream. A perfect traversal from the wrong node returns a confident, well-formatted, wrong answer, so entity linking deserves the same engineering attention as chunking.\n\n**Three sources of candidates.**\n\n1. *Alias index.* Store every known name variant for each entity (canonical name, aliases found during resolution, part-number patterns) in an exact or fuzzy index. This is fast, auditable and good with identifiers like P-114.\n2. *Embedding match.* Embed entity names plus a short description, and match the question text or extracted mention against them. It catches paraphrases (\"the Norwegian alloy supplier\") but is weak on short, similar names.\n3. *Chunk-derived seeds.* Run the normal vector search over chunks, then take the entities each hit MENTIONS. This reuses retrieval you already trust and finds entities the question only implies.\n\n**Disambiguation.** Collect candidates with scores, then decide. A model call may help, but give it the *candidate list* with ids and descriptions and ask it to choose or answer \"none\", rather than asking it to produce an id from memory. Free-form id generation invites invented nodes. Always map the model's choice back to an id that exists in the candidate list.\n\n**Decision policy.** Define explicit outcomes. One confident candidate: seed it. Several close candidates (\"Kestrel\" matches a supplier and a product line): seed all with low weight or ask the user. Zero candidates: do not traverse; fall back to vector-only retrieval and say so in the trace. The failure to avoid is forcing the nearest node, because \"closest\" is not \"correct\".\n\n**Seed budget.** Each seed fans out. With an average of 15 outgoing relationships, a two-hop traversal from one seed touches about 225 nodes, and from five seeds about 1,125. Cap seeds (for example to three to five), and give each a score so that later ranking can use it.\n\nLog which route produced each seed. When a bad answer appears, the trace should show whether linking, traversal or generation failed. Evaluate linking on its own, as accuracy on the labelled questions, before blaming the graph.",
+          "example": {
+            "title": "Seeding for 'Which plants depend on the Norwegian alloy supplier?'",
+            "body": "```python\ndef link(question, alias_index, embed_index, chunk_hits, k=5):\n    cands = {}\n    for name, eid, score in alias_index.search(question):          # exact/fuzzy, score 0..1\n        cands[eid] = max(cands.get(eid, 0), score)\n    for eid, score in embed_index.search(question, k=k):             # cosine similarity of name+description\n        cands[eid] = max(cands.get(eid, 0), 0.9 * score)             # discounted: weaker evidence\n    for hit in chunk_hits:                                           # entities mentioned by retrieved chunks\n        for eid in hit.mentions:\n            cands[eid] = max(cands.get(eid, 0), 0.5 * hit.score)\n    ranked = sorted(cands.items(), key=lambda kv: kv[1], reverse=True)[:5]\n    if not ranked:\n        return {\"mode\": \"vector_only\", \"seeds\": []}\n    top = ranked[0][1]\n    close = [e for e, s in ranked if top - s < 0.05]\n    if len(close) > 1:\n        return {\"mode\": \"ambiguous\", \"seeds\": close}                 # ask user or seed all with low weight\n    return {\"mode\": \"graph\", \"seeds\": [ranked[0][0]]}\n```\n\nSynthetic run: the question has no supplier name. The alias index finds nothing, the embedding index returns SUP-0007 (Kestrel Alloys, Norway) at 0.71 and SUP-0012 (Norvik Metals, Norway) at 0.69, and the top vector chunk mentions SUP-0007 with score 0.8. Scores become 0.9 x 0.71 = 0.639, 0.9 x 0.69 = 0.621, and 0.5 x 0.8 = 0.40 (SUP-0007 keeps 0.639). The top two differ by 0.018, under 0.05, so the result is `ambiguous` with two seeds, and the assistant should say it found two Norwegian alloy suppliers and ask which one is meant."
+          },
+          "workedExample": {
+            "title": "Linking one question end to end",
+            "steps": [
+              "Extract name-like spans and identifiers from the question and search the alias index for exact and fuzzy matches.",
+              "Run the entity embedding search and discount its scores relative to exact alias matches.",
+              "Run chunk retrieval and collect the entities that the hit chunks mention, scored by the chunk score.",
+              "Merge candidates by entity id keeping the best score, cap to the top few, and test for ties and for an empty set.",
+              "Return a mode of graph, ambiguous or vector_only, and log the route that produced each seed."
+            ]
+          },
+          "misconception": {
+            "belief": "The closest entity by similarity should always be used as the seed, since it is the best available guess.",
+            "correction": "Closest is not correct. If two candidates are nearly tied or none is strong, forcing one produces confident wrong paths. The pipeline needs explicit ambiguity and no-match outcomes, with a vector-only fallback."
+          },
+          "exercise": {
+            "prompt": "Implement link() from the example with small in-memory fakes, and a threshold of your choice for 'no confident candidate'. Create twelve synthetic questions: four with an exact name, four paraphrased, two ambiguous, and two with no matching entity. Print the mode and seeds for each.",
+            "guidance": "Use a dictionary for the alias index and a hand-written similarity function for embeddings, for instance token overlap, so the exercise runs offline. Decide and write down what the assistant says in the ambiguous and no-match modes.",
+            "selfCheck": "Exact names link correctly, ambiguous questions return multiple seeds, unmatched questions return vector_only, and you can report linking accuracy on the twelve. Your threshold is justified with at least one case that sits near it."
+          },
+          "checkpoint": [
+            {
+              "question": "A question matches two entities with scores 0.81 and 0.80. What should the pipeline do?",
+              "choices": [
+                "Pick the first because it is higher",
+                "Treat the result as ambiguous: seed both with low weight or ask the user which is meant",
+                "Discard both and answer from memory",
+                "Increase the number of hops to resolve it"
+              ],
+              "answer": 1,
+              "explanation": "A tie means the evidence does not distinguish them. Choosing arbitrarily yields confident errors, so surface the ambiguity or hedge the seeds."
+            },
+            {
+              "question": "Why give an LLM a candidate list when disambiguating, rather than asking it to output the entity id?",
+              "choices": [
+                "It prevents invented ids because the choice must map to an existing candidate or 'none'",
+                "Candidate lists are cheaper in tokens only",
+                "LLMs cannot read ids",
+                "It removes the need for an alias index"
+              ],
+              "answer": 0,
+              "explanation": "Constraining the choice to retrieved candidates keeps the result grounded in real nodes. Free-form id output can name entities that do not exist."
+            },
+            {
+              "question": "What is the benefit of seeding from entities mentioned in vector-retrieved chunks?",
+              "choices": [
+                "It makes access control unnecessary",
+                "It removes the need for any graph traversal",
+                "It guarantees complete answers",
+                "It finds entities the question only implies and reuses retrieval you already evaluate"
+              ],
+              "answer": 3,
+              "explanation": "Chunk hits often contain the entity names the question lacks. It is an extra source of seeds, not a substitute for traversal or access control."
+            }
+          ],
+          "recap": "Link mentions through an alias index, entity embeddings and chunk mentions, disambiguate against a candidate list, cap and weight seeds, and treat ambiguity and no-match as first-class outcomes."
+        },
+        {
+          "id": "graph-queries-templates-and-text-to-cypher",
+          "title": "Graph queries: templates, generated Cypher and bounded expansion",
+          "minutes": 50,
+          "objectives": [
+            "Choose between parameterised templates, generated queries and bounded neighbourhood expansion for a question class",
+            "Enforce read-only access, parameter binding, depth and row limits on any query that touches the graph",
+            "Handle high-degree nodes so that a traversal cannot explode in cost or context size"
+          ],
+          "explanation": "Once you have seeds, you need a way to get facts out. Three strategies cover most systems, and the right choice depends on how predictable your questions are.\n\n**Parameterised templates.** For frequent question classes, write the query by hand and let code fill in parameters. \"Which products contain parts from supplier X?\" becomes one Cypher query with `$supplier_id`. Templates are fast, testable and safe. They cover only the question shapes you anticipated, so you need a router, rules or a classifier, that selects the template and extracts its parameters.\n\n**Generated queries (text-to-query).** Give a model the schema and ask it to write Cypher. This covers unanticipated questions but fails in characteristic ways: wrong direction, invented labels, forgotten filters, and queries that run for minutes. Treat generated text as untrusted input. Put the schema in the prompt, include a few worked examples, then *validate before running*: parse or `EXPLAIN` it, check that labels and types are in the schema, require a LIMIT, and execute with a read-only role and a timeout. On failure, feed the error back for at most one or two repair attempts, then fall back.\n\n**Bounded expansion.** When the question is open (\"what is connected to X that matters here?\"), expand from seeds along an allow-list of relationship types to a fixed depth, then rank. This needs no query generation and works for exploration, with less precision than a targeted path.\n\n**Safety rules, applied to every strategy.** Use bound parameters, never string concatenation of user text into a query, which is injection. Use a database role with read permission only. Cap depth (variable-length patterns like `*1..3`, never unbounded `*`), cap returned rows, and set a statement timeout.\n\n**Supernodes.** A node such as a country or a common part may connect to thousands of others. Expanding through it floods the context with irrelevant neighbours and costs time. Filter by relationship type, skip nodes above a degree threshold unless they are seeds, or order by a relevance property before applying LIMIT.\n\nChoose per class: templates for the head of the distribution, generation or expansion for the tail, and vector-only when there are no seeds. Record the strategy used in every trace so each can be evaluated separately.",
+          "example": {
+            "title": "One template, one generated query to validate, and a read-only call",
+            "body": "Template for \"Which products contain parts from supplier X?\":\n\n```cypher\nMATCH (s:Supplier {supplier_id: $supplier_id})-[:SUPPLIES]->(p:Part)-[:USED_IN]->(pr:Product)\nRETURN pr.sku AS sku, pr.name AS name, collect(DISTINCT p.part_id) AS via_parts\nORDER BY sku\nLIMIT 50\n```\n\nA model-generated query for \"which plants depend on suppliers that failed audits?\" that must be validated:\n\n```cypher\nMATCH (a:Audit {outcome: \"fail\"})-[:ABOUT]->(s:Supplier)-[:SUPPLIES]->(:Part)-[:USED_IN]->(:Product)<-[:ASSEMBLES]-(pl:Plant)\nRETURN DISTINCT pl.name AS plant, collect(DISTINCT s.name) AS suppliers\nLIMIT 50\n```\n\nPython guard around execution (confirm current driver details in its documentation):\n\n```python\nimport re\nALLOWED_LABELS = {\"Supplier\", \"Part\", \"Product\", \"Plant\", \"Audit\"}\nALLOWED_RELS = {\"SUPPLIES\", \"USED_IN\", \"ASSEMBLES\", \"ABOUT\"}\nFORBIDDEN = re.compile(r\"\\b(CREATE|MERGE|DELETE|SET|REMOVE|DROP|CALL)\\b\", re.I)\n\ndef check(cypher: str) -> str | None:\n    if FORBIDDEN.search(cypher): return \"write_or_call_keyword\"\n    if not re.search(r\"\\bLIMIT\\s+\\d+\", cypher, re.I): return \"missing_limit\"\n    if re.search(r\"\\*\\s*\\)|\\*\\]|\\[[^\\]]*\\*\\s*\\]\", cypher): return \"unbounded_path\"\n    labels = set(re.findall(r\":([A-Z][A-Za-z]+)\\b\", cypher)) - ALLOWED_RELS\n    if not labels <= ALLOWED_LABELS: return \"unknown_label\"\n    return None\n\ndef run(driver, cypher, params):\n    err = check(cypher)\n    if err: raise ValueError(err)\n    with driver.session(default_access_mode=\"READ\") as s:\n        return s.run(cypher, params, timeout=5).data()\n```\n\nThe regex check is a first filter, not a security boundary: the read-only role and timeout are the real guarantees. For the generated query, check() returns None and the query runs; if the model had omitted LIMIT it would be rejected and repaired."
+          },
+          "workedExample": {
+            "title": "Handling a generated query safely",
+            "steps": [
+              "Send the question, the schema listing and two worked examples to the model and ask for a single read-only Cypher statement.",
+              "Run static checks for forbidden keywords, a LIMIT clause, bounded paths and labels or types outside the schema.",
+              "Execute with a read-only session, bound parameters and a short timeout, catching the error text.",
+              "If it fails, send the error and the query back once for repair, and stop after the second failure.",
+              "Fall back to a template or vector-only retrieval and record strategy, attempts and error in the trace."
+            ]
+          },
+          "misconception": {
+            "belief": "Text-to-Cypher is the general solution, so hand-written templates are unnecessary.",
+            "correction": "Generated queries are less predictable, slower and riskier than templates. Templates cover the common questions with tested, parameterised, fast queries, while generation handles the long tail with validation, repair limits and a read-only role."
+          },
+          "exercise": {
+            "prompt": "Write two templates for your own graph (for example the Halden or Quillfold schema) and a check() function for generated queries. Then create six generated queries by hand, deliberately flawed in different ways: a write keyword, missing LIMIT, unbounded path, an invented label, a reversed relationship direction, and one correct query. Run check() and report which flaws it catches and which it cannot.",
+            "guidance": "The reversed direction will not be caught by a regex; note what would catch it (running on test data with a known expected result, or EXPLAIN against the schema). Also state what you would do about a supernode in your schema.",
+            "selfCheck": "Five flaws are classified correctly and the correct query passes, you list the reversed-direction flaw as uncaught by the regex with a stated alternative, and your supernode handling names a concrete rule such as a degree cap or relationship filter."
+          },
+          "checkpoint": [
+            {
+              "question": "Why must model-generated Cypher be validated and run with a read-only role?",
+              "choices": [
+                "Because Cypher does not allow comments",
+                "Because the model cannot write valid syntax",
+                "Because read-only roles are faster for every query",
+                "Generated text is untrusted: it may contain write operations, unbounded work or invented structure, and the role and timeout are the real protection"
+              ],
+              "answer": 3,
+              "explanation": "Validation catches many mistakes early, but database-level permissions and timeouts enforce the actual limits independent of any pattern matching."
+            },
+            {
+              "question": "A traversal from a seed passes through a Country node with 4,000 suppliers. Which mitigation is most appropriate?",
+              "choices": [
+                "Raise the LIMIT to 10,000",
+                "Add more seeds",
+                "Filter relationship types, cap the degree of intermediate nodes or order by relevance before limiting",
+                "Disable the timeout"
+              ],
+              "answer": 2,
+              "explanation": "Supernodes flood results with low-value neighbours. Constraining which edges and nodes you cross keeps both cost and context size under control."
+            },
+            {
+              "question": "When is bounded neighbourhood expansion a reasonable choice?",
+              "choices": [
+                "When you need exact counts of all matching entities",
+                "When the question is open-ended and no template or precise path fits",
+                "When there are no seeds",
+                "When the schema is unknown"
+              ],
+              "answer": 1,
+              "explanation": "Expansion suits exploratory questions. It is imprecise for exact sets, and it still needs seeds and relationship allow-lists."
+            }
+          ],
+          "recap": "Pick templates for common questions, validated generation for the tail and bounded expansion for open ones; always bind parameters, use a read-only role, limit depth and rows, and defend against supernodes."
+        }
+      ]
+    },
+    {
+      "id": "answering-and-operating",
+      "title": "Answering, global questions and operations",
+      "summary": "Assemble cited context from subgraphs, handle corpus-wide questions with community summaries, and evaluate and operate the combined system.",
+      "lessons": [
+        {
+          "id": "context-from-subgraphs",
+          "title": "Turning a subgraph into a cited context",
+          "minutes": 45,
+          "objectives": [
+            "Combine graph paths with their supporting chunks into a numbered, budgeted context",
+            "Serialise facts so each can be cited and later verified against its source",
+            "Fall back gracefully to vector-only context when the graph returns nothing"
+          ],
+          "explanation": "Graph retrieval returns paths and rows, and a model cannot answer well from a bare adjacency list. Context assembly decides what the model actually sees, and the same principles apply as in your earlier RAG work: budget it, order it, label it, and make every claim traceable.\n\n**Facts plus text.** A path such as Kestrel SUPPLIES P-114 USED_IN P-200 is a compact, exact skeleton. The supporting chunks supply qualifiers the graph dropped: dates, conditions, exceptions (\"only for units built before March\"). Send both. A good pattern is a short numbered list of facts, each tagged with the chunk id that supports it, followed by the text of the few chunks that carry the most weight.\n\n**Serialisation.** Write each fact on one line in plain language with a source label: `[F3] Kestrel Alloys supplies bearing housing P-114 (source: notice-7#c2)`. Triples shown as raw JSON waste tokens and get misread. Keep identifiers the model must copy short and consistent, since your citation validator will check them.\n\n**Budget arithmetic.** Suppose the budget for retrieved context is 3,000 tokens. Reserve 1,200 for chunk text, which fits about four chunks of 300 tokens. Facts at roughly 35 tokens each fit (3,000 - 1,200) / 35, about 51, though you rarely want that many. Choose a cap, say 15 facts, and spend the rest on chunks. Decide ordering by rank: shortest or highest-confidence paths first, then evidence chunks, and avoid burying the key facts in the middle of a long block.\n\n**Deduplicate and rank.** Many paths share edges. Collapse to unique facts, rank by seed score and path length (shorter paths are usually more trustworthy), and keep a count of how many paths support each. If the result is truncated, tell the model, and include the total count, so it can say \"at least 15 products\" instead of presenting a partial set as complete.\n\n**Fallback.** If linking produced no seeds or the traversal returned no rows, assemble context from vector hits only, label the answer as text-based, and make sure the model is told no graph facts were found rather than allowed to infer an empty relationship.\n\nFinally validate output: every citation must resolve to a fact or chunk you supplied, as with chunk citations earlier.",
+          "example": {
+            "title": "Building the context for the Kestrel recall question",
+            "body": "```python\ndef build_context(rows, chunks, fact_cap=15, total_found=None):\n    # rows: [{text, chunk_id, score}], chunks: {chunk_id: text}\n    seen, facts = set(), []\n    for r in sorted(rows, key=lambda r: -r[\"score\"]):\n        key = (r[\"text\"], r[\"chunk_id\"])\n        if key in seen: continue\n        seen.add(key); facts.append(r)\n    kept = facts[:fact_cap]\n    lines = [f\"[F{i+1}] {f['text']} (source: {f['chunk_id']})\" for i, f in enumerate(kept)]\n    notes = []\n    if total_found and total_found > len(kept):\n        notes.append(f\"NOTE: showing {len(kept)} of {total_found} matching facts.\")\n    evidence_ids = []\n    for f in kept:\n        if f[\"chunk_id\"] not in evidence_ids: evidence_ids.append(f[\"chunk_id\"])\n    evidence = \"\\n\\n\".join(f\"[{cid}] {chunks[cid]}\" for cid in evidence_ids[:4])\n    return \"FACTS\\n\" + \"\\n\".join(lines) + \"\\n\" + \"\\n\".join(notes) + \"\\n\\nEVIDENCE\\n\" + evidence\n\nrows = [\n  {\"text\": \"Kestrel Alloys supplies bearing housing P-114\", \"chunk_id\": \"notice-7#c2\", \"score\": 0.9},\n  {\"text\": \"P-114 is used in the P-200 pump\", \"chunk_id\": \"bom-12#c1\", \"score\": 0.8},\n  {\"text\": \"P-114 is used in the P-310 pump\", \"chunk_id\": \"bom-13#c1\", \"score\": 0.8},\n]\nchunks = {\"notice-7#c2\": \"Recall notice: bearing housing P-114 from Kestrel Alloys, lots built before 2025-03-01 ...\",\n          \"bom-12#c1\": \"P-200 bill of materials ...\", \"bom-13#c1\": \"P-310 bill of materials ...\"}\nprint(build_context(rows, chunks, total_found=3))\n```\n\nThe printed context lists three numbered facts, then three evidence chunks. Because the recall notice chunk contains the condition \"lots built before 2025-03-01\", which no edge captured, the model can qualify its answer by lot date instead of declaring every P-200 affected. This is the reason the evidence section exists."
+          },
+          "workedExample": {
+            "title": "Budgeting a 3,000-token context",
+            "steps": [
+              "Reserve space for the evidence chunks first: 1,200 tokens fits four chunks of about 300 tokens each.",
+              "Estimate fact cost at about 35 tokens a line and set a cap of 15 facts, which costs about 525 tokens.",
+              "Deduplicate paths into unique facts and rank by seed score then path length, keeping the top 15.",
+              "Choose the evidence chunks from the kept facts in order of rank, stopping at four.",
+              "Add a truncation note with total count when facts were dropped, and verify the full prompt stays inside the budget."
+            ]
+          },
+          "misconception": {
+            "belief": "Once facts are in the graph, the model only needs the triples, and the original text can be left out.",
+            "correction": "Triples drop qualifiers such as dates, conditions and exceptions, which are often what makes an answer correct. Sending the supporting chunk text beside the numbered facts preserves those qualifiers and lets citations be verified."
+          },
+          "exercise": {
+            "prompt": "Extend build_context to enforce a token budget using a simple approximate counter (for example characters divided by 4) and write four tests: duplicate rows, more facts than the cap with a total count, a missing chunk id, and empty rows with a vector-only fallback context passed in separately.",
+            "guidance": "Decide what the function should do for a missing chunk id (raise or skip and log) and defend the choice. Show the approximate token count of the final context and your budget split between facts and evidence.",
+            "selfCheck": "Duplicates collapse, truncation is announced with the counts, empty rows return the fallback with a label saying no graph facts were found, and the token count stays under budget on a worked example."
+          },
+          "checkpoint": [
+            {
+              "question": "Why include chunk text in addition to the graph facts?",
+              "choices": [
+                "Chunks make the context shorter",
+                "Edges lack qualifiers such as dates and exceptions that the source text carries",
+                "The model cannot read triples",
+                "Chunk text removes the need for citations"
+              ],
+              "answer": 1,
+              "explanation": "The graph is a compressed skeleton. The passage retains conditions that change what a correct answer is, and it is the verifiable evidence for a citation."
+            },
+            {
+              "question": "A traversal returned 140 matching products but your cap is 15 facts. What should the context tell the model?",
+              "choices": [
+                "That it is seeing 15 of 140 matches so it can avoid presenting a partial list as complete",
+                "Nothing; the model will infer the rest",
+                "That the other 125 are irrelevant",
+                "To answer with exactly 15 products"
+              ],
+              "answer": 0,
+              "explanation": "Truncation must be stated with counts. Otherwise the model treats the sample as the full set, which is the aggregation failure the graph was meant to fix."
+            },
+            {
+              "question": "The graph returns no rows for a question. Which behaviour is correct?",
+              "choices": [
+                "Tell the model the relationship does not exist",
+                "Retry with an unbounded traversal",
+                "Skip retrieval and let the model answer from memory",
+                "Build vector-only context and indicate that no graph facts were found, so no absence is claimed"
+              ],
+              "answer": 3,
+              "explanation": "No rows means no facts were found, not that none exist. Fall back to text retrieval and avoid asserting an empty relationship."
+            }
+          ],
+          "recap": "Assemble context as numbered, cited facts plus the few supporting chunks, deduplicate and rank paths, announce truncation with counts, and fall back to vector-only context when the graph is empty."
+        },
+        {
+          "id": "global-questions-and-community-summaries",
+          "title": "Global questions and community summaries",
+          "minutes": 45,
+          "objectives": [
+            "Distinguish local questions about specific entities from global questions about a whole corpus",
+            "Describe the index-time pipeline of community detection, summarisation and map-reduce answering",
+            "Weigh cost, staleness and information loss before adopting community summaries"
+          ],
+          "explanation": "Some questions are not about any entity. \"What are the main themes across these incident reports?\" or \"Which risks recur across our suppliers?\" have no seed. Vector search returns the k passages most like the question, which is a biased sample of an unknown population, so the model summarises that sample and presents it as the whole. These are *global* (query-focused summarisation) questions, in contrast to the *local* questions about named entities that the earlier lessons handled.\n\nGraph structure offers one answer. **Community detection** algorithms, for example Louvain or Leiden, partition the graph into groups of nodes that are more densely connected to each other than to the rest. The 2018 Leiden paper is a good reference for the algorithm's guarantees. Each community tends to be a topic: a product family with its parts and suppliers, or a cluster of related incidents.\n\nThe published GraphRAG approach uses this as follows, and you should read the original paper for exact details, because implementations vary:\n\n1. Extract entities and relations from chunks (as in module two).\n2. Detect communities, optionally hierarchically so there are coarse and fine levels.\n3. Ask a model to write a summary of each community from its entities, relations and linked text.\n4. At question time, hand the relevant community summaries to the model in batches (*map*), have it produce partial answers with an importance rating, then combine the best partial answers (*reduce*).\n\nThe trade-offs matter more than the recipe. **Cost**: summarisation needs one or more model calls per community, and it is paid again when the corpus changes. **Staleness**: summaries are derived artifacts, so a changed document invalidates the summaries of the communities it touched, and you need a way to find and regenerate only those. **Loss**: a summary is lossy, so exact figures and rare facts disappear. Use summaries to orient and to answer thematic questions, not to answer precise lookups, which belong with local retrieval.\n\n**Routing** therefore becomes part of the design: a classifier or rule decides whether a question is local, global, or both. A simpler cheaper alternative for some corpora is hierarchical summarisation of documents or clusters of chunk embeddings without a graph; compare it as a baseline before paying for graph extraction.",
+          "example": {
+            "title": "A map-reduce skeleton over community summaries (synthetic data)",
+            "body": "```python\ndef answer_global(question, communities, llm, batch=5, keep=4):\n    # communities: [{id, summary, size}]\n    partials = []\n    ordered = sorted(communities, key=lambda c: -c[\"size\"])\n    for i in range(0, len(ordered), batch):\n        group = ordered[i:i + batch]\n        ctx = \"\\n\\n\".join(f\"[{c['id']}] {c['summary']}\" for c in group)\n        resp = llm(\n            \"Using ONLY the community summaries below, list points that help answer the question. \"\n            \"Return JSON: [{\\\"point\\\": str, \\\"community\\\": str, \\\"importance\\\": 1-10}]. \"\n            \"If nothing is relevant return [].\\n\\n\"\n            f\"Question: {question}\\n\\n{ctx}\")\n        partials.extend(resp)                       # parsed JSON list in a real implementation\n    best = sorted(partials, key=lambda p: -p[\"importance\"])[:keep * batch]\n    ctx = \"\\n\".join(f\"- {p['point']} ({p['community']})\" for p in best)\n    return llm(f\"Write a concise answer to the question using only these points, citing community ids.\\n\\nQuestion: {question}\\n\\n{ctx}\")\n```\n\nCost estimate on a synthetic corpus: 60 communities, batch 5 gives 12 map calls plus 1 reduce call, 13 model calls per global question. If the corpus gets a new incident report touching 2 communities, only those 2 summaries need regenerating, 2 calls. The same idea without invalidation would repeat all 60 summary calls on every ingest.\n\nNote the instruction to return an empty list: without it, map steps invent relevance, and the reduce step then promotes the inventions."
+          },
+          "workedExample": {
+            "title": "Answering one global question",
+            "steps": [
+              "Classify the question as global because it names no entity and asks for themes across the corpus.",
+              "Select the community summaries at the level of the hierarchy that suits the breadth of the question.",
+              "Map: for each batch of summaries ask for relevant points as JSON with community id and importance, allowing an empty list.",
+              "Reduce: rank the points, keep the strongest, and write the answer with citations to community ids.",
+              "Spot-check two claims in the answer against the underlying chunks to catch summary errors."
+            ]
+          },
+          "misconception": {
+            "belief": "Community summaries make the graph able to answer every question about the whole corpus precisely.",
+            "correction": "Summaries are lossy and derived. They are good for themes and orientation, but exact figures, rare facts and recent changes can be missing or stale, so precise questions still need local retrieval and summaries need a regeneration plan."
+          },
+          "exercise": {
+            "prompt": "Take 30 synthetic incident one-line reports you write yourself, group them by hand into 5 communities and write a summary of each. Then answer two global questions with a map-reduce run done by hand: write partial points with importance for each community, select the best, and write the final answer. Finish with a half-page comparison to a top-k vector answer built from only 6 of the 30 reports.",
+            "guidance": "Write down which incidents the top-6 sample missed and what the final answers would claim about 'recurring' issues. State the regeneration rule you would adopt when a new report arrives, and the cost in calls.",
+            "selfCheck": "Your comparison names concrete incidents or themes the sample missed, shows that the global answer covered all five communities, includes a regeneration rule, and is honest about at least one detail lost in the summaries."
+          },
+          "checkpoint": [
+            {
+              "question": "What distinguishes a global question from a local one?",
+              "choices": [
+                "Global questions are longer",
+                "Local questions cannot be answered by RAG",
+                "Global questions always use SPARQL",
+                "A global question concerns themes across the whole corpus and has no seed entity, so top-k gives a biased sample"
+              ],
+              "answer": 3,
+              "explanation": "With no entity to start from, a similarity search returns a small sample. Summarising that sample misrepresents the corpus."
+            },
+            {
+              "question": "Why do community summaries need a regeneration strategy?",
+              "choices": [
+                "Because summaries are free to generate",
+                "Because communities never change",
+                "Because summaries are derived from content that changes, and stale summaries give outdated answers",
+                "Because Leiden requires daily runs"
+              ],
+              "answer": 2,
+              "explanation": "Summaries depend on the documents and graph under them. Tracking which communities a change touches lets you regenerate only those."
+            },
+            {
+              "question": "A user asks for the exact lead time of part P-114. Where should the question go?",
+              "choices": [
+                "To the community summaries because they cover the whole corpus",
+                "To local retrieval, because summaries are lossy and exact values belong with text or graph facts",
+                "To the reduce step only",
+                "To a larger summary batch"
+              ],
+              "answer": 1,
+              "explanation": "Precise lookups depend on details that summaries drop. Route them to local retrieval and keep summaries for thematic questions."
+            }
+          ],
+          "recap": "Global questions need corpus-wide structure, which community detection plus summaries and map-reduce can supply, at the cost of indexing calls, staleness and information loss, so route questions and compare with cheaper baselines."
+        },
+        {
+          "id": "evaluating-and-operating-graph-rag",
+          "title": "Evaluating and operating a graph-augmented RAG system",
+          "minutes": 55,
+          "objectives": [
+            "Measure extraction, entity linking, path recall and end-to-end answers as separate stages",
+            "Compare the graph pipeline with the vector baseline per question class and report the cost difference",
+            "Define release gates and monitoring for graph drift, access leaks and stale facts"
+          ],
+          "explanation": "A graph pipeline has more stages than plain RAG, so a single \"was the answer good\" score hides where it broke. Evaluate stage by stage, then end to end, and compare each against the baseline.\n\n**Stage metrics.**\n\n- *Extraction.* Hand-label the facts in a sample of 50 to 100 chunks. Compute precision (accepted facts that are correct divided by accepted facts) and recall (labelled facts found divided by labelled facts). Both matter: low precision pollutes answers, low recall hides facts.\n- *Entity resolution.* Pair precision and recall on labelled pairs, as in the earlier lesson.\n- *Linking.* For each question with a known entity, did the right node appear among the seeds? Report top-1 and any-in-seeds.\n- *Path recall.* Given a gold path or gold fact set per question, did the retrieved subgraph contain it? This isolates retrieval from generation.\n- *End to end.* Answer correctness and citation validity, judged against a rubric and spot-checked by a human, since automatic judges are fallible.\n\n**Per class, against the baseline.** Report results by question class (lookup, bridge, aggregation, global) for both pipelines. The expected pattern is that the graph pipeline helps bridge and aggregation, matches on lookup, and costs more. If it hurts lookups, your router or fallback is wrong. Always report cost: extraction calls, indexing time, query latency, and tokens per answer. A gain in correctness may or may not justify the cost; say so plainly.\n\n**Release gates.** Write thresholds before running: for example minimum path recall on the bridge class, maximum leak count on access tests (usually zero), and minimum citation validity. Keep the golden set versioned and add every production failure to it.\n\n**Operations.** Monitor graph size by label and type, the rate of quarantined extractions, the share of questions with no seeds, queries hitting timeouts, and the age of the oldest unrefreshed document. A jump in nodes per document usually means a prompt or chunking change split entities. Schedule re-extraction when the schema or prompt version changes and compare metrics before and after, because model updates also change extraction behaviour. Rehearse the access tests on a schedule, not only at release.\n\nDo not quote public benchmark figures as evidence for your system; they measure other data. Your labelled sample is the evidence.",
+          "example": {
+            "title": "Stage metrics for a synthetic Halden Marine evaluation run",
+            "body": "Extraction sample: 60 chunks, hand-labelled with 94 true facts. The pipeline accepted 88 facts, of which 79 are correct.\n\n```python\ntrue_facts, accepted, correct = 94, 88, 79\nprecision = correct / accepted          # 79 / 88 = 0.898\nrecall = correct / true_facts           # 79 / 94 = 0.840\nprint(round(precision, 3), round(recall, 3))   # 0.898 0.84\n\ndef path_recall(retrieved_edges: set, gold_edges: set) -> float:\n    return len(retrieved_edges & gold_edges) / len(gold_edges)\n\ngold = {(\"SUP-0007\",\"SUPPLIES\",\"P-114\"), (\"P-114\",\"USED_IN\",\"P-200\"), (\"P-114\",\"USED_IN\",\"P-310\")}\ngot  = {(\"SUP-0007\",\"SUPPLIES\",\"P-114\"), (\"P-114\",\"USED_IN\",\"P-200\")}\nprint(path_recall(got, gold))          # 0.666...\n```\n\nPer-class results on a synthetic golden set of 30 questions (the figures are made up for illustration):\n\n```text\nclass        n   vector-only correct   graph pipeline correct\nlookup       12  10                    10\nbridge        8   3                     6\naggregation   6   1                     4\nglobal        4   1                     2\nno-answer     0   -                     -\n```\n\nReading the table: lookups are unchanged, bridge and aggregation improve, global is still weak. With only 8 and 6 questions the differences are noisy, so the honest conclusion is \"promising, enlarge the set\", not \"graph solves it\". The missing edge in the path-recall example would be traced back to extraction recall before touching the generator."
+          },
+          "workedExample": {
+            "title": "Running an evaluation cycle",
+            "steps": [
+              "Freeze the graph, prompt and schema versions and record them with the run.",
+              "Score extraction and linking on their labelled samples and compute precision and recall with shown counts.",
+              "Run each golden question through both pipelines and record retrieved edges, answers, citations and token cost.",
+              "Compute path recall and answer correctness per question class and build the comparison table.",
+              "Check the gates, log every failure with its stage and add the production-derived questions to the next version of the golden set."
+            ]
+          },
+          "misconception": {
+            "belief": "If the final answers look good in a demo, the graph pipeline is working.",
+            "correction": "Demos use friendly questions. A graph pipeline can look good on bridge questions while leaking restricted facts, silently dropping edges or degrading lookups. Stage metrics, per-class comparison with a baseline and access tests are what show the real state."
+          },
+          "exercise": {
+            "prompt": "Design the evaluation plan for a graph RAG system of your choice. Write: the question classes and a target number of questions per class, how you will label extraction ground truth, the stage metrics with formulas, the baseline comparison table layout, three release gates with thresholds and reasons, and five monitoring signals with an action for each.",
+            "guidance": "State thresholds as numbers you choose and justify from stakes, not borrowed from papers. Include at least two access-control tests and a plan for what happens when a prompt or model version changes.",
+            "selfCheck": "Each metric has a formula and a data source, the gates are numeric with justification, the baseline is compared per class with cost, and monitoring signals map to concrete actions. Your plan names the smallest question count at which you would trust a class result and says why."
+          },
+          "checkpoint": [
+            {
+              "question": "Why compute path recall separately from answer correctness?",
+              "choices": [
+                "It is cheaper than answer grading",
+                "It isolates whether retrieval found the needed facts from whether generation used them well",
+                "Path recall replaces the need for a golden set",
+                "It measures latency"
+              ],
+              "answer": 1,
+              "explanation": "Separating stages tells you where to fix. A wrong answer with full path recall points to generation, while low path recall points to extraction, linking or traversal."
+            },
+            {
+              "question": "Extraction accepted 88 facts, 79 of them correct, from a labelled set of 94 true facts. What are precision and recall?",
+              "choices": [
+                "Precision about 0.90 and recall about 0.84",
+                "Precision 0.84 and recall 0.90",
+                "Both 0.88",
+                "Precision 0.94 and recall 0.79"
+              ],
+              "answer": 0,
+              "explanation": "Precision is 79/88 = 0.898 and recall is 79/94 = 0.840. Swapping denominators is a common mistake."
+            },
+            {
+              "question": "A graph pipeline beats the baseline on bridge questions but is worse on lookups. What is the most likely fix?",
+              "choices": [
+                "Retire the vector index",
+                "Lower the passMark",
+                "Increase graph depth to five",
+                "Improve routing and fallback so lookups use vector retrieval and graph context is added only when it helps"
+              ],
+              "answer": 3,
+              "explanation": "Graph context can distract on simple lookups. Routing by question class and falling back to text retrieval preserves the baseline strength."
+            }
+          ],
+          "recap": "Evaluate extraction, resolution, linking, path recall and answers as separate stages, compare per class with the vector baseline and cost, set numeric gates in advance, and monitor graph drift, quarantine rates, staleness and access tests."
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "a-bridge-failure",
+        "module": "why-graphs-for-rag",
+        "skill": "ai.knowledge-graph-retrieval",
+        "prompt": "A support assistant answers 'Which customers bought a product containing the recalled part P-114?' from the top 5 vector chunks and lists only two customers, though the order system implies more. The recall notice, the bill of materials and the order records are separate documents. What is the best diagnosis?",
+        "choices": [
+          "The embedding model needs fine-tuning on customer names",
+          "The temperature of the generator is too high",
+          "The answer requires a chain across three documents and no single chunk contains it, so top-k cannot assemble the join or the complete set",
+          "The chunk size is too small for any question"
+        ],
+        "answer": 2,
+        "explanation": "This is a bridge plus aggregation question. Similarity retrieval returns passages like the question, not the connected set, so a traversal over modelled relations is the structural fix."
+      },
+      {
+        "id": "a-keep-baseline",
+        "module": "why-graphs-for-rag",
+        "skill": "ai.rag-pipeline-design",
+        "prompt": "A team finishes a graph pipeline and wants to delete the vector-only path because the demo looked better. What should they do first?",
+        "choices": [
+          "Compare both pipelines per question class on a labelled set, including cost, and keep the baseline as the control",
+          "Delete it, since the graph includes all information",
+          "Ask users which they prefer without measuring",
+          "Switch the vector index to a larger dimension"
+        ],
+        "answer": 0,
+        "explanation": "Only a per-class comparison shows where the graph helps or hurts. The baseline also remains the fallback when seeds are missing."
+      },
+      {
+        "id": "a-model-choice",
+        "module": "why-graphs-for-rag",
+        "skill": "ai.knowledge-graph-retrieval",
+        "prompt": "Which modelling choice best supports the question 'which suppliers are in the same country as Kestrel Alloys'?",
+        "choices": [
+          "Store country as a free-text property on each Supplier and compare strings in code",
+          "Create one RELATED_TO edge between every pair of suppliers",
+          "Put the country inside the Chunk text only",
+          "Model Country as a node connected to suppliers so the query can traverse through it"
+        ],
+        "answer": 3,
+        "explanation": "A value that is shared and traversed through should be a node. Pairwise RELATED_TO edges would explode quadratically and carry no meaning."
+      },
+      {
+        "id": "a-chunk-bridge",
+        "module": "why-graphs-for-rag",
+        "skill": "ai.rag-pipeline-design",
+        "prompt": "Why add Chunk nodes with MENTIONS edges to a knowledge graph used for RAG?",
+        "choices": [
+          "To avoid storing documents anywhere else",
+          "So traversals can return supporting passages and chunk hits can seed traversals from the entities they mention",
+          "To make Cypher queries unnecessary",
+          "To remove the need for entity extraction"
+        ],
+        "answer": 1,
+        "explanation": "The chunk-entity link connects the exact graph skeleton to its textual evidence in both directions, which is what makes the combination work."
+      },
+      {
+        "id": "a-reversed-edge",
+        "module": "building-the-graph",
+        "skill": "ai.knowledge-graph-retrieval",
+        "prompt": "An extractor outputs (P-114)-[:SUPPLIES]->(Kestrel Alloys) with a real verbatim quote. Your schema says SUPPLIES goes from Supplier to Part. Which layer should reject it?",
+        "choices": [
+          "The quote substring check, since the quote is real",
+          "The domain and range typing check",
+          "The embedding cache",
+          "No layer can; it must be fixed by hand after loading"
+        ],
+        "answer": 1,
+        "explanation": "The quote supports the fact in text, but the endpoint labels violate the relationship's domain and range. Typing against the schema catches reversed direction."
+      },
+      {
+        "id": "a-schema-scope",
+        "module": "building-the-graph",
+        "skill": "ai.knowledge-graph-retrieval",
+        "prompt": "A team extracts every relation the model can find, giving 240 relationship types. Queries become fragile. What is the soundest correction?",
+        "choices": [
+          "Add a bigger model to rewrite queries",
+          "Delete the graph and use only embeddings for everything",
+          "Keep all types and join them with OR in every query",
+          "Move to a closed, question-driven schema with reviewed additions and quarantine for out-of-schema facts"
+        ],
+        "answer": 3,
+        "explanation": "A closed vocabulary derived from supported questions prevents synonym fragmentation. New types should be added deliberately and versioned."
+      },
+      {
+        "id": "a-quarantine",
+        "module": "building-the-graph",
+        "skill": "ai.rag-pipeline-design",
+        "prompt": "Fifty extracted records fail validation in one run. What is the best use of them?",
+        "choices": [
+          "Store them in quarantine with reasons and review them to see whether the prompt, schema or chunking is at fault",
+          "Load them with a low confidence flag",
+          "Discard them silently to keep the graph clean",
+          "Retry the same prompt until they pass"
+        ],
+        "answer": 0,
+        "explanation": "Rejected records are the clearest signal of systematic problems. Loading them pollutes the graph, discarding them hides the problem, and blind retries rarely fix a schema or chunking fault."
+      },
+      {
+        "id": "a-er-trap",
+        "module": "quality-and-lifecycle",
+        "skill": "ai.knowledge-graph-retrieval",
+        "prompt": "Two mentions, 'Kestrel Alloys AS' (Norway) and 'Kestrel Alloys Inc' (United States), have a normalised name similarity of 1.0 after legal suffixes are removed. What should entity resolution do?",
+        "choices": [
+          "Merge them automatically because the names are identical after normalising",
+          "Delete both mentions",
+          "Send the pair to review, or link with a low-confidence SAME_AS, because conflicting country evidence suggests different legal entities",
+          "Merge them and drop the country property"
+        ],
+        "answer": 2,
+        "explanation": "Identical normalised names are evidence, not proof. Conflicting context should lower confidence, and a false merge is costlier than a false split."
+      },
+      {
+        "id": "a-edit-support",
+        "module": "quality-and-lifecycle",
+        "skill": "ai.rag-pipeline-design",
+        "prompt": "A fact is supported by notice-7 and by a supplier contract. The notice is withdrawn and deleted from the corpus. What should happen to the graph fact?",
+        "choices": [
+          "It should be deleted, because one of its sources vanished",
+          "It should be moved to a quarantine table",
+          "It should be marked false",
+          "It should remain, with the notice's support removed, since the contract still supports it"
+        ],
+        "answer": 3,
+        "explanation": "Facts are removed when their last support disappears. Many-to-one provenance prevents wrongly deleting facts that another document still states."
+      },
+      {
+        "id": "a-access-leak",
+        "module": "quality-and-lifecycle",
+        "skill": "ai.rag-pipeline-design",
+        "prompt": "A public user asks 'Did Plant Bergen fail its last audit?' The audit report is staff-only and its chunks are filtered from vector search, yet the graph answers 'yes'. What is the cause and the fix?",
+        "choices": [
+          "The model hallucinated; lower the temperature",
+          "Facts extracted from the staff-only report persist as edges; carry the source audience onto supports and filter edges inside the traversal query",
+          "The vector index must be rebuilt",
+          "The user's browser cached the answer"
+        ],
+        "answer": 1,
+        "explanation": "Restricted facts live on in the graph independently of chunk retrieval. Visibility must be derived from the supports of each edge and enforced in the query, then tested."
+      },
+      {
+        "id": "a-linking-tie",
+        "module": "graph-retrieval",
+        "skill": "ai.knowledge-graph-retrieval",
+        "prompt": "Entity linking returns two candidates for 'Norvik' with scores 0.74 and 0.73, and the user asked which plants depend on it. What is the best behaviour?",
+        "choices": [
+          "Report the ambiguity and ask which entity is meant, or seed both clearly labelled",
+          "Seed the 0.74 candidate silently",
+          "Traverse with unlimited depth to cover both",
+          "Skip retrieval and answer from the model's memory"
+        ],
+        "answer": 0,
+        "explanation": "A near-tie does not identify the entity. Silent selection risks a confident wrong answer, so surface the choice or keep both with explicit labelling."
+      },
+      {
+        "id": "a-generated-query",
+        "module": "graph-retrieval",
+        "skill": "ai.knowledge-graph-retrieval",
+        "prompt": "A generated Cypher query contains the clause MATCH (a)-[*]->(b) with no LIMIT and is about to run against production. Which control provides the strongest guarantee against harm?",
+        "choices": [
+          "A prompt instruction asking the model to be careful",
+          "A longer system prompt with more examples",
+          "A read-only database role with a statement timeout, plus validation that requires bounded paths and a LIMIT",
+          "Asking the model to explain its query"
+        ],
+        "answer": 2,
+        "explanation": "Prompts reduce the chance of bad queries but do not prevent them. Database-enforced permissions and timeouts are the real guarantees, and validators catch problems before they run."
+      },
+      {
+        "id": "a-truncation",
+        "module": "answering-and-operating",
+        "skill": "ai.rag-pipeline-design",
+        "prompt": "A traversal returns 210 matching products and your context cap is 20 facts. The final answer lists 20 products as 'the affected products'. What went wrong, and what is the fix?",
+        "choices": [
+          "Nothing; 20 is enough for any answer",
+          "The truncation was not communicated; include the total count and a note so the answer says 'at least 20 of 210' or pages through the rest",
+          "The model should have invented the remaining 190",
+          "The traversal depth was too low"
+        ],
+        "answer": 1,
+        "explanation": "Presenting a capped sample as complete reproduces the aggregation failure. The context must carry the total and the truncation notice."
+      },
+      {
+        "id": "a-global-route",
+        "module": "answering-and-operating",
+        "skill": "ai.knowledge-graph-retrieval",
+        "prompt": "Which question is best served by community summaries rather than local graph retrieval?",
+        "choices": [
+          "What is the unit price of part P-114?",
+          "Which suppliers does the P-200 pump depend on?",
+          "Who leads the Quality unit?",
+          "What are the recurring themes across all supplier audit findings this year?"
+        ],
+        "answer": 3,
+        "explanation": "Thematic questions without a seed entity need corpus-wide structure. The others are local lookups or traversals around named entities."
+      },
+      {
+        "id": "a-eval-stage",
+        "module": "answering-and-operating",
+        "skill": "ai.rag-pipeline-design",
+        "prompt": "A bridge question gets a wrong answer, yet the retrieved subgraph contains every gold edge and the context lists them correctly. Where should the investigation focus?",
+        "choices": [
+          "Extraction recall",
+          "Entity linking",
+          "Generation or context formatting, since retrieval already contained the needed facts",
+          "The community detection algorithm"
+        ],
+        "answer": 2,
+        "explanation": "Full path recall places the fault after retrieval. Looking at the prompt, ordering, truncation or the model's use of the context is the efficient next step."
+      }
+    ]
+  },
+  "project": {
+    "title": "Hybrid graph and vector question answering with a per-class evaluation",
+    "brief": "Build a small hybrid question-answering system over a document set you are allowed to use (for example public documentation of a few related open-source projects, or a synthetic corpus of at least 20 short documents that you write about a fictional company, clearly marked as synthetic), where documents contain relationships that cross file boundaries. Design a closed schema from a question inventory, extract facts with a model or a rule-based extractor behind validators and quarantine, resolve entities, load a graph with provenance linked to chunks, and answer questions using seeds, bounded or templated queries and cited context, with a vector-only baseline built from the same chunks. Write a golden set of at least 30 questions across lookup, bridge, aggregation and global classes, including at least 4 that must be refused or answered with a stated limitation and 3 access-control tests. Report results per class for both pipelines, with cost. Keep secrets out of the repository and do not report numbers you did not measure.",
+    "deliverables": [
+      "A repository or folder containing the schema file with version, extraction with validators and quarantine, entity resolution, graph loader with provenance, linking, query layer and context builder, runnable from a README using fakes or a local database",
+      "A design note of at most two pages with the question inventory and class counts, the schema with the question each type serves, the resolution thresholds with measured pair precision and recall, and the access policy",
+      "A versioned golden set of at least 30 questions with gold facts or chunks, plus evaluation output giving extraction precision and recall, linking accuracy, path recall, and answer correctness and citation validity per class for the graph pipeline and the baseline",
+      "A failure analysis of at least six failing cases each assigned to a stage with trace evidence and fix, and a short release and monitoring plan with numeric gates"
+    ],
+    "rubric": [
+      {
+        "criterion": "Schema and extraction quality",
+        "weight": 0.25,
+        "excellent": "Schema is closed, versioned and justified by named questions, with domain, range and keys; extraction uses verbatim evidence, layered validators and quarantine, and precision and recall are measured on a labelled sample with counts shown.",
+        "adequate": "Schema is reasonable and extraction has some validation, but justification by questions, the quarantine analysis or the measurement of extraction quality is thin.",
+        "insufficient": "Schema is ad hoc or open-ended, extracted facts are loaded without validation or evidence, and no extraction quality is measured."
+      },
+      {
+        "criterion": "Entity resolution and provenance",
+        "weight": 0.2,
+        "excellent": "Resolution uses keys, normalisation and blocking with review bands and reversible links, pair precision and recall are measured, every edge has traceable support, and deletion or refresh of a document is demonstrated to be idempotent.",
+        "adequate": "Duplicates are mostly handled and edges carry source information, but thresholds are not measured or refresh behaviour is only partly demonstrated.",
+        "insufficient": "Entities are created per mention or merged by name alone, and edges cannot be traced to their sources."
+      },
+      {
+        "criterion": "Retrieval and context assembly",
+        "weight": 0.2,
+        "excellent": "Linking handles ambiguity and no-match, queries are parameterised and bounded with read-only access and a tested fallback, and context is budgeted, deduplicated, cited and announces truncation.",
+        "adequate": "Linking and querying work for common cases, with some limits and citations, but ambiguity, truncation or fallback behaviour are untested.",
+        "insufficient": "Seeds are forced from the nearest match, queries are built by string concatenation or run unbounded, and context is a raw dump with no citations."
+      },
+      {
+        "criterion": "Evaluation against a baseline",
+        "weight": 0.25,
+        "excellent": "The golden set covers all classes with refusals and access tests, results are reported per class for both pipelines with cost, small-sample uncertainty is acknowledged, and each failure is traced to a stage with a measured fix.",
+        "adequate": "A golden set and a baseline comparison exist, but classes are unbalanced, cost is missing or failure analysis stays at symptom level.",
+        "insufficient": "Evaluation is a handful of demo questions with no baseline, or claims are made without measurements."
+      },
+      {
+        "criterion": "Honesty, safety and communication",
+        "weight": 0.1,
+        "excellent": "The note states data sources, models and tools used, limits and unmeasured areas, access tests pass or the leaks are reported, and the writing is clear enough for a teammate to rerun the work.",
+        "adequate": "The note is clear about most choices but omits some limits or leaves a few setup steps implicit.",
+        "insufficient": "Results are overstated, leaks or failures are hidden, or the work cannot be rerun from the description."
+      }
+    ],
+    "skills": [
+      "ai.knowledge-graph-retrieval",
+      "ai.rag-pipeline-design"
+    ],
+    "estimatedHours": 10
+  },
+  "simulation": {
+    "title": "Incident: the assistant missed half of the affected products",
+    "scenario": "You are the RAG engineer for the Halden Marine support assistant (a synthetic company) that combines vector retrieval with a knowledge graph. A quality manager reports that for the Kestrel Alloys bearing recall the assistant listed 4 affected pumps, while the engineering bill of materials shows 9. A second report says a public user was told that Plant Bergen 'failed its last audit', a fact only in a staff-only report. You have the stored traces for both conversations, the extraction quarantine log, the entity-resolution decisions, the graph schema and the golden set. Management wants a written account within the day with causes, fixes and prevention, and wants you to separate what the evidence shows from what you suspect.",
+    "tasks": [
+      "Read the first trace and determine the stage at which five products were lost: seeds, traversal, truncation, extraction or resolution, citing the trace and log lines, and say what evidence you still lack.",
+      "Propose and describe a fix for the first problem and for the access leak, including the query or loader change, and explain how you will test both with new golden questions and an access test.",
+      "Define the regression checks and release gates for the fix, including per-class results against the vector baseline, and a monitoring signal that would have flagged each problem earlier.",
+      "Write a short factual message to the quality manager and the security lead that states what happened, what is fixed, what is still uncertain and what you will verify next, without overstating certainty."
+    ],
+    "rubric": [
+      {
+        "criterion": "Evidence-based diagnosis",
+        "weight": 0.35,
+        "excellent": "Locates the failing stage for each report from the trace and logs, separates facts from assumptions, and names the missing evidence and how to obtain it.",
+        "adequate": "Finds plausible causes with some trace evidence but mixes assumptions with facts or does not explain why checks missed the failures.",
+        "insufficient": "Blames the model or guesses without reading the traces."
+      },
+      {
+        "criterion": "Fix and test design",
+        "weight": 0.35,
+        "excellent": "Fixes address the root causes (for example truncation notice, edge-level audience filter, or entity merge errors), include concrete queries or loader changes, and come with golden and access tests that would have failed before the fix.",
+        "adequate": "Fixes are sensible but treat symptoms or lack tests that would have caught the original failure.",
+        "insufficient": "Proposes prompt changes only, or omits tests for the access leak."
+      },
+      {
+        "criterion": "Prevention and communication",
+        "weight": 0.3,
+        "excellent": "Gates are numeric and justified, monitoring signals map to actions, and the message is clear, honest about uncertainty and appropriate for both audiences.",
+        "adequate": "Gates and signals are present but vague, and the message is clear but over- or under-states certainty in places.",
+        "insufficient": "No measurable gates, or the message hides the leak or promises that it cannot happen again."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "Cypher Manual (Neo4j documentation)",
+      "url": "https://neo4j.com/docs/cypher-manual/current/",
+      "note": "Official reference for the Cypher query language, constraints and query planning. Check the syntax of constraints and subqueries here against your database version, since they differ between releases."
+    },
+    {
+      "title": "RDF 1.1 Primer (W3C)",
+      "url": "https://www.w3.org/TR/rdf11-primer/",
+      "note": "Standards-body introduction to the triple model, IRIs and graphs. Useful for the property graph versus RDF comparison and for reification and named graphs."
+    },
+    {
+      "title": "SPARQL 1.1 Query Language (W3C)",
+      "url": "https://www.w3.org/TR/sparql11-query/",
+      "note": "The specification of the standard query language for RDF data, for readers whose organisation uses triple stores."
+    },
+    {
+      "title": "From Local to Global: A Graph RAG Approach to Query-Focused Summarization (arXiv:2404.16130)",
+      "url": "https://arxiv.org/abs/2404.16130",
+      "note": "The paper behind the community-summary approach to global questions. Read it for the original pipeline and its evaluation setup, and compare its claims with your own measurements."
+    },
+    {
+      "title": "From Louvain to Leiden: guaranteeing well-connected communities (arXiv:1810.08473)",
+      "url": "https://arxiv.org/abs/1810.08473",
+      "note": "Describes the Leiden community detection algorithm and why it improves on Louvain. Good background for the community step of global retrieval."
+    },
+    {
+      "title": "Unifying Large Language Models and Knowledge Graphs: A Roadmap (arXiv:2306.08302)",
+      "url": "https://arxiv.org/abs/2306.08302",
+      "note": "A survey of how language models and knowledge graphs can complement each other. Useful for vocabulary and for seeing the wider research landscape, to be read critically."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "evaluating-rag-systems"
+  ],
+  "accessibilityNotes": "All content is text first: code, Cypher, JSON, YAML and tables appear as plain text in code blocks that screen readers can read, and no information is carried by colour or by images. Graph models are described as lists of nodes and relationships or indented outlines rather than pictures, and calculations show each arithmetic step. Every exercise and the project can be done with a keyboard, a terminal and a text editor, using in-memory fakes if a graph database is not available, with no mouse-only or image-only steps. Evaluation output is given as plain text tables.",
+  "reviewVolatility": "high",
+  "lastReviewed": "2026-10-25"
+}

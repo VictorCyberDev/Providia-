@@ -20,7 +20,7 @@ export default function Contact() {
       </Block>
       <Block title="Report a scam or a wrong listing">
         <p>
-          Use <Link href="/check">Check a scholarship</Link> or the “Report” button on any listing. A person reviews every report.
+          Use <Link href="/check">Check a scholarship</Link> or the “Report” button on any listing. Reports are sent to the Providia team.
         </p>
       </Block>
       <Block title="Privacy and data requests">

@@ -2,6 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { adminDb } from "@/lib/collector/db";
 import { PLUS } from "@/lib/company";
 import { SITE_URL } from "@/lib/config";
+import { checkoutOpen } from "@/lib/payments";
 import { emailOwner, emailHtml, escapeHtml, sendEmail } from "@/lib/notify";
 
 /**
@@ -11,8 +12,9 @@ import { emailOwner, emailHtml, escapeHtml, sendEmail } from "@/lib/notify";
  */
 const API = "https://api.paystack.co";
 const key = () => process.env.PAYSTACK_SECRET_KEY ?? "";
-export const PAYSTACK_ON = () => key().startsWith("sk_");
-export const MONTH_OPTIONS = [1, 3, 12] as const;
+/** The checkout gate (see src/lib/payments.ts): a live key, or a test key outside production. Public copy uses paymentsLive() instead. */
+export const PAYSTACK_ON = () => checkoutOpen();
+export const MONTH_OPTIONS = PLUS.monthOptions;
 export type Months = (typeof MONTH_OPTIONS)[number];
 
 /** The only place a Plus price is computed: the server's fixed monthly price × an allowed number of months. */

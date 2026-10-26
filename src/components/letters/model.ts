@@ -60,7 +60,7 @@ export function updateLetter(id: string, patch: (l: LetterDraft) => LetterDraft)
 }
 
 /** Creates a letter; answers about you are reused from your last letter (n23). */
-/** Free plan: this many new letters each calendar month (Plus: unlimited, plus official letterheads). */
+/** Free plan: this many new letters each calendar month (Plus: no monthly limit, plus official letterheads). */
 export const FREE_LETTERS_PER_MONTH = 5;
 
 /** Letters started this calendar month (counts toward the Free allowance). */

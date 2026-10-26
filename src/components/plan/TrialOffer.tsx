@@ -27,7 +27,7 @@ export function useStartTrial() {
     track("trial_start");
     const r = await startPlusTrial();
     setBusy(false);
-    toast(r.ok ? "Plus is on for 7 days. Everything is unlimited, enjoy." : (TRIAL_REFUSED[r.reason ?? ""] ?? "Couldn’t start the trial. Try again."), r.ok ? undefined : { tone: "error" });
+    toast(r.ok ? "Plus is on for 7 days. The monthly limits are lifted, enjoy." : (TRIAL_REFUSED[r.reason ?? ""] ?? "Couldn’t start the trial. Try again."), r.ok ? undefined : { tone: "error" });
     return r.ok;
   };
   return { busy, start };
@@ -67,7 +67,7 @@ export function TrialCard() {
         <Gem aria-hidden className="size-5" strokeWidth={1.8} /> Try Plus free for 7 days
       </p>
       <p className="text-[15px] leading-[22px] text-ink-2">
-        Unlimited letters on your university’s letterhead, unlimited AI drafts, interview practice and statement checks, extra deadline reminders and no ads. No card needed; it simply ends after 7 days.
+        No monthly limit on letters (on your university’s letterhead), AI drafts, interview practice and statement checks, plus extra deadline reminders and no ads. A daily AI allowance still applies. No card needed; it simply ends after 7 days.
       </p>
       <Button className="self-start" loading={busy} onClick={() => void start()}>
         Start my free week

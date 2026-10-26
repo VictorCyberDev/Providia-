@@ -1,0 +1,1309 @@
+{
+  "slug": "advanced-rag",
+  "version": "1.0.0",
+  "title": "Advanced RAG",
+  "summary": "Go beyond a basic retrieve-and-generate pipeline and learn to fix the questions it cannot answer. You will classify why retrieval fails, then add query rewriting, decomposition, multi-query fusion, parent-child chunking, routing, iterative and corrective retrieval, multi-stage reranking, context compression and claim verification. Each technique is tested on a tagged question set with a leave-one-out ablation, a latency and cost budget and a written release decision, so you can say which techniques earn their complexity.",
+  "school": "ai",
+  "cluster": "RAG and Knowledge Systems",
+  "level": "advanced",
+  "estimatedHours": 20,
+  "audience": "Engineers who have shipped a basic RAG service and now face questions it answers badly: comparisons, follow-ups, multi-hop chains, vocabulary mismatches and out-of-scope requests.",
+  "learnerOutcome": "Diagnose which assumption of single-shot retrieval a failing question violates, apply and tune the matching technique, and prove with a tagged ablation that the added latency and cost are justified before releasing it.",
+  "prerequisites": [
+    "build-a-rag-application",
+    "reranking"
+  ],
+  "prerequisiteKnowledge": "You can build and run an ingestion and retrieval pipeline, read and write Python, call an LLM API, and compute simple retrieval metrics such as recall@k.",
+  "objectives": [
+    "Classify failing questions into hard-question types and name the broken retrieval assumption for each",
+    "Build a tagged evaluation harness that reports recall, abstention, latency and cost per variant and per tag",
+    "Apply query rewriting, hypothetical-answer search, decomposition and multi-query fusion with guards against drift",
+    "Implement parent-child retrieval and index-time enrichment within a token budget",
+    "Design routing, bounded iterative retrieval and corrective grading with safe fallbacks",
+    "Place and size a reranker correctly in a multi-stage pipeline with deduplication and parent expansion",
+    "Budget, order and compress context, and verify claims against their cited evidence",
+    "Write a release decision based on leave-one-out ablation, cost and monitoring evidence"
+  ],
+  "skills": [
+    {
+      "skill": "ai.advanced-rag-techniques",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "ai.rag-pipeline-design",
+      "upTo": "assessed"
+    },
+    {
+      "skill": "ai.reranking",
+      "upTo": "assessed"
+    }
+  ],
+  "roles": [
+    "rag-engineer"
+  ],
+  "modules": [
+    {
+      "id": "diagnosing-hard-questions",
+      "title": "Diagnosing hard questions and measuring techniques",
+      "summary": "Classify why basic retrieval fails on particular question types and build the tagged harness that every later technique must pass.",
+      "lessons": [
+        {
+          "id": "question-types-that-break-basic-rag",
+          "title": "Question types that break a basic pipeline",
+          "minutes": 35,
+          "objectives": [
+            "Classify a failing question into one of six hard-question types",
+            "Name the assumption of single-shot retrieval that each type violates",
+            "Match each type to the technique most likely to address it"
+          ],
+          "explanation": "A basic pipeline embeds the user's text, fetches the top-k nearest chunks and pastes them into a prompt. That design quietly assumes three things: the question is a self-contained sentence, one round of retrieval holds everything needed, and the chunk that best matches the question is also the chunk that best supports the answer. Hard questions each break one of these assumptions, and knowing which one tells you where to spend effort.\n\n| Type | Synthetic example | Assumption broken | First remedy to try |\n|---|---|---|---|\n| Elliptical follow-up | \"And for the premium plan?\" | Question stands alone | Rewrite to standalone |\n| Vocabulary gap | \"cancel\" vs \"terminate agreement\" | Query words resemble answer words | Expansion, hypothetical answer |\n| Compound or comparison | \"Compare notice periods in the UK and German policies\" | One query, one topic | Decompose, multi-query |\n| Multi-hop | \"Who approves the budget owned by the team that runs billing?\" | Evidence is in one round | Iterative retrieval |\n| Context-starved chunk | Chunk says \"the limit is 30 days\" | Chunk is self-explanatory | Parent-child, enrichment |\n| Unanswerable | Topic not in corpus | Something relevant always exists | Gate, abstain |\n\nThe mechanism behind the compound case is worth seeing. An embedding is one point in space. A question about two topics lands between them, so the nearest chunks favour whichever topic is better represented in the corpus, and the other topic's evidence falls below rank k. Raising k helps a little but adds noise the model must read past.\n\nThe unanswerable case is the quietest. Nearest-neighbour search always returns k results, even when every one of them is irrelevant, so retrieval itself never says \"nothing here\". Something downstream has to notice weak evidence, by a score threshold, a grader or the model's own abstention.\n\nTwo failure modes recur when teams skim this table. The first is treating every failure as a ranking problem and adding a reranker, which cannot recover evidence that was never retrieved. The second is stacking techniques because each looks reasonable in isolation. Each added stage costs latency, adds a new way to be wrong, and must earn its place against a measured baseline, which is the subject of the next lesson.\n\nThe diagnostic habit is simple: for each failing question, read the retrieved chunks yourself before touching any code, and write down which assumption failed.",
+          "example": {
+            "title": "Six failures from one support assistant",
+            "body": "Synthetic log of six failing questions from an internal HR assistant built on a plain top-5 pipeline.\n\n1. \"What about contractors?\" Retrieved chunks are about contractor invoicing in general. The previous turn asked about parental leave. Type: elliptical follow-up.\n2. \"How do I quit?\" The relevant chunk is titled \"Termination of employment by the employee\". Type: vocabulary gap.\n3. \"Is the UK notice period longer than the Irish one?\" All five chunks are UK policy. Type: comparison, one side missing.\n4. \"Who signs off travel for the manager of the person who raised the ticket?\" The org chart and the travel policy are different documents. Type: multi-hop.\n5. \"How long do I have?\" The retrieved chunk reads \"The limit is 30 days.\" with no indication of what it limits. Type: context-starved chunk.\n6. \"What is our policy on keeping a pet tarantula in the office?\" The assistant cites the fire-safety policy. Type: unanswerable.\n\nNotice that fixing items 1 to 6 needs six different mechanisms. A single global change such as a bigger embedding model would at best help item 2."
+          },
+          "misconception": {
+            "belief": "If answers are bad, the fix is a better embedding model or a bigger model for generation.",
+            "correction": "Model upgrades help when the right evidence is already in the context and was only used badly. Most hard-question failures are upstream: the query was ambiguous, the evidence was split across rounds or topics, or the chunk lacked context. Diagnose by reading the retrieved chunks first; swapping models without that step is guessing."
+          },
+          "exercise": {
+            "prompt": "Collect or invent twelve questions for a corpus you know, including at least one of each of the six types. For each, write the question, the single sentence from the corpus that would answer it, and the type label.",
+            "guidance": "Pick a corpus with real structure, such as a product manual or a policy handbook. Aim for two questions of types you find hardest to spot. For each question, state which assumption of single-shot retrieval it violates and which technique from the table you would try first.",
+            "selfCheck": "Each question has a type, a violated assumption and a remedy; at least four types appear; at least one question is unanswerable by design; and for every compound or multi-hop item you can point to the two or more places in the corpus the evidence lives."
+          },
+          "checkpoint": [
+            {
+              "question": "A user asks 'Compare the cancellation terms of the Basic and Enterprise contracts.' The top-5 chunks all describe Basic. Which explanation best fits?",
+              "choices": [
+                "The embedding of the compound question sits nearer the better-represented topic, so Enterprise evidence ranks below k",
+                "The vector index is corrupted for Enterprise documents",
+                "Cancellation terms cannot be embedded",
+                "The language model refuses to read more than one contract at a time"
+              ],
+              "answer": 0,
+              "explanation": "A single embedding blends both topics and nearest-neighbour search favours whichever is denser in the corpus. This is why comparisons are decomposed or retrieved with one query per side."
+            },
+            {
+              "question": "Which failure can a reranker NOT fix?",
+              "choices": [
+                "A relevant chunk at rank 12 behind loosely related chunks",
+                "Two near-identical chunks competing at ranks 2 and 3",
+                "A chunk ranked below an off-topic chunk that shares vocabulary",
+                "A relevant chunk that was never in the candidate set because the query was ambiguous"
+              ],
+              "answer": 3,
+              "explanation": "A reranker only reorders what retrieval supplied. If the evidence was never a candidate, the repair has to happen in the query, the index or the retrieval depth."
+            },
+            {
+              "question": "Why does a basic pipeline struggle with a question that has no answer in the corpus?",
+              "choices": [
+                "The prompt is always too long",
+                "Rerankers delete the correct chunk",
+                "Nearest-neighbour search always returns k results, so nothing signals that the evidence is weak",
+                "Embedding models cannot represent negative statements"
+              ],
+              "answer": 2,
+              "explanation": "Retrieval has no built-in notion of 'nothing relevant'. A threshold, grader or abstention rule downstream must detect weak evidence."
+            }
+          ],
+          "recap": "Hard questions break specific assumptions of single-shot retrieval: standalone query, one round, self-explanatory chunks, and something relevant existing. Label the failing assumption first, then choose the matching technique, and never assume one global upgrade fixes all types."
+        },
+        {
+          "id": "technique-ablation-harness",
+          "title": "A harness that makes every technique earn its place",
+          "minutes": 40,
+          "objectives": [
+            "Build a question set tagged by hard-question type with gold evidence ids",
+            "Compute recall@k and an answer-level pass rate per tag and per variant",
+            "Run a paired comparison that changes exactly one component at a time",
+            "Record latency and token cost beside quality for each variant"
+          ],
+          "explanation": "Advanced techniques are easy to add and hard to justify. Without a harness you will see one impressive fix, ship it, and never notice it hurt three other question types. The harness is a small, boring program that runs every pipeline variant over the same tagged questions and prints one comparable table.\n\nEach test case needs four fields: the question, a type tag from the previous lesson, the ids of the gold chunks that contain the evidence, and for answerable questions a short list of facts the final answer must state. For unanswerable questions the gold list is empty and the expected behaviour is abstention.\n\n```python\nfrom dataclasses import dataclass\nfrom statistics import mean\nimport time\n\n@dataclass\nclass Case:\n    qid: str\n    question: str\n    tag: str                 # \"multi-hop\", \"vocab-gap\", ...\n    gold_ids: set[str]       # empty set means: should abstain\n\ndef recall_at_k(retrieved_ids: list[str], gold: set[str], k: int) -> float:\n    if not gold:\n        return 1.0 if not retrieved_ids[:k] else 0.0   # scored separately for abstention\n    return len(gold & set(retrieved_ids[:k])) / len(gold)\n\ndef run_variant(name, retrieve, cases, k=5):\n    rows = []\n    for c in cases:\n        t0 = time.perf_counter()\n        ids = retrieve(c.question)          # returns ranked chunk ids\n        ms = (time.perf_counter() - t0) * 1000\n        rows.append((c.qid, c.tag, recall_at_k(ids, c.gold_ids, k), ms))\n    return name, rows\n```\n\nReport per tag, not just overall. A variant that lifts multi-hop recall from 0.35 to 0.60 while lowering vocabulary-gap recall is visible only in a per-tag table. Keep the abstention cases in the set; they are the cases most likely to regress when you make retrieval more aggressive.\n\nChange one component per run. If a variant adds rewriting and a reranker together and improves, you cannot say which helped or whether one cancelled the other. Because every variant answers the same questions, compare them pairwise: for each question, did variant B do better, worse or the same as A? Counting wins and losses on identical questions is far less noisy than comparing two averages.\n\nFinally, log latency and token usage. A technique that adds 1.2 seconds and three extra model calls for a small gain on one rare tag may still be right, but only if the table makes that trade visible. Retrieval metrics are a proxy; sample some answers by hand each round to confirm better evidence became better answers. Full evaluation design is covered in the dedicated evaluation course; here you need only enough to make decisions honestly.",
+          "example": {
+            "title": "Reading a per-tag table for two variants",
+            "body": "Synthetic results on a 60-question set, k=5. Baseline is dense retrieval only; Variant B adds query decomposition.\n\n| Tag | n | Baseline recall@5 | B recall@5 | Wins / losses for B |\n|---|---|---|---|---|\n| vocab-gap | 12 | 0.58 | 0.58 | 0 / 0 |\n| compound | 15 | 0.40 | 0.73 | 8 / 0 |\n| multi-hop | 12 | 0.33 | 0.42 | 2 / 1 |\n| elliptical | 11 | 0.45 | 0.41 | 0 / 1 |\n| unanswerable | 10 | abstains 9 | abstains 6 | 0 / 3 |\n\nDecomposition clearly helps compound questions. It slightly hurts elliptical ones (the sub-queries inherit the missing context) and makes the system answer three unanswerable questions it used to refuse, because several sub-queries each dragged in weak evidence. The overall average would have shown a pleasant improvement and hidden both regressions. The decision is to enable decomposition only when a router marks the question compound."
+          },
+          "misconception": {
+            "belief": "A higher average score across the test set means the new technique is better.",
+            "correction": "Averages hide per-type regressions and are dominated by whichever type has the most questions. Report per tag, include unanswerable cases, and compare paired wins and losses on identical questions. A technique can be a net gain overall and still be wrong for a type you care about."
+          },
+          "exercise": {
+            "prompt": "Write a harness for 20 questions of your own (at least 3 tags, 3 unanswerable). Implement two retrievers, for example top-3 versus top-8 from the same index, and print a per-tag table of recall@k with latency for each.",
+            "guidance": "Use any index you have, even an in-memory BM25 over a folder of Markdown. Store gold ids in a JSON file next to the questions. Add a column counting per-question wins and losses of retriever B against A. Run both retrievers twice and confirm the numbers are identical, which proves the harness is deterministic.",
+            "selfCheck": "Questions, tags and gold ids live in a file, not in code; output is per tag and includes latency; unanswerable cases are present; reruns reproduce the same recall figures; and you can state one tag where the two retrievers disagree with the overall average."
+          },
+          "checkpoint": [
+            {
+              "question": "Why should a variant add only one component relative to the previous variant?",
+              "choices": [
+                "So the code review is shorter",
+                "So any change in the table can be attributed to that component rather than an interaction between two",
+                "Because pipelines cannot hold two components",
+                "Because latency is only measurable for one component"
+              ],
+              "answer": 1,
+              "explanation": "If two components change together you cannot tell which helped or whether one cancelled the other. One change per run keeps cause and effect readable."
+            },
+            {
+              "question": "A new variant raises overall recall@5 from 0.52 to 0.57, but abstention on unanswerable questions falls from 9 of 10 to 5 of 10. What is the best next step?",
+              "choices": [
+                "Delete the unanswerable questions as outliers",
+                "Investigate gating or restrict the technique to the question types it helps, because the regression is a real user-facing risk",
+                "Increase k until abstention recovers",
+                "Ship it; the overall number improved"
+              ],
+              "answer": 1,
+              "explanation": "The unanswerable cases are exactly where over-eager retrieval causes confident wrong answers. A per-tag table surfaces this, and the repair is gating or scoping, not hiding the data."
+            },
+            {
+              "question": "Why compare variants pairwise on identical questions?",
+              "choices": [
+                "It reduces noise because each question acts as its own control",
+                "It makes the model deterministic",
+                "It removes the need for gold labels",
+                "It is required by the vector database"
+              ],
+              "answer": 0,
+              "explanation": "Question difficulty varies enormously. Counting where B beat or lost to A on the same question removes that variation, which two independent averages cannot."
+            }
+          ],
+          "recap": "A harness holds tagged questions, gold evidence ids and abstention cases, runs each variant on the same inputs, and reports per tag with latency and cost. Change one component at a time and judge by paired wins and losses, not a single average.",
+          "workedExample": {
+            "title": "Adding one variant to the harness without contaminating the comparison",
+            "steps": [
+              "Freeze the question file and gold ids. Record the commit hash of the index build so the corpus cannot drift between runs.",
+              "Run the baseline and save per-question rows (qid, tag, recall@k, latency) to a file named after the variant.",
+              "Implement exactly one change, for example query decomposition behind a flag, leaving every other setting identical.",
+              "Run the variant, save its rows, then join the two files on qid and compute wins, losses and ties per tag.",
+              "Read at least five of the losing questions by hand, write the cause in one line each, and decide whether the fix is a code change or a scope restriction.",
+              "Record the table, the decision and the latency delta in the changelog before starting the next variant."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "query-transformation",
+      "title": "Query transformation",
+      "summary": "Change what is searched through standalone rewriting, hypothetical answers, decomposition and multi-query fusion, with guards against drift.",
+      "lessons": [
+        {
+          "id": "rewriting-and-hyde",
+          "title": "Rewriting queries and generating hypothetical answers",
+          "minutes": 40,
+          "objectives": [
+            "Write a standalone-rewrite prompt that resolves references using conversation history",
+            "Explain how hypothetical-document embedding changes what is searched",
+            "Describe two ways a rewrite can drift and a guard against each",
+            "Implement retrieval that merges results from the original and the rewritten query"
+          ],
+          "explanation": "Query transformation changes what you search with, leaving the index untouched. Two transformations cover most cases.\n\n**Standalone rewriting** turns a context-dependent turn into a self-contained query. Given the history and the latest message, an LLM produces a question that makes sense with no history. \"And for the premium plan?\" after a discussion of refund windows becomes \"What is the refund window for the premium plan?\". A good prompt forbids answering, forbids adding facts not present in the conversation, and asks for the output as a single line.\n\n**Hypothetical document embedding** (HyDE) addresses the vocabulary gap differently. Questions and answers are written in different registers, so the embedding of a short question is often not the nearest neighbour of the passage that answers it. HyDE asks a model to write a plausible answer passage, embeds that passage and searches with it. The generated text may be factually wrong, and that is acceptable only because it is used for matching, never shown to the user as evidence. Its style and vocabulary resemble real passages, which is what the embedding comparison rewards.\n\n```python\nREWRITE = '''Rewrite the last user message as one standalone search query.\nUse only information present in the conversation. Do not answer it.\nConversation:\n{history}\nLast message: {message}\nStandalone query:'''\n\ndef retrieve_with_rewrite(history, message, search, llm, k=8):\n    rewritten = llm(REWRITE.format(history=history, message=message)).strip()\n    hits_orig = search(message, k)\n    hits_new = search(rewritten, k)\n    seen, merged = set(), []\n    for h in hits_orig + hits_new:        # interleave in a real system; see next lesson\n        if h.id not in seen:\n            seen.add(h.id)\n            merged.append(h)\n    return rewritten, merged[:k]\n```\n\nTwo failure modes need guards. **Drift**: the model adds a detail (\"the 2023 premium plan\") that biases retrieval away from the truth. **Hallucinated specifics** in HyDE: an invented figure or product name pulls retrieval toward unrelated passages containing similar invented-looking text. The cheapest guard for both is to retrieve with the original query as well as the transformed one and merge, so the transformation can add candidates but never remove the ones the user's own words would have found. Log the rewritten text with the trace; a rewrite you cannot see is a rewrite you cannot debug.\n\nBoth techniques cost one extra model call before retrieval starts, so apply them selectively. Standalone rewriting is only needed when a conversation exists; HyDE is worth trying where measured vocabulary gaps exist. Treat HyDE as a hypothesis to test on your tagged set, not a default.",
+          "example": {
+            "title": "Rewriting a follow-up and generating a hypothetical passage",
+            "body": "Synthetic conversation in a billing-help assistant.\n\nUser: \"What is the refund window for the Starter plan?\"\nAssistant: \"Starter subscriptions can be refunded within 14 days of purchase.\"\nUser: \"And Premium?\"\n\nDirect search for \"And Premium?\" returns marketing copy about Premium features. After rewriting, the query is \"What is the refund window for the Premium plan?\" and the refund policy chunk for Premium ranks first.\n\nFor a vocabulary-gap question, \"Can I get out of my contract early?\", a HyDE call returns something like: \"Customers may terminate the subscription before the end of the committed term by giving written notice. An early termination fee may apply depending on the plan.\" The policy chunk titled \"Early termination of annual commitments\" scores far higher against this passage than against the short question. Note the generated passage invents \"written notice\" and a fee: wording only, never evidence. The final answer must be generated from retrieved text, and the answer prompt must not receive the hypothetical passage."
+          },
+          "misconception": {
+            "belief": "A rewritten query is always better than the user's original wording.",
+            "correction": "Rewrites fix missing context but can also add details the user never said, narrow the search wrongly or lose a rare exact term such as an error code. That is why the original query should usually be searched alongside the rewrite, and why you measure rewrites per question type before enabling them everywhere."
+          },
+          "exercise": {
+            "prompt": "Write a rewrite prompt and a HyDE prompt for a corpus you know. Run each on six inputs: three elliptical follow-ups and three vocabulary-gap questions. Record the original query, the transformed text, and the rank of the gold chunk before and after.",
+            "guidance": "Use any LLM available to you; if none, write the transformed queries by hand as if you were the model, and be honest about it in your notes. Include one input containing an exact identifier such as an error code and check whether the transformation preserved it.",
+            "selfCheck": "For each of six inputs you have original and transformed text plus before/after ranks; at least one case shows a regression or no change, with a reason; the identifier test is documented; and the answer prompt never receives the hypothetical passage."
+          },
+          "checkpoint": [
+            {
+              "question": "In HyDE, why is it acceptable that the generated passage may contain invented facts?",
+              "choices": [
+                "Because language models never hallucinate in short passages",
+                "Because the index rejects false text automatically",
+                "Because users never read it",
+                "Because it is used only to find similar real passages by style and vocabulary, and is never treated as evidence"
+              ],
+              "answer": 3,
+              "explanation": "The hypothetical passage is a search probe. The answer must still be generated from retrieved real text, so invented specifics only matter if they mislead matching."
+            },
+            {
+              "question": "Which guard most directly protects against a rewrite that drops an exact error code the user typed?",
+              "choices": [
+                "Lowering the temperature to zero",
+                "Using a bigger embedding model",
+                "Searching with the original query too and merging both result lists",
+                "Increasing chunk size"
+              ],
+              "answer": 2,
+              "explanation": "Merging with results from the original wording means the rewrite can only add candidates. Temperature does not stop a model from paraphrasing away an identifier."
+            },
+            {
+              "question": "A single-turn question with no conversation history, 'reset 2FA', has a clear matching chunk at rank 1. What does standalone rewriting add?",
+              "choices": [
+                "Better citations",
+                "Lower index cost",
+                "Mostly latency and risk, because there is no missing context to resolve",
+                "Large accuracy gains"
+              ],
+              "answer": 2,
+              "explanation": "Standalone rewriting resolves references to history. With none to resolve it costs a model call and can introduce drift, so it should be skipped for self-contained queries."
+            }
+          ],
+          "recap": "Standalone rewriting repairs missing conversational context, and HyDE bridges the register gap between short questions and passages. Both cost a model call and can drift, so keep the original query in the mix, log the transformed text and measure per type."
+        },
+        {
+          "id": "decomposition-and-multi-query",
+          "title": "Decomposing questions and fusing multiple queries",
+          "minutes": 40,
+          "objectives": [
+            "Split a compound question into independent sub-questions with a structured output",
+            "Distinguish independent sub-questions from dependent ones that need ordered retrieval",
+            "Merge ranked lists from several queries with reciprocal rank fusion",
+            "Choose when multi-query variants help and when they only add noise"
+          ],
+          "explanation": "Decomposition addresses the blended-embedding problem directly: instead of one query that sits between topics, send one query per topic. Ask a model for a JSON list of sub-questions, validate it, retrieve for each in parallel, and merge. Validation matters because the model may return nothing, return forty items or return the original question five times. Cap the count (three or four is typical) and fall back to the original query if parsing fails.\n\n```python\nimport json\n\nDECOMPOSE = '''Split the question into at most 4 independent sub-questions that\ncan each be answered from a separate document. If it is already a single\nquestion, return it unchanged. Reply with JSON only: {{\"sub_questions\": [\"...\"]}}\nQuestion: {q}'''\n\ndef decompose(q, llm, max_n=4):\n    try:\n        subs = json.loads(llm(DECOMPOSE.format(q=q)))[\"sub_questions\"]\n        subs = [s.strip() for s in subs if isinstance(s, str) and s.strip()]\n        return subs[:max_n] or [q]\n    except (ValueError, KeyError, TypeError):\n        return [q]\n```\n\nIndependence is the key test. \"Compare notice periods in the UK and German policies\" yields two independent questions, so they can run in parallel. \"Who approves the budget of the team that runs billing?\" has a dependency: the second question cannot even be written until the first is answered. Dependent chains need iterative retrieval, not decomposition, and are treated in a later module.\n\n**Multi-query** is a cousin: the model writes several paraphrases of one question to cover vocabulary variation. Each variant retrieves its own list, and you need a way to combine lists whose scores are not comparable. **Reciprocal rank fusion** does this using ranks only: each document gets the sum over lists of 1/(c + rank), with c commonly set near 60.\n\n```python\nfrom collections import defaultdict\n\ndef rrf(lists, c=60, k=8):\n    score = defaultdict(float)\n    for ranked in lists:                     # each: list of chunk ids, best first\n        for rank, cid in enumerate(ranked, start=1):\n            score[cid] += 1.0 / (c + rank)\n    return [cid for cid, _ in sorted(score.items(), key=lambda x: -x[1])][:k]\n```\n\nFusion rewards documents that several queries agree on, which is useful for paraphrases and harmful for decomposition: a chunk that answers only one sub-question appears in one list and may be outranked by generic chunks that mildly match several. For decomposed queries reserve slots, for example the top two from each sub-question, before fusing the remainder. Paraphrase variants beyond three rarely add new candidates and each one costs retrieval work.",
+          "example": {
+            "title": "Fusing results for a two-sided comparison",
+            "body": "Synthetic question: \"Which of our two data-retention policies has the shorter deletion deadline, the customer policy or the employee policy?\"\n\nDecomposition gives:\n1. \"What is the deletion deadline in the customer data-retention policy?\"\n2. \"What is the deletion deadline in the employee data-retention policy?\"\n\nTop-3 lists (chunk ids): sub-question 1 returns [cust-4, gen-9, cust-7]; sub-question 2 returns [emp-2, gen-9, emp-5].\n\nPlain RRF with c=60 scores gen-9 as 1/62 + 1/62 = 0.0323, because it is rank 2 in both lists. cust-4 scores 1/61 = 0.0164 and emp-2 the same. So gen-9, a generic overview chunk, wins the top slot while the two decisive chunks tie behind it, and a top-2 final cut could drop one of them. With reserved slots (top 1 from each list first, then fuse the rest) the final order is cust-4, emp-2, gen-9: both decisive chunks are guaranteed in context."
+          },
+          "misconception": {
+            "belief": "Reciprocal rank fusion always improves results when you combine more queries.",
+            "correction": "Fusion favours chunks that appear in many lists. That suits paraphrases of one intent but can bury the single decisive chunk for each part of a decomposed question. Reserve slots per sub-question, and measure whether extra variants add new gold chunks or merely duplicates."
+          },
+          "exercise": {
+            "prompt": "Implement decompose() and rrf() from this lesson, then reserve the top two results per sub-question before fusing the rest. Test on three compound questions from your own corpus and print the final ten ids with the sub-question each came from.",
+            "guidance": "If you have no LLM, hard-code the sub-questions as a dictionary for the test. Craft at least one question where a generic overview chunk would win under plain RRF, and show that slot reservation changes the outcome. Include a test for the parse-failure fallback by passing malformed JSON.",
+            "selfCheck": "Malformed JSON returns the original question; the sub-question cap is enforced; slot reservation visibly changes at least one result; each final id is labelled with its source sub-question; and you explain why a dependent question would not suit this method."
+          },
+          "checkpoint": [
+            {
+              "question": "Which question is a poor fit for parallel decomposition?",
+              "choices": [
+                "Compare the warranty of product A with product B",
+                "Who is the line manager of the person who owns the incident runbook?",
+                "List the fees for card payments and for bank transfers",
+                "Summarise the privacy and cookie policies"
+              ],
+              "answer": 1,
+              "explanation": "The second sub-question cannot be formed until the first is answered. Dependent chains need sequential, iterative retrieval."
+            },
+            {
+              "question": "With RRF (c=60), a chunk is rank 1 in one list only; another is rank 5 in three lists. Which scores higher?",
+              "choices": [
+                "The rank 5 chunk: 3 x 1/65 = 0.0462 is far higher",
+                "They tie",
+                "Neither, since RRF uses raw scores",
+                "The rank 1 chunk: 1/61 = 0.0164 beats three terms"
+              ],
+              "answer": 0,
+              "explanation": "RRF sums reciprocal ranks across lists, so agreement dominates. Three modest ranks (0.0462) outweigh one top rank (0.0164), which is why decisive single-list chunks can be buried."
+            },
+            {
+              "question": "What should decompose() do if the model returns invalid JSON?",
+              "choices": [
+                "Raise the error to the user",
+                "Retry forever until it parses",
+                "Return an empty list and skip retrieval",
+                "Fall back to the original question so retrieval still happens"
+              ],
+              "answer": 3,
+              "explanation": "Robust pipelines degrade to the baseline behaviour. A fallback to the original query keeps the system working when a helper step fails."
+            }
+          ],
+          "recap": "Decompose compound questions into capped, validated sub-questions, retrieve for each in parallel, and fuse with reciprocal rank fusion while reserving slots so decisive chunks survive. Dependent chains are a different problem and need ordered retrieval."
+        }
+      ]
+    },
+    {
+      "id": "chunk-structure",
+      "title": "Chunk structure and context at index time",
+      "summary": "Match on small precise units but read larger structured ones, and enrich chunks at index time with the context they lack.",
+      "lessons": [
+        {
+          "id": "parent-child-retrieval",
+          "title": "Small chunks to match, larger parents to read",
+          "minutes": 40,
+          "objectives": [
+            "Explain the precision versus context trade-off that motivates parent-child chunking",
+            "Design a schema linking child chunks to parent sections",
+            "Implement retrieval that expands children to deduplicated parents within a token budget",
+            "Identify when parent expansion hurts"
+          ],
+          "explanation": "Chunk size forces a compromise. Small chunks of a hundred or so tokens embed one idea cleanly, so they match specific questions precisely, but a small chunk often lacks the surrounding sentences that make it interpretable. Large chunks of a thousand tokens carry full context, but their embedding averages many ideas, so matching gets blurry and the prompt fills with irrelevant text.\n\n**Parent-child retrieval** stops forcing the choice. Index small child chunks for matching. Each child stores the id of its parent, a larger unit such as the enclosing section. At query time, search children, map hits to parents, deduplicate and send parents to the model.\n\n```sql\nCREATE TABLE parents (\n  parent_id  text PRIMARY KEY,\n  doc_id     text NOT NULL,\n  heading    text NOT NULL,\n  body       text NOT NULL,\n  tokens     int  NOT NULL\n);\nCREATE TABLE children (\n  child_id   text PRIMARY KEY,\n  parent_id  text NOT NULL REFERENCES parents(parent_id),\n  position   int  NOT NULL,\n  body       text NOT NULL,\n  embedding  vector(768)          -- dimension depends on your model\n);\n```\n\n```python\ndef expand(hits, parents, budget_tokens=1800):\n    out, used, seen = [], 0, set()\n    for h in hits:                           # hits ranked best first\n        if h.parent_id in seen:\n            continue\n        p = parents[h.parent_id]\n        if used + p.tokens > budget_tokens:\n            continue                         # skip, a smaller parent may still fit\n        seen.add(h.parent_id)\n        out.append(p)\n        used += p.tokens\n    return out\n```\n\nThree design points decide whether this works. First, deduplication: five of the top eight children can share one parent, so without it you waste budget on the same text. Second, the parent boundary should follow document structure (a heading section), not a fixed multiple of the child size, because arbitrary boundaries recreate the original context problem. Third, the budget: parents are big, so five hits can overflow the context, which is why the loop above skips what does not fit.\n\nParent expansion hurts when parents are huge or heterogeneous. A forty-page chapter as parent turns precise matching into a document dump and drowns the useful sentence. In that case use an intermediate unit, or a window of neighbouring children (position-1 to position+1) instead of the whole parent. Always evaluate answer quality, not just recall, because added context can also distract the model.",
+          "example": {
+            "title": "Why the 30-day limit needed its parent",
+            "body": "Synthetic policy document, section \"Returns of opened software\" under the heading \"Hardware and software\".\n\nChild chunk c-31 (62 tokens): \"The limit is 30 days from delivery. After this period, a restocking fee of 15 percent applies.\"\n\nUser question: \"How long do I have to return opened software?\" The embedding of c-31 matches \"how long ... return\" well, but the chunk never says what is being limited or that it concerns opened software. A model given c-31 alone might wrongly apply the limit to all products.\n\nThe parent p-8 (420 tokens) begins \"Returns of opened software: Opened software cannot be returned unless defective, except as follows.\" With the parent in context, the model can say that opened software is generally non-returnable, with a 30-day window only in the described exception. Retrieval found the right place using the small chunk; correctness came from reading the larger unit. If p-8 had been the entire 9,000-token \"Hardware and software\" chapter, the same expansion would have buried this paragraph among unrelated sections."
+          },
+          "misconception": {
+            "belief": "Bigger chunks give better answers because the model sees more context.",
+            "correction": "More context helps only up to the point where it stays relevant. Large chunks blur the embedding, waste the token budget and can distract the model. Parent-child retrieval keeps matching precise and adds just enough surrounding structure, and parent size is a parameter to tune, not a rule to maximise."
+          },
+          "exercise": {
+            "prompt": "Take one structured document you know (a manual chapter or policy). Split it into child chunks of about 80 to 150 words and parents by heading. Write five questions, retrieve with children only, then with parent expansion, and compare what the model would see.",
+            "guidance": "You can do the retrieval by hand using keyword search if no embeddings are available. For each question note: did the child alone contain enough to answer, did the parent add necessary context, and did it add irrelevant material? Try a window of neighbours as a third variant for the question where the parent was too large.",
+            "selfCheck": "You have a table of five questions by three context variants; at least one question where the parent clearly helped and one where it did not; token counts for each variant; and a one-line rule for choosing the parent boundary in this document."
+          },
+          "checkpoint": [
+            {
+              "question": "Five of the top eight child hits share one parent. What should expansion do?",
+              "choices": [
+                "Discard the parent as redundant",
+                "Truncate every parent to 50 tokens",
+                "Send the parent five times to emphasise it",
+                "Deduplicate to one copy of the parent"
+              ],
+              "answer": 3,
+              "explanation": "Deduplication prevents wasting the token budget on identical text and leaves room for other relevant parents."
+            },
+            {
+              "question": "Which situation is most likely to make parent expansion harmful?",
+              "choices": [
+                "Parents that follow heading boundaries of about 400 tokens",
+                "Children of 100 tokens",
+                "Parents that are entire 40-page chapters",
+                "Storing parent_id on each child"
+              ],
+              "answer": 2,
+              "explanation": "Giant parents turn precise matching into a dump of irrelevant text. A smaller intermediate unit or a neighbour window is a better design for such documents."
+            },
+            {
+              "question": "Why index the small child chunks rather than the parents?",
+              "choices": [
+                "Parents cannot be embedded",
+                "A small chunk embeds one idea, so similarity matching is sharper",
+                "Children make citations impossible",
+                "Children are cheaper to store than parents only"
+              ],
+              "answer": 1,
+              "explanation": "Embeddings of short, focused chunks represent one idea and match specific questions precisely. Parents are used afterwards for readable context."
+            }
+          ],
+          "recap": "Match on small children for precision, then expand to deduplicated parents that follow document structure and fit a token budget. Parent size is tunable; oversized parents and heterogeneous sections undo the benefit."
+        },
+        {
+          "id": "contextual-enrichment-and-window",
+          "title": "Putting context into chunks at index time",
+          "minutes": 40,
+          "objectives": [
+            "Prepend document and section context to chunks before embedding them",
+            "Compare enrichment with sentence-window and parent expansion on cost and failure risk",
+            "Design metadata fields that support filtering and display",
+            "Plan re-indexing when enrichment prompts or source documents change"
+          ],
+          "explanation": "Parent-child retrieval repairs missing context at query time. Enrichment repairs it at index time: before embedding a chunk, attach the information that makes it understandable on its own. The simplest form is deterministic and needs no model: prefix each chunk with the document title and heading path.\n\n```python\ndef enrich(chunk_text, doc_title, heading_path):\n    path = \" > \".join(heading_path)\n    return f\"Document: {doc_title}\\nSection: {path}\\n\\n{chunk_text}\"\n\n# embed enriched text; store the plain chunk_text for display and citation\n```\n\nThe chunk \"The limit is 30 days.\" becomes \"Document: Returns Policy / Section: Hardware and software > Opened software / The limit is 30 days.\", which embeds near questions about opened-software returns. A heavier form asks an LLM to write a one or two sentence situating note for each chunk given the whole document. That can help with unstructured sources (transcripts, long essays) but multiplies indexing cost by the number of chunks, and the generated note can be wrong. Treat generated notes as derived data: store them separately, version the prompt, and never display them as if they were source text.\n\n**Sentence-window retrieval** is a third approach: embed single sentences, then return each hit with its neighbours, say two sentences either side. It is cheap and precise for prose but ignores headings, so it suits narrative text more than structured manuals.\n\n| Approach | Cost | Where it runs | Main risk |\n|---|---|---|---|\n| Heading prefix | Near zero | Index | Long titles dominate the embedding |\n| LLM situating note | One call per chunk | Index | Hallucinated context, re-index cost |\n| Parent expansion | Extra lookup | Query | Oversized parents |\n| Sentence window | Small | Query | Ignores structure |\n\nKeep metadata separate from the embedded text: document id, section path, date, product, language, access group. Metadata is what filters use (restrict to the product the user selected), and what the answer displays for citation. Embedding a date string and hoping similarity enforces it is unreliable.\n\nAny change to the enrichment recipe changes every vector, so version the recipe, build the new index beside the old one and compare on your harness before switching.",
+          "example": {
+            "title": "Two enrichment recipes on one chunk",
+            "body": "Synthetic internal wiki page \"Deploying the payments service\", section \"Rollback\" with this paragraph, which becomes a chunk: \"Run the previous release job and wait for the health check. Do not roll back if a migration has run.\"\n\nRecipe A (heading prefix): \"Document: Deploying the payments service / Section: Rollback / Run the previous release job and wait for the health check. Do not roll back if a migration has run.\" A query \"how do I undo a payments deploy?\" now matches, because 'payments' and 'rollback' appear in the embedded text although the paragraph itself mentions neither.\n\nRecipe B (LLM situating note): \"This passage gives the rollback procedure and its main exception for the payments service deployment guide.\" Cheap to read, but it can also assert things that are not in the guide. The team stores the note in a separate column, embeds note plus chunk, and displays only the original paragraph in citations.\n\nRe-index plan: bump enrichment_version from 1 to 2, build index_v2 in parallel, run the 60-question harness against both, and promote only if no tag regresses."
+          },
+          "misconception": {
+            "belief": "Enrichment lets the embedding model understand your whole document.",
+            "correction": "An embedding sees only the text you give it. Enrichment works by putting the missing facts, such as title and section, into that text. It does not give the model any hidden knowledge of the document, and generated enrichment can add errors, so it must be versioned, kept out of citations and checked against a baseline."
+          },
+          "exercise": {
+            "prompt": "Choose a document with at least three heading levels. Write the heading-prefix enrichment function for it, apply it to six chunks, and write for each chunk one query that fails to match the plain chunk but should match the enriched one.",
+            "guidance": "Keep plain text and enriched text in separate fields. If you have an embedding setup, compare ranks before and after; if not, use keyword overlap as a stand-in and say so. Add one case where enrichment hurts, for example a very long title that crowds out the chunk content.",
+            "selfCheck": "Six chunks have plain and enriched forms; each has a query that illustrates the benefit; at least one harmful case is documented; metadata fields are separate from embedded text; and a version label and re-index step are described."
+          },
+          "checkpoint": [
+            {
+              "question": "Where should the LLM-generated situating note be shown to the user?",
+              "choices": [
+                "Nowhere as evidence; it is derived data used for matching, with the original text shown for citation",
+                "In citations, as it is the best summary",
+                "Only for English documents",
+                "Inside the system prompt as policy"
+              ],
+              "answer": 0,
+              "explanation": "Generated notes can be wrong. Using them to improve matching is fine, but evidence shown to users must be the source text."
+            },
+            {
+              "question": "Which is the main cost difference between heading-prefix enrichment and LLM situating notes?",
+              "choices": [
+                "LLM notes need roughly one model call per chunk at index time; heading prefixes need none",
+                "There is no cost difference",
+                "Heading prefixes require retraining the embedding model",
+                "Heading prefixes need a model call per chunk"
+              ],
+              "answer": 0,
+              "explanation": "Heading prefixes are string concatenation. LLM notes multiply indexing cost by chunk count and need re-running when prompts change."
+            },
+            {
+              "question": "You change the enrichment template. What must happen to the index?",
+              "choices": [
+                "Nothing; queries adapt automatically",
+                "Only new documents need the new template",
+                "Only metadata needs updating",
+                "All vectors must be rebuilt, ideally in a parallel index validated before promotion"
+              ],
+              "answer": 3,
+              "explanation": "Embeddings were computed from the old text. Mixed recipes in one index make similarity scores inconsistent, so rebuild and compare before switching."
+            }
+          ],
+          "recap": "Enrichment adds title, section or generated situating context to the text that gets embedded, trading index-time cost for better matching. Keep metadata and display text separate, treat generated notes as unreliable derived data, and version and re-index when the recipe changes."
+        }
+      ]
+    },
+    {
+      "id": "routing-and-multi-step-retrieval",
+      "title": "Routing, loops and corrective retrieval",
+      "summary": "Send each question down the right path, run bounded multi-step retrieval for dependent questions and grade evidence before generating.",
+      "lessons": [
+        {
+          "id": "query-routing",
+          "title": "Routing each question to the right retrieval path",
+          "minutes": 40,
+          "objectives": [
+            "Define a routing schema with a closed set of routes and a confidence field",
+            "Implement a router that validates model output and falls back safely",
+            "Evaluate a router with a confusion table rather than overall accuracy",
+            "Decide when a router is not worth its latency"
+          ],
+          "explanation": "Once you own several techniques, applying all of them to every question wastes time and invites regressions. A **router** classifies the incoming question and picks a path: skip retrieval entirely for a greeting, query the policy index for policy questions, query the product catalogue for stock questions, or run decomposition for a comparison. Routing is also how you scope the techniques that your ablation table showed help only some types.\n\nKeep the route set small and closed, describe each route in one sentence, and ask for structured output with a confidence value. Constrained or schema-validated output features exist in most model APIs; confirm the current syntax in your provider's documentation.\n\n```python\nfrom dataclasses import dataclass\n\nROUTES = {\"no_retrieval\", \"policy\", \"catalogue\", \"compare\", \"unknown\"}\n\n@dataclass\nclass Route:\n    name: str\n    confidence: float\n\ndef parse_route(raw: dict) -> Route:\n    name = raw.get(\"route\")\n    conf = raw.get(\"confidence\")\n    if name not in ROUTES or not isinstance(conf, (int, float)):\n        return Route(\"unknown\", 0.0)\n    return Route(name, float(min(max(conf, 0.0), 1.0)))\n\ndef choose_path(route: Route, threshold=0.6) -> str:\n    if route.confidence < threshold or route.name == \"unknown\":\n        return \"default_hybrid\"          # the baseline path, never an error\n    return route.name\n```\n\nTwo design rules matter. First, a low-confidence or invalid route must fall back to the baseline path that you already trust, so the router can only improve on the baseline for questions it is sure about. Second, a mistaken route has an asymmetric cost: sending a policy question to \"no_retrieval\" produces a fluent ungrounded answer, while sending a greeting to the policy index merely wastes a call. Set thresholds for the dangerous routes higher than for the harmless ones.\n\nEvaluate the router on labelled questions with a confusion table: rows are true routes, columns are predicted routes. Overall accuracy hides the cell you care about, such as true policy questions predicted as no_retrieval. Review that cell by hand.\n\nA router is not free: it adds a model call before retrieval. For a system with one corpus and one question type, the call buys nothing. Cheap alternatives, such as keyword rules for greetings or a small trained classifier, often give most of the benefit at a fraction of the latency. Add a model-based router when measured failures show different question types needing different paths.",
+          "example": {
+            "title": "A confusion table for a four-route router",
+            "body": "Synthetic evaluation of a router on 80 labelled questions. Rows are true routes, columns predicted.\n\n| True \\ Predicted | no_retrieval | policy | catalogue | compare |\n|---|---|---|---|---|\n| no_retrieval (10) | 9 | 1 | 0 | 0 |\n| policy (30) | 3 | 24 | 1 | 2 |\n| catalogue (25) | 0 | 2 | 22 | 1 |\n| compare (15) | 0 | 4 | 1 | 10 |\n\nOverall accuracy is (9+24+22+10)/80 = 65/80 = 0.81, which sounds acceptable. The worrying cell is policy to no_retrieval: three policy questions would get answers with no evidence at all. The team raises the confidence threshold for no_retrieval to 0.9 and routes anything lower to the default hybrid path. They also notice compare to policy (4 of 15): the router under-detects comparisons, so the compare route is rarely used. They fix this by adding two comparison examples to the router prompt and re-run the table, rather than celebrating the 0.81."
+          },
+          "misconception": {
+            "belief": "A router with high overall accuracy is safe to deploy.",
+            "correction": "Overall accuracy averages away the errors that matter. Some misroutes are cheap and some, like skipping retrieval for a factual policy question, produce confident ungrounded answers. Inspect the confusion table, set higher thresholds for risky routes and always keep a baseline fallback."
+          },
+          "exercise": {
+            "prompt": "Define four routes for a corpus you know and write one-sentence descriptions. Write 16 labelled questions (four per route, include two ambiguous ones). Hand-label how a router would act on each, then fill a confusion table from your own predictions as a baseline.",
+            "guidance": "If you can call a model, compare its table with your own labels; otherwise write keyword rules for no_retrieval and compare. Mark which misroutes are cheap and which are dangerous, and propose a threshold per route.",
+            "selfCheck": "A closed route list with descriptions; a 4x4 table whose counts sum to 16; at least one dangerous cell identified; thresholds that differ by route; and a stated fallback path for invalid or low-confidence output."
+          },
+          "checkpoint": [
+            {
+              "question": "A router outputs {\"route\": \"billing\", \"confidence\": 0.95} but billing is not in the allowed routes. What should the system do?",
+              "choices": [
+                "Crash with an error",
+                "Pick the closest route by guessing",
+                "Treat it as unknown and use the default hybrid path",
+                "Trust the confidence and create a billing path"
+              ],
+              "answer": 2,
+              "explanation": "Output outside the closed set is invalid regardless of confidence. Falling back to the trusted baseline keeps the system useful and safe."
+            },
+            {
+              "question": "Which misroute is the most dangerous?",
+              "choices": [
+                "A greeting sent to the policy index",
+                "A factual policy question sent to no_retrieval",
+                "A comparison sent to the default path",
+                "A catalogue question sent to the policy index"
+              ],
+              "answer": 1,
+              "explanation": "Skipping retrieval for a factual question yields a fluent answer with no grounding. The other misroutes mostly waste time or produce a poorer retrieval."
+            },
+            {
+              "question": "When is a model-based router likely not worth its latency?",
+              "choices": [
+                "When some paths are expensive",
+                "When there is one corpus and essentially one question type",
+                "When different types need different techniques",
+                "When there are five distinct indexes"
+              ],
+              "answer": 1,
+              "explanation": "A router pays off when different questions need different paths. With a single homogeneous use case it adds a call and a failure mode for little gain."
+            }
+          ],
+          "recap": "Route with a small closed set, validated structured output and a confidence threshold, falling back to the baseline path. Evaluate with a confusion table, treat misroutes asymmetrically and add the router only when different question types need different handling."
+        },
+        {
+          "id": "iterative-retrieval-loops",
+          "title": "Iterative retrieval for multi-hop questions",
+          "minutes": 45,
+          "objectives": [
+            "Write a bounded retrieve-reason loop with explicit stop conditions",
+            "Generate the next query from evidence gathered so far rather than from the question alone",
+            "Track and cap the cost of a loop in calls, tokens and wall-clock time",
+            "Recognise loop failure modes such as repeating queries and drifting off-topic"
+          ],
+          "explanation": "Some questions cannot be answered by any single query because the second query depends on the answer to the first. \"Which regulator oversees the subsidiary that owns the Leeds data centre?\" needs the subsidiary first, then the regulator. Iterative retrieval runs a loop: retrieve, read, decide whether the evidence suffices, and if not write a new query informed by what was just learned.\n\n```python\ndef iterative_answer(question, search, llm_json, max_steps=4, k=5, max_chunks=12):\n    evidence, queries = [], []\n    query = question\n    for step in range(max_steps):\n        if query in queries:                     # repeated query: stuck\n            break\n        queries.append(query)\n        for h in search(query, k):\n            if h.id not in {e.id for e in evidence}:\n                evidence.append(h)\n        evidence = evidence[:max_chunks]\n        decision = llm_json(question, evidence)   # {\"enough\": bool, \"next_query\": str}\n        if decision.get(\"enough\"):\n            break\n        query = (decision.get(\"next_query\") or \"\").strip()\n        if not query:\n            break\n    return evidence, queries\n```\n\nThe structure carries four safeguards. A hard `max_steps` bounds cost because each step is at least one retrieval plus one model call. Repeated-query detection stops a loop that keeps asking the same thing. An evidence cap stops the context from growing without limit. And every exit path returns whatever evidence exists, so the final answer step can still answer or abstain.\n\nThe next query should be built from the question plus the facts found, not from the original wording again. Good decision prompts name the missing fact: \"We have identified Northfield Ltd as the owner. We still need its regulator.\" Vague prompts like \"search more\" produce paraphrases of the first query.\n\nCost grows linearly in steps, and so does the chance of error: each hop can retrieve something plausible but wrong, and the next query then builds on it. This is error compounding. Mitigations include logging every query and its top hits, requiring the decision step to quote the sentence supporting each new fact, and abstaining when evidence for a hop is weak.\n\nLoops also hurt simple questions. Run a loop only for questions a router marked multi-hop, or let the first retrieval's decision step stop immediately with enough set to true.",
+          "example": {
+            "title": "Tracing a two-hop question",
+            "body": "Synthetic corpus of company documents. Question: \"Which regulator oversees the subsidiary that owns the Leeds data centre?\"\n\nStep 1. Query: the question itself. Top hit: facilities-14, \"The Leeds data centre is owned and operated by Northfield Hosting Ltd, a wholly owned subsidiary.\" Decision: enough=false, next_query=\"Which regulator oversees Northfield Hosting Ltd?\"\n\nStep 2. Retrieval returns compliance-7, \"Northfield Hosting Ltd is registered with the national data protection authority and is supervised under the telecommunications licensing regime by the communications regulator.\" Decision: enough=true.\n\nTrace: 2 steps, 2 retrievals, 2 decision calls, evidence capped at 10 chunks. A single-shot search of the original question returned facilities-14 at rank 1 and nothing about the regulator in the top 5, since no chunk mentions both Leeds and the regulator. Note the second hop's evidence mentions two oversight bodies, which the answer must report honestly rather than pick one."
+          },
+          "misconception": {
+            "belief": "An iterative loop is smarter than single-shot retrieval, so it should run on every question.",
+            "correction": "Loops add latency, cost and error compounding: each hop can pick a plausible but wrong fact that the next query builds on. Single-hop questions get no benefit and sometimes get worse. Use loops for multi-hop questions with bounded steps, logged queries and abstention when a hop is weak."
+          },
+          "exercise": {
+            "prompt": "Write a two-hop question over a corpus you know, with the two supporting passages identified. Run the loop by hand: write query 1, list what you would retrieve, write the decision text naming the missing fact, then query 2. Count steps, calls and evidence size.",
+            "guidance": "Add a third step to see what the loop should do when evidence is missing: the second hop has no supporting passage. Write what the decision step should output and what the final answer should say. Compare your trace against the cost cap you would set.",
+            "selfCheck": "The two hops are each grounded in a named passage; query 2 names the fact found in hop 1; the cost counts are explicit; the missing-evidence variant ends with abstention or a stated partial answer instead of a guess; and a max_steps value is justified."
+          },
+          "checkpoint": [
+            {
+              "question": "Which safeguard prevents a loop from endlessly issuing the same query?",
+              "choices": [
+                "Tracking previous queries and exiting when a repeat appears",
+                "A lower temperature",
+                "A larger context window",
+                "Using a reranker"
+              ],
+              "answer": 0,
+              "explanation": "Remembering queries already issued lets the loop detect it is stuck. A bounded step count is a second layer of protection."
+            },
+            {
+              "question": "What is error compounding in multi-hop retrieval?",
+              "choices": [
+                "The model forgets earlier steps",
+                "Rerankers lose accuracy over time",
+                "The index grows with each hop",
+                "A wrong fact from an early hop becomes input to later queries, so the final answer inherits it"
+              ],
+              "answer": 3,
+              "explanation": "Later hops depend on earlier evidence. If a plausible but wrong intermediate fact is accepted, every later step builds on it."
+            },
+            {
+              "question": "A loop's next query is just a paraphrase of the original each time. What is the likely cause?",
+              "choices": [
+                "The index is too small",
+                "max_steps is too high",
+                "The decision prompt does not name the specific missing fact",
+                "The embedding dimension is wrong"
+              ],
+              "answer": 2,
+              "explanation": "Next queries improve when the decision step states what is known and what is missing. Without that, the model restates the question."
+            }
+          ],
+          "recap": "Iterative retrieval handles dependent questions by alternating retrieval and a decision that names the missing fact. Bound steps, detect repeats, cap evidence, log every query and apply loops only where a router or measurement shows multi-hop need.",
+          "workedExample": {
+            "title": "Building a safe two-hop loop for a company-structure question",
+            "steps": [
+              "State the question and write the two facts needed: the owning entity and then that entity's regulator, and note that fact two depends on fact one.",
+              "Set limits before coding: max_steps of 3, k of 5, evidence cap of 10 chunks, and a wall-clock timeout for the whole loop.",
+              "Write the decision prompt to return JSON with enough, the new fact found (quoting the supporting sentence) and next_query naming the missing fact.",
+              "Implement the loop with repeat-query detection and an exit path that always returns the evidence gathered so far.",
+              "Run it on the target question and on three single-hop questions; confirm the single-hop ones stop at step 1.",
+              "Run a case where hop two has no evidence and check the final answer abstains or reports the partial finding."
+            ]
+          }
+        },
+        {
+          "id": "corrective-retrieval-and-self-checks",
+          "title": "Grading retrieved evidence and correcting course",
+          "minutes": 40,
+          "objectives": [
+            "Design a retrieval grader that labels each chunk as relevant, partial or irrelevant",
+            "Choose a corrective action for each grading outcome including abstention",
+            "Estimate the damage from grader false negatives and false positives",
+            "Explain how corrective approaches in the literature relate to this simple design"
+          ],
+          "explanation": "Basic pipelines trust whatever retrieval returns. Corrective approaches insert a checkpoint: look at the retrieved evidence, judge whether it can answer the question, and act on the judgement. The research literature has named variants (for example Corrective RAG and Self-RAG, listed in the references), with different training and architecture details, but a practical version needs only a grader and a policy.\n\nThe **grader** labels each retrieved chunk against the question as relevant, partial or irrelevant. The **policy** looks at the set of labels and chooses an action.\n\n| Grading outcome | Action |\n|---|---|\n| At least two relevant chunks | Generate from the relevant chunks only |\n| Some partial, none relevant | Rewrite or decompose the query, retrieve once more |\n| Everything irrelevant after retry | Abstain, or fall back to an approved external source if the product allows |\n\n```python\ndef correct_and_answer(question, search, grade, rewrite, answer, k=6):\n    hits = search(question, k)\n    labels = [grade(question, h.text) for h in hits]      # \"relevant\" | \"partial\" | \"irrelevant\"\n    good = [h for h, l in zip(hits, labels) if l == \"relevant\"]\n    if len(good) >= 2:\n        return answer(question, good)\n    if any(l == \"partial\" for l in labels):\n        retry = search(rewrite(question, hits), k)\n        labels2 = [grade(question, h.text) for h in retry]\n        good = [h for h, l in zip(retry, labels2) if l == \"relevant\"]\n        if good:\n            return answer(question, good)\n    return {\"abstain\": True, \"reason\": \"no relevant evidence found\"}\n```\n\nThe grader is itself a model and makes errors with real costs. A false negative (labelling a relevant chunk irrelevant) discards good evidence and may cause needless abstention or a pointless retry. A false positive (labelling an irrelevant chunk relevant) lets noise through, which is what the pipeline already did before grading. So a grader that is bad at recognising relevance can make the system worse than the baseline by filtering out the answers.\n\nMeasure the grader the way you measure any classifier: gather chunks with human relevance labels, compute precision and recall of the relevant class, and check that the policy as a whole helps on your harness, including on unanswerable questions where abstention is correct. Because grading adds one call per chunk, batch several chunks into one prompt or grade only the top few.\n\nDo not allow retries without bounds: one correction round is usually the practical maximum.",
+          "example": {
+            "title": "A grader saves one question and harms another",
+            "body": "Synthetic internal-knowledge assistant with a grader prompt. Two questions.\n\nQ1: \"Does the warranty cover accidental damage?\" Top-6 hits: warranty-3 (relevant: explicitly excludes accidental damage), warranty-1 (partial: general terms), plus four chunks on shipping. Grader labels warranty-3 relevant, warranty-1 partial, the rest irrelevant. Only one relevant chunk, so the policy takes the retry branch: the rewrite adds \"exclusions\" and the second search surfaces warranty-9 (relevant). The answer is generated from warranty-3 and warranty-9 and is correct, where the uncorrected pipeline would have answered with only the general terms.\n\nQ2: \"Can I extend the warranty after 12 months?\" The only supporting chunk, warranty-12, uses the phrase \"renewal option\" and the grader, reading quickly, labels it irrelevant (a false negative). After one retry that also fails, the assistant abstains although the answer was in the index. On the team's 40-question check, this grader raised answer correctness on 5 questions and caused 3 wrongful abstentions, so they added renewal and extension synonyms to the grader instructions and re-tested."
+          },
+          "misconception": {
+            "belief": "A relevance grader makes retrieval safer in every case.",
+            "correction": "A grader is another fallible model. Its false negatives throw away good evidence and trigger needless abstentions, and its false positives let noise through. It earns its place only if measured precision and recall on human-labelled chunks, and the end-to-end results, show a net gain on your question set."
+          },
+          "exercise": {
+            "prompt": "Write a grader prompt with three labels and clear definitions. Take six questions with three retrieved chunks each (18 pairs) from a corpus you know, label them yourself, then record what a grader would likely output for each. Compute the precision and recall of the relevant class.",
+            "guidance": "If you can run a model, use it; otherwise predict the grader's behaviour and mark which pairs you expect it to get wrong. Include at least two pairs using different vocabulary from the question, since these are the likely false negatives. Then choose the policy action for each question.",
+            "selfCheck": "Eighteen labelled pairs; a precision and recall figure with the counts shown; at least one false negative analysed; a policy action for every question; and one sentence on whether you would ship the grader based on this evidence."
+          },
+          "checkpoint": [
+            {
+              "question": "A grader labels a relevant chunk as irrelevant. What is this error called and what does it risk?",
+              "choices": [
+                "True negative; none",
+                "Overfitting; slower indexing",
+                "False negative; discarding good evidence and possibly abstaining wrongly",
+                "False positive; letting noise through"
+              ],
+              "answer": 2,
+              "explanation": "Calling a relevant chunk irrelevant is a false negative. It removes useful evidence from the context and can push the policy towards retry or abstention."
+            },
+            {
+              "question": "After one retry the grader still finds no relevant chunk. What is the safest default action for a policy question?",
+              "choices": [
+                "Answer from the model's general knowledge",
+                "Abstain and say the evidence was not found",
+                "Retry ten more times",
+                "Return the top chunk with a confident summary"
+              ],
+              "answer": 1,
+              "explanation": "When there is no supporting evidence for a factual question, a clear abstention is better than an ungrounded fluent answer."
+            },
+            {
+              "question": "How should you decide whether to ship a grader?",
+              "choices": [
+                "Measure its precision and recall on human labels and check the full-pipeline harness, including unanswerable cases",
+                "If it is used in a published paper",
+                "If it reduces token usage",
+                "If its prompt sounds sensible"
+              ],
+              "answer": 0,
+              "explanation": "A grader is a classifier in a larger system. Judge it on labelled data and end-to-end results, not on how reasonable it appears."
+            }
+          ],
+          "recap": "Corrective retrieval grades chunks, then answers, retries once or abstains based on the labels. The grader's own false negatives and positives can undo the benefit, so measure it on labelled data and end to end, and cap retries."
+        }
+      ]
+    },
+    {
+      "id": "ranking-context-and-answers",
+      "title": "Ranking, context assembly and verified answers",
+      "summary": "Place the reranker correctly in a multi-stage pipeline, budget and order the context, and verify claims against their citations.",
+      "lessons": [
+        {
+          "id": "reranking-in-multi-stage-pipelines",
+          "title": "Where the reranker sits among the other stages",
+          "minutes": 40,
+          "objectives": [
+            "Place a reranker correctly relative to fusion, parent expansion and deduplication",
+            "Choose candidate depth N and final cutoff k from observed rank data",
+            "Explain why a reranker can hurt decomposed or multi-query results",
+            "Compute the rerank workload for a multi-query pipeline"
+          ],
+          "explanation": "You already know a reranker rescoring the top N candidates with a joint query-passage model. In an advanced pipeline the question becomes where in the sequence it runs, because several earlier stages change what the candidates are.\n\nA workable order for a pipeline with decomposition and parent-child chunks:\n\n1. Transform the query (rewrite, decompose).\n2. Retrieve candidates per query from hybrid search.\n3. Merge lists, for example reserved slots plus RRF, and deduplicate by chunk id.\n4. Rerank the merged **child** chunks against the relevant query.\n5. Take the top k children, expand to deduplicated parents within a token budget.\n6. Order and compress the context, then generate.\n\nReranking children before expansion keeps the cross-encoder looking at short text it can score precisely, and avoids paying to score 600-token parents. Reranking after expansion makes the input long, slows scoring and can exceed the model's input limit, so a truncated parent is scored on its opening only.\n\nWhich query does the reranker use? For decomposed questions, score each sub-question's candidates against that sub-question, not against the original compound question. A cross-encoder reading \"Compare UK and German notice periods\" against a chunk that perfectly answers only the UK half may give it a middling score, and the decisive chunk drops out. After per-sub-question reranking, apply slot reservation again, then fill.\n\n```python\ndef rerank_per_subquestion(subs, candidates_by_sub, rerank, per_sub_keep=3, N=30):\n    kept = []\n    for s in subs:\n        cands = candidates_by_sub[s][:N]\n        scored = rerank(s, cands)                  # [(chunk, score)] best first\n        kept.extend(c for c, _ in scored[:per_sub_keep])\n    seen, out = set(), []\n    for c in kept:\n        if c.id not in seen:\n            seen.add(c.id)\n            out.append(c)\n    return out\n```\n\nThe workload scales: with 3 sub-questions and N=30 candidates each, you score 90 query-passage pairs per user question, so latency and cost grow threefold compared with one query, unless scoring is batched or run in parallel. Pick N from your recall curve: if the gold chunk is within the top 20 for 95 percent of questions in your harness, N=20 is sufficient and N=100 buys little. Pick k from precision: add chunks while answer quality improves and stop when it plateaus.",
+          "example": {
+            "title": "Rerank workload and ordering for a three-part question",
+            "body": "\nSynthetic pipeline for the question \"What are the notice periods, probation lengths and holiday allowances for UK staff?\"\n\nDecomposition yields 3 sub-questions. Hybrid retrieval returns 30 candidate child chunks for each. The reranker scores each list against its own sub-question, so the workload is 3 x 30 = 90 query-passage pairs per user question, three times what a single query would need.\n\nPer-sub-question reranking keeps 3 children each: 9 children, of which 1 appears in two lists, leaving 8 unique children. Parent expansion maps these 8 children to 5 parents (several children share a section), totalling 1,650 tokens, inside a 2,000-token budget.\n\nIf instead the merged list had been reranked against the compound question, a chunk containing only the probation clause could score lower than a general HR overview chunk, because the overview mentioned all three topics at a shallow level. In the team's log, two of the three decisive chunks fell outside the top 3 children. Moving the reranker to per-sub-question scoring restored them.\n"
+          },
+          "misconception": {
+            "belief": "The reranker should run last, on the final assembled context, so that it judges what the model will actually read.",
+            "correction": "Reranking long assembled context is slow, can exceed the reranker's input limit and truncates exactly the text that matters. Rerank short candidate chunks against the right sub-query, then expand and assemble. Ordering the context for the generator is a separate step with its own considerations."
+          },
+          "exercise": {
+            "prompt": "Write the pipeline order for a system using rewriting, hybrid retrieval, a reranker and parent expansion. For a three-part question with N=25 candidates per part and k=3 kept per part, compute the number of pair scores and the maximum number of children passed to expansion, and say what changes if you rerank the merged list against the compound question instead.",
+            "guidance": "Show arithmetic line by line. Then add a second scenario where the reranker's input limit is 512 tokens and parents average 600 tokens, and state which order of stages avoids truncation. State where deduplication belongs and why.",
+            "selfCheck": "Pair scores computed as 75 with the arithmetic shown; maximum children as 9; the order places reranking before parent expansion; the truncation scenario is resolved; and compound versus per-sub-question reranking is compared in one paragraph."
+          },
+          "checkpoint": [
+            {
+              "question": "A pipeline has 4 sub-questions with N=20 candidates each, reranked per sub-question. How many query-passage pairs are scored?",
+              "choices": [
+                "20",
+                "24",
+                "400",
+                "80"
+              ],
+              "answer": 3,
+              "explanation": "Each sub-question scores its own list: 4 x 20 = 80 pairs. Scoring against the compound question or all lists together would change the count and the quality."
+            },
+            {
+              "question": "Why rerank child chunks before expanding to parents?",
+              "choices": [
+                "It guarantees correct answers",
+                "It avoids deduplication",
+                "Parents cannot be reranked at all",
+                "Short chunks fit the reranker's input limit and score more precisely; expansion afterwards adds context without long scoring"
+              ],
+              "answer": 3,
+              "explanation": "Cross-encoders have input limits and cost grows with length. Scoring short children and expanding afterwards keeps scoring cheap and uncut."
+            },
+            {
+              "question": "A reranker scores candidates for a decomposed question against the original compound question and the decisive chunks drop. What is the likely fix?",
+              "choices": [
+                "Increase k to 50",
+                "Remove the reranker permanently",
+                "Rerank each sub-question's candidates against that sub-question and reserve slots",
+                "Switch to a larger generator model"
+              ],
+              "answer": 2,
+              "explanation": "A chunk that answers only one part may score lower against the compound query than a generic overview. Per-sub-question scoring with reserved slots restores them."
+            }
+          ],
+          "recap": "In a multi-stage pipeline rerank short child candidates against the right sub-query, after merging and before parent expansion. Choose N and k from recall and precision data, and remember that rerank cost multiplies with the number of sub-queries."
+        },
+        {
+          "id": "context-compression-and-ordering",
+          "title": "Compressing and ordering what the model reads",
+          "minutes": 40,
+          "objectives": [
+            "Apply a token budget that allocates space across evidence items",
+            "Order context to reduce the risk of ignored evidence in long prompts",
+            "Implement extractive compression that keeps verbatim sentences",
+            "Judge when compression loses information that the answer needs"
+          ],
+          "explanation": "Retrieval can now return a lot of text: parents, several sub-question results, neighbours. The generator does not use all of it equally well. Long contexts cost money and latency, and published studies of long-context behaviour (for example the paper \"Lost in the Middle\", in the references) found that models often use information at the start and end of a long prompt more reliably than information buried in the middle. The effect size varies by model and version, so test your own, but the design lesson is durable: put the most decisive evidence where it is most likely to be used and do not rely on the model finding a needle in a large block.\n\nThree tools help.\n\n**Budgeting.** Decide a token limit for evidence, reserve space for instructions, question and output, and fill evidence in rank order until it is used up. Cut whole items rather than half a sentence.\n\n**Ordering.** Place the strongest evidence first (or first and last), keep each source block labelled with its id for citation, and keep chunks from the same document together in reading order so that continuity is preserved.\n\n**Extractive compression.** Instead of summarising, which can introduce errors, keep only the sentences relevant to the question and drop the rest, preserving them verbatim so quotes and citations remain checkable.\n\n```python\nimport re\n\ndef split_sentences(text):\n    return [s.strip() for s in re.split(r\"(?<=[.!?])\\s+\", text) if s.strip()]\n\ndef compress(question_terms, text, keep=3, min_overlap=1):\n    sents = split_sentences(text)\n    scored = []\n    for i, s in enumerate(sents):\n        words = set(re.findall(r\"[a-z0-9]+\", s.lower()))\n        scored.append((len(words & question_terms), i, s))\n    top = [t for t in sorted(scored, reverse=True)[:keep] if t[0] >= min_overlap]\n    return \" \".join(s for _, _, s in sorted(top, key=lambda t: t[1]))   # original order\n```\n\nThis keyword-overlap version is deliberately crude. In production a small relevance model or the reranker's own sentence scores usually does better, but the shape stays the same: score sentences, keep the best, restore original order.\n\nThe risk of compression is deletion of a qualifier: dropping \"unless a migration has run\" turns a correct instruction into a dangerous one. Always keep the sentence before and after any retained sentence containing a negation, exception or condition, or avoid compressing procedural and legal text at all. Compare answer correctness with and without compression on your harness before adopting it.",
+          "example": {
+            "title": "A qualifier that compression removed",
+            "body": "\nSynthetic parent chunk (8 sentences) from a deployment runbook, compressed to 3 sentences by keyword overlap for the question \"How do I roll back the payments service?\" The question terms are roll, back, payments and service.\n\nKept: S1 \"The payments service is deployed through the release pipeline.\" (overlap 2), S2 \"To roll back the payments service, run the previous release job.\" (overlap 4), S6 \"Roll back only the payments service, not the shared gateway.\" (overlap 4).\n\nDropped: S5 \"Never revert if a database migration has run since the release; restore from backup instead.\" It says \"revert\" rather than \"roll back\", so its overlap with the question terms is 0 and it fails the minimum-overlap test. The compressed context now yields a confident but dangerous answer that omits the backup warning.\n\nFixes the team adopts: keep any sentence adjacent to a kept sentence if it contains \"never\", \"not\", \"unless\", \"only if\", \"except\" or \"instead\"; mark procedural runbooks as no-compress; and add a harness case, \"Roll back after a migration\", whose expected answer must include the backup warning. The case fails on the unfixed compressor and passes on the fixed one.\n"
+          },
+          "misconception": {
+            "belief": "A longer context window means you can simply paste everything and the model will use it.",
+            "correction": "Large windows allow more text but do not guarantee the model uses all of it equally; evidence in the middle of long prompts is often used less reliably, and long prompts cost more and respond slower. Budget, order and sometimes extract, and verify the effect with your own model on your own questions."
+          },
+          "exercise": {
+            "prompt": "Take a 10-sentence passage with at least one exception clause. Write a question about it, compress to 3 sentences using overlap scoring by hand, and check whether the exception survived. Then write the neighbour-keeping rule that would have saved it.",
+            "guidance": "Do the scoring on paper: list sentences with their overlap counts. Then order three evidence blocks (A strongest, B middle, C weakest) for a prompt, explain your order, and note what you would test to check the ordering helps on your model.",
+            "selfCheck": "Overlap counts shown per sentence; the exception clause is either preserved or its loss is explained; a rule for keeping adjacent conditional sentences is written; the block order has a reason; and a test is named that would confirm the effect."
+          },
+          "checkpoint": [
+            {
+              "question": "Why is extractive compression usually safer than abstractive summarisation of evidence?",
+              "choices": [
+                "It needs no scoring",
+                "It keeps source sentences verbatim, so quotes and citations remain verifiable and no new claims are invented",
+                "It works without any model",
+                "It is always shorter"
+              ],
+              "answer": 1,
+              "explanation": "Verbatim sentences cannot introduce hallucinated claims, and citations can still be checked against the source."
+            },
+            {
+              "question": "Which text most needs protection from sentence-level compression?",
+              "choices": [
+                "A procedure with exceptions and warnings",
+                "A marketing introduction",
+                "A table of contents",
+                "A list of contributors"
+              ],
+              "answer": 0,
+              "explanation": "Exceptions and warnings often share few words with the question but change the correct answer completely, so dropping them is dangerous."
+            },
+            {
+              "question": "A team's long prompt places the key evidence in the middle of ten chunks. What is the sensible action?",
+              "choices": [
+                "Reorder so strongest evidence is first or last, shrink the context, and test with their own model",
+                "Add more chunks to dilute it",
+                "Remove citations",
+                "Assume the model finds it"
+              ],
+              "answer": 0,
+              "explanation": "Evidence position can affect use. The effect depends on the model, so reorder and test rather than assume."
+            }
+          ],
+          "recap": "Spend the evidence budget deliberately: order strongest evidence where it is most likely to be used, compress by extraction rather than summary, protect qualifiers, and check on your own harness that shorter or reordered context really improves answers."
+        },
+        {
+          "id": "attribution-and-verification",
+          "title": "Checking that claims are supported by the evidence",
+          "minutes": 40,
+          "objectives": [
+            "Require claim-level citations in a machine-checkable output schema",
+            "Implement a verification pass that tests each claim against its cited chunk",
+            "Handle unsupported claims by revision, removal or abstention",
+            "Explain what citation checks do not prove"
+          ],
+          "explanation": "Retrieval quality is only half the story. A system can retrieve the right chunk and still state something the chunk does not say. Attribution and verification tighten the last step: every claim in the answer points to evidence, and a checker tests that the evidence supports it.\n\nStart with an output contract that makes claims separable.\n\n```json\n{\n  \"answer\": \"Opened software cannot normally be returned [1]. A 30-day window applies only to defective items [2].\",\n  \"claims\": [\n    {\"text\": \"Opened software cannot normally be returned.\", \"sources\": [\"p-8\"]},\n    {\"text\": \"A 30-day window applies only to defective items.\", \"sources\": [\"p-8\", \"p-9\"]}\n  ]\n}\n```\n\nValidate the structure in code before anything else: every source id must be in the retrieved set (a cited id that was never retrieved is fabricated), and every claim must have at least one source.\n\nThe verification pass then asks, for each claim and its cited text, whether the text supports the claim. You can use a separate model call, or a natural-language-inference model if you have one.\n\n```python\ndef verify(claims, chunks_by_id, judge):\n    report = []\n    for c in claims:\n        evidence = \"\\n\".join(chunks_by_id[s].text for s in c[\"sources\"] if s in chunks_by_id)\n        verdict = judge(claim=c[\"text\"], evidence=evidence)    # \"supported\" | \"partial\" | \"unsupported\"\n        report.append({\"claim\": c[\"text\"], \"verdict\": verdict})\n    return report\n\ndef decide(report):\n    if all(r[\"verdict\"] == \"supported\" for r in report):\n        return \"send\"\n    if any(r[\"verdict\"] == \"unsupported\" for r in report):\n        return \"revise_or_abstain\"\n    return \"soften_partial\"\n```\n\nPolicies for failing claims: drop the claim, regenerate once with a note listing the unsupported claim, or abstain if the failing claim is central. Bound regeneration to one attempt.\n\nKnow the limits. Citation checks show that a claim is consistent with a cited chunk, not that the chunk is correct, current or the best available; a stale policy chunk will be cited faithfully. A judge model can be wrong in both directions, so measure it on hand-labelled claim-evidence pairs. Verification also adds a call per claim or per answer. Consider running it always for high-stakes domains and by sampling or on low-confidence answers elsewhere.",
+          "example": {
+            "title": "A claim that cites a real chunk but is not supported",
+            "body": "Synthetic retrieved chunk p-9: \"Defective items may be returned within 30 days of delivery for a full refund.\"\n\nDraft answer claim: \"All items, including opened software, can be returned within 30 days.\" Sources: [\"p-9\"].\n\nStructural validation passes: p-9 was retrieved and the claim has a source. Verification judge input: claim = the sentence above, evidence = p-9's text. Verdict: unsupported, since the chunk concerns defective items only and says nothing about opened software or all items.\n\nPolicy: the failing claim is central to the question, so the system regenerates once with the note \"Claim 1 is not supported by p-9; use only what the evidence states.\" The second draft says \"Defective items may be returned within 30 days of delivery [p-9]. The retrieved documents do not state a return window for opened software that is not defective.\" Verification returns supported for both claims and the answer is sent. The trace records the first draft, the verdict and the regeneration, so the team can count how often this correction happens."
+          },
+          "misconception": {
+            "belief": "If every sentence has a citation, the answer is correct.",
+            "correction": "A citation shows which chunk the model says it used, not that the chunk supports the sentence, is current, or is the best source. Structural checks catch fabricated ids; a separate support check catches unsupported claims; and neither fixes a stale or wrong source document."
+          },
+          "exercise": {
+            "prompt": "Write the JSON output contract for an assistant over a corpus you know. Create five draft answers: two fully supported, one citing a real but non-supporting chunk, one citing an id that was never retrieved, and one with a claim lacking any source. Decide the verdict and action for each.",
+            "guidance": "Write the evidence text for each case so another person could judge it. Add the structural validation rules as a short list or code. For the unsupported claim, write the regeneration note you would send back.",
+            "selfCheck": "Five cases each have a verdict and action; the fabricated id is caught by structure rather than judgment; the non-supporting citation is caught by the support check; and you state one thing that your checks still cannot prove."
+          },
+          "checkpoint": [
+            {
+              "question": "A claim cites chunk id p-44, which was not among the retrieved chunks. Which check should catch this first?",
+              "choices": [
+                "The judge model's support verdict",
+                "The reranker",
+                "The token budget",
+                "A structural validation that every cited id is in the retrieved set"
+              ],
+              "answer": 3,
+              "explanation": "A cited id that was never retrieved is fabricated. This is a cheap deterministic check that should run before any model-based verification."
+            },
+            {
+              "question": "A verified answer cites a policy chunk that was superseded last year. What does the verification pass conclude?",
+              "choices": [
+                "It cannot judge anything",
+                "Partial support",
+                "Supported, since the claim matches the chunk; staleness is a separate content-freshness problem",
+                "Unsupported, because the policy is old"
+              ],
+              "answer": 2,
+              "explanation": "Verification tests consistency with the cited text, not whether the text is current. Freshness is handled by index lifecycle and metadata."
+            },
+            {
+              "question": "The verifier finds the central claim unsupported after one regeneration. What is the best final action?",
+              "choices": [
+                "Send the answer anyway with a warning icon only",
+                "Abstain and state what could not be established from the sources",
+                "Regenerate until it passes",
+                "Delete the citation and keep the claim"
+              ],
+              "answer": 1,
+              "explanation": "Bounded retries avoid loops. When the central claim stays unsupported, honest abstention serves the user better than a fluent unsupported answer."
+            }
+          ],
+          "recap": "Make claims separable and citations machine-checkable, validate ids structurally, then verify support claim by claim with a measured judge. Bound corrections, abstain when central claims fail, and remember that verification cannot detect stale or wrong source documents."
+        }
+      ]
+    },
+    {
+      "id": "shipping-advanced-pipelines",
+      "title": "Shipping advanced pipelines responsibly",
+      "summary": "Budget latency and cost, run leave-one-out ablations and write the decision record that decides what actually ships.",
+      "lessons": [
+        {
+          "id": "latency-and-cost-budget",
+          "title": "Latency and cost budgets for stacked techniques",
+          "minutes": 40,
+          "objectives": [
+            "Compute end-to-end latency for serial and parallel stage layouts",
+            "Estimate model calls and token usage per question for a given pipeline",
+            "Choose which stages to run conditionally, cache or drop to meet a budget",
+            "Specify degradation behaviour for timeouts"
+          ],
+          "explanation": "Every technique in this course adds work, and the work is not free. A pipeline that rewrites, decomposes, retrieves, reranks, grades, generates and verifies may make a dozen model calls before the user sees a word. Treat latency and cost as part of the design, not as an afterthought, by writing a budget before choosing stages.\n\nStart from a target such as \"answers begin streaming within 3 seconds for 90 percent of questions\". Then list the stages with a measured typical time, noting which can run in parallel. Serial stages add; parallel stages cost the slowest branch.\n\n| Stage | Typical time (synthetic) | Parallel with |\n|---|---|---|\n| Router call | 0.4 s | none |\n| Decompose call | 0.6 s | none |\n| Hybrid retrieval, per sub-question | 0.15 s | other sub-questions |\n| Rerank, per sub-question | 0.3 s | other sub-questions |\n| Generation, time to first token | 0.8 s | none |\n\nSerial path for three sub-questions if retrieval and reranking run one after another: 0.4 + 0.6 + 3 x (0.15 + 0.3) + 0.8 = 3.15 s. Parallel across sub-questions: 0.4 + 0.6 + (0.15 + 0.3) + 0.8 = 2.25 s. The same design meets or misses the target depending on one implementation decision.\n\nCount calls and tokens too. Each model call has an input and output token count, and cost is the sum over calls of tokens times the provider's current per-token price, so look prices up in the provider's pricing page rather than assuming figures. A useful habit is logging calls per question and token totals in the trace, then reading the 50th and 95th percentiles; the tail often comes from loops and retries.\n\nLevers to meet the budget:\n- Run expensive stages conditionally, via a router or cheap heuristics such as \"only decompose if the question contains and, compare or versus\".\n- Cache: query rewrite results for repeated questions, embeddings for repeated text, retrieval results for hot queries with a short expiry tied to index version.\n- Use a smaller model for helper calls (routing, grading), keeping the bigger one for generation.\n- Set timeouts with fallbacks: if the reranker exceeds 500 ms, serve the fusion order instead of failing.\n\nDegrade, never hang: each optional stage needs a defined behaviour when it times out or errors, and that behaviour should be exercised in a test.",
+          "example": {
+            "title": "Budget table for a conditional pipeline",
+            "body": "Synthetic traffic: 100,000 questions per month. Measured on the tagged set: 70 percent simple questions, 20 percent compound, 10 percent multi-hop.\n\nAlways-on design: every question runs router (1 call), decompose (1 call), rerank (3 sub-questions), generation (1 call), verification (1 call). Model calls per question: 4, plus rerank scoring. Monthly model calls: 400,000.\n\nConditional design: simple questions run generation only plus a heuristic route (1 call), compound questions add decompose and verification (3 calls), multi-hop questions run the loop averaging 4 steps with decisions plus generation (about 9 calls). Expected calls per question: 0.7 x 1 + 0.2 x 3 + 0.1 x 9 = 0.7 + 0.6 + 0.9 = 2.2. Monthly calls: 220,000, a 45 percent reduction. Quality on the harness for the simple tag is unchanged, because decomposition never helped it in the ablation, while the p95 latency for simple questions falls because two serial calls are skipped. The saving is a design property, not a model price assumption, so it holds whatever the per-token price is."
+          },
+          "misconception": {
+            "belief": "Latency and cost are tuned after launch, once quality is good.",
+            "correction": "Stage choices fix the cost and latency structure: the number of serial calls, the number of loops and the tail behaviour come from the design. Budget before building, log per-question calls and tokens, and give every optional stage a conditional trigger and a timeout fallback."
+          },
+          "exercise": {
+            "prompt": "Write a stage table for a pipeline you plan to build with times you assume and mark clearly as assumptions. Compute the serial and parallel latency for three sub-questions. Then compute expected calls per question under a conditional design for a traffic mix you specify.",
+            "guidance": "Use arithmetic like the lesson. State a target and say whether each layout meets it. List one cache, one conditional trigger and one timeout fallback you would add, and how you would test the fallback path.",
+            "selfCheck": "Both layouts have worked arithmetic and a verdict against the target; the traffic mix sums to 100 percent; expected calls are computed with the weights shown; and a fallback behaviour plus its test are described."
+          },
+          "checkpoint": [
+            {
+              "question": "Three sub-questions each need 0.15 s retrieval and 0.3 s reranking, run in parallel, after 0.6 s of decomposition. Ignoring other stages, how long until reranked results are ready?",
+              "choices": [
+                "1.5 s",
+                "1.05 s",
+                "2.4 s",
+                "0.6 s"
+              ],
+              "answer": 1,
+              "explanation": "Parallel branches cost the slowest one: 0.6 + 0.15 + 0.3 = 1.05 s. Running them serially would have added 3 x 0.45 = 1.35 s after decomposition, giving 1.95 s."
+            },
+            {
+              "question": "A reranker call exceeds its 500 ms timeout. What is the best degradation behaviour?",
+              "choices": [
+                "Serve the fusion order and log the timeout",
+                "Fail the whole request",
+                "Wait indefinitely",
+                "Skip generation"
+              ],
+              "answer": 0,
+              "explanation": "Optional stages should degrade to the previous good ordering so the user still gets an answer, and the event should be logged for monitoring."
+            },
+            {
+              "question": "What is a sound way to reduce cost without a known quality loss?",
+              "choices": [
+                "Use the largest model for helper calls",
+                "Increase retries",
+                "Remove all evaluation",
+                "Apply the heavy path only to questions that the ablation showed it helps"
+              ],
+              "answer": 3,
+              "explanation": "Conditional execution tied to measured benefit cuts calls where they add nothing. The other options raise cost or remove safety."
+            }
+          ],
+          "recap": "Write a latency and call budget before choosing stages, compute serial versus parallel layouts, and cut cost with conditional execution, caching, smaller helper models and timeouts that degrade gracefully. Log calls and tokens so the tail is visible."
+        },
+        {
+          "id": "ablation-and-release-decision",
+          "title": "Running the final ablation and writing the release decision",
+          "minutes": 45,
+          "objectives": [
+            "Assemble a leave-one-out ablation across the full pipeline",
+            "Detect interactions between techniques that single-change tests missed",
+            "Write a decision record with evidence, cost, risks and a rollback plan",
+            "Define post-release signals that would trigger a review"
+          ],
+          "explanation": "Individual tests tell you each technique helps in isolation. The release decision needs the full pipeline's behaviour, because techniques interact: decomposition feeds fusion, fusion feeds the reranker, parents change what compression sees. Run a **leave-one-out ablation**: start with the full pipeline, then remove one component at a time and record what falls. A component whose removal changes nothing is a candidate for deletion, since it only adds latency and failure surface.\n\n| Variant | Compound | Multi-hop | Vocab-gap | Unanswerable abstain | p95 latency |\n|---|---|---|---|---|---|\n| Full pipeline | 0.78 | 0.55 | 0.70 | 9 of 10 | 3.4 s |\n| minus decomposition | 0.45 | 0.50 | 0.70 | 9 of 10 | 2.1 s |\n| minus HyDE | 0.78 | 0.55 | 0.69 | 9 of 10 | 3.0 s |\n| minus reranker | 0.70 | 0.50 | 0.60 | 9 of 10 | 3.0 s |\n\nThe figures above are synthetic. Read the table by column. Decomposition matters for compound questions and costs 1.3 seconds. HyDE changes vocabulary-gap recall by 0.01, probably noise at that sample size, so it can be dropped. The reranker has broad value. These conclusions depend on sample size: with ten questions per tag, a difference of one question is a 0.10 swing, so treat small differences as unresolved and report counts of wins and losses beside the scores.\n\nInteractions show up when a component's value depends on another: the reranker may add little when parent expansion already supplies context, or help a lot when multiple queries produce messy candidate lists. Leave-one-out and pairwise tests expose this; reading components independently does not.\n\nThen write a **decision record**, a short document anyone can read later. It should state the decision, the evidence (tables and sample size), the cost (latency, calls, index build time), the known weaknesses (tags that did not improve, failure cases still open), a rollback plan (a flag that returns to the baseline path) and the monitoring signals: abstention rate, share of answers failing verification, p95 latency and a weekly sample of reviewed answers.\n\nPlan for decay. Corpora change, models are updated, and a technique tuned against last quarter's index may stop paying for itself. Schedule a re-run of the ablation on a cadence and on every major model or index change, and treat a failing harness as a release blocker.",
+          "example": {
+            "title": "A decision record that drops one component",
+            "body": "Synthetic decision record, abridged.\n\nDecision: Ship pipeline v2 behind flag rag_v2 to 10 percent of traffic, then 50, then 100 percent over three weeks.\nIncluded: router, decomposition (compound route only), hybrid retrieval, reranker (N=30, k=5), parent expansion (1,800-token budget), verification on all answers.\nExcluded: HyDE. Leave-one-out showed vocab-gap recall 0.70 with and 0.69 without on 12 questions: one question's difference. It adds 0.4 s p95 and a model call per question, so it is removed and revisited when the vocabulary-gap set reaches 40 questions.\nEvidence: 60-question tagged set; compound recall 0.78 versus 0.40 baseline (11 wins, 0 losses); multi-hop 0.55 versus 0.33 (4 wins, 1 loss); unanswerable abstention 9 of 10, unchanged.\nCosts: p95 3.4 s versus 1.6 s baseline; average 2.2 model calls per question.\nKnown weaknesses: elliptical follow-ups did not improve (0.45 to 0.44).\nRollback: set rag_v2 to false; baseline path remains deployed.\nMonitor: abstention rate, verification failure share, p95 latency, 30 reviewed answers per week. Review trigger: any tag falling by 0.10 on the weekly harness run."
+          },
+          "misconception": {
+            "belief": "Once a pipeline passes its tests at launch, the work is finished.",
+            "correction": "Corpora, models and traffic change, so the benefit of each technique drifts. Keep the harness running on a schedule and on every major change, monitor abstention, verification failures and latency, and keep a rollback flag so you can return to the baseline quickly."
+          },
+          "exercise": {
+            "prompt": "Using your own harness results or the synthetic table in this lesson, write a one-page decision record with the headings: decision, included, excluded, evidence, costs, weaknesses, rollback, monitoring. Include at least one component you exclude and the reason.",
+            "guidance": "State the sample size for each claim and treat differences of one question as unresolved. Include the wins and losses for at least one tag. Add a review trigger expressed as a number. Ask another person to read it and tell you what they would ask next.",
+            "selfCheck": "Every heading is filled; exclusions are justified with numbers and sample size; a rollback mechanism is named; monitoring signals include quality and cost; and the review trigger is a measurable threshold."
+          },
+          "checkpoint": [
+            {
+              "question": "Leave-one-out shows removing HyDE changes recall for 12 questions by one question's worth and saves 0.4 s. What is the sensible decision?",
+              "choices": [
+                "Keep it; any gain is a gain",
+                "Treat the result as proof HyDE never works",
+                "Drop it for now, document the reason and revisit with a larger sample",
+                "Double the traffic to prove it"
+              ],
+              "answer": 2,
+              "explanation": "A one-question difference on a small sample is unresolved. With a clear cost, dropping and revisiting with more data is rational and honest."
+            },
+            {
+              "question": "Why is a rollback plan part of the decision record?",
+              "choices": [
+                "Because it makes the document longer",
+                "Because rollbacks are always needed after launch",
+                "So the team can return to the known baseline quickly if monitoring shows a regression",
+                "Because regulators require it everywhere"
+              ],
+              "answer": 2,
+              "explanation": "Complex pipelines can fail in new ways. A flag that restores the baseline path turns a potential incident into a quick reversal."
+            },
+            {
+              "question": "Which signal is the best early warning that a technique has stopped paying for itself?",
+              "choices": [
+                "Number of lines of code",
+                "A weekly harness run showing a tag's score falling past a preset threshold",
+                "The model's marketing page",
+                "The size of the index file"
+              ],
+              "answer": 1,
+              "explanation": "Regular measurement against a fixed, tagged question set with a numeric trigger detects drift when corpora or models change."
+            }
+          ],
+          "recap": "Run a leave-one-out ablation on the full pipeline, treat small differences on small samples as unresolved, write a decision record with evidence, costs, weaknesses, rollback and monitoring, and keep re-measuring because every technique's value drifts.",
+          "workedExample": {
+            "title": "Writing the ship decision from a leave-one-out table",
+            "steps": [
+              "Collect the full-pipeline row and one row per removed component, with per-tag scores, abstention counts, p95 latency and calls per question.",
+              "For each removed component, mark the tags where removal lowered the score by more than the noise you expect given the sample size.",
+              "Classify components as keep (clear gain on a tag that matters), conditional (gain only for one route) or drop (no measurable gain and real cost).",
+              "Check the unanswerable and elliptical rows specifically for regressions that the overall average hides.",
+              "Write the record with decision, evidence, costs, weaknesses, rollback flag and monitoring signals, naming each excluded component with its numbers.",
+              "Schedule the next harness run and name the owner and the threshold that triggers review."
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "diagnose-compound-failure",
+        "module": "diagnosing-hard-questions",
+        "skill": "ai.advanced-rag-techniques",
+        "prompt": "A user asks 'Which of our two cloud vendors has the shorter support response time?' All five retrieved chunks describe Vendor A. What is the best first move?",
+        "choices": [
+          "Swap in a larger embedding model across the whole system",
+          "Read the retrieved chunks, label the question as a compound comparison, and test decomposition into one query per vendor",
+          "Increase chunk size to 2,000 tokens",
+          "Add a reranker and leave retrieval unchanged"
+        ],
+        "answer": 1,
+        "explanation": "A blended embedding of a two-topic question favours the better-represented topic. A reranker cannot reorder evidence that was not retrieved, and a global model swap is a guess. Labelling the failure first points to decomposition."
+      },
+      {
+        "id": "per-tag-reading",
+        "module": "diagnosing-hard-questions",
+        "skill": "ai.rag-pipeline-design",
+        "prompt": "A new variant raises overall recall@5 from 0.52 to 0.56 on a 60-question set. Which analysis should come before shipping?",
+        "choices": [
+          "Nothing, since the overall figure improved",
+          "Remove the lowest-scoring tag from the set to clean the data",
+          "Raise k until recall reaches 0.6",
+          "Break results down by question tag, include unanswerable cases, and count per-question wins and losses against the baseline"
+        ],
+        "answer": 3,
+        "explanation": "Averages hide per-type regressions and abstention failures. Paired wins and losses per tag show where the variant helps and where it hurts, and the data should not be pruned to flatter the result."
+      },
+      {
+        "id": "rewrite-keeps-identifier",
+        "module": "query-transformation",
+        "skill": "ai.advanced-rag-techniques",
+        "prompt": "A support user asks 'Why does ERR-4471 appear after the update?' The rewrite step returns 'Why does an error appear after a software update?' and retrieval gets worse. What is the most direct fix?",
+        "choices": [
+          "Search with both the original and rewritten queries and merge the results, so the exact identifier is still matched",
+          "Lower the temperature of the rewriting model to zero",
+          "Increase the number of retrieved chunks to 50",
+          "Remove the keyword component from hybrid search"
+        ],
+        "answer": 0,
+        "explanation": "The rewrite lost the rare exact token that lexical search relies on. Merging results from the original query means the rewrite adds candidates instead of replacing the ones the user's own words would have found."
+      },
+      {
+        "id": "rrf-arithmetic",
+        "module": "query-transformation",
+        "skill": "ai.advanced-rag-techniques",
+        "prompt": "With reciprocal rank fusion and c=60, chunk X is rank 3 in two result lists and chunk Y is rank 1 in only one list. Which ordering results and what does it imply for decomposed questions?",
+        "choices": [
+          "Y beats X because rank 1 always wins",
+          "They tie because RRF ignores list membership",
+          "X (2/63, about 0.032) beats Y (1/61, about 0.016); agreement outweighs a single top rank, so reserve slots for decisive per-sub-question chunks",
+          "X beats Y only if the original scores are known"
+        ],
+        "answer": 2,
+        "explanation": "RRF sums reciprocal ranks across lists, so a chunk found by two queries outranks a chunk found by one. For decomposed questions the decisive chunk for each part appears in one list, so slot reservation protects it."
+      },
+      {
+        "id": "hyde-evidence-misuse",
+        "module": "query-transformation",
+        "skill": "ai.advanced-rag-techniques",
+        "prompt": "A team passes the HyDE-generated hypothetical passage to the answer prompt as 'additional context' because it reads well. What is the main problem?",
+        "choices": [
+          "It makes embeddings unusable",
+          "The passage may contain invented specifics, so it must be used only to find real passages and never given to the generator as evidence",
+          "It is too short to be useful",
+          "It is only a problem for non-English corpora"
+        ],
+        "answer": 1,
+        "explanation": "HyDE text is a search probe written by a model and may be wrong. Evidence for answers must come from retrieved source text so claims stay checkable."
+      },
+      {
+        "id": "giant-parent",
+        "module": "chunk-structure",
+        "skill": "ai.rag-pipeline-design",
+        "prompt": "A parent-child index uses whole 40-page chapters as parents. Retrieval finds the right child but answers get vaguer and token usage jumps. What is the best redesign?",
+        "choices": [
+          "Use heading-level sections or a window of neighbouring children as the expansion unit, with a token budget and parent deduplication",
+          "Increase k so more chapters are included",
+          "Embed the chapters instead of the children",
+          "Remove parent_id from the child records"
+        ],
+        "answer": 0,
+        "explanation": "Oversized parents drown the relevant text. A smaller structural unit keeps matching precise and supplies enough context, within a budget, without repeated parents."
+      },
+      {
+        "id": "enrichment-version",
+        "module": "chunk-structure",
+        "skill": "ai.advanced-rag-techniques",
+        "prompt": "The team improves the heading-prefix enrichment template and wants to apply it only to documents ingested from now on, leaving old vectors alone. Why is that unsafe?",
+        "choices": [
+          "It is safe because embeddings are independent of text",
+          "It is unsafe only for PDF files",
+          "Vectors from two recipes mix in one index, making similarity scores inconsistent; build a parallel index and compare on the harness before promotion",
+          "It breaks citation formatting but not retrieval"
+        ],
+        "answer": 2,
+        "explanation": "Embeddings reflect the exact text embedded. Changing the recipe for new documents only creates an inconsistent index; rebuild beside the old one and validate with the harness."
+      },
+      {
+        "id": "router-dangerous-cell",
+        "module": "routing-and-multi-step-retrieval",
+        "skill": "ai.advanced-rag-techniques",
+        "prompt": "A router's confusion table shows 3 of 30 factual policy questions routed to no_retrieval, with 81 percent overall accuracy. What should the team do?",
+        "choices": [
+          "Accept the router because accuracy exceeds 80 percent",
+          "Remove the policy route",
+          "Lower every threshold to increase coverage",
+          "Raise the confidence threshold for no_retrieval, fall back to the default hybrid path below it, and review that cell by hand"
+        ],
+        "answer": 3,
+        "explanation": "The dangerous misroute produces fluent answers without evidence. Overall accuracy hides it, so route-specific thresholds and a trusted fallback are the right controls."
+      },
+      {
+        "id": "loop-paraphrase",
+        "module": "routing-and-multi-step-retrieval",
+        "skill": "ai.advanced-rag-techniques",
+        "prompt": "An iterative retrieval loop keeps issuing near-paraphrases of the original question and never reaches the second hop. What change to the decision step is most likely to help?",
+        "choices": [
+          "Have it state what is already established and name the specific missing fact, then write the next query for that fact",
+          "Increase max_steps from 4 to 40",
+          "Remove the evidence cap",
+          "Switch off repeated-query detection"
+        ],
+        "answer": 0,
+        "explanation": "Next queries improve when the decision step identifies the missing fact. More steps without that just repeat the cost, and removing the safeguards makes loops worse."
+      },
+      {
+        "id": "grader-false-negatives",
+        "module": "routing-and-multi-step-retrieval",
+        "skill": "ai.advanced-rag-techniques",
+        "prompt": "After adding a retrieval grader, the assistant abstains on 3 questions it used to answer correctly, though it fixes 5 others. Chunks used different vocabulary from the questions. What is the likely cause and next step?",
+        "choices": [
+          "The index lost those documents; rebuild it",
+          "False negatives from the grader on vocabulary-mismatched chunks; measure precision and recall on labelled pairs and improve the grader instructions or examples",
+          "The generator is too small; upgrade it",
+          "Abstention is always correct, so no action is needed"
+        ],
+        "answer": 1,
+        "explanation": "A grader is a fallible classifier. Labelling relevant but differently worded chunks irrelevant discards good evidence. Labelled pairs show whether the net gain is real."
+      },
+      {
+        "id": "rerank-workload",
+        "module": "ranking-context-and-answers",
+        "skill": "ai.reranking",
+        "prompt": "A pipeline splits a question into 5 sub-questions, retrieves 20 candidate chunks for each and reranks each list against its own sub-question. How many query-passage pairs does the reranker score per user question?",
+        "choices": [
+          "20",
+          "25",
+          "100",
+          "5"
+        ],
+        "answer": 2,
+        "explanation": "Each sub-question scores its own 20 candidates: 5 x 20 = 100 pairs. Rerank cost scales with the number of sub-queries, which matters for latency."
+      },
+      {
+        "id": "rerank-before-expansion",
+        "module": "ranking-context-and-answers",
+        "skill": "ai.reranking",
+        "prompt": "Parents average 600 tokens and the cross-encoder's input limit is 512 tokens. Where should the reranker sit?",
+        "choices": [
+          "After parent expansion so it judges what the model reads",
+          "Rerank short child chunks before parent expansion, so scoring sees full text and expansion happens afterwards",
+          "Nowhere, since rerankers cannot handle chunks",
+          "After context compression only"
+        ],
+        "answer": 1,
+        "explanation": "Scoring 600-token parents would truncate them at the reranker's limit and cost more. Short children are scored precisely, then expanded within the token budget."
+      },
+      {
+        "id": "stale-citation",
+        "module": "ranking-context-and-answers",
+        "skill": "ai.advanced-rag-techniques",
+        "prompt": "A verification pass marks every claim supported, yet the answer states a refund window from a policy that was replaced last year and is still in the index. What does this show?",
+        "choices": [
+          "The judge model is broken and should be replaced",
+          "Citations are unnecessary",
+          "Retrieval should be turned off for policy questions",
+          "Verification checks consistency with cited text, not currency or correctness of the source, so freshness needs index lifecycle and metadata controls"
+        ],
+        "answer": 3,
+        "explanation": "A faithful citation of a stale document passes the support check. Staleness is handled by lifecycle management, effective dates and metadata filters, not by claim verification."
+      },
+      {
+        "id": "latency-arithmetic",
+        "module": "shipping-advanced-pipelines",
+        "skill": "ai.rag-pipeline-design",
+        "prompt": "Router 0.4 s, decomposition 0.6 s, then per sub-question retrieval 0.15 s and rerank 0.3 s, generation first token 0.8 s. For three sub-questions, how does running sub-questions in parallel compare with running them one after another?",
+        "choices": [
+          "Parallel is 2.25 s and serial is 3.15 s, so layout alone can decide whether a 3-second target is met",
+          "Both are 2.25 s because retrieval is fast",
+          "Parallel is 3.15 s and serial is 2.25 s",
+          "They differ by 0.1 s, which is negligible"
+        ],
+        "answer": 0,
+        "explanation": "Serial: 0.4 + 0.6 + 3 x 0.45 + 0.8 = 3.15 s. Parallel costs the slowest branch: 0.4 + 0.6 + 0.45 + 0.8 = 2.25 s."
+      },
+      {
+        "id": "loo-decision",
+        "module": "shipping-advanced-pipelines",
+        "skill": "ai.rag-pipeline-design",
+        "prompt": "Leave-one-out shows that removing a query-expansion stage changes recall by one question out of 12 and saves 0.4 s at p95. What is the sound decision?",
+        "choices": [
+          "Keep it because every component should stay once built",
+          "Declare that expansion can never help",
+          "Drop it for now, record the numbers and sample size, and revisit when the relevant question set is larger",
+          "Double the model size to see if it matters"
+        ],
+        "answer": 2,
+        "explanation": "A one-question difference on 12 questions is unresolved, while the latency cost is certain. A documented drop with a revisit trigger is honest and reversible."
+      }
+    ]
+  },
+  "project": {
+    "title": "Upgrade a RAG system and prove each technique earns its place",
+    "brief": "Choose a document corpus of at least 30 documents that you may legally use (public documentation, a published handbook or your own notes) and build a baseline hybrid RAG pipeline over it. Write at least 40 questions tagged by hard-question type, including at least 6 unanswerable ones, each with gold evidence ids. Then implement at least three techniques from this course (for example standalone rewriting, decomposition with slot reservation, parent-child expansion, routing, a corrective grader or claim verification), one at a time, and run each through your harness. Finish with a leave-one-out ablation of the combined pipeline and a decision record that states what ships, what is dropped and why. Constraints: every claim in your report must be backed by a table from your own runs, show sample sizes, and report per-tag results with paired wins and losses.",
+    "deliverables": [
+      "A repository or notebook containing the baseline pipeline, each technique behind a flag, and the harness that runs all variants deterministically",
+      "The question set as a data file with tags, gold evidence ids and expected abstention flags",
+      "An ablation report with per-tag tables, paired wins and losses, latency and calls per question for each variant and for leave-one-out",
+      "A one-to-two page decision record with evidence, costs, known weaknesses, rollback plan and monitoring signals"
+    ],
+    "rubric": [
+      {
+        "criterion": "Question set and harness quality",
+        "weight": 0.25,
+        "excellent": "At least 40 tagged questions with gold ids and unanswerable cases; harness is deterministic, reports per tag, and logs latency and calls; a reviewer can rerun it and get the same numbers.",
+        "adequate": "Question set is tagged and gold ids exist, but tags are uneven or unanswerable cases are few; results are reproducible but only partly broken down by tag.",
+        "insufficient": "Few questions, no tags or gold evidence, or results that change between runs, so no comparison can be trusted."
+      },
+      {
+        "criterion": "Technique implementation",
+        "weight": 0.25,
+        "excellent": "At least three techniques implemented correctly behind flags with validated outputs, safe fallbacks, bounded loops or retries and logged intermediate outputs such as rewrites and sub-questions.",
+        "adequate": "Three techniques work on typical inputs but fallbacks or limits are missing in places, or intermediate outputs are not logged.",
+        "insufficient": "Fewer than three techniques, techniques that fail on malformed model output, or unbounded loops and retries."
+      },
+      {
+        "criterion": "Evidence and analysis",
+        "weight": 0.3,
+        "excellent": "One-change-at-a-time comparisons plus leave-one-out; per-tag wins and losses, sample sizes and regressions are reported; at least five failing cases are read and explained; claims match the tables.",
+        "adequate": "Tables are provided and mostly support the claims, but sample-size caution, regressions or failure analysis are thin.",
+        "insufficient": "Only overall averages, or claims not supported by the data shown, or regressions ignored."
+      },
+      {
+        "criterion": "Decision record and operations",
+        "weight": 0.2,
+        "excellent": "Clear ship, conditional and drop decisions with numbers; cost and latency budget; rollback flag; monitoring signals and a measurable review trigger; at least one technique honestly excluded.",
+        "adequate": "A decision is stated with some evidence and costs, but rollback, monitoring or exclusions are vague.",
+        "insufficient": "No decision, or a decision justified by opinion, with no costs, rollback or monitoring."
+      }
+    ],
+    "skills": [
+      "ai.advanced-rag-techniques",
+      "ai.rag-pipeline-design"
+    ],
+    "estimatedHours": 10
+  },
+  "simulation": {
+    "title": "Assistant fails on policy comparisons after launch",
+    "scenario": "You join a team two weeks after an internal HR policy assistant launched. It uses a baseline hybrid pipeline with top-5 chunks and a generic prompt. Complaints cluster around three kinds of questions: comparisons across country policies, follow-up questions such as 'and for contractors?', and requests about topics not in the handbook, for which it sometimes invents a plausible policy. Leadership wants a fix within two weeks and has a latency target of 3 seconds to first token. You have 600 logged questions, of which 80 are labelled with gold chunks. Synthetic scenario for practice; no real organisation is described.",
+    "tasks": [
+      "Sample 30 failing questions from the log, label each by hard-question type, and present the distribution and the assumption each type violates",
+      "Propose a technique plan of at most three changes, each with the question type it targets, its added latency and calls, a guard against its main failure mode, and how you will measure it on the 80 labelled questions",
+      "Run or specify the ablation, decide which changes ship behind a flag, and write the rollout, rollback and monitoring plan, including how unanswerable questions will be handled"
+    ],
+    "rubric": [
+      {
+        "criterion": "Diagnosis",
+        "weight": 0.35,
+        "excellent": "Failures are sorted by type from reading real retrieved chunks, with the violated assumption named and a count per type; the unanswerable class is treated as a separate risk.",
+        "adequate": "Types are assigned but without reading retrieved chunks or without linking each to an assumption.",
+        "insufficient": "Generic blame on the model or embeddings with no classification of the failures."
+      },
+      {
+        "criterion": "Technique plan",
+        "weight": 0.35,
+        "excellent": "Each change maps to a type, has a measured or estimated latency cost within the budget, a fallback and a guard, and can be measured on the labelled set.",
+        "adequate": "Changes are reasonable but costs or guards are missing for some of them.",
+        "insufficient": "A pile of techniques with no mapping to failures and no regard for the latency target."
+      },
+      {
+        "criterion": "Rollout and risk",
+        "weight": 0.3,
+        "excellent": "Flagged staged rollout, rollback, monitoring signals including abstention and verification failure, and an explicit stance on abstaining rather than inventing policy.",
+        "adequate": "Rollout and monitoring are described but rollback or abstention handling is vague.",
+        "insufficient": "Ship everything at once with no rollback, monitoring or handling of invented policies."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (Lewis et al., arXiv:2005.11401)",
+      "url": "https://arxiv.org/abs/2005.11401",
+      "note": "The paper that named RAG; useful for the original framing of retrieval plus generation that every technique in this course extends."
+    },
+    {
+      "title": "Precise Zero-Shot Dense Retrieval without Relevance Labels (Gao et al., arXiv:2212.10496)",
+      "url": "https://arxiv.org/abs/2212.10496",
+      "note": "Introduces hypothetical document embeddings (HyDE); read it for the motivation and the evaluation setting before testing it on your own corpus."
+    },
+    {
+      "title": "Lost in the Middle: How Language Models Use Long Contexts (Liu et al., arXiv:2307.03172)",
+      "url": "https://arxiv.org/abs/2307.03172",
+      "note": "Study of how position in a long prompt affects use of information; good background for context ordering, though results depend on the models tested and should be re-checked on yours."
+    },
+    {
+      "title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection (arXiv:2310.11511)",
+      "url": "https://arxiv.org/abs/2310.11511",
+      "note": "A trained approach to deciding when to retrieve and critiquing outputs; useful to compare with the simple grader-and-policy design taught here."
+    },
+    {
+      "title": "Corrective Retrieval Augmented Generation (Yan et al., arXiv:2401.15884)",
+      "url": "https://arxiv.org/abs/2401.15884",
+      "note": "Proposes evaluating retrieved documents and taking corrective actions; read it alongside the corrective retrieval lesson to see one published design."
+    },
+    {
+      "title": "Introduction to Information Retrieval (Manning, Raghavan, Schutze)",
+      "url": "https://nlp.stanford.edu/IR-book/",
+      "note": "Free online textbook for evaluation measures, query expansion and ranking fundamentals that underlie the harness and metrics in this course."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "evaluating-rag-systems"
+  ],
+  "accessibilityNotes": "All content is text-first. Code, JSON, SQL and tables are in plain fenced or pipe-delimited text that screen readers can read, and tables have header rows. No information is carried by colour, and no lesson depends on images, charts or video; ranking curves and latency budgets are given as numeric tables. Every calculation is written step by step. Exercises can be completed with a keyboard in a terminal or notebook using plain-text output, and no exercise requires a mouse-driven tool.",
+  "reviewVolatility": "high",
+  "lastReviewed": "2026-10-25"
+}

@@ -1,0 +1,1140 @@
+{
+  "slug": "ai-video-generation",
+  "version": "1.0.0",
+  "title": "AI Video Generation",
+  "summary": "Learn how generative video models turn text and images into short clips, then plan, prompt, condition, assemble and review those clips as a production process. You will count tokens and cost, write shot-level prompts, build a recorded generation pipeline in Python, maintain continuity across clips, and make defensible decisions about rights, disclosure and when not to generate at all.",
+  "school": "ai",
+  "cluster": "Multimodal and Creative AI",
+  "level": "intermediate",
+  "estimatedHours": 10,
+  "audience": "Developers, technical producers and creative technologists who already generate images with AI and now need to produce short video responsibly, with predictable cost and quality.",
+  "learnerOutcome": "Plan and produce a short multi-shot generated video from a structured shot list, with consistent characters, a recorded pipeline, a cost model, a quality review and a rights and disclosure check.",
+  "prerequisites": [
+    "ai-image-generation"
+  ],
+  "prerequisiteKnowledge": "Experience prompting an image generator, basic Python, and comfort running command-line tools. The course assumes you know what diffusion and latent spaces are from the image generation course.",
+  "objectives": [
+    "Estimate frames, latent tokens and relative attention cost for a clip from duration, frame rate and resolution",
+    "Explain why joint denoising produces flicker, identity drift and short usable durations",
+    "Write one-action shot prompts and image-conditioned motion prompts and test them one variable at a time",
+    "Plan a multi-shot sequence as structured data with varied shot sizes, consistent direction and trim margins",
+    "Maintain character, prop and colour continuity with a continuity sheet, shared references and FFmpeg conforming",
+    "Build an asynchronous generation runner that polls, handles terminal states and records a manifest",
+    "Model production cost from acceptance rate and review clips with automated and human checks",
+    "Apply consent, licensing, disclosure, provenance and accessibility checks and choose the right method per shot"
+  ],
+  "skills": [
+    {
+      "skill": "ai.video-generation",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "ai.creative-ai-production",
+      "upTo": "learning"
+    }
+  ],
+  "roles": [
+    "multimodal-ai-developer"
+  ],
+  "modules": [
+    {
+      "id": "how-video-models-work",
+      "title": "How video generation models work",
+      "summary": "Treat a clip as a compressed spacetime tensor, count tokens and cost drivers, and understand why joint denoising yields flicker, drift and short usable durations.",
+      "lessons": [
+        {
+          "id": "frames-fps-and-token-budgets",
+          "title": "Video as a tensor: frames, fps and token budgets",
+          "minutes": 30,
+          "objectives": [
+            "Compute the number of frames in a clip from its duration and frame rate",
+            "Estimate the latent token count of a clip given illustrative compression factors",
+            "Explain why compute grows much faster than clip length for attention over space and time"
+          ],
+          "explanation": "A video is a four-dimensional array: time, height, width and colour channels. A 5-second clip at 24 frames per second holds 120 frames, and each frame at 1280x720 holds 921,600 pixels. Stored raw, that is roughly 330 million numbers. No generative model works directly on that array; everything depends on how aggressively the array is compressed first.\n\nModern video generators almost all follow the latent approach you met for images. An autoencoder squeezes the clip into a much smaller latent array, the generative model works in that space, and a decoder turns the result back into pixels. The important difference from images is that the compression usually happens along time as well as space. Treat the factors below as **illustrative**: real systems differ, and you should read the model card or paper for the actual numbers.\n\n| Quantity | Value in our example |\n|---|---|\n| Spatial downsampling | 8x per side |\n| Temporal downsampling | 4x |\n| Patch size over the latent grid | 2x2 |\n\nNow count tokens. A 1280x720 frame becomes a 160x90 latent grid. Cutting that into 2x2 patches gives 80 x 45 = 3,600 tokens per latent frame. A 120-frame clip compresses in time to about 30 latent frames, so the transformer sees 3,600 x 30 = 108,000 tokens. A single image at the same size is 3,600 tokens, so the clip is 30 times longer as a sequence.\n\nSelf-attention compares every token with every other one, so its cost grows with the square of sequence length. Thirty times more tokens means roughly 900 times more attention pairs. This is the central reason clip length, resolution and frame rate are the expensive dials, and why many products cap clips at a few seconds, generate at modest resolution and then upscale, or use attention patterns that restrict which tokens see each other.\n\nTwo practical consequences follow. First, doubling duration costs far more than double, so plan shots as short units and edit them together. Second, frame rate is a delivery property as much as a generation property: a model trained on a fixed rate may output that rate regardless of what you ask, and you may need to conform it later with an editing tool. Always inspect the actual file rather than trusting the setting you chose.",
+          "example": {
+            "title": "Budgeting a 6-second vertical clip",
+            "body": "A social team wants a 6-second 720x1280 portrait clip at 24 fps. Frames: 6 x 24 = 144. With the illustrative factors above, the latent grid is 90x160, so 2x2 patches give 45 x 80 = 3,600 tokens per latent frame (the same count as landscape, because the pixel count is equal). Temporal compression gives 144 / 4 = 36 latent frames. Total sequence: 3,600 x 36 = 129,600 tokens. Compared with a 5-second landscape clip at 108,000 tokens, the sequence is 20 percent longer, so attention work is about 1.2 squared = 1.44 times larger. The team decides to generate 5-second clips and extend the cut in editing rather than ask for 6 seconds."
+          },
+          "workedExample": {
+            "title": "Estimate the token sequence for a clip",
+            "steps": [
+              "Write down duration and frame rate, then multiply: 8 s x 24 fps = 192 frames.",
+              "Apply the spatial factor to the frame size: 1280x720 divided by 8 gives a 160x90 latent grid.",
+              "Divide the grid by the patch size to count tokens per latent frame: (160/2) x (90/2) = 80 x 45 = 3,600.",
+              "Apply the temporal factor to frames: 192 / 4 = 48 latent frames.",
+              "Multiply: 3,600 x 48 = 172,800 tokens, then square the ratio to a 3,600-token image (48x) to see attention grows about 2,304 times."
+            ]
+          },
+          "misconception": {
+            "belief": "A video model just generates a stack of independent images, so ten seconds costs about twice what five seconds costs.",
+            "correction": "Frames are modelled jointly in one sequence, and attention cost grows with the square of sequence length. Doubling duration roughly quadruples the attention work, which is why duration, resolution and frame rate are the costly settings."
+          },
+          "exercise": {
+            "prompt": "A client asks for a 10-second 1920x1080 clip at 30 fps. Using the illustrative factors from this lesson (8x spatial, 4x temporal, 2x2 patches), calculate frames, latent grid, tokens per latent frame, latent frames and total tokens. Then compare it with a 5-second 1280x720 clip at 24 fps.",
+            "guidance": "Show each multiplication on its own line. Note that 1080 / 8 = 135 is odd after patching, so state how you round (for example pad to 136). Express the comparison as a ratio of token counts and as a squared ratio for attention.",
+            "selfCheck": "You should have 300 frames, a 240x135 (padded 240x136) latent grid, about 120 x 68 = 8,160 tokens per latent frame, 75 latent frames and about 612,000 tokens. You state the rounding rule, and your comparison says the larger clip needs roughly 5.7 times the tokens and over 30 times the attention pairs."
+          },
+          "checkpoint": [
+            {
+              "question": "A clip is 4 seconds at 25 fps. How many frames must the final file contain?",
+              "choices": [
+                "100 frames",
+                "29 frames, because the model rounds to a power of two",
+                "4 frames, because fps counts per clip",
+                "625 frames, because 25 squared is used"
+              ],
+              "answer": 0,
+              "explanation": "Frames equal duration times frame rate: 4 x 25 = 100. The other values confuse fps with a per-clip count or invent a rule that does not exist."
+            },
+            {
+              "question": "Why does a 30x longer token sequence cost much more than 30x the attention compute?",
+              "choices": [
+                "Longer clips need a second, separate model",
+                "Self-attention compares every token with every other token, so cost scales roughly with the square of length",
+                "Decoders become slower in proportion to the square root of duration",
+                "Attention only runs on the first and last frame"
+              ],
+              "answer": 1,
+              "explanation": "Pairwise comparison makes the cost quadratic in sequence length, so 30 times the tokens means about 900 times the pairs."
+            },
+            {
+              "question": "You request 24 fps but the downloaded file reports 16 fps. What is the right response?",
+              "choices": [
+                "Assume the file is corrupt and regenerate until it says 24",
+                "Ignore it, because frame rate never affects playback",
+                "Inspect the file with a probing tool and conform the rate in editing if needed",
+                "Multiply the duration by 1.5 in the prompt"
+              ],
+              "answer": 2,
+              "explanation": "Delivered properties can differ from requested ones. Verify with ffprobe or similar, and conform deliberately; regenerating will not necessarily change the rate."
+            }
+          ],
+          "recap": "A clip is a time-by-height-width-by-channel array, compressed in space and usually time before generation. Token counts follow from simple multiplication, attention cost grows roughly with the square of that count, and delivered fps must be checked, not assumed."
+        },
+        {
+          "id": "denoising-through-time",
+          "title": "How a clip is denoised, and where flicker comes from",
+          "minutes": 30,
+          "objectives": [
+            "Describe how a video diffusion model denoises all frames of a clip jointly from noise",
+            "Explain the role of temporal attention and why identity drift and flicker still occur",
+            "Choose between text-only and image-conditioned generation for a given consistency need"
+          ],
+          "explanation": "Start from what you already know about image diffusion: the model begins with noise and repeatedly predicts a slightly cleaner version, guided by a text embedding. Video diffusion keeps that loop but applies it to the whole latent clip at once. Every denoising step sees a noisy block of latent frames and updates all of them together, which is how the model can make frame 20 agree with frame 3.\n\nThe agreement comes from how the network mixes information. Early video models inserted **temporal attention** layers into an image architecture: after each spatial layer, tokens at the same position in different frames can attend to one another. Many recent systems instead use a transformer over the full spacetime token sequence, as in the diffusion transformer family, so any token can in principle attend to any other. Either way, motion is not scripted. It emerges because noise levels, text conditioning and attention jointly favour sequences that look like plausible video from the training data.\n\nThat design explains the typical failures:\n\n- **Flicker**: small frame-to-frame inconsistencies in texture or colour, because each latent frame has its own noise and the model's agreement is statistical, not exact.\n- **Identity drift**: a face, garment or logo slowly changes over the clip because nothing pins it to a reference beyond the text and learned correlations.\n- **Morphing and physics errors**: limbs merge, objects pass through each other, or liquids behave oddly, since the model learned appearance patterns rather than a physics engine.\n- **Duration limits**: coherence degrades with length, because there is more chance for drift and because training clips were short.\n\nYou steer with conditioning. Text conditioning describes what should happen but leaves appearance open. Image conditioning supplies one or more concrete frames the clip must start from (and, in some systems, end on), which strongly anchors identity and composition. A **seed** fixes the initial noise so the same inputs can reproduce a result on the same model version, and guidance strength trades prompt adherence against naturalness, as it does for images.\n\nTreat these as tendencies, not guarantees: vendors change architectures often, and a feature such as end-frame conditioning exists only where the current documentation says it does. When consistency matters more than novelty, prefer image-conditioned generation, short durations and a plan to cut away before drift becomes visible.",
+          "example": {
+            "title": "Diagnosing a drifting jacket",
+            "body": "A team generates a 5-second text-only clip: 'a courier in a red rain jacket crosses a wet street at dusk'. In review they log: frames 0-40 the jacket is deep red with a white chest logo; by frame 90 the jacket is orange and the logo has become a smudge; at frame 110 the courier's left hand has six fingers for three frames. They classify the issues as identity drift (colour, logo) and a morphing artefact (hand). Their fix is to regenerate from a still of the courier approved in the previous lesson, trim the clip to 3 seconds so the drift never appears, and plan a cut away to a street-level shot at the moment the hand crosses the frame."
+          },
+          "misconception": {
+            "belief": "If the prompt says 'red jacket with a white logo', the model will keep it identical for the whole clip.",
+            "correction": "Text only biases the denoising; it does not lock appearance. Identity is maintained statistically and can drift, so use an anchoring image, short durations and cutaways, and inspect every second of the output."
+          },
+          "exercise": {
+            "prompt": "Write a failure log for a clip you generate or, if you have no model access, for a described clip: 'a chef plates a dessert, 6 seconds, close-up'. List at least four plausible artefacts (name the category from this lesson, the likely frame range and why the architecture makes it likely), then propose one mitigation for each that does not rely on rewording the prompt.",
+            "guidance": "Use the four categories from the lesson. Mark clearly if the clip is hypothetical. Mitigations can be shorter duration, image conditioning, cutaway planning, upscaling and cleanup, or regenerating with another seed.",
+            "selfCheck": "Each entry names a category, a time range, a cause rooted in joint denoising or limited conditioning, and a mitigation that changes inputs or editing rather than hoping for luck. At least one entry says the problem should be hidden by editing."
+          },
+          "checkpoint": [
+            {
+              "question": "In a joint video denoising loop, what is updated at each step?",
+              "choices": [
+                "Only the first frame, which then copies itself forward",
+                "One frame per step in playback order",
+                "Only the text embedding",
+                "All latent frames of the clip together"
+              ],
+              "answer": 3,
+              "explanation": "Video diffusion denoises the whole latent clip at once; cross-frame attention lets frames influence each other during every step."
+            },
+            {
+              "question": "A logo on a jacket shifts and blurs over five seconds of text-only generation. Which change addresses the cause best?",
+              "choices": [
+                "Condition on a reference still and shorten the shot",
+                "Add more adjectives to the prompt about the logo",
+                "Raise the output resolution only",
+                "Request the same clip at a higher frame rate"
+              ],
+              "answer": 0,
+              "explanation": "Drift arises because appearance is not pinned. An anchoring image and less time for drift directly reduce it; prompt adjectives and resolution do not."
+            },
+            {
+              "question": "What does fixing the seed give you?",
+              "choices": [
+                "A guarantee the result will be physically accurate",
+                "Reproducible initial noise, so the same inputs on the same model version can reproduce a result",
+                "Identical results across all vendors and versions",
+                "Permanent identity consistency across different prompts"
+              ],
+              "answer": 1,
+              "explanation": "A seed fixes the starting noise only. Changing model version, settings or prompt can still change the output."
+            }
+          ],
+          "recap": "Video diffusion denoises all latent frames jointly, with cross-frame attention keeping them roughly coherent. Flicker, drift, morphing and short usable durations follow from that statistical coherence, and image conditioning, seeds and shot planning are the levers you control."
+        }
+      ]
+    },
+    {
+      "id": "prompting-and-control",
+      "title": "Prompting and conditioning for control",
+      "summary": "Write shot-style prompts with one action and a defined camera, and use image conditioning and chained frames to anchor identity and layout.",
+      "lessons": [
+        {
+          "id": "writing-shot-prompts",
+          "title": "Writing prompts as shot descriptions",
+          "minutes": 30,
+          "objectives": [
+            "Rewrite a vague idea as a one-action shot prompt with subject, action, camera, setting and light",
+            "Use camera and lens vocabulary that a model and a human editor would both understand",
+            "Run a one-variable-at-a-time prompt test and record what changed"
+          ],
+          "explanation": "A video prompt is closer to a line in a shooting script than to an image caption. An image prompt describes a frozen scene; a video prompt must also say what changes during the clip. Prompts that list a mood and a pile of styles ('cinematic, epic, moody') leave the model to invent the motion, and the invention is usually generic.\n\nA reliable structure has six slots, written in this order because the early words tend to carry the most weight in many systems:\n\n1. **Subject**: who or what, with the two or three attributes that must stay constant.\n2. **Action**: one continuous action, in the present tense, with a start and end state.\n3. **Camera**: shot size and movement.\n4. **Setting**: place, time of day, weather.\n5. **Light and colour**: source, quality, palette.\n6. **Style anchors**: format or film look, kept short.\n\nCamera vocabulary matters because it is shared with human crews. Shot sizes run from extreme close-up through close-up, medium and wide to establishing shot. Movements include static (locked-off), pan and tilt (rotating on a fixed point), dolly or push-in (the camera moves toward the subject), tracking (it moves alongside), crane and handheld. Do not combine several movements in one 5-second clip; models tend to blend them into drift.\n\nThe most common prompting failure is stacking actions. 'She opens the door, walks to the window, picks up a letter and weeps' is a sequence, and each additional beat raises the chance of a morph or a dropped step. Generate one beat per clip and cut them together.\n\nPrompts also have a negative side: if the tool offers a field for things to avoid, use it sparingly for concrete artefacts (text overlays, watermarks, extra people) rather than abstract wishes like 'no bad quality'. Where no such field exists, state wanted properties positively ('empty street') instead of negations, which many text encoders handle poorly.\n\nFinally, test like an engineer. Change one slot per run, keep the seed fixed where the tool allows, and write down the diff in a log. Otherwise you cannot tell whether the dolly or the lighting change fixed the shot. Prompt syntax and supported controls differ between tools and change quickly, so confirm current options in the official documentation.",
+          "example": {
+            "title": "From mood to shot",
+            "body": "Vague idea: 'an epic cinematic coffee ad'. Rewritten shot prompt: 'A ceramic cup of black coffee with rising steam on a worn oak table. A hand slides a spoon in and the surface ripples once. Slow push-in, close-up, shallow depth of field. Morning window light from the left, warm highlights, soft shadows. Natural, documentary look. 5 seconds.' Slots: subject (cup, steam, oak table), action (spoon slides in, one ripple), camera (push-in, close-up), setting (morning kitchen), light (window left, warm), style (documentary). The log for the first test then reads: run A as above; run B changes only 'push-in' to 'static'; result B loses the sense of reveal but the steam is cleaner, so push-in stays only if the steam artefact is acceptable."
+          },
+          "workedExample": {
+            "title": "Convert a stacked prompt into one-beat shots",
+            "steps": [
+              "Take the stacked prompt: 'A runner laces her shoes, jogs across a bridge at sunrise and raises her arms at the finish line'.",
+              "Mark the beats: laces shoes, jogs across bridge, raises arms. That is three actions, so plan three clips.",
+              "For each beat write the six slots, giving the runner the same fixed attributes: 'woman in a yellow jacket and black tights'.",
+              "Assign shot sizes that vary: close-up on hands, wide tracking shot on the bridge, medium shot on the finish.",
+              "Order the clips, add a log line per clip noting seed, duration and which slot you will vary in the next test."
+            ]
+          },
+          "misconception": {
+            "belief": "The more adjectives and styles I add, the better and more cinematic the video will be.",
+            "correction": "Piled-up style words dilute the instructions that control motion and framing. A short prompt with one action, a defined camera and a light source gives more control than a long list of adjectives."
+          },
+          "exercise": {
+            "prompt": "Turn this brief into three one-beat shot prompts, each using the six slots: 'A street musician plays violin at a train station, a child stops to listen, and the musician smiles as a train passes behind them.' Then design a one-variable test for the second prompt, naming the variable and what you expect to change.",
+            "guidance": "Keep subject attributes identical across the three prompts. Give each clip a different shot size. Write the test as 'baseline, variant, expected difference, how I will judge it'.",
+            "selfCheck": "Each prompt contains exactly one action, a named shot size and movement, and a light source. Your test changes only one slot and states a judging criterion that someone else could apply, such as 'child's face stays recognisable through the full clip'."
+          },
+          "checkpoint": [
+            {
+              "question": "Which prompt is best suited to a single 5-second clip?",
+              "choices": [
+                "A woman wakes, dresses, leaves her house and boards a bus",
+                "An epic cinematic masterpiece, 8k, ultra detailed",
+                "A hand pours milk into a glass in close-up with a static camera",
+                "A car chase that ends in a quiet conversation in a cafe"
+              ],
+              "answer": 2,
+              "explanation": "One continuous action with a defined camera fits a short clip. The others stack beats or contain no instructions about motion."
+            },
+            {
+              "question": "Why change only one slot between test runs?",
+              "choices": [
+                "Because the tool refuses prompts with two changes",
+                "Because camera words are ignored unless alone",
+                "Because every change must be paid for separately",
+                "So you can attribute any difference in the result to that change"
+              ],
+              "answer": 3,
+              "explanation": "Controlled comparison is how you learn which words control which behaviour; with several changes the cause is ambiguous."
+            },
+            {
+              "question": "A model keeps adding unwanted on-screen text. What is the better fix?",
+              "choices": [
+                "List concrete unwanted elements in a negative field if available, or rephrase positively",
+                "Add the words 'no bad quality' to the end",
+                "Increase the clip length so text is diluted",
+                "Remove the subject from the prompt"
+              ],
+              "answer": 0,
+              "explanation": "Concrete artefacts can be targeted; vague quality negations carry little information and negations in plain text are handled unreliably."
+            }
+          ],
+          "recap": "Write video prompts like shooting-script lines: subject, one action, camera, setting, light, brief style. Use shared camera vocabulary, one beat per clip, and test one variable at a time with a written log."
+        },
+        {
+          "id": "image-to-video-and-keyframes",
+          "title": "Anchoring a clip with images: image-to-video and keyframes",
+          "minutes": 30,
+          "objectives": [
+            "Explain why a starting image gives stronger control over identity and composition than text alone",
+            "Write a motion-only prompt that complements, rather than repeats, the anchoring image",
+            "Plan a last-frame chain and identify the point at which quality degrades"
+          ],
+          "explanation": "Text describes content loosely. A picture fixes it. In **image-to-video** generation the model receives a still as the first frame (or as a strong reference) and produces the motion that follows. Because the face, wardrobe, product and layout come from the image, identity and composition are far more stable than in text-only runs. Some tools also accept an end frame or several keyframes, and the model interpolates a plausible path between them. Availability varies by tool and version, so check the current documentation before designing a workflow around it.\n\nThe anchor has to be right before you spend video budget. Generate or photograph the still at the target aspect ratio, check it for errors a model will faithfully animate (extra fingers, garbled lettering, an asymmetrical logo), and keep it clean at the edges, since many pipelines crop to fit. A flawed still produces a flawed clip, only now in motion.\n\nOnce an image supplies appearance, the prompt's job changes. Do not re-describe the jacket; describe the **motion**: what moves, how fast, and what the camera does. 'The courier turns her head toward the camera and lifts the hood; slow dolly in' works better than restating her clothes. Re-describing appearance can conflict with the picture and cause the model to blend or reinterpret it.\n\nMany tools expose a motion-strength or similar control. Low settings keep the image nearly intact but may look like a slow zoom; high settings add dynamics but risk the very drift you wanted to avoid. Treat it as a dial to calibrate by test, not as a unit with a fixed meaning.\n\nFor anything longer than one clip you can **chain**: extract the final frame of clip A and use it as the first frame of clip B. This keeps location and wardrobe close from one shot to the next, but errors accumulate. Compression artefacts, softening and small shifts in colour compound with each generation, so by the third or fourth link the image has usually degraded visibly. Chain sparingly, re-anchor to the original still or a fresh approved frame, and cut between shots rather than pretending they are one take.\n\nA final point on rights: an anchoring image of a real person or a copyrighted work carries its own consent and licensing questions, covered in a later lesson.",
+          "example": {
+            "title": "A three-link chain and where it broke",
+            "body": "A designer starts with an approved still of a ceramic mug on a table (1920x1080, PNG). Clip A (4 s, prompt: 'steam rises, slow push-in') succeeds. She extracts the last frame and generates clip B ('a hand enters from the right and lifts the mug'). The hand is acceptable but the mug rim has softened. Extracting B's last frame for clip C ('the mug is carried out of frame'), the table grain has smeared and the colour has drifted slightly warmer. She stops chaining after C, returns to the original still for a new clip D from a different angle, and cuts A-B-D, using C only as a brief insert where the softness is hidden by motion blur."
+          },
+          "misconception": {
+            "belief": "Image-to-video simply animates the picture exactly as it is, so I can chain clips forever and the character will never change.",
+            "correction": "The model re-synthesises every frame, and each generation adds small errors. Chained clips accumulate softening, colour shift and identity change, so re-anchor to an approved image regularly and plan cuts."
+          },
+          "exercise": {
+            "prompt": "You have an approved still of a fictional character: a woman in a green parka standing at a bus stop in light rain. Write (a) a motion-only prompt for clip 1, (b) a motion-only prompt for clip 2 that begins from clip 1's last frame, and (c) a re-anchoring rule saying after how many chained links you will return to the original still and what you will check before each reuse.",
+            "guidance": "Do not mention the parka or rain colour in the motion prompts. Put numbers in your rule, for example 'maximum two links'. List three visual checks such as logo clarity, edge sharpness and colour shift against the original.",
+            "selfCheck": "Both prompts describe only movement and camera. The rule gives a numeric limit and names concrete checks you can perform by comparing frames side by side."
+          },
+          "checkpoint": [
+            {
+              "question": "Why is image-to-video usually more consistent than text-only generation?",
+              "choices": [
+                "It bypasses the diffusion process entirely",
+                "The still supplies concrete appearance and layout instead of leaving them to be inferred from words",
+                "It guarantees physically correct motion",
+                "It removes the need to check the output"
+              ],
+              "answer": 1,
+              "explanation": "An image pins identity and composition; the model still synthesises every frame and can still produce artefacts."
+            },
+            {
+              "question": "The anchoring still is a clean photo of a mug. Which motion prompt is best?",
+              "choices": [
+                "A white ceramic mug with blue glaze on an oak table, steam rises, slow push-in",
+                "Make it look better and more cinematic",
+                "Steam rises from the cup, slow push-in",
+                "Redraw the mug as a glass jar"
+              ],
+              "answer": 2,
+              "explanation": "With an anchor in place, the prompt should supply motion, not repeat or contradict the appearance already in the image."
+            },
+            {
+              "question": "After chaining three clips, the table texture looks smeared and the colour has shifted. What should you do?",
+              "choices": [
+                "Keep chaining, because the model will correct itself",
+                "Double the motion strength",
+                "Re-describe the whole scene in a longer prompt",
+                "Return to the original approved still for the next shot and cut between shots"
+              ],
+              "answer": 3,
+              "explanation": "Errors compound across generations. Re-anchoring to a clean image resets the baseline."
+            }
+          ],
+          "recap": "An anchoring image stabilises identity and layout; the prompt then describes motion only. Check the still for flaws before animating, calibrate motion strength by test, chain at most a few links, and re-anchor and cut between shots."
+        }
+      ]
+    },
+    {
+      "id": "planning-and-continuity",
+      "title": "Shot planning and continuity",
+      "summary": "Plan sequences as structured shot lists and keep characters, props and colour consistent across separately generated clips.",
+      "lessons": [
+        {
+          "id": "shot-lists-and-storyboards",
+          "title": "Planning a sequence: shot lists and pacing",
+          "minutes": 35,
+          "objectives": [
+            "Write a shot list as structured data with duration, size, movement and purpose for each shot",
+            "Apply the 180-degree rule and shot-size variation when planning cuts",
+            "Fit a sequence to a target running time with realistic clip lengths"
+          ],
+          "explanation": "Generating clips without a plan produces a folder of pretty fragments that do not cut together. The unit of planning is the **shot list**: an ordered table of shots, each with a purpose. Keeping it as structured data pays off later, because the same file can drive prompts, job submission and the edit.\n\n```json\n{\n  \"project\": \"harbourline-teaser\",\n  \"fps\": 24,\n  \"aspect\": \"16:9\",\n  \"shots\": [\n    {\"id\": \"s01\", \"dur\": 3.0, \"size\": \"wide\", \"move\": \"static\",\n     \"purpose\": \"establish the cafe at dawn\", \"anchor\": \"refs/cafe_wide.png\"},\n    {\"id\": \"s02\", \"dur\": 2.5, \"size\": \"close-up\", \"move\": \"push-in\",\n     \"purpose\": \"the pour\", \"anchor\": \"refs/pour.png\"},\n    {\"id\": \"s03\", \"dur\": 3.5, \"size\": \"medium\", \"move\": \"static\",\n     \"purpose\": \"customer's first sip, reaction\", \"anchor\": \"refs/customer.png\"}\n  ]\n}\n```\n\nThink about running time first. Generated clips are typically a few seconds, and edited commercial sequences average only a few seconds per shot, so a 20-second piece needs roughly six to eight shots. Add a margin: you will trim each clip's first and last half-second, where artefacts often cluster, so request slightly longer than the final duration.\n\nThree editorial rules prevent most visual confusion. **Vary shot size** between neighbours: cutting wide to wide with a small change reads as a jump cut, while wide to close-up reads as intentional. **Respect the 180-degree rule**: keep the camera on one side of an imaginary line through the subjects, so left-right screen direction stays consistent; if a character walks left to right in shot 2, they should not walk right to left in shot 3 without a reason. **Cut on motion**: ending one clip mid-action and starting the next on the continuing action hides the seam.\n\nEach shot should also have a stated purpose: establish, reveal, react, detail, transition. A shot without a purpose is the first candidate to remove, which saves generation budget.\n\nFinally, plan where the model is likely to fail and design around it. Hands, readable text, crowds and fast complex motion are common weak points in current systems. If a shot needs a legible sign, plan to add the text in editing; if a crowd is not essential, frame to exclude it.",
+          "example": {
+            "title": "Fitting a 15-second ad to a shot list",
+            "body": "Target: 15 seconds at 24 fps. Plan: 5 shots with durations 3.0, 2.0, 3.0, 2.5 and 4.5 seconds, totalling 15.0. Because trimming costs half a second at each end, request clips of 4, 3, 4, 3.5 and 5.5 seconds, a generated total of 20 seconds before retries. Shot sizes: wide, close-up, medium, extreme close-up, wide, so no two neighbours match. Direction check: the barista moves left to right in shots 1 and 3, which is consistent. The shot with a readable 'OPEN' sign is flagged: text will be added as an overlay in the edit, and the sign in the clip will be a blank board."
+          },
+          "workedExample": {
+            "title": "Build a shot list for a 12-second sequence",
+            "steps": [
+              "State the target: 12 seconds, 24 fps, 16:9, and the single message the sequence must deliver.",
+              "Divide into beats (set the place, show the action, show the result) and give each beat one or two shots; aim for about 3 seconds per shot, so four shots.",
+              "Assign alternating shot sizes, for example wide, close-up, medium, close-up, and check screen direction across each cut.",
+              "Add a purpose and a known-risk note to each shot, such as 'hands in frame: keep out of shot or hide the cut'.",
+              "Compute the generation budget: sum of requested clip lengths including trim margins, then multiply by your expected number of attempts per shot."
+            ]
+          },
+          "misconception": {
+            "belief": "I can generate whatever looks good and sort out the edit afterwards.",
+            "correction": "Without planned shot sizes, direction and purposes, clips often will not cut together and you pay for unusable footage. Planning in structured form is cheaper than regenerating."
+          },
+          "exercise": {
+            "prompt": "Write a shot list as JSON for a 16-second fictional sequence: a courier delivers a package to a flat, the resident opens the door and smiles. Use fps 24, give every shot id, dur, size, move, purpose and risk fields, and make the durations sum to exactly 16.0 seconds. Then compute how many seconds you must request in total if each clip is trimmed by 1.0 s (0.5 s each end) and each shot needs an average of 2.5 attempts.",
+            "guidance": "Use 5 or 6 shots. Alternate sizes. Write the arithmetic as a short numbered calculation. Valid JSON matters: check commas and quotes by loading it with a parser or editor.",
+            "selfCheck": "The JSON parses, durations sum to 16.0, no two adjacent shots share a size, and your request total equals (sum of final durations + trims) x 2.5. For 5 shots this is (16 + 5) x 2.5 = 52.5 s."
+          },
+          "checkpoint": [
+            {
+              "question": "Why request clips slightly longer than their final cut length?",
+              "choices": [
+                "The first and last moments often contain artefacts and are trimmed",
+                "Because models cannot output less than 10 seconds",
+                "Because the edit will speed everything up",
+                "Because longer clips always cost less per second"
+              ],
+              "answer": 0,
+              "explanation": "Trim margins let you cut around start-up and tail artefacts; the budget should include them."
+            },
+            {
+              "question": "A character walks left to right in shot 2 and right to left in shot 3 with no story reason. Which rule is broken?",
+              "choices": [
+                "The rule of thirds",
+                "The 180-degree rule on screen direction",
+                "The shot-size progression rule",
+                "The frame rate rule"
+              ],
+              "answer": 1,
+              "explanation": "Reversing screen direction without a motivated change makes viewers think the character turned around; the camera should stay on one side of the line."
+            },
+            {
+              "question": "A shot needs a legible shop sign. What is the sound plan with current generators?",
+              "choices": [
+                "Prompt for the sign in a larger font until it works",
+                "Cut the shot, since text is impossible in video",
+                "Generate a blank sign and add the text as an overlay in editing",
+                "Raise the resolution; legibility depends only on resolution"
+              ],
+              "answer": 2,
+              "explanation": "Readable text is a common weak point, so deterministic overlay in an editor is more reliable than hoping for correct letterforms in every frame."
+            }
+          ],
+          "recap": "Plan with a structured shot list: purposes, varied shot sizes, consistent screen direction, durations that sum to the target, trim margins and risk notes, and put known weak points such as text into the edit."
+        },
+        {
+          "id": "continuity-across-clips",
+          "title": "Keeping characters, props and colour consistent across clips",
+          "minutes": 35,
+          "objectives": [
+            "Build a continuity sheet that fixes the visual attributes of recurring subjects",
+            "Conform clips to a common frame rate, resolution and pixel format with FFmpeg",
+            "Choose cut points that hide residual inconsistencies"
+          ],
+          "explanation": "Consistency across clips is the hardest everyday problem in generated video, because each generation starts afresh. You cannot guarantee it; you can stack several measures that make it likely and a few that make it unnoticeable.\n\n**1. A continuity sheet.** Before generating, write down every attribute that must not change: wardrobe items with colour names, hair, props, location features, time of day, lens feel and palette. Paste the same sentence into each prompt rather than paraphrasing it. Paraphrasing is how 'red jacket' becomes 'crimson coat' and then 'orange windbreaker'.\n\n**2. Shared references.** Use the same approved still, or a small set of stills from different angles, as the anchor for every clip involving that character. Where a tool supports reference images for a subject, use it; where it does not, image-to-video from a common starting frame is the fallback. Fixed seeds help only between runs that keep the same model version, prompt and settings, so they are a debugging aid more than a continuity guarantee.\n\n**3. Technical conformity.** Even consistent-looking clips often arrive with different dimensions, frame rates or pixel formats. Probe them, then conform before you edit:\n\n```bash\nffprobe -v error -select_streams v:0   -show_entries stream=width,height,r_frame_rate,pix_fmt   -of json clip_a.mp4\n\nffmpeg -i clip_a.mp4 -vf \"fps=24,scale=1920:1080:flags=lanczos,format=yuv420p\"   -c:v libx264 -crf 18 -an clip_a_conformed.mp4\n\n# join clips that now share the same properties\nprintf \"file 'clip_a_conformed.mp4'\\nfile 'clip_b_conformed.mp4'\\n\" > list.txt\nffmpeg -f concat -safe 0 -i list.txt -c:v libx264 -crf 18 -pix_fmt yuv420p out.mp4\n```\n\n**4. A grade over everything.** A single colour treatment applied to the whole timeline masks small differences in white balance and contrast between shots. This is ordinary practice in conventional filmmaking too.\n\n**5. Editorial hiding.** Cut before drift becomes visible, cut on motion, and use inserts (details, hands, environment) between two shots of the same character so viewers do not compare faces directly. Keep wide shots wide: small faces hide identity drift better than close-ups do, and the reverse is also true, so choose the size deliberately.\n\nWhen a shot still fails, it is often cheaper to rewrite the sequence than to keep regenerating. A shot of the cup instead of the face is a legitimate solution.",
+          "example": {
+            "title": "A continuity sheet for a recurring barista",
+            "body": "Sheet entry (synthetic character): 'MARA, barista. Mid-30s, olive skin, black hair in a low bun, round tortoiseshell glasses, forest-green apron with a small white cup logo on the left chest, grey linen shirt with sleeves rolled to the elbow. Location: small cafe, pale wood counter, brass espresso machine, morning window light from the left. Palette: warm neutrals with one green accent.' Every prompt begins with this block verbatim, followed by the shot-specific action. Review of the first three clips shows the apron logo moving to the right chest in clip 2 and the glasses vanishing in clip 3. She logs both defects, regenerates clip 2 from the approved still, and re-plans clip 3 as a close-up of hands on the portafilter, which removes the face problem entirely."
+          },
+          "misconception": {
+            "belief": "Using the same seed and the same character name in every prompt will produce the same character each time.",
+            "correction": "A name carries no stored identity, and a seed only reproduces noise for a particular model version and setting. Consistency comes from shared reference images, verbatim attribute descriptions, a common grade and editorial choices."
+          },
+          "exercise": {
+            "prompt": "Create a continuity sheet for a fictional courier character and a fictional van, then write the FFmpeg commands that probe two clips (one 1280x720 at 16 fps, one 1920x1080 at 24 fps) and conform both to 1920x1080 at 24 fps yuv420p. Finally list three editorial techniques you would use to hide a remaining face mismatch between clip 1 and clip 2.",
+            "guidance": "Include at least eight fixed attributes in the sheet. Quote file names that contain spaces. Explain why you conform before joining rather than after.",
+            "selfCheck": "Your sheet names colours and positions precisely (left chest, not 'logo'), your commands compile into a plausible FFmpeg invocation with fps, scale and format filters, and your editorial list includes at least an insert, a cut on motion and a shot-size choice."
+          },
+          "checkpoint": [
+            {
+              "question": "A character's jacket changes from 'red' to 'orange' across three clips. What is the most likely process failure?",
+              "choices": [
+                "The seed was too long",
+                "The frame rate was too high",
+                "The resolution was an odd number",
+                "Prompts paraphrased the description instead of reusing a fixed sentence and shared reference"
+              ],
+              "answer": 3,
+              "explanation": "Paraphrase gives the model room to reinterpret; verbatim attributes plus a shared anchor reduce drift."
+            },
+            {
+              "question": "Why probe and conform clips before concatenating them?",
+              "choices": [
+                "Mismatched fps, size or pixel format can cause errors or visible jumps when joined",
+                "Because concat only works on audio",
+                "Because conforming removes artefacts from the model",
+                "Because probing improves resolution"
+              ],
+              "answer": 0,
+              "explanation": "The concat demuxer expects matching stream parameters; mismatches produce failures or glitches."
+            },
+            {
+              "question": "Which editorial choice best hides a small face mismatch between two shots of the same person?",
+              "choices": [
+                "Cut them directly one after another in a tight close-up",
+                "Place an insert of hands or an object between them",
+                "Make both clips twice as long",
+                "Reduce the frame rate of the second clip"
+              ],
+              "answer": 1,
+              "explanation": "An insert breaks direct comparison and gives viewers a reason to accept the person as the same."
+            }
+          ],
+          "recap": "Consistency is built from a verbatim continuity sheet, shared reference images, conformed technical properties, a unifying grade and edits that hide residual differences. If a shot keeps failing, redesign the shot."
+        }
+      ]
+    },
+    {
+      "id": "production-pipeline",
+      "title": "Pipelines, cost and quality control",
+      "summary": "Run generation as recorded asynchronous jobs, model cost per usable second and review clips against technical and human checks.",
+      "lessons": [
+        {
+          "id": "async-generation-pipelines",
+          "title": "Generation jobs as asynchronous, recorded pipelines",
+          "minutes": 40,
+          "objectives": [
+            "Describe the submit, poll, download lifecycle of an asynchronous generation job",
+            "Write a Python loop that polls with backoff, handles failure states and records a manifest entry",
+            "Explain why each output must be stored with its prompt, inputs, model identifier and settings"
+          ],
+          "explanation": "Video generation takes seconds to minutes, so hosted services rarely hold an HTTP connection open until the file exists. The common pattern is an **asynchronous job**: you submit a request and receive an identifier; you later ask for the job's status, and when it reports success you download the result from a URL. Some services also support webhooks to notify you. Names and fields differ per provider, so the code below uses an invented client with hypothetical methods to show the structure; take real endpoints, field names, limits and authentication from the official documentation of whichever service you use.\n\n```python\nimport json, time, hashlib, pathlib\n\ndef run_shot(client, shot, out_dir, max_wait_s=600):\n    req = {\n        \"prompt\": shot[\"prompt\"],\n        \"duration_s\": shot[\"dur\"],\n        \"aspect\": shot[\"aspect\"],\n        \"image\": shot.get(\"anchor\"),\n        \"seed\": shot.get(\"seed\"),\n    }\n    job = client.submit(**req)               # hypothetical call, returns an id\n    delay, waited = 2.0, 0.0\n    while waited < max_wait_s:\n        info = client.status(job.id)         # e.g. queued, running, succeeded, failed\n        if info.state == \"succeeded\":\n            path = pathlib.Path(out_dir) / f\"{shot['id']}_{job.id}.mp4\"\n            client.download(info.output_url, path)\n            record(shot, req, job, info, path)\n            return path\n        if info.state == \"failed\":\n            raise RuntimeError(f\"{shot['id']} failed: {info.error}\")\n        time.sleep(delay)\n        waited += delay\n        delay = min(delay * 1.5, 30.0)       # exponential backoff, capped\n    raise TimeoutError(f\"{shot['id']} not finished after {max_wait_s}s\")\n\ndef record(shot, req, job, info, path):\n    entry = {\n        \"shot\": shot[\"id\"], \"job\": job.id, \"request\": req,\n        \"model\": info.model_version,         # store what the service reports\n        \"created\": time.strftime(\"%Y-%m-%dT%H:%M:%SZ\", time.gmtime()),\n        \"file\": str(path),\n        \"sha256\": hashlib.sha256(path.read_bytes()).hexdigest(),\n    }\n    with open(\"manifest.jsonl\", \"a\") as f:\n        f.write(json.dumps(entry) + \"\\n\")\n```\n\nThree design choices matter more than the details. First, **polling with capped exponential backoff** avoids hammering the service and respects rate limits. Second, **explicit terminal states**: a job can fail, be rejected by a safety filter or expire, and your code must treat each as a normal outcome, not an exception that kills the batch. Third, the **manifest**: an append-only record of the request, the model version the service reported, the time, and a file hash.\n\nThe manifest is not bureaucracy. Generative results are not reliably reproducible after a model update, so when a client asks 'which version of the shot is this and how was it made?', the manifest is the only honest answer. It also supports cost accounting, takedown requests and provenance statements.\n\nIdempotency also deserves thought. If your script crashes after submit but before saving the job id, a rerun may pay for a duplicate. Persist the id as soon as you receive it, and check the manifest before resubmitting a shot.",
+          "example": {
+            "title": "Recovering from a crash mid-batch",
+            "body": "A batch of eight shots runs overnight. At shot 5 the laptop loses its network connection and the script exits. The manifest.jsonl holds entries for s01-s04 with job ids and hashes. On rerun, the script reads the manifest, skips s01-s04, and finds that s05 has a job id in pending.json written right after submission. It polls that job instead of submitting again, saving one duplicate generation. Shot s07 returns state 'failed' with a safety-filter message; the script logs it, continues to s08 and prints a final summary: 6 succeeded, 1 failed (s07, filter), 1 not attempted. The producer then reviews s07's prompt rather than blindly retrying."
+          },
+          "workedExample": {
+            "title": "Add manifest-based resume to a batch runner",
+            "steps": [
+              "Load manifest.jsonl at start and build a set of shot ids that already have a file whose hash matches.",
+              "Write a pending.json mapping shot id to job id immediately after each submit, before polling begins.",
+              "For each shot not in the completed set, check pending.json first and resume polling if a job id exists.",
+              "Wrap each shot in try/except, log failure reasons per shot, and continue to the next shot.",
+              "End with a summary table of succeeded, failed and skipped shots plus total requested seconds, for the cost record."
+            ]
+          },
+          "misconception": {
+            "belief": "If I save the prompt, I can regenerate the identical clip whenever I need it.",
+            "correction": "Providers update models, change defaults and retire versions, and some do not honour seeds across versions. Keep the delivered file plus its manifest, and treat regeneration as producing a new variant."
+          },
+          "exercise": {
+            "prompt": "Extend the polling function in this lesson so that (a) it distinguishes a rejected-by-filter state from a failure and records it in the manifest with a reason, (b) it never resubmits a shot that already has a job id in pending.json, and (c) it limits retries per shot to 3 attempts with the attempt number stored. Write the Python and a short test plan listing four cases you would simulate with a fake client.",
+            "guidance": "Use a fake client class with canned states for testing instead of paying for real jobs. Keep functions small. Cases to consider: success on first try, failure then success, filter rejection, timeout.",
+            "selfCheck": "Your code never submits twice for a shot with a stored job id, caps attempts at 3, writes rejection reasons to the manifest and your four test cases each state the expected manifest content."
+          },
+          "checkpoint": [
+            {
+              "question": "Why does a manifest store the model version reported by the service?",
+              "choices": [
+                "Because the version controls the cost per second",
+                "Because the file cannot be played without it",
+                "Because outputs may not be reproducible after the provider updates or retires a model",
+                "Because seeds are only valid for the first version"
+              ],
+              "answer": 2,
+              "explanation": "The version identifies how the clip was produced, which matters for provenance, audit and any attempt to recreate a look."
+            },
+            {
+              "question": "Your script crashes after submit but before saving the job id. What is the risk?",
+              "choices": [
+                "The file will be corrupt",
+                "The service will delete all your jobs",
+                "The prompt will be changed",
+                "A rerun may submit again and pay for a duplicate generation"
+              ],
+              "answer": 3,
+              "explanation": "Without a persisted id the script cannot resume the existing job; persisting immediately after submit prevents duplicates."
+            },
+            {
+              "question": "A job returns the state 'failed' with a filter message. What should the pipeline do by default?",
+              "choices": [
+                "Record the reason, continue with other shots and flag it for human review",
+                "Retry it 50 times in a loop",
+                "Stop all work and delete the manifest",
+                "Silently skip it and report success"
+              ],
+              "answer": 0,
+              "explanation": "A filter rejection is a normal terminal outcome. Logging and continuing keeps the batch useful and puts the decision with a person."
+            }
+          ],
+          "recap": "Hosted generation is asynchronous: submit, poll with capped backoff, handle every terminal state, download, and record a manifest with request, model version and file hash. Persist job ids immediately so reruns resume instead of paying twice."
+        },
+        {
+          "id": "cost-and-quality-control",
+          "title": "Cost models and quality control",
+          "minutes": 35,
+          "objectives": [
+            "Build a production cost estimate from acceptance rate, clip length and a unit price",
+            "Run an automated technical check on delivered clips using ffprobe",
+            "Apply a human review rubric that names specific artefact categories"
+          ],
+          "explanation": "Generated video looks cheap per clip and turns out expensive per **usable** second. The decisive number is the **acceptance rate**: the fraction of generations that survive review. Production cost is then:\n\n`cost = (final seconds + trim margin) x attempts per usable clip x unit price`\n\nwhere attempts per usable clip is 1 divided by the acceptance rate. If one in four clips is usable, you pay for four. Unit prices vary by provider, resolution and tier, change often, and may be billed per second, per job or in credits, so never hard-code a price from memory; read the provider's current pricing page, and in your own planning documents mark any number you use as an assumption with a date. The worked figures in this course use a **synthetic price** purely for arithmetic.\n\nQuality control has two layers. The cheap layer is automated. It will not judge beauty, but it catches mechanical problems before a person spends time.\n\n```python\nimport json, subprocess\n\ndef probe(path):\n    out = subprocess.run(\n        [\"ffprobe\", \"-v\", \"error\", \"-select_streams\", \"v:0\",\n         \"-show_entries\", \"stream=width,height,r_frame_rate,duration,nb_frames\",\n         \"-of\", \"json\", path],\n        capture_output=True, text=True, check=True).stdout\n    return json.loads(out)[\"streams\"][0]\n\ndef check(path, want_w=1920, want_h=1080, want_fps=24, min_dur=2.5):\n    s = probe(path)\n    num, den = map(int, s[\"r_frame_rate\"].split(\"/\"))\n    problems = []\n    if (s[\"width\"], s[\"height\"]) != (want_w, want_h): problems.append(\"size\")\n    if abs(num / den - want_fps) > 0.01: problems.append(\"fps\")\n    if float(s[\"duration\"]) < min_dur: problems.append(\"too short\")\n    return problems\n```\n\nThe expensive layer is human. Reviewers should watch the clip at full speed once and then step through it, scoring named categories rather than giving a vague thumbs-up: identity consistency, anatomy (hands, faces), object permanence, physics and motion, text and logos, lighting continuity, edge flicker, and unwanted elements. A short rubric with pass, minor (fixable in the edit) and fail keeps decisions consistent between reviewers and lets you compute the acceptance rate honestly.\n\nReview at the delivery size, on a screen representative of the audience, because artefacts hidden on a small preview appear on a large display. Also watch for the opposite trap: a clip you have seen ten times starts to look fine. Ask someone who has not seen the earlier versions.\n\nFinally, keep rejected clips and notes. They tell you which prompts and settings produce which artefacts, and that history is how acceptance rate improves.",
+          "example": {
+            "title": "Cost of a 20-second spot at a synthetic price",
+            "body": "Synthetic assumption for arithmetic only: 0.30 credits per second of generated video. Final cut: 20 s from 7 shots. Trim margin: 7 shots x 1.0 s = 7 s, so 27 s must be generated per full pass. From a pilot of 12 generations, 4 were accepted, so acceptance rate = 4/12 = 33 percent and attempts per usable clip = 3. Estimated generation: 27 s x 3 x 0.30 = 24.3 credits. Add a 25 percent contingency for re-shoots of problem shots: 24.3 x 1.25 = 30.4 credits. If the client then asks for a vertical version with new framing, the estimate roughly doubles for those shots, because the clips are new generations, not crops."
+          },
+          "workedExample": {
+            "title": "Estimate and check a batch",
+            "steps": [
+              "Gather inputs: final seconds, number of shots, trim margin per shot, unit price (marked as an assumption with a date) and a pilot acceptance rate.",
+              "Compute required generation seconds per pass: final seconds + shots x trim margin.",
+              "Divide by the acceptance rate to get attempts per usable clip, then multiply seconds, attempts and price.",
+              "Add a stated contingency percentage and show the result as a range, not a single figure.",
+              "After generation, run the automated probe on every file, then log reviewer scores per category to recompute the true acceptance rate."
+            ]
+          },
+          "misconception": {
+            "belief": "Cost is just the number of seconds in the final video times the price per second.",
+            "correction": "You pay for every attempt, including rejected clips and trim margins. The cost per usable second is the price divided by the acceptance rate, plus margin and rework."
+          },
+          "exercise": {
+            "prompt": "A synthetic scenario: price 0.40 credits per second, final cut 24 s from 8 shots, trim margin 1.0 s per shot, pilot result 5 accepted from 15 generations, contingency 20 percent. Calculate the generation seconds per pass, attempts per usable clip, base cost and cost with contingency. Then write the review rubric you would give a colleague, with at least six categories and a definition of pass, minor and fail.",
+            "guidance": "Show the arithmetic as numbered lines. For the rubric, make each category observable, such as 'logo shape changes between frames' instead of 'looks off'.",
+            "selfCheck": "Seconds per pass = 24 + 8 = 32; acceptance = 5/15 = 33 percent so attempts = 3; base cost = 32 x 3 x 0.40 = 38.4; with contingency 46.08. Your rubric categories are observable and your pass/minor/fail definitions distinguish fixable-in-edit from regenerate."
+          },
+          "checkpoint": [
+            {
+              "question": "A pilot yields 6 usable clips from 24 generations. How many attempts per usable clip should you budget?",
+              "choices": [
+                "6",
+                "4",
+                "2",
+                "24"
+              ],
+              "answer": 1,
+              "explanation": "Acceptance rate is 6/24 = 25 percent, so you need 1 / 0.25 = 4 generations for each usable clip."
+            },
+            {
+              "question": "What can an ffprobe-based automated check reliably catch?",
+              "choices": [
+                "Whether the character's face is attractive",
+                "Whether the colour feels on-brand",
+                "Wrong dimensions, frame rate or duration",
+                "Whether the story makes sense"
+              ],
+              "answer": 2,
+              "explanation": "Probing reads container and stream metadata; it verifies mechanical specifications but cannot judge content."
+            },
+            {
+              "question": "Why ask a fresh reviewer to look at a revised clip?",
+              "choices": [
+                "Because fresh reviewers are cheaper",
+                "Because the model removes artefacts over time",
+                "Because new reviewers see higher resolution",
+                "Repeated viewing makes artefacts less visible to people who have seen earlier versions"
+              ],
+              "answer": 3,
+              "explanation": "Familiarity biases perception; a new viewer notices what the production team has stopped seeing."
+            }
+          ],
+          "recap": "Budget on cost per usable second: attempts follow from acceptance rate, and prices are assumptions to be verified. Combine a scripted technical probe with a named-category human rubric, review at delivery size, and keep records of rejected clips."
+        }
+      ]
+    },
+    {
+      "id": "responsible-production",
+      "title": "Rights, disclosure and method choice",
+      "summary": "Handle consent, licensing, provenance and accessibility, and decide which shots should be generated, filmed, stock or animated.",
+      "lessons": [
+        {
+          "id": "consent-rights-and-disclosure",
+          "title": "Consent, rights, provenance and disclosure",
+          "minutes": 35,
+          "objectives": [
+            "Identify the consent and licensing questions raised by a real person's likeness or a third-party image used as an input",
+            "Describe what content provenance metadata can and cannot establish",
+            "Draft a disclosure statement and a pre-release rights checklist for a generated video"
+          ],
+          "explanation": "Video is persuasive in a way text is not, so the ethics and law around generated video are not optional extras. This lesson is not legal advice; rules vary by country and platform and are changing, so check current law and the terms of your tool with a qualified person before publishing commercially.\n\n**Likeness and consent.** Generating a recognisable real person, or conditioning a model on their photo, raises consent questions even if the result is flattering. A realistic clip of a named individual saying or doing things they never did is the core of a deepfake harm. A sound default: do not use a real person's face or voice as an input unless you hold their documented, specific consent for that use, and never to depict them in a way that could mislead or damage them. Public figures are not exempt from harm, and many platforms restrict such content.\n\n**Inputs and terms.** Anything you upload as an anchor image, reference or style example has its own rights. A stock photo licence may not cover use as model input; a client's logo may need written permission; a living artist's style imitation raises ethical and sometimes legal questions. Read the generator's terms on ownership of outputs, commercial use, indemnity and whether your inputs may be used for training. Terms differ by plan and change, so record the version you relied on.\n\n**Disclosure.** Viewers deserve to know when realistic footage is synthetic, especially when it could be taken as documentary. Many platforms and some regulations require labelling of realistic synthetic media in particular settings. A plain statement beside the video ('This video was generated with AI tools and edited by the studio') is cheap and protects trust.\n\n**Provenance metadata.** Standards such as C2PA Content Credentials let tools attach signed information about how a file was made and edited. This is useful, but understand its limits: metadata can be stripped by re-encoding or screenshots, its absence proves nothing, and its presence shows a claimed history rather than that the content is true.\n\n**Safety in the content itself.** Rapid flashing can trigger photosensitive seizures; WCAG sets limits on flashes per second. Captions and a transcript are needed for people who are deaf or hard of hearing, and audio description helps people who cannot see the visuals.\n\nA pre-release checklist converts these ideas into a gate: Who and what appears? What licence covers each input? Is anything realistic and potentially misleading? Is disclosure placed? Are captions present?",
+          "example": {
+            "title": "A rights check that stopped a shot",
+            "body": "A fictional studio plans a product video in which an actor's headshot (supplied by the actor for a casting site) is used as the anchor for a spokesperson character. The checklist flags three issues. First, the headshot was licensed for casting use only, so using it as a model input needs new written consent. Second, the plan has the generated person endorsing a health benefit the actor never said, which is misleading and potentially harmful. Third, the model terms for the chosen plan state that uploaded inputs may be used to improve the service, which the actor has not agreed to. The studio drops the real-person anchor, creates a fictional character, adds a disclosure line in the description and on screen for the first three seconds, and records the terms version in the project file."
+          },
+          "misconception": {
+            "belief": "If a video is AI-generated, it belongs to nobody, so I can use any input and publish the output freely.",
+            "correction": "Ownership and permitted use of outputs depend on the tool's terms and local law, and your inputs, such as faces, logos and images, carry their own rights. Check both before publishing."
+          },
+          "exercise": {
+            "prompt": "Write a one-page pre-release checklist for a generated 30-second brand video and apply it to this fictional case: a bakery wants a clip of its real owner (photo supplied by her) praising a new loaf in her own voice, plus a background of a famous painting's style. Identify at least five issues, say what evidence or consent you need for each, and draft the disclosure sentence.",
+            "guidance": "Cover likeness, voice, third-party style, tool terms, disclosure, captions and flashing content. Where you are unsure of the law, say 'verify with the official source or a qualified adviser' rather than guessing.",
+            "selfCheck": "You list issues in all of the covered areas, specify documented consent in writing for face and voice, avoid asserting legal conclusions as fact, and include a disclosure sentence a viewer would understand."
+          },
+          "checkpoint": [
+            {
+              "question": "What does the presence of C2PA metadata on a video establish?",
+              "choices": [
+                "A signed claim about its recorded creation and editing history, not that the content is true",
+                "That the people shown consented",
+                "That the video is a documentary record",
+                "That no AI tool was involved"
+              ],
+              "answer": 0,
+              "explanation": "Provenance metadata records claims by tools and signers; truth and consent have to be established separately."
+            },
+            {
+              "question": "A client supplies a staff headshot and asks for a generated video of that employee endorsing a product. What do you do first?",
+              "choices": [
+                "Generate it and ask forgiveness later",
+                "Obtain documented, specific consent covering this use and check the tool terms for inputs",
+                "Use the photo because the client owns the website",
+                "Change the employee's name only"
+              ],
+              "answer": 1,
+              "explanation": "Consent must be specific to the use, and the employee should know what they would appear to say. Terms about input use must also be checked."
+            },
+            {
+              "question": "Which practice best supports accessibility for a generated video?",
+              "choices": [
+                "Rely on colour changes alone to signal meaning",
+                "Add audio only, with no text",
+                "Provide captions and a transcript, and avoid rapid flashing",
+                "Increase the number of flashes for emphasis"
+              ],
+              "answer": 2,
+              "explanation": "Captions and transcripts serve deaf and hard of hearing viewers; limiting flashes protects viewers prone to photosensitive seizures."
+            }
+          ],
+          "recap": "Check consent for any real likeness or voice, rights for every input and the tool's terms for outputs, disclose realistic synthetic media, treat provenance metadata as a claim, and build captions and flash safety into every release gate."
+        },
+        {
+          "id": "choosing-generation-for-the-job",
+          "title": "Choosing generation, filming, stock or animation",
+          "minutes": 35,
+          "objectives": [
+            "Compare generated video with filming, stock footage and animation across control, cost, risk and speed",
+            "Design a hybrid workflow that assigns each shot to the cheapest reliable method",
+            "Write a brief that gives a creative team and a client the same, checkable success criteria"
+          ],
+          "explanation": "Generative video is one tool among several, and the professional skill is knowing when it is the right one. The wrong question is 'can the model make this?'; the useful question is 'which method delivers this shot with acceptable control, risk and cost?'\n\nCompare four methods across the dimensions that matter on a real job.\n\n| Dimension | Generated | Filmed | Stock | Animated (3D/2D) |\n|---|---|---|---|---|\n| Control of exact content | Low to medium | High | None | Very high |\n| Repeatability across shots | Weak | Strong | Mixed | Strong |\n| Real product accuracy | Poor | Exact | Rarely | Exact if modelled |\n| Cost shape | Per attempt | Fixed day rate | Licence fee | Labour hours |\n| Legal clarity of inputs | Depends on tool | Contracts | Licence terms | Own assets |\n| Turnaround for ideas | Minutes | Days | Minutes | Days |\n\nThe table suggests natural roles. Generation shines for **ideation** (rapid mood and animatic tests before committing a budget), for **abstract or atmospheric shots** with no required exactness (clouds, bokeh, textures, environments), and for **impossible or expensive shots** where small inaccuracies are tolerable. It is a poor choice for **exact products, legible text, precise brand colours, regulated claims and recognisable real people**. A shot of your actual running shoe should come from filming or a faithful 3D model; a hallucinated shoe can misrepresent the product and trigger advertising complaints.\n\nA **hybrid workflow** uses each method where it is strongest: film the hero product, generate the environment, animate the logo, and overlay text in the editor. Assign each shot in the shot list a method and a reason, and revisit it if the pilot acceptance rate is poor. If a shot needs more than a handful of attempts, switching method is usually cheaper than another round of prompting.\n\nHuman craft remains central. Someone must decide what the piece is for, write the brief, curate outputs, edit rhythm, grade, mix sound and sign off on risk. A good brief states the audience, the single message, mandatory elements, banned elements, deliverable formats, review checkpoints and measurable acceptance criteria ('product silhouette matches reference sheet in all frames', 'no legible text generated'). Shared criteria prevent the common failure where a client approves a concept clip and then expects the final to match it exactly.\n\nFinally, communicate limits honestly. Say what the method can reliably deliver, what will be filmed or composited, and what is uncertain. Overpromising on a fast-moving technology is the quickest way to lose trust.",
+          "example": {
+            "title": "Method assignment for a running-shoe teaser",
+            "body": "A fictional sportswear brand wants a 15-second teaser. Shot 1, misty hillside at dawn: generated (atmospheric, no exactness needed). Shot 2, the shoe on a track: filmed, because the product must be accurate and brand colours exact. Shot 3, a runner's silhouette crossing a bridge: generated from an invented character, silhouettes hide identity drift. Shot 4, close-up of the sole pattern: 3D render from the product CAD, because it must match the real tread. Shot 5, the slogan: text overlay in the editor. The pilot shows an acceptance rate of 1 in 6 for shot 3's bridge crossing, so the team switches it to stock footage with a clear licence. The brief records each assignment with its reason and the acceptance criteria 'shoe matches the reference sheet in every frame it appears'."
+          },
+          "misconception": {
+            "belief": "Generated video will replace filming and animation for most commercial work, so using the model for every shot is the efficient choice.",
+            "correction": "Generation is weak where exactness, repeatability or legal clarity matter. Efficient teams assign each shot to the cheapest reliable method, which is often a mix of filming, stock, animation and generation."
+          },
+          "exercise": {
+            "prompt": "A fictional cafe chain wants a 20-second launch video for a new oat latte. Make a method table for six shots, assigning each to generated, filmed, stock or animated, with a one-sentence reason and a risk note. Then write a five-line brief (audience, message, mandatory, banned, acceptance criteria) that a client and a producer could both check.",
+            "guidance": "Include at least one shot that must be filmed or animated and say why. Make acceptance criteria observable, such as 'cup logo identical to reference in all frames'. State one fallback if a generated shot's acceptance rate is below your threshold.",
+            "selfCheck": "Every shot has a method plus a reason tied to control, repeatability, accuracy or legal clarity. The brief's criteria could be judged by someone else watching the video, and the fallback names a trigger number."
+          },
+          "checkpoint": [
+            {
+              "question": "Which shot is the weakest candidate for pure generation?",
+              "choices": [
+                "A drifting cloud timelapse as a backdrop",
+                "An abstract bokeh transition",
+                "An imagined misty forest",
+                "A close-up of the client's real product with its exact label and colours"
+              ],
+              "answer": 3,
+              "explanation": "Exact product appearance and labels are where generation is least reliable and misrepresentation risk is highest."
+            },
+            {
+              "question": "A generated shot has needed more than 10 attempts. What is the most professional response?",
+              "choices": [
+                "Reassess the method for that shot, for example stock, filming or animation",
+                "Keep prompting until the budget runs out",
+                "Hide the cost from the client",
+                "Upscale the best failed attempt"
+              ],
+              "answer": 0,
+              "explanation": "Switching method is usually cheaper than endless iteration, and the pilot acceptance rate is a legitimate trigger for that decision."
+            },
+            {
+              "question": "A client approved a rough generated concept clip. Why is it risky to treat it as the final standard?",
+              "choices": [
+                "Because concept clips are always lower in resolution",
+                "Concept clips are not reproducible to exact specifications, so expectations must be set in written acceptance criteria",
+                "Because clients cannot approve video",
+                "Because generated video cannot be edited"
+              ],
+              "answer": 1,
+              "explanation": "Without checkable criteria, clients may expect an exact match that the generation process cannot guarantee; written criteria make expectations explicit."
+            }
+          ],
+          "recap": "Pick the method per shot by control, repeatability, accuracy, legal clarity and cost; use generation for atmosphere and ideation, film or animate what must be exact, overlay text in the edit, and write a brief with checkable criteria."
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "a-frame-count",
+        "module": "how-video-models-work",
+        "skill": "ai.video-generation",
+        "prompt": "A clip is 7 seconds long at 24 fps. How many frames does the delivered file contain?",
+        "choices": [
+          "31",
+          "144",
+          "168",
+          "192"
+        ],
+        "answer": 2,
+        "explanation": "Frames equal duration times frame rate: 7 x 24 = 168. The other numbers come from mixing up fps with other quantities."
+      },
+      {
+        "id": "a-token-scenario",
+        "module": "how-video-models-work",
+        "skill": "ai.video-generation",
+        "prompt": "Your team compares a 4-second and an 8-second clip at the same resolution and frame rate. Both use the same spacetime transformer. Roughly how does the attention work differ?",
+        "choices": [
+          "The 8-second clip needs about four times the attention work",
+          "It is identical, because frames are independent",
+          "It is double, because cost is linear in length",
+          "It is eight times, because each second adds one model call"
+        ],
+        "answer": 0,
+        "explanation": "Doubling the token sequence roughly quadruples the pairwise attention comparisons, so duration is an expensive dial."
+      },
+      {
+        "id": "a-drift-diagnosis",
+        "module": "how-video-models-work",
+        "skill": "ai.video-generation",
+        "prompt": "A text-only clip of a courier shows a logo that becomes a smudge by the last second. What explains this best?",
+        "choices": [
+          "The decoder deletes logos on purpose",
+          "Appearance is only statistically maintained across frames, so unanchored details drift",
+          "The frame rate was set too low",
+          "The seed expired during generation"
+        ],
+        "answer": 1,
+        "explanation": "Joint denoising favours coherence but does not lock details. Anchoring and shorter shots reduce the problem."
+      },
+      {
+        "id": "a-seed-recall",
+        "module": "how-video-models-work",
+        "skill": "ai.video-generation",
+        "prompt": "What does a fixed seed provide?",
+        "choices": [
+          "The same character in every future prompt",
+          "Guaranteed correct physics",
+          "Identical output on any provider",
+          "Reproducible starting noise for the same model version, prompt and settings"
+        ],
+        "answer": 3,
+        "explanation": "A seed fixes the initial noise only; other changes still alter results."
+      },
+      {
+        "id": "a-prompt-rewrite",
+        "module": "prompting-and-control",
+        "skill": "ai.video-generation",
+        "prompt": "Which prompt is best for a single 5-second clip?",
+        "choices": [
+          "A potter's hands shape wet clay on a wheel, close-up, slow push-in, warm side light",
+          "A potter works, sells her bowls, and later closes the studio",
+          "Beautiful cinematic award-winning pottery masterpiece",
+          "Pottery in every style at once, 8k"
+        ],
+        "answer": 0,
+        "explanation": "One continuous action with camera and light gives the model something controllable; the others stack beats or contain only adjectives."
+      },
+      {
+        "id": "a-test-method",
+        "module": "prompting-and-control",
+        "skill": "ai.video-generation",
+        "prompt": "A shot looks better after you changed the camera movement, lighting words and style anchor all at once. A colleague asks which change helped. What is the honest answer?",
+        "choices": [
+          "The camera movement, because it is listed first",
+          "The style anchor, because it is shortest",
+          "You cannot tell; re-run changing one variable at a time and log the differences",
+          "All three equally"
+        ],
+        "answer": 2,
+        "explanation": "Multiple simultaneous changes confound the comparison; controlled single-variable tests identify cause."
+      },
+      {
+        "id": "a-i2v-prompt",
+        "module": "prompting-and-control",
+        "skill": "ai.video-generation",
+        "prompt": "You have an approved still of a woman in a blue coat. Which image-to-video prompt is best?",
+        "choices": [
+          "A woman in a blue wool coat with brass buttons turns and smiles, slow dolly in",
+          "She turns toward the camera and smiles; slow dolly in",
+          "Make the coat green",
+          "Redraw the scene as an oil painting, then animate"
+        ],
+        "answer": 1,
+        "explanation": "With the appearance supplied by the image, the prompt should describe motion; re-describing or contradicting appearance risks conflicts."
+      },
+      {
+        "id": "a-chain-limit",
+        "module": "prompting-and-control",
+        "skill": "ai.video-generation",
+        "prompt": "You chained four clips by reusing each last frame. Clip 4 shows softer edges and warmer colour than clip 1. What is the best next step?",
+        "choices": [
+          "Chain more clips; the model will self-correct",
+          "Increase motion strength to hide the softness",
+          "Reuse clip 4's last frame twice",
+          "Re-anchor the next shot to the original approved still and cut between shots"
+        ],
+        "answer": 3,
+        "explanation": "Each generation adds error. Resetting to a clean anchor and using cuts stops accumulation."
+      },
+      {
+        "id": "a-shotlist-sum",
+        "module": "planning-and-continuity",
+        "skill": "ai.video-generation",
+        "prompt": "A 15.0 s ad has five planned shots of 3.0, 2.0, 3.5, 2.5 and 4.0 seconds, and you will trim 0.5 s from each end of every generated clip. How many seconds of footage should you request per pass?",
+        "choices": [
+          "20.0 seconds, because the 15.0 s plan plus 5 x 1.0 s of trim",
+          "15.0 seconds, because trimming is free",
+          "17.5 seconds, because only one end is trimmed",
+          "30.0 seconds, because every shot is doubled"
+        ],
+        "answer": 0,
+        "explanation": "3.0 + 2.0 + 3.5 + 2.5 + 4.0 = 15.0. The remaining step is to request longer clips so trimming leaves the planned durations."
+      },
+      {
+        "id": "a-direction",
+        "module": "planning-and-continuity",
+        "skill": "ai.video-generation",
+        "prompt": "In shot 2 a cyclist rides left to right; in shot 3, with no story reason, she rides right to left. How should a director describe the issue?",
+        "choices": [
+          "It is a frame rate mismatch",
+          "It breaks screen-direction continuity (180-degree rule); re-plan or reverse the shot",
+          "It is a compression artefact",
+          "It is acceptable because every cut resets direction"
+        ],
+        "answer": 1,
+        "explanation": "Unmotivated reversal suggests the character turned around; consistent direction keeps the geography clear."
+      },
+      {
+        "id": "a-continuity-process",
+        "module": "planning-and-continuity",
+        "skill": "ai.creative-ai-production",
+        "prompt": "A barista's glasses disappear in clip 3 of a sequence. Your team's prompts each describe her slightly differently. What process change helps most?",
+        "choices": [
+          "Add 'consistent character' to each prompt",
+          "Lower the resolution",
+          "Use a continuity sheet pasted verbatim into every prompt, plus a shared reference still",
+          "Use a different seed for each clip"
+        ],
+        "answer": 2,
+        "explanation": "Verbatim attributes and shared anchors reduce paraphrase-driven drift; vague consistency words do little."
+      },
+      {
+        "id": "a-conform",
+        "module": "planning-and-continuity",
+        "skill": "ai.video-generation",
+        "prompt": "One clip is 16 fps at 1280x720 and another 24 fps at 1920x1080. Before joining, what should you do?",
+        "choices": [
+          "Conform both to the same fps, size and pixel format, then concatenate",
+          "Concatenate directly and trust the player",
+          "Rename the files with the same suffix",
+          "Raise the first clip's seed"
+        ],
+        "answer": 0,
+        "explanation": "Matching stream parameters avoids errors and visible jumps when joining."
+      },
+      {
+        "id": "a-cost-calc",
+        "module": "production-pipeline",
+        "skill": "ai.video-generation",
+        "prompt": "Synthetic numbers: 20 s final cut from 5 shots, 1.0 s trim per shot, 25 percent acceptance, price 0.50 credits per second. What is the generation cost before contingency?",
+        "choices": [
+          "50 credits",
+          "12.5 credits",
+          "25 credits",
+          "100 credits"
+        ],
+        "answer": 0,
+        "explanation": "Seconds per pass = 20 + 5 = 25; attempts = 1/0.25 = 4; cost = 25 x 4 x 0.50 = 50 credits."
+      },
+      {
+        "id": "a-job-crash",
+        "module": "production-pipeline",
+        "skill": "ai.video-generation",
+        "prompt": "Your batch runner crashed after submitting a job but before storing its id. What is the likely cost of rerunning blindly?",
+        "choices": [
+          "Nothing; services deduplicate by prompt",
+          "A duplicate paid generation, because the existing job cannot be resumed",
+          "The earlier clips are overwritten",
+          "The model version changes"
+        ],
+        "answer": 1,
+        "explanation": "Persist ids immediately after submit and check the manifest before resubmitting."
+      },
+      {
+        "id": "a-manifest-why",
+        "module": "production-pipeline",
+        "skill": "ai.video-generation",
+        "prompt": "A client asks six months later which model version and settings produced shot s04. What lets you answer accurately?",
+        "choices": [
+          "The prompt text alone",
+          "The file name",
+          "A manifest recorded the request, reported model version, timestamp and file hash",
+          "The current provider documentation"
+        ],
+        "answer": 2,
+        "explanation": "Models change and are retired; only a record made at generation time documents how a clip was produced."
+      },
+      {
+        "id": "a-qc-split",
+        "module": "production-pipeline",
+        "skill": "ai.creative-ai-production",
+        "prompt": "Which defect needs a human reviewer rather than an automated probe?",
+        "choices": [
+          "The clip is 25 fps instead of 24",
+          "The width is 1280 instead of 1920",
+          "The clip is 1.8 s long instead of 3",
+          "A hand that briefly has six fingers"
+        ],
+        "answer": 3,
+        "explanation": "Probes read metadata; anatomical artefacts require a person watching or stepping through the video."
+      },
+      {
+        "id": "a-likeness",
+        "module": "responsible-production",
+        "skill": "ai.creative-ai-production",
+        "prompt": "A client sends a headshot of a real employee and wants a generated video of that person endorsing a product. What should happen first?",
+        "choices": [
+          "Generate a draft and decide later",
+          "Get documented consent specific to this use and check the tool's terms for inputs",
+          "Rely on the fact that the client employs the person",
+          "Alter the photo slightly"
+        ],
+        "answer": 1,
+        "explanation": "Consent has to cover the specific depiction, and the generator's input-use terms matter too."
+      },
+      {
+        "id": "a-provenance",
+        "module": "responsible-production",
+        "skill": "ai.creative-ai-production",
+        "prompt": "You find a video with no provenance metadata. What can you conclude?",
+        "choices": [
+          "That it is certainly fake",
+          "That it is certainly authentic",
+          "Nothing definite; metadata can be stripped and its absence proves neither authenticity nor fakery",
+          "That it was made by a person"
+        ],
+        "answer": 2,
+        "explanation": "Absence of metadata is not evidence either way, since re-encoding and screenshots remove it."
+      },
+      {
+        "id": "a-method-choice",
+        "module": "responsible-production",
+        "skill": "ai.creative-ai-production",
+        "prompt": "A brief needs the exact tread pattern of a real running shoe in close-up. What is the most reliable method?",
+        "choices": [
+          "Film the product or use a 3D render from its design data",
+          "Generate it from a text prompt and review once",
+          "Use a vague style reference",
+          "Generate it and add blur"
+        ],
+        "answer": 0,
+        "explanation": "Exact product accuracy needs a method grounded in the real object; generation can misrepresent details."
+      },
+      {
+        "id": "a-hybrid",
+        "module": "responsible-production",
+        "skill": "ai.creative-ai-production",
+        "prompt": "One generated shot has a 1-in-9 acceptance rate and the budget is nearly spent. What is the strongest decision?",
+        "choices": [
+          "Keep generating until a good one appears",
+          "Drop all other shots",
+          "Accept the first clip and hope the client does not notice",
+          "Switch that shot to stock, filming or animation and record the reason"
+        ],
+        "answer": 3,
+        "explanation": "A poor acceptance rate is a signal to change method, which is typically cheaper than continued iteration."
+      }
+    ]
+  },
+  "project": {
+    "title": "Production dossier for a 20-second generated teaser",
+    "brief": "The fictional Harbourline Coffee wants a 20-second 16:9 teaser for a new oat latte, to be assembled from separately generated clips plus conventional methods where generation is a poor fit. Produce a production dossier a producer could hand to a team. Use only invented characters and fictional brand assets; do not use real people's faces or voices. If you have model access, generate at least three short clips and record real results with model name and date; if not, write clearly labelled predictions and a mock manifest. Constraints: 6 to 8 shots, durations that sum to 20.0 seconds, written narrative of about 700 words plus tables and code, every price marked as a dated assumption or synthetic.",
+    "deliverables": [
+      "A shot list as valid JSON with id, duration, size, movement, purpose, method (generated, filmed, stock or animated), reason and risk for every shot",
+      "Six or more shot prompts plus a continuity sheet, and a test log showing at least two one-variable comparisons with what changed",
+      "A pipeline script (Python) that submits, polls with backoff, handles failure and filter states, and appends manifest entries, tested against a fake client",
+      "A cost model and QC plan: arithmetic from acceptance rate, an ffprobe check and a named-category human review rubric",
+      "A rights and disclosure checklist applied to the project, with the disclosure sentence and accessibility measures"
+    ],
+    "rubric": [
+      {
+        "criterion": "Shot planning and method choice",
+        "weight": 0.25,
+        "excellent": "Durations sum exactly to 20.0 s, sizes and screen direction are consistent, each shot has a method with a specific reason, and weak points such as text and exact product are routed to the edit or to non-generated methods.",
+        "adequate": "Shot list is valid and mostly coherent, but some method choices are unexplained or one continuity problem such as repeated sizes remains.",
+        "insufficient": "Shot list is missing fields, durations do not sum, or all shots are assigned to generation without justification."
+      },
+      {
+        "criterion": "Prompting and continuity",
+        "weight": 0.25,
+        "excellent": "Prompts follow a clear one-action structure, continuity sheet is verbatim reusable and specific, and the test log isolates one variable per comparison with an honest reading of results.",
+        "adequate": "Prompts are usable and a continuity sheet exists, but tests change several variables or conclusions overreach.",
+        "insufficient": "Prompts stack actions or rely on adjectives, there is no continuity sheet, or no test log."
+      },
+      {
+        "criterion": "Pipeline and quality control",
+        "weight": 0.3,
+        "excellent": "Script handles terminal states, backoff, resume and manifest correctly and is tested with a fake client; cost arithmetic is correct with a stated acceptance rate, and the rubric categories are observable.",
+        "adequate": "Script runs in principle with minor gaps such as no resume, and the cost model is mostly correct with unclear assumptions.",
+        "insufficient": "Script has no failure handling or manifest, cost ignores attempts and trims, or review criteria are vague."
+      },
+      {
+        "criterion": "Rights, disclosure and honesty",
+        "weight": 0.2,
+        "excellent": "Checklist covers likeness, inputs, tool terms, disclosure, provenance limits, captions and flashing, makes no legal claims beyond what is verifiable and labels all synthetic data and assumptions.",
+        "adequate": "Checklist covers most areas but omits one, or states a legal point with more certainty than justified.",
+        "insufficient": "Rights are ignored, disclosure is absent, or invented figures are presented as fact."
+      }
+    ],
+    "skills": [
+      "ai.video-generation",
+      "ai.creative-ai-production"
+    ],
+    "estimatedHours": 5
+  },
+  "simulation": {
+    "title": "Client review: rescuing a teaser with a poor acceptance rate",
+    "scenario": "You are the producer on a fictional agency team. Harbourline Coffee has approved a 20-second oat latte teaser. After a pilot, you have these facts: the barista character drifts in 3 of 4 clips (glasses missing, logo moves), the close-up of the real oat carton label never renders legibly, only 1 of 5 attempts at the street-pour shot was usable, and 38 percent of the synthetic generation budget is already spent with 5 of 7 shots incomplete. The client's marketing lead has emailed that she expects the final to look exactly like the first concept clip she loved, and that the owner's real photo can be used for the barista. Decide how to proceed in a 30-minute call.",
+    "tasks": [
+      "Re-plan the shot list: assign each of the seven shots a method (generated, filmed, stock, animated) with a reason, and state which shots stay generated and why",
+      "Calculate the revised budget using the pilot acceptance rates, showing the arithmetic and a contingency, and state what you would cut if the remaining budget is insufficient",
+      "Write the two replies to the client: one setting acceptance criteria for the final cut versus the concept clip, and one explaining what is required before the owner's photo can be used",
+      "Write a short risk note for the team covering identity drift, label legibility, disclosure wording and who signs off before release"
+    ],
+    "rubric": [
+      {
+        "criterion": "Method reassignment",
+        "weight": 0.35,
+        "excellent": "Each shot is assigned a method with reasons tied to the observed failures; legible label and exact product move to filming or compositing, and generated shots are limited to tolerant content.",
+        "adequate": "Most assignments are sensible but reasons are generic or one failing shot stays generated without a plan.",
+        "insufficient": "Shots remain generated despite evidence, or no reasons are given."
+      },
+      {
+        "criterion": "Budget reasoning",
+        "weight": 0.25,
+        "excellent": "Arithmetic uses acceptance rates, trims and contingency correctly, states assumptions and proposes a concrete cut or scope change when money is short.",
+        "adequate": "Arithmetic is mostly right but omits trims or contingency, or proposes no fallback.",
+        "insufficient": "Costs ignore attempts or are asserted without calculation."
+      },
+      {
+        "criterion": "Client communication and consent",
+        "weight": 0.25,
+        "excellent": "Replies are clear and courteous, replace 'looks exactly like' with checkable criteria, require documented consent and terms checks for the photo, and avoid overpromising.",
+        "adequate": "Replies address the points but are vague on criteria or consent evidence.",
+        "insufficient": "Replies promise an exact match or agree to use the photo without consent steps."
+      },
+      {
+        "criterion": "Risk and disclosure",
+        "weight": 0.15,
+        "excellent": "Risk note names owners, sign-off, disclosure sentence, caption plan and flashing check, and does not claim legal certainty.",
+        "adequate": "Covers most risks but without owners or an explicit sign-off step.",
+        "insufficient": "Risk note is missing or generic."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "Video Diffusion Models (Ho et al., 2022)",
+      "url": "https://arxiv.org/abs/2204.03458",
+      "note": "An early paper extending image diffusion to video with joint modelling across frames; good for the basic idea of denoising a clip together."
+    },
+    {
+      "title": "Denoising Diffusion Probabilistic Models (Ho, Jain and Abbeel, 2020)",
+      "url": "https://arxiv.org/abs/2006.11239",
+      "note": "The foundational diffusion paper; read the abstract and method to understand the noise-and-denoise loop used by video generators."
+    },
+    {
+      "title": "Scalable Diffusion Models with Transformers (Peebles and Xie, 2022)",
+      "url": "https://arxiv.org/abs/2212.09748",
+      "note": "Introduces diffusion transformers, the architecture family behind many spacetime-token video models."
+    },
+    {
+      "title": "FFmpeg documentation",
+      "url": "https://ffmpeg.org/documentation.html",
+      "note": "Official reference for ffmpeg and ffprobe options, filters and the concat demuxer used for probing, conforming and joining clips."
+    },
+    {
+      "title": "Coalition for Content Provenance and Authenticity (C2PA)",
+      "url": "https://c2pa.org/",
+      "note": "Home of the Content Credentials specification; use it to understand what signed provenance metadata does and does not show."
+    },
+    {
+      "title": "Web Content Accessibility Guidelines (WCAG) 2.2",
+      "url": "https://www.w3.org/TR/WCAG22/",
+      "note": "The W3C standard covering captions, audio description and the limit on flashing content that applies to video you publish."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "creative-ai-workflows"
+  ],
+  "accessibilityNotes": "All lesson content is text first, with code, JSON, shell commands and tables given as plain text blocks that screen readers can read. No information is carried by colour alone. Exercises can be done by keyboard in a text editor and a terminal, and the video exercises can be completed with written predictions and a mock manifest if a learner cannot view or generate video. When producing video, the course teaches captions, transcripts, audio description and flash limits as release requirements.",
+  "reviewVolatility": "high",
+  "lastReviewed": "2026-10-25"
+}

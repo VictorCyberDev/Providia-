@@ -71,7 +71,7 @@ export function taxonomyForKind(kind: SearchKind): SearchTaxonomySlug {
   return "opportunities";
 }
 
-export function programmeSlugOf(o: Opportunity): string {
+export function programmeSlugOf(o: Pick<Opportunity, "slug"> & { domain?: { programmeSlug: string } }): string {
   return o.domain?.programmeSlug ?? o.slug;
 }
 
@@ -80,7 +80,7 @@ export function programmeIdOf(o: Opportunity): string {
 }
 
 /** Evergreen public identity. Taxonomy changes never change this URL. */
-export function programmeCanonicalPath(o: Opportunity): string {
+export function programmeCanonicalPath(o: Pick<Opportunity, "slug"> & { domain?: { programmeSlug: string } }): string {
   return `/opportunities/${programmeSlugOf(o)}`;
 }
 

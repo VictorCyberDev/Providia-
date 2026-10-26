@@ -1,0 +1,1493 @@
+{
+  "slug": "ai-observability",
+  "version": "1.0.0",
+  "title": "AI Observability",
+  "summary": "Learn to make an LLM application explainable in production. You will design a wide-event schema, write recording wrappers for plain and streamed model calls, stamp every interaction with the versions that produced it, account for tokens, cost and tail latency, and monitor quality with sampled judgement, drift statistics and retrieval health signals. You will keep telemetry private and affordable, build alerts that survive statistical noise, diagnose incidents by slicing dimensions, and turn production failures into regression tests. By the end you can instrument a feature, defend its monitoring plan with numbers, and run an incident investigation from symptom to cause.",
+  "school": "ai",
+  "cluster": "AI Evaluation and Reliability",
+  "level": "advanced",
+  "estimatedHours": 14,
+  "audience": "Software engineers, applied AI engineers and evaluation analysts who already call model APIs from production code and now need to run those features reliably, explain failures and watch quality over time.",
+  "learnerOutcome": "Instrument an LLM feature end to end, defend a monitoring plan with arithmetic on cost, sampling and alert noise, and diagnose a production quality incident from telemetry alone.",
+  "prerequisites": [
+    "llm-apis",
+    "llm-evaluation-fundamentals"
+  ],
+  "prerequisiteKnowledge": "You can call a model API from Python, handle errors and streaming responses, read basic statistics such as rates and confidence intervals, and have seen how evaluation datasets and judges work.",
+  "objectives": [
+    "Distinguish events, metrics, traces and evaluation records and design a wide interaction record for an LLM call",
+    "Map the request path of an LLM application to instrumentation points and choose between gateway and call-site capture",
+    "Implement recording wrappers for plain and streamed calls that capture failure, cancellation and version stamps without harming the request path",
+    "Compute token cost, cost per successful task and percentile latency correctly from stored telemetry",
+    "Estimate sampled quality rates with intervals and size review samples with stratification",
+    "Detect input, output and rate drift with PSI and z-scores and read retrieval health signals without labels",
+    "Apply redaction, pseudonyms, weighted sampling and retention tiers within a stated storage budget",
+    "Design alerts with minimum samples and persistence, diagnose incidents by slicing, and promote failures into regression cases"
+  ],
+  "skills": [
+    {
+      "skill": "ai.ai-observability",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "ai.llm-app-architecture",
+      "upTo": "practised"
+    }
+  ],
+  "roles": [
+    "llm-application-engineer",
+    "ai-evaluation-analyst"
+  ],
+  "modules": [
+    {
+      "id": "telemetry-foundations",
+      "title": "Telemetry foundations for LLM applications",
+      "summary": "What an LLM application must emit so that a stranger on call can reconstruct what happened, and where in the architecture that emission belongs.",
+      "lessons": [
+        {
+          "id": "four-kinds-of-evidence",
+          "title": "Four kinds of evidence from an LLM application",
+          "minutes": 30,
+          "objectives": [
+            "Distinguish events, metrics, traces and evaluation records by the question each one answers",
+            "Compute metric series counts to show how label choices cause cardinality blow-ups",
+            "Draft the fields of a single wide interaction record for a model call"
+          ],
+          "explanation": "Ordinary services emit logs, metrics and traces, and an LLM application needs all three plus a fourth kind of evidence that classic software never needed: a judgement about whether the output was any good. Keep the four apart, because each answers a different question and has different storage economics.\n\nAn **event** (a structured log line) is one discrete record of something that happened. It can carry many fields and is cheap to write, but costly to query across millions of rows without an index. A **metric** is a number aggregated over time, such as requests per minute or the 95th percentile of latency. It is cheap to store and fast to chart, but it has thrown away the individual requests. A **trace** is the causal tree for one request: which stages ran, in what order, how long each took. An **evaluation record** is a score or label about an output, attached to the identifier of the interaction it judges, and it may arrive seconds or weeks after the call.\n\nThe most useful single artefact is a **wide event**: one record per model interaction holding everything you might later want to slice by. Metrics are then derived from wide events rather than instrumented separately, which keeps dashboards and raw records consistent.\n\n```json\n{\n  \"interaction_id\": \"int_8f3a\",\n  \"trace_id\": \"4bf92f3577b34da6a3ce929d0e0e4736\",\n  \"ts\": \"2026-10-20T09:14:03Z\",\n  \"feature\": \"ticket_summary\",\n  \"model_served\": \"provider-model-2026-09\",\n  \"prompt_version\": \"p-3c91e0\",\n  \"input_tokens\": 1800, \"output_tokens\": 350,\n  \"latency_ms\": 2410, \"finish_reason\": \"stop\",\n  \"status\": \"ok\", \"schema_valid\": true\n}\n```\n\nThe main hazard is **cardinality**: every distinct combination of label values creates a separate time series. Four features, six models and three statuses give 4 x 6 x 3 = 72 series, which is trivial. Add a user id label with 50,000 users and you have 3,600,000 series, which will slow or break most metric stores. Metric labels should hold small, bounded sets such as feature, model, status and outcome class. Unbounded values such as user id, prompt text or raw error messages belong in events, where a row costs the same regardless of how unique it is.\n\nDecide early which evidence must be joinable. If the wide event, the trace and any later feedback share an interaction id, a thumbs-down next week can be traced to the exact prompt version that produced it.",
+          "example": {
+            "title": "A metric series explosion in a staging review",
+            "body": "A team adds a counter named llm_requests_total with labels feature, model, status and, to help support, user_id. In staging with 30 test users the dashboard is fine. In production the metrics backend begins rejecting writes and the bill from the hosted metrics vendor jumps. The arithmetic explains it: 4 features x 6 model identifiers x 3 statuses = 72 series without the user label, but 72 x 50,000 users = 3,600,000 series with it, and every one must be stored and indexed even though most receive one sample a day. The fix keeps the metric to the three bounded labels and moves the user id into the wide event, so a support engineer can still ask \"show me the last ten calls for this user\" with an event query. The per-user question never needed a time series."
+          },
+          "misconception": {
+            "belief": "Once we have request logs, we do not need separate metrics or traces; we can always grep the logs.",
+            "correction": "Logs answer questions about individual requests but are slow and costly for aggregates over millions of rows, they lose causal structure between stages, and they say nothing about quality unless someone records a judgement. Each of the four kinds of evidence exists because it is the cheapest form that answers one class of question."
+          },
+          "exercise": {
+            "prompt": "A product has features ticket_summary, reply_draft and search_answer, three models in rotation, and about 20,000 active users. Write the field list for one wide interaction record (at least 12 fields), then write the metric definitions you would derive from it: name, labels, and the computed series count for each. Finally list two questions the metrics cannot answer and say which other kind of evidence answers each.",
+            "guidance": "Start from the questions on-call people ask, not from what the SDK exposes. For each field say whether it is bounded (usable as a label) or unbounded (event only). Include an evaluation field that can be filled in later.",
+            "selfCheck": "Your record has an interaction id and a trace id; every metric label has a small bounded set and you stated the series count; no metric uses user id or free text as a label; at least one question is assigned to events and one to evaluation records; you identified which fields arrive late."
+          },
+          "checkpoint": [
+            {
+              "question": "A dashboard counter has labels feature (5 values), model (4 values), status (3 values) and tenant_id (800 values). What is the maximum number of time series it can create?",
+              "choices": [
+                "60 series",
+                "4,800 series",
+                "48,000 series",
+                "12,000 series"
+              ],
+              "answer": 2,
+              "explanation": "The maximum is the product of the distinct values of every label: 5 x 4 x 3 = 60, and multiplying by 800 tenants gives 48,000. The tenant label alone multiplies the cost by 800, which is why unbounded or large-valued labels are the usual cause of metric bills and outages."
+            },
+            {
+              "question": "A support engineer needs to see why one specific customer received a wrong answer yesterday. Which evidence is the best primary source?",
+              "choices": [
+                "The wide event and trace for that interaction id",
+                "The p95 latency metric for the feature",
+                "The daily spend metric",
+                "The error-rate counter labelled by model"
+              ],
+              "answer": 0,
+              "explanation": "Questions about one request are answered by per-request records: the wide event for its fields and the trace for its stage timings. Aggregated metrics have discarded the individual request, so they can only hint at where to look."
+            },
+            {
+              "question": "Which of these is the safest metric label?",
+              "choices": [
+                "Prompt text",
+                "User id",
+                "Raw exception message",
+                "Finish reason (a handful of values)"
+              ],
+              "answer": 3,
+              "explanation": "Finish reason takes a small fixed set of values, so it multiplies series count only slightly. Prompt text, user id and raw exception messages have effectively unbounded distinct values and belong in events, not labels."
+            }
+          ],
+          "recap": "Events describe single occurrences, metrics aggregate bounded groups over time, traces show causal structure inside one request, and evaluation records attach quality judgements to an interaction id. A wide event per model call is the base record; metric labels must come from small bounded sets or series counts multiply out of control.",
+          "workedExample": {
+            "title": "Deciding where a debugging fact should live",
+            "steps": [
+              "List the facts support wants: calls per user, p95 latency per feature, total spend per day, why one particular answer was wrong.",
+              "For each fact, ask whether it is an aggregate over many requests or a question about one request.",
+              "Aggregates over bounded groups (p95 latency per feature, spend per day) become metrics with labels from small sets.",
+              "Questions about one request (calls per user, why this answer was wrong) become queries on wide events and traces, joined by interaction id.",
+              "Check each metric label list and compute the product of cardinalities; reject any label whose distinct values are not bounded."
+            ]
+          }
+        },
+        {
+          "id": "architecture-to-instrumentation-map",
+          "title": "Mapping the application architecture to instrumentation points",
+          "minutes": 35,
+          "objectives": [
+            "Identify the stages of a typical LLM request path and the failure each stage can introduce",
+            "Choose between a central gateway wrapper and per-call-site instrumentation for a given codebase",
+            "Specify one question and one signal for every stage of a request path"
+          ],
+          "explanation": "Instrumentation fails most often not because of a bad library but because nobody decided where to look. The cure is to walk the request path of your own application and attach a question to each stage. A typical retrieval-backed assistant has these stages.\n\n| Stage | Question to answer | Typical failure it explains |\n|---|---|---|\n| Edge / API | Who called, which feature, how big was the input? | Traffic shape changes, oversized inputs |\n| Prompt assembly | Which template and which history window were used? | Truncated history, wrong template version |\n| Retrieval | What was fetched and how relevant did it score? | Empty or stale context |\n| Model call | Which model served it, how many tokens, how long, why did it stop? | Timeouts, rate limits, length cutoffs |\n| Parsing and validation | Did the output meet the contract? | Malformed JSON, missing fields |\n| Post-processing and actions | Did a downstream action happen as a result? | Wrong side effects |\n| Feedback | Did the user accept, edit or reject it? | Silent quality loss |\n\nTwo structural patterns exist for emitting this data. A **central choke point** wraps every model call in one gateway module or client class, so stamps, token counts, errors and timing are captured identically everywhere and a new feature inherits them for free. **Per-call-site instrumentation** adds code at each place a model is used. It can capture feature-specific facts, but it drifts: one team forgets the finish reason, another renames a field, and cross-feature dashboards quietly break. Most mature systems use both: a choke point for the universal fields, and a small hook that lets call sites add feature fields.\n\nPrefer instrumenting your own stage boundaries over trusting an SDK's automatic instrumentation alone. Automatic instrumentation sees the HTTP call to a provider but not that your prompt assembler silently dropped 30 turns of history. The boundary between stages is where your code makes decisions, and decisions are what you will later need to explain.\n\nFinally, treat instrumentation as part of the architecture review. When someone adds a stage, such as a reranker or a cache, the pull request should state which question the new stage answers and which field records it.",
+          "example": {
+            "title": "A request path for a contract-summary feature",
+            "body": "A legal-tech team has a summariser: API handler, then a document loader, then a chunk retriever, then one model call with a JSON output contract, then a validator, then a database write. Users complain that \"some summaries miss the termination clause\". The provider dashboard shows healthy latency and no errors, so the team lists questions per stage. At loading: how many pages were extracted? At retrieval: were termination-related chunks returned and what rank did they have? At the model call: did finish_reason equal length? At validation: which keys were missing? Adding four fields (pages_extracted, top_chunk_ids, finish_reason, missing_keys) and one week of traffic shows that long contracts hit the output limit and are cut off before the clause. The provider dashboard could never show this, because every call succeeded."
+          },
+          "misconception": {
+            "belief": "Our provider already gives us a usage and latency dashboard, so we are observable.",
+            "correction": "A provider dashboard sees only the call that reached the provider. It cannot see what your code retrieved, how your prompt was assembled, whether validation failed afterwards or whether the user accepted the result, and most real quality failures occur in those places."
+          },
+          "exercise": {
+            "prompt": "Pick an LLM feature you know (or use a document question-answering feature with upload, chunking, retrieval, one model call, citation check and a feedback button). Produce an instrumentation map: at least six stages, one on-call question per stage, one named field per question, and a decision on whether each field is captured at a gateway or at the call site.",
+            "guidance": "Write the question as a sentence an exhausted engineer would ask at 3 a.m. Make each field name concrete. Include at least two places where the code makes a silent decision such as truncating context or falling back to a cheaper model.",
+            "selfCheck": "Every stage has a question and a field; at least two silent decisions are recorded; the gateway versus call-site split is justified; no field requires reading the raw prompt to answer its question."
+          },
+          "checkpoint": [
+            {
+              "question": "A team captures only the HTTP status and latency of provider calls. Users report summaries that stop mid-sentence, while every call returns status 200. What field would most directly reveal the cause?",
+              "choices": [
+                "Client IP address",
+                "finish_reason on the model call",
+                "The number of active users",
+                "The provider's region name"
+              ],
+              "answer": 1,
+              "explanation": "A response cut off by an output token limit still returns success, and the finish reason (for example a length-type value) is the field that distinguishes a natural stop from a truncated one. Check your provider's documented value names."
+            },
+            {
+              "question": "What is the main advantage of wrapping all model calls in one central module for instrumentation?",
+              "choices": [
+                "It makes the model respond faster",
+                "It removes the need for any feature-specific fields",
+                "It guarantees the model output is correct",
+                "Universal fields are captured identically for every feature, including new ones"
+              ],
+              "answer": 3,
+              "explanation": "A choke point enforces a consistent record for token counts, errors, timing and version stamps. It does not change model behaviour or correctness, and features still need a hook to add their own fields."
+            },
+            {
+              "question": "Your prompt assembler silently drops the oldest conversation turns when history exceeds a token budget. Which instrumentation fits best?",
+              "choices": [
+                "Nothing, because dropped turns do not affect output",
+                "Log the full prompt every time",
+                "Record turns_included and turns_dropped on the assembly stage",
+                "Increase the model temperature"
+              ],
+              "answer": 2,
+              "explanation": "Silent decisions are what you will later need to explain, and a pair of bounded numeric fields makes truncation visible and sliceable without logging full prompt content, which carries privacy and volume cost."
+            }
+          ],
+          "recap": "Walk your own request path and attach one question and one field to every stage, especially stages where code makes silent decisions. Use a central gateway for universal fields and a hook for feature fields, and do not rely on a provider dashboard, which sees only the call that reached the provider.",
+          "workedExample": {
+            "title": "Producing an instrumentation map for your own path",
+            "steps": [
+              "Draw the request path as a list of stages from the first handler to the final user-visible result.",
+              "Under each stage write one question a person on call would ask when the answer looked wrong.",
+              "For each question, name the single field or span attribute that answers it and say whether it is bounded.",
+              "Mark which fields the central gateway can capture for every feature and which must come from the call site.",
+              "Review the map for decisions your code makes silently (truncation, fallback, cache hits) and add a field for each."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "instrumenting-the-call-path",
+      "title": "Instrumenting the call path",
+      "summary": "Writing instrumentation that is correct under errors, streaming and version change, without ever making the application itself less reliable.",
+      "lessons": [
+        {
+          "id": "recording-wrapper",
+          "title": "A wrapper that records every model call",
+          "minutes": 35,
+          "objectives": [
+            "Implement a context manager that emits one structured record per model call, including on failure",
+            "Explain why telemetry code must never raise into the request path",
+            "Add correlation identifiers so a record can be joined to a trace and to later feedback"
+          ],
+          "explanation": "A recording wrapper has three duties: capture what happened, capture it even when the call fails, and never change the outcome of the call. Everything else is detail.\n\nThe natural Python shape is a context manager. It creates the record before the call, lets the caller fill in response facts, and emits in a `finally` block so errors are also recorded.\n\n```python\nimport json, logging, time, uuid\nfrom contextlib import contextmanager\n\nlog = logging.getLogger(\"llm.events\")\n\n@contextmanager\ndef record_call(feature, prompt_version, model_requested, trace_id=None):\n    ev = {\n        \"interaction_id\": \"int_\" + uuid.uuid4().hex[:8],\n        \"trace_id\": trace_id,\n        \"feature\": feature,\n        \"prompt_version\": prompt_version,\n        \"model_requested\": model_requested,\n        \"status\": \"ok\",\n        \"error_type\": None,\n    }\n    start = time.perf_counter()\n    try:\n        yield ev\n    except Exception as exc:\n        ev[\"status\"] = \"error\"\n        ev[\"error_type\"] = type(exc).__name__\n        raise\n    finally:\n        ev[\"latency_ms\"] = round((time.perf_counter() - start) * 1000)\n        try:\n            log.info(json.dumps(ev))\n        except Exception:\n            pass  # telemetry must never break the request\n```\n\nUsage is deliberately small, so developers actually adopt it:\n\n```python\nwith record_call(\"ticket_summary\", \"p-3c91e0\", \"model-a\", trace_id) as ev:\n    resp = client.generate(prompt)\n    ev[\"input_tokens\"] = resp.usage.input_tokens\n    ev[\"finish_reason\"] = resp.finish_reason\n```\n\nSeveral design points matter. Use a monotonic timer such as `time.perf_counter` for durations, because wall-clock time can jump. Re-raise the original exception unchanged so retry logic upstream still works. Wrap emission in its own guard: if the log pipeline is down or a field is not JSON serialisable, the user should still get an answer. Emit asynchronously or through a buffered handler so a slow log sink never adds latency to the request path.\n\nRecord the **error type**, a bounded string, not the message. Messages often embed request ids or user text and make aggregation impossible. Keep the full message in a restricted sampled store if you need it.\n\nThe `interaction_id` is the primary join key for later feedback and evaluation records. The `trace_id` joins the record to distributed traces. Field names for usage and finish reason differ between providers and change over time, so confirm them in the current SDK documentation and map them to your own stable names inside the wrapper.",
+          "example": {
+            "title": "What the wrapper emits for a rate-limited call",
+            "body": "A summarisation request hits a provider rate limit and the client library raises RateLimitError after its own internal retries. Because the context manager sets status and error_type before re-raising, the emitted record reads: interaction_id int_c41d, feature ticket_summary, prompt_version p-3c91e0, status error, error_type RateLimitError, latency_ms 31870, and no token fields because the response never arrived. Two things are visible immediately. First, 31.9 seconds is the sum of hidden client retries, which would not appear if only the final success were logged. Second, the missing token fields are themselves a signal: an error record with no usage can be excluded from cost totals deliberately instead of accidentally being counted as zero cost. The upstream retry decorator also still sees the original RateLimitError and decides what to do, because the wrapper re-raised it untouched."
+          },
+          "misconception": {
+            "belief": "If telemetry throws an exception we should let it fail loudly so we notice and fix it.",
+            "correction": "Telemetry sits outside the product contract, so a failure there must not turn a good answer into a 500 error. Make telemetry failures visible through their own counter or health check, but isolate them from the request path with a guard."
+          },
+          "exercise": {
+            "prompt": "Implement the record_call context manager and a test file with three tests: success emits one record with latency, a raised exception emits status error and still propagates, and a failing log handler does not change the return value. Use a fake client class that returns an object with usage and finish_reason attributes.",
+            "guidance": "Use pytest and monkeypatch or a capturing logging handler. Build the fake client in a few lines. For the broken sink test, attach a handler whose emit method raises. Check the exception type, not the message, in the error test.",
+            "selfCheck": "Three tests pass; the error test proves the original exception type reaches the caller; the broken sink test proves the return value is unchanged; the record contains interaction_id, feature, status and latency_ms in every case."
+          },
+          "checkpoint": [
+            {
+              "question": "Why does the wrapper emit the record inside a finally block?",
+              "choices": [
+                "So the record is written even when the call raises an exception",
+                "Because finally blocks run faster",
+                "To hide errors from the caller",
+                "Because logging is only allowed in finally"
+              ],
+              "answer": 0,
+              "explanation": "Failures are often the records you most need, and a record written only on success would make error rate and latency under failure invisible. The finally block guarantees emission on both paths."
+            },
+            {
+              "question": "A developer wraps log.info in try/except and passes silently on error. A colleague objects that this hides problems. What is the best resolution?",
+              "choices": [
+                "Remove the guard so failures are noticed",
+                "Keep the guard and also count telemetry emit failures in a separate health metric",
+                "Keep the guard and never look at it again",
+                "Write the record twice"
+              ],
+              "answer": 1,
+              "explanation": "The request path must be insulated from telemetry faults, but silence is its own hazard. A separate counter or health check makes telemetry failures observable without affecting users."
+            },
+            {
+              "question": "Why record the exception type rather than the full exception message as an aggregation field?",
+              "choices": [
+                "Messages are always empty",
+                "Messages often embed identifiers or user text, which makes grouping impossible and risks leaking data",
+                "Types are unbounded while messages are bounded",
+                "Types are longer and more precise"
+              ],
+              "answer": 1,
+              "explanation": "A type such as RateLimitError groups thousands of failures into one bucket, whereas messages vary by request. Messages can also contain sensitive text, so keep them in a restricted, sampled store if at all."
+            }
+          ],
+          "recap": "A context manager can capture one wide record per call, emitting in finally so failures are recorded, re-raising the original exception, and guarding emission so telemetry faults never reach the user. Use a monotonic timer, bounded error types and an interaction id for joins.",
+          "workedExample": {
+            "title": "Adding the wrapper to an existing call site",
+            "steps": [
+              "Find the existing function that calls the model client and note which feature, prompt template and model it uses.",
+              "Wrap the call in the context manager, passing the feature name, the prompt version stamp and the requested model identifier.",
+              "Inside the with block, copy token usage and finish reason from the response onto the record using your own stable field names.",
+              "Simulate a failure by raising an exception in a test and assert that one record with status error was emitted and the exception still propagates.",
+              "Simulate a broken log sink by making the logger raise, and assert that the request still returns its normal result."
+            ]
+          }
+        },
+        {
+          "id": "streaming-and-partial-failure",
+          "title": "Streaming responses, cancellation and partial output",
+          "minutes": 35,
+          "objectives": [
+            "Measure time to first token and the longest gap between chunks for a streamed response",
+            "Classify streamed outcomes as completed, errored, client-cancelled or abandoned",
+            "Write an async generator wrapper that always emits exactly one record per stream"
+          ],
+          "explanation": "A non-streamed call has one moment of truth: it returns or it fails. A streamed call has a start, a middle and several ways to end, and a single latency number hides all of it. Users of chat features perceive speed through **time to first token** (TTFT): how long until anything appears. They then perceive smoothness through the gaps between chunks. A response with a 600 ms TTFT and a 9-second stall in the middle feels broken even if total duration looks acceptable.\n\nCapture these fields for every stream: `ttft_ms`, `total_ms`, `chunks`, `max_gap_ms`, `finish_reason`, and a final `status`. Four outcomes matter and need distinct values:\n\n- **ok**: the stream reached its natural end.\n- **error**: the provider or network failed mid-stream, so the user may have seen partial text.\n- **client_cancelled**: the user pressed stop or closed the tab. This is a normal outcome and must not be counted as a failure, but it matters for cost, because tokens may still have been generated.\n- **abandoned**: the consuming code stopped iterating without a cancellation signal, often a bug.\n\nThe difficulty is that the end of a stream can occur in code you do not control, so emission belongs in a `finally` clause of a wrapping generator.\n\n```python\nimport asyncio, time\n\nasync def traced_stream(ev, stream, emit):\n    start = time.perf_counter()\n    last, chunks, gaps = None, 0, []\n    ev[\"status\"] = \"abandoned\"          # overwritten on a clean finish\n    try:\n        async for chunk in stream:\n            now = time.perf_counter()\n            if last is None:\n                ev[\"ttft_ms\"] = round((now - start) * 1000)\n            else:\n                gaps.append(now - last)\n            last = now\n            chunks += 1\n            yield chunk\n        ev[\"status\"] = \"ok\"\n    except asyncio.CancelledError:\n        ev[\"status\"] = \"client_cancelled\"\n        raise\n    except Exception as exc:\n        ev[\"status\"] = \"error\"\n        ev[\"error_type\"] = type(exc).__name__\n        raise\n    finally:\n        ev[\"chunks\"] = chunks\n        ev[\"max_gap_ms\"] = round(max(gaps, default=0) * 1000)\n        ev[\"total_ms\"] = round((time.perf_counter() - start) * 1000)\n        try:\n            emit(ev)\n        except Exception:\n            pass\n```\n\nToken usage for streams is often delivered only in a final chunk or only when you request it, so confirm in your provider documentation how usage is reported, and treat a missing final usage record as a distinct condition rather than zero.",
+          "example": {
+            "title": "Reading four streams from one hour of traffic",
+            "body": "Four synthetic records from the same feature: stream A has ttft_ms 540, total_ms 4100, max_gap_ms 310, status ok. Stream B has ttft_ms 580, total_ms 12900, max_gap_ms 8800, status ok, so the user saw a nine-second freeze that an average latency chart would not reveal. Stream C has ttft_ms 610, chunks 14, status error, error_type ReadTimeout, meaning partial text was shown and then stopped. Stream D has ttft_ms 520, chunks 6, status client_cancelled, total_ms 1900, meaning the user pressed stop early. Counting D as a failure would inflate the error rate and punish a healthy behaviour, while ignoring D would hide that output tokens may still have been billed for text nobody read. The analyst therefore plots p95 of max_gap_ms alongside p95 of TTFT, and reports cancelled streams as their own rate."
+          },
+          "misconception": {
+            "belief": "Streaming only changes the user interface, so total latency is still the right single number to monitor.",
+            "correction": "A stream can have fast total time and still feel frozen, or a fast first token and a long stall. Time to first token, the largest inter-chunk gap and the final outcome are separate signals, and each maps to a different cause such as queueing, provider slowness or a dropped connection."
+          },
+          "exercise": {
+            "prompt": "Write a fake async generator that yields six chunks with configurable delays and an optional failure point. Using traced_stream, write four tests covering ok, error after three chunks, task cancellation, and early break. Then compute, from a list of ten synthetic records you invent, the p50 and the maximum of max_gap_ms.",
+            "guidance": "Use asyncio.sleep for delays and asyncio.create_task with task.cancel() for the cancellation test. To test early break, call aclose() on the generator. Pass a list append function as emit so the test can inspect emitted records.",
+            "selfCheck": "All four outcome tests pass with distinct status values; the cancellation test shows CancelledError propagates; every test emits exactly one record; your ten synthetic records show at least one case where total time looks fine but max_gap_ms is large."
+          },
+          "checkpoint": [
+            {
+              "question": "A chat feature shows a 12.9 second total duration for a stream whose time to first token was 580 ms and whose longest gap was 8.8 seconds. What is the most likely user experience?",
+              "choices": [
+                "The response felt instant throughout",
+                "No text appeared until the end",
+                "The request failed with an error",
+                "A noticeable freeze in the middle of an otherwise started response"
+              ],
+              "answer": 3,
+              "explanation": "Text started appearing quickly (low TTFT) but a long gap between chunks means the display stalled mid-response. This is exactly the pattern that total duration alone hides."
+            },
+            {
+              "question": "How should a user pressing the stop button be classified in monitoring?",
+              "choices": [
+                "As its own client_cancelled outcome, excluded from error rate but tracked for cost",
+                "As an error, since the stream did not finish",
+                "As a successful completion",
+                "It should not be recorded"
+              ],
+              "answer": 0,
+              "explanation": "Cancellation is normal behaviour and should not inflate error rate, but tokens may have been generated and billed, so it must remain visible as a separate outcome."
+            },
+            {
+              "question": "Why is the final status initialised to abandoned before iteration begins?",
+              "choices": [
+                "To make the code shorter",
+                "Because async generators require an initial status",
+                "So that a generator closed without a clean finish or an exception still records a meaningful outcome",
+                "To avoid timing the stream"
+              ],
+              "answer": 2,
+              "explanation": "If the consumer stops iterating, only a GeneratorExit reaches the finally block and neither success nor error code runs. Pre-setting abandoned means that case is labelled instead of left blank."
+            }
+          ],
+          "recap": "Streams need TTFT, longest inter-chunk gap, chunk count and a four-way outcome of ok, error, client_cancelled or abandoned. Emit from a finally clause of a wrapping async generator so exactly one record is written however the stream ends, and confirm in provider documentation how usage is reported.",
+          "workedExample": {
+            "title": "Instrumenting a stream and checking each outcome",
+            "steps": [
+              "Wrap the provider stream in the traced_stream generator, passing a record created by the call wrapper.",
+              "Consume the stream fully in a test and assert status ok, a positive ttft_ms and chunks equal to the number of fake chunks.",
+              "Make the fake stream raise a timeout after three chunks and assert status error with chunks equal to 3.",
+              "Cancel the consuming task after two chunks and assert status client_cancelled and that CancelledError still propagates.",
+              "Break out of the loop early without cancelling, close the generator, and assert status abandoned."
+            ]
+          }
+        },
+        {
+          "id": "version-stamps",
+          "title": "Stamping every record with what produced it",
+          "minutes": 30,
+          "objectives": [
+            "Define the set of version stamps needed to attribute a quality change to a cause",
+            "Derive a stable prompt version from template content with a hash",
+            "Use stamps to separate a provider-side model change from an application change in a regression"
+          ],
+          "explanation": "Suppose answer quality drops on a Tuesday. Candidate causes include a prompt edit, a retrieval index rebuild, a parameter change, a code release, a model alias that the provider repointed, and a shift in what users ask. Without stamps on each record, you can only argue about causes. With them, you can compare the before and after populations along each axis and see which one lines up with the change.\n\nThe stamps worth recording on every interaction:\n\n- `prompt_version`: identifies the exact template text. A content hash is better than a human label because it cannot silently go stale when someone edits the file without bumping a number.\n- `model_requested` and `model_served`: the identifier you asked for and the one the response says it came from. They differ when you use an alias that the provider moves, and many providers return the resolved identifier in the response, so confirm yours does.\n- `config_hash`: a hash of generation parameters such as temperature and output limit.\n- `index_version` for retrieval-backed features, and `release` for the application build.\n- `experiment_arm` if you split traffic.\n\n```python\nimport hashlib, json\n\ndef short_hash(text: str) -> str:\n    return hashlib.sha256(text.encode(\"utf-8\")).hexdigest()[:8]\n\ndef stamps(template: str, params: dict, index_version: str, release: str) -> dict:\n    return {\n        \"prompt_version\": \"p-\" + short_hash(template),\n        \"config_hash\": short_hash(json.dumps(params, sort_keys=True)),\n        \"index_version\": index_version,\n        \"release\": release,\n    }\n```\n\nTwo details prevent errors. Serialise parameters with sorted keys so the same settings always hash identically. Hash the template, not the rendered prompt, because the rendered prompt contains user data and would produce a different value on every request.\n\nStamps turn regression hunting into a join. Group your quality signal by each stamp over the weeks around the change. If the metric steps down exactly where `model_served` changes while `prompt_version` and `release` are constant, the cause lies outside your repository. If it steps where `prompt_version` changes, the cause is your own edit, and you can roll it back. Stamps are cheap bounded strings, so they are also safe as metric labels, provided you retire old values from dashboards once they stop receiving traffic.",
+          "example": {
+            "title": "A Tuesday regression attributed in ten minutes",
+            "body": "An extraction feature reports schema_valid_rate falling from 97 percent to 91 percent beginning on Tuesday 14 October (synthetic data). The team groups the rate by each stamp. By release: both builds sit near 94 percent across the window, so no step there. By prompt_version: only p-3c91e0 had traffic all week, and it is flat across the date. By model_served: provider-model-2026-08 handled all traffic through Monday, and provider-model-2026-09 appears on Tuesday morning with a valid rate of 91 percent against 97 percent before. The application requested the alias provider-model-latest throughout, so nothing in the repository changed. The fix is to pin the dated identifier, re-run the evaluation suite against the new model, and update the prompt only if the suite shows it is worthwhile. Without the model_served stamp the team would likely have spent a day reverting their own innocent releases."
+          },
+          "misconception": {
+            "belief": "Naming prompts v1, v2, v3 by hand is enough to track which prompt produced which output.",
+            "correction": "Manual labels drift: someone edits the template and forgets to bump the number, so two different prompts share a label. A content hash changes whenever the text changes, so the stamp is true by construction, and a human-readable label can be kept alongside it for convenience."
+          },
+          "exercise": {
+            "prompt": "You are given (invent it as a small synthetic table of at least 40 rows) records with the fields release, prompt_version, model_served, day and schema_valid. Plant one step change that coincides with exactly one stamp. Write a short script that groups schema_valid rate by each stamp and prints the one that explains the step, then write two sentences explaining why the other stamps were ruled out.",
+            "guidance": "Make the planted cause something other than your own code, such as a model_served change. Use plain Python dictionaries or a small pandas group by. Report counts per group as well as rates, since a rate on three records means little.",
+            "selfCheck": "Your script identifies the planted stamp; every reported rate shows its sample size; your explanation names the control groups that rule the other stamps out; you stated what action follows from a provider-side cause."
+          },
+          "checkpoint": [
+            {
+              "question": "Why hash the prompt template rather than the fully rendered prompt for the prompt_version stamp?",
+              "choices": [
+                "Hashing the rendered prompt is slower",
+                "Templates are always shorter",
+                "The rendered prompt includes user data, so its hash differs on every request and cannot identify the template",
+                "Hashes of rendered prompts are not reproducible"
+              ],
+              "answer": 2,
+              "explanation": "The purpose is to identify which template produced an output. Rendered prompts vary by user input and retrieved context, so hashing them yields a different value for almost every request."
+            },
+            {
+              "question": "The application requests a model by a moving alias. Which stamp lets you discover that the provider changed the underlying model?",
+              "choices": [
+                "model_served recorded from the response",
+                "model_requested alone",
+                "release",
+                "config_hash"
+              ],
+              "answer": 0,
+              "explanation": "The requested alias stays constant even when the underlying model changes. Only the identifier reported in the response, stored as model_served, changes, provided your provider returns it."
+            },
+            {
+              "question": "A quality metric drops on the same day as a release, but a stamp split shows the drop appears only in traffic with a new model_served value, across both old and new releases. What does this indicate?",
+              "choices": [
+                "The release caused the drop",
+                "The metric is wrong",
+                "Nothing can be concluded",
+                "The cause is more likely the model change, since old-release traffic also dropped when it moved to the new model"
+              ],
+              "answer": 3,
+              "explanation": "When the effect follows the model_served value regardless of release, the release is exonerated. This is the control-group reasoning that stamps make possible."
+            }
+          ],
+          "recap": "Stamp every record with a content-hashed prompt version, requested and served model, a config hash, index version and release. When a metric steps, split it by each stamp and look for the one whose change coincides with the step, which separates provider-side causes from your own.",
+          "workedExample": {
+            "title": "Attributing a metric step with stamps",
+            "steps": [
+              "Pull a week of records and the metric that changed, and list each stamp field with its distinct values and first-seen timestamps.",
+              "Mark the time of the metric step and look for stamp values whose first-seen time falls within a few hours of it.",
+              "For each candidate stamp, split the metric by its values over the same window and compare before and after groups.",
+              "Rule out stamps where the metric is flat across their change; keep the one where the metric changes only when the stamp changes.",
+              "Confirm by checking that traffic on the old stamp value, if any remains, did not degrade, then decide whether to pin, roll back or re-evaluate."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cost-and-latency-telemetry",
+      "title": "Cost, token and latency telemetry",
+      "summary": "Turning raw usage numbers into trustworthy spend, tail-latency and error views that can be sliced by feature without distorting them.",
+      "lessons": [
+        {
+          "id": "token-and-cost-accounting",
+          "title": "Token and cost accounting you can audit",
+          "minutes": 35,
+          "objectives": [
+            "Compute per-request cost from token counts, cached tokens and a versioned price table",
+            "Calculate cost per successful task including retries and failed validations",
+            "Design attribution fields so spend can be split by feature and tenant without high-cardinality metrics"
+          ],
+          "explanation": "Provider bills arrive monthly and in aggregate. To manage spend you need your own accounting at request level, and it has to be auditable: someone should be able to recompute any number from stored records.\n\nStore **tokens** as the primary measurement and derive dollars from them. Tokens are what the provider reports; prices change, and a stored dollar figure cannot be corrected later. Keep a **price table** with a version and effective date, record the table version on each event, and compute cost with a pure function. The prices below are synthetic and belong to no provider.\n\n```python\n# SYNTHETIC prices, USD per one million tokens\nPRICES = {\"2026-10-01\": {\"input\": 2.00, \"cached_input\": 0.50, \"output\": 8.00}}\n\ndef cost_usd(u: dict, table: str) -> float:\n    p = PRICES[table]\n    fresh = u[\"input_tokens\"] - u[\"cached_input_tokens\"]\n    return (fresh * p[\"input\"]\n            + u[\"cached_input_tokens\"] * p[\"cached_input\"]\n            + u[\"output_tokens\"] * p[\"output\"]) / 1_000_000\n```\n\nFor 1,800 input tokens of which 1,200 were served from a prompt cache, and 350 output tokens, the cost is (600 x 2.00 + 1,200 x 0.50 + 350 x 8.00) / 1,000,000 = (1,200 + 600 + 2,800) / 1,000,000 = 0.0046 dollars. Note that output dominated: 2,800 of the 4,600 millionths. How a provider counts cached input, hidden reasoning tokens, tool-use tokens and failed requests differs and changes, so read the current billing documentation and test your function against a real invoice line.\n\nThe figure leadership needs is rarely cost per request. It is **cost per successful task**: total spend divided by tasks that ended in an acceptable result. Retries and validation failures spend money without producing success. If 10,000 tasks a day average 1.25 attempts at 0.0046 dollars, daily spend is 12,500 x 0.0046 = 57.50 dollars. If 9,400 tasks succeed, cost per successful task is 57.50 / 9,400, about 0.0061 dollars, which is 33 percent above the naive per-request figure.\n\nFor attribution, record `feature`, `tenant_tier` (a few values) and a `tenant_id` field on events only. Dashboards slice by feature and tier; finance questions about one customer run against events. Add a daily job that sums event cost and compares it to the provider invoice; a persistent gap of more than a few percent means a missing field, an unrecorded call path, or a stale price table.",
+          "example": {
+            "title": "Why cost per task rose while price per token fell",
+            "body": "A synthetic scenario: in September a feature costs 0.0040 dollars per attempt at 1.05 attempts per task with 98 percent of tasks succeeding. After a prompt change adds a long instruction block, cost per attempt is unchanged because the block is cached, but a stricter output schema pushes validation failures up and attempts per task to 1.40, with 93 percent success. Daily tasks are 10,000 in both months. September spend is 10,000 x 1.05 x 0.0040 = 42.00 dollars for 9,800 successes, or 0.00429 per success. October spend is 10,000 x 1.40 x 0.0040 = 56.00 dollars for 9,300 successes, or 0.00602 per success, a rise of about 40 percent. A dashboard of tokens per request looked flat, and only cost per successful task, built from attempts and outcome fields, exposed the regression."
+          },
+          "misconception": {
+            "belief": "Cost per request is the number that tells us what a feature costs.",
+            "correction": "A request that fails validation and is retried has spent money without delivering value, so cost per request understates the true price of an outcome. The business-relevant unit is the cost of a successful task, which includes every attempt that was needed to get it."
+          },
+          "exercise": {
+            "prompt": "Using the synthetic price table in this lesson, take these synthetic events for one day: 8,000 tasks, 11,200 attempts, average 1,500 input tokens (of which 900 cached) and 300 output tokens per attempt, 7,440 successful tasks. Compute total spend, cost per attempt, cost per successful task and the retry multiplier. Then state what the cost per successful task becomes if validation fixes reduce attempts to 9,000 with success unchanged.",
+            "guidance": "Compute cost per attempt first: (600 x 2.00 + 900 x 0.50 + 300 x 8.00) / 1,000,000. Multiply by attempts for total spend. Divide by successful tasks, not by tasks and not by attempts. Show each intermediate figure.",
+            "selfCheck": "Cost per attempt is 0.00405 dollars; total spend is 45.36 dollars; cost per successful task is about 0.0061 dollars; retry multiplier is 1.4; with 9,000 attempts spend is 36.45 dollars and cost per successful task about 0.0049 dollars. You showed each step and used successes as the divisor."
+          },
+          "checkpoint": [
+            {
+              "question": "Why store token counts and a price table version on each event instead of only a dollar amount?",
+              "choices": [
+                "Dollar amounts take more space",
+                "Tokens are what the provider reports, and prices change, so stored dollars cannot be corrected later while tokens can be re-priced",
+                "Providers prohibit storing dollars",
+                "Token counts are always more accurate than invoices"
+              ],
+              "answer": 1,
+              "explanation": "Recomputing from tokens and a versioned price table lets you correct a price error or backfill history. A stored dollar figure bakes in whatever price was assumed at the time."
+            },
+            {
+              "question": "A feature handles 5,000 tasks with 6,000 attempts costing 0.01 dollars each, and 4,800 tasks succeed. What is the cost per successful task?",
+              "choices": [
+                "0.0100 dollars",
+                "0.0120 dollars",
+                "0.0063 dollars",
+                "0.0125 dollars"
+              ],
+              "answer": 3,
+              "explanation": "Total spend is 6,000 x 0.01 = 60 dollars. Dividing by 4,800 successful tasks gives 0.0125 dollars. Dividing by attempts would give the per-attempt price and dividing by tasks would give 0.012, ignoring that some tasks failed."
+            },
+            {
+              "question": "Your daily sum of event costs is 22 percent below the provider invoice. Which cause is most plausible to investigate first?",
+              "choices": [
+                "The invoice is always inflated",
+                "Users made fewer requests than recorded",
+                "A code path calls the model without going through the instrumented wrapper, or the price table is stale",
+                "Cached tokens are free"
+              ],
+              "answer": 2,
+              "explanation": "A persistent shortfall usually means unrecorded spend: a bypassed wrapper, a background job with its own client, a missing token category or an out-of-date price table. Reconciliation against the invoice exists to catch exactly this."
+            }
+          ],
+          "recap": "Store tokens, price them with a versioned table through a pure function, and reconcile against invoices. Manage the cost of successful tasks, which includes retries and failed validations, and keep tenant and user ids in events rather than metric labels.",
+          "workedExample": {
+            "title": "Computing cost per successful task from event data",
+            "steps": [
+              "Collect one day of events with fields task_id, attempt, input_tokens, cached_input_tokens, output_tokens and a task_outcome of success or failure on the final attempt.",
+              "Apply the cost function with the price table version recorded on each event and sum cost across all attempts, including failed ones.",
+              "Count distinct task_ids whose final outcome is success; do not count attempts.",
+              "Divide total cost by successful tasks to obtain cost per successful task, and divide attempts by tasks for the retry multiplier.",
+              "Compare the sum of event costs with the invoice line for the same day and investigate any gap larger than a few percent."
+            ]
+          }
+        },
+        {
+          "id": "latency-percentiles-and-errors",
+          "title": "Percentiles, histograms and an error taxonomy",
+          "minutes": 35,
+          "objectives": [
+            "Estimate a percentile from cumulative histogram buckets using linear interpolation",
+            "Explain why percentiles from separate instances cannot be averaged",
+            "Define an error taxonomy that separates provider faults, application faults and normal outcomes"
+          ],
+          "explanation": "Latency distributions for model calls are skewed: most requests finish within a couple of seconds and a few take far longer. The mean describes neither group. Report **percentiles**: p50 is the typical request, p95 and p99 are the experience of the unlucky tail, and users remember the tail.\n\nMetric systems usually store latency as a **histogram**: counts of requests falling at or below fixed upper bounds. Given cumulative counts, you can estimate any percentile.\n\n| Upper bound (s) | Cumulative count |\n|---|---|\n| 0.5 | 120 |\n| 1 | 560 |\n| 2 | 900 |\n| 4 | 980 |\n| 8 | 1000 |\n\nFor p95 with 1,000 requests the target rank is 950. That falls in the 2 to 4 second bucket, which starts at cumulative 900 and holds 980 - 900 = 80 requests. Assuming requests spread evenly inside the bucket, the position is (950 - 900) / 80 = 0.625 of the way across, so p95 is 2 + 0.625 x 2 = 3.25 seconds. For p99, rank 990 lies in the 4 to 8 bucket (cumulative 980, 20 requests), giving 4 + 0.5 x 4 = 6 seconds. The estimate can be no more precise than the bucket widths, so choose bounds densely near your latency objective.\n\n```python\ndef quantile_from_buckets(buckets, q):\n    \"\"\"buckets: ascending list of (upper_bound, cumulative_count).\"\"\"\n    rank = q * buckets[-1][1]\n    prev_bound, prev_cum = 0.0, 0\n    for bound, cum in buckets:\n        if cum >= rank and cum > prev_cum:\n            frac = (rank - prev_cum) / (cum - prev_cum)\n            return prev_bound + frac * (bound - prev_bound)\n        prev_bound, prev_cum = bound, cum\n```\n\nThe reason to store histograms and not precomputed percentiles is that **percentiles do not average**. If instance A reports p95 of 2 seconds over 1,000 requests and instance B reports 6 seconds over 10 requests, the mean of 4 seconds describes no real population. Histogram buckets add exactly, so merge buckets across instances and then compute the percentile.\n\nAn **error taxonomy** keeps one number from mixing unlike things. Useful bounded classes are: `provider_rate_limited`, `provider_timeout`, `provider_server_error`, `content_filtered`, `validation_failed`, `client_cancelled` and `application_bug`. Separate them because they have different owners and fixes, and because some are not failures of your system at all.",
+          "example": {
+            "title": "A latency alert that fired on the wrong number",
+            "body": "A team (synthetic numbers) averages p95 values reported by three pods into a dashboard tile that shows 1.9 seconds, and is surprised when customers complain. Pod 1 handles 9,000 requests with p95 1.5 seconds, pod 2 handles 8,500 with p95 1.6 seconds, and pod 3 handles only 500 because it just restarted, with p95 of 5.0 seconds and a cold cache. The simple average of the three p95 values is (1.5 + 1.6 + 5.0) / 3 = 2.7 seconds, and the traffic-weighted average is about 1.6 seconds; neither is the fleet p95, which is only obtainable by merging bucket counts. After the team switches to merged histograms the tile reads 1.8 seconds, the alert threshold is set against that, and a separate per-pod panel is kept for diagnosing the restart behaviour instead of being averaged away."
+          },
+          "misconception": {
+            "belief": "If every server reports its own p95, I can average them to get the overall p95.",
+            "correction": "A percentile is a property of one population of requests, and the percentile of a union cannot be derived from the percentiles of its parts. Histograms and counts do add, so merge the buckets and then compute the percentile from the merged distribution."
+          },
+          "exercise": {
+            "prompt": "Given the cumulative histogram bounds 0.5, 1, 2, 4, 8 and 16 seconds with counts 200, 700, 1,300, 1,800, 1,950 and 2,000, compute p50 and p95 by interpolation, showing every step. Then design an error taxonomy for a feature that calls a model, validates JSON, and retries once: list at least six classes, who owns each, and which classes should count against the availability objective.",
+            "guidance": "Total is 2,000, so ranks are 1,000 and 1,900. Locate each bucket by cumulative count. For the taxonomy, state for each class whether it is retryable and whether the user was impacted.",
+            "selfCheck": "p50 is 1 + (1,000 - 700) / 600 x 1 = 1.5 seconds; p95 is 4 + (1,900 - 1,800) / 150 x 4, about 6.67 seconds; your taxonomy keeps client_cancelled out of the failure count and assigns an owner to each class."
+          },
+          "checkpoint": [
+            {
+              "question": "Instance A has p95 of 1 second over 10,000 requests and instance B has p95 of 9 seconds over 100 requests. Which statement is correct?",
+              "choices": [
+                "The fleet p95 cannot be derived from the two p95 values; merge the underlying histograms",
+                "The fleet p95 is 5 seconds",
+                "The fleet p95 can be computed exactly from the two p95 values",
+                "The fleet p95 equals the larger of the two"
+              ],
+              "answer": 0,
+              "explanation": "Percentiles are not additive. Only distributions, such as histogram bucket counts or the raw samples, can be merged and then summarised."
+            },
+            {
+              "question": "With cumulative counts of 800 at 2 seconds and 960 at 4 seconds out of 1,000 requests, what does interpolation give for p90?",
+              "choices": [
+                "2.5 seconds",
+                "3.25 seconds",
+                "3.0 seconds",
+                "4.0 seconds"
+              ],
+              "answer": 1,
+              "explanation": "The rank is 900. The 2 to 4 second bucket holds 160 requests starting at cumulative 800, so the fraction is (900 - 800) / 160 = 0.625, and 2 + 0.625 x 2 = 3.25 seconds. The other values come from ignoring the bucket's count or its width."
+            },
+            {
+              "question": "Why should client_cancelled be a different error class from provider_timeout?",
+              "choices": [
+                "They have identical causes",
+                "A cancellation is a user decision, not a service failure, and counting it as one would distort availability",
+                "Timeouts are never retried",
+                "Cancellations only occur with streaming"
+              ],
+              "answer": 1,
+              "explanation": "Counting user decisions as failures inflates error rates and hides real faults. The two classes also have different owners: product design for cancellations, provider or infrastructure for timeouts."
+            }
+          ],
+          "recap": "Report p50, p95 and p99 from histograms, interpolate inside the bucket that contains the target rank, and merge buckets rather than averaging percentiles. Use a bounded error taxonomy so provider faults, application bugs and normal user actions are counted separately.",
+          "workedExample": {
+            "title": "Estimating p95 and p99 from buckets",
+            "steps": [
+              "Write the cumulative counts for each upper bound and confirm the last cumulative count equals total requests.",
+              "Compute the rank as q multiplied by the total, for example 0.95 x 1,000 = 950.",
+              "Find the first bucket whose cumulative count reaches the rank, and note the previous bucket's bound and cumulative count.",
+              "Compute the fraction (rank minus previous cumulative) divided by the bucket's own count.",
+              "Add the fraction multiplied by the bucket width to the previous bound to obtain the estimate, and state that its error is limited by bucket width."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "quality-and-drift-monitoring",
+      "title": "Monitoring quality, drift and retrieval",
+      "summary": "Measuring whether outputs remain good when nothing crashes: sampled judgement with honest uncertainty, drift statistics, and label-free retrieval health.",
+      "lessons": [
+        {
+          "id": "online-quality-sampling",
+          "title": "Online quality signals and sampled judging",
+          "minutes": 40,
+          "objectives": [
+            "Compute a Wilson confidence interval for a sampled failure rate",
+            "Size a review sample to reach a target margin of error",
+            "Design a stratified sampling plan that keeps rare features visible"
+          ],
+          "explanation": "You cannot afford to judge every production response, whether by humans or by a model, so online quality monitoring is a sampling problem. The risk is false confidence: reporting \"6 percent bad\" from a handful of reviewed items as if it were exact.\n\nFor a proportion, use a **Wilson score interval**. It behaves sensibly for small samples and extreme rates, unlike the textbook normal approximation, which can produce impossible bounds below zero.\n\n```python\nfrom math import sqrt\n\ndef wilson(k: int, n: int, z: float = 1.96):\n    \"\"\"95 percent interval for k bad items out of n judged.\"\"\"\n    p = k / n\n    d = 1 + z * z / n\n    centre = (p + z * z / (2 * n)) / d\n    half = z * sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d\n    return centre - half, centre + half\n```\n\nWith 9 bad of 150 judged (6 percent) the interval is about 3.2 to 11.0 percent. With 90 bad of 1,500 (still 6 percent) it narrows to about 4.9 to 7.3 percent. The point estimate is identical, but one is a vague hint and the other a usable measurement.\n\nTo plan a sample, a rough size for margin of error e around a rate p is n = z squared x p x (1 - p) / e squared. To estimate a rate near 6 percent within plus or minus 2 points: 3.84 x 0.06 x 0.94 / 0.0004 is about 542 judged items. If your volume of reviews cannot reach that, report the wider interval honestly.\n\nSample with **strata**, not one global random draw. If one feature carries 90 percent of traffic, a uniform sample will hold almost none of a small but high-stakes feature. Draw a fixed number per feature (and per outcome class, such as validation-failed or low-confidence) and weight results back to traffic shares when you report a blended figure. Also add targeted sampling of cases that cheap signals flag, but keep those separate from the random sample, because targeted samples overstate the failure rate.\n\nWhoever judges, the judgement is a record with a rubric version, a judge identifier (human id or judge model plus prompt version) and the interaction id. When a judge model is used, remember it drifts and has biases, and calibrate it against human labels as covered in evaluation fundamentals, then re-check calibration whenever the judge or its rubric changes. Sampled judgements join other signals, such as thumbs and edit rates, as trends rather than as absolute truth.",
+          "example": {
+            "title": "Two weekly reports with the same headline number",
+            "body": "A synthetic scenario: week 41 reviewers judged 150 randomly sampled answers and found 9 unacceptable, so the report says 6 percent. Week 42 judged 1,500 answers through an automated judge calibrated earlier, finding 90 unacceptable, also 6 percent. A manager reading the dashboard concludes that nothing changed. The intervals tell a fuller story: week 41 gives roughly 3.2 to 11.0 percent and week 42 gives roughly 4.9 to 7.3 percent, so week 41 could have hidden anything from a good week to a serious problem. The team adds a rule that a quality tile always shows its interval and sample size, and that a change is announced only when the intervals of two periods do not overlap, or when a paired test on matching strata says so."
+          },
+          "misconception": {
+            "belief": "If the reviewed sample shows 6 percent bad, then 6 percent of production answers are bad.",
+            "correction": "A sample gives an estimate with uncertainty, and the uncertainty depends on the sample size and on how the sample was drawn. With 150 items the true rate could plausibly be from about 3 to 11 percent, and a sample enriched with flagged cases would overstate the rate even more."
+          },
+          "exercise": {
+            "prompt": "Implement the wilson function and compute intervals for 3 bad of 40, 9 of 150 and 90 of 1,500. Then plan the weekly sample for a product with three features carrying 85, 10 and 5 percent of traffic, where the 5 percent feature is regulated and high-stakes: choose how many items to judge per stratum within a budget of 600 reviews, and explain how you would weight results back to traffic.",
+            "guidance": "Show that the interval for 3 of 40 is very wide (about 2.6 to 19.9 percent). For the sampling plan, avoid proportional allocation, since it would give the small feature only about 30 items. Explain how weights equal each feature's traffic share divided by its sampled share.",
+            "selfCheck": "Your three intervals match the figures given in the lesson; your plan gives the regulated feature far more than 30 reviews; you state the weighting rule; you keep targeted samples separate from the random sample."
+          },
+          "checkpoint": [
+            {
+              "question": "A reviewer judges 40 answers and finds 3 bad (7.5 percent). What is the most accurate summary?",
+              "choices": [
+                "Exactly 7.5 percent of answers are bad",
+                "The rate is probably under 1 percent",
+                "The sample is too small to compute anything",
+                "The plausible range is wide, roughly 3 to 20 percent, so more reviews are needed to act"
+              ],
+              "answer": 3,
+              "explanation": "A Wilson interval for 3 of 40 spans roughly 2.6 to 19.9 percent. The point estimate is a weak guide at this size, and the right response is more data or a cautious statement."
+            },
+            {
+              "question": "One feature has 5 percent of traffic and is high-stakes. A single uniform random sample of 600 reviews would give it about 30 items. What should you do?",
+              "choices": [
+                "Stratify by feature, give it a larger fixed quota, and weight results back to traffic when blending",
+                "Accept it, because uniform sampling is unbiased",
+                "Drop the feature from monitoring",
+                "Only sample the largest feature"
+              ],
+              "answer": 0,
+              "explanation": "Uniform sampling is unbiased but gives poor precision for small strata. Stratified sampling with weights restores unbiased blended estimates while keeping every feature measurable."
+            },
+            {
+              "question": "Why should targeted samples of flagged responses be kept separate from the random sample when estimating the overall failure rate?",
+              "choices": [
+                "They are always cheaper",
+                "Targeted samples cannot be judged",
+                "Flagged cases are enriched for failures and would overstate the true rate",
+                "Random samples are never biased"
+              ],
+              "answer": 2,
+              "explanation": "Targeted sampling deliberately concentrates on suspicious items. It is valuable for finding failure modes, but only the random sample supports an unbiased rate estimate."
+            }
+          ],
+          "recap": "Quality monitoring is sampling: report rates with Wilson intervals and sample sizes, plan sizes from a margin of error, stratify by feature and outcome, and weight back to traffic. Keep targeted samples apart from the random sample, and version the rubric and judge on every judgement.",
+          "workedExample": {
+            "title": "Sizing a sample and computing its interval",
+            "steps": [
+              "State the rate you expect (a prior estimate such as 6 percent) and the margin of error you need, for example 2 percentage points.",
+              "Compute n = 1.96 squared x p x (1 - p) / e squared and round up to the next whole number.",
+              "Allocate the n items across strata (feature and outcome class) so each stratum has a minimum count, then draw randomly within each.",
+              "After judging, compute k bad and the Wilson interval for each stratum and for the blended, traffic-weighted estimate.",
+              "Report the point estimate, the interval and the sample size together, and flag any stratum whose interval is too wide to act on."
+            ]
+          }
+        },
+        {
+          "id": "drift-detection",
+          "title": "Detecting drift in inputs, outputs and rates",
+          "minutes": 40,
+          "objectives": [
+            "Compute a population stability index between a baseline and a recent distribution",
+            "Test whether a change in a rate is larger than sampling noise with a two-proportion z-score",
+            "Choose baselines that avoid false alarms from weekly seasonality"
+          ],
+          "explanation": "**Drift** means the world your system sees has changed from the one you tested against. For LLM applications there are three places to look. **Input drift**: users ask different things or send different lengths. **Output drift**: the model's responses change in length, format, refusal rate or tone, often because a provider changed a model. **Quality drift**: the share of good outcomes changes. You usually cannot measure quality continuously, so you watch cheap proxies in the first two and confirm with sampled judging.\n\nFor a distribution split into bins (input length buckets, topic categories, output length buckets) the **population stability index** compares baseline proportions e with recent proportions a:\n\nPSI = sum over bins of (a - e) x ln(a / e)\n\n```python\nfrom math import log\n\ndef psi(expected, actual, eps=1e-4):\n    \"\"\"Both arguments are lists of proportions that each sum to 1.\"\"\"\n    total = 0.0\n    for e, a in zip(expected, actual):\n        e, a = max(e, eps), max(a, eps)   # avoid log(0)\n        total += (a - e) * log(a / e)\n    return total\n```\n\nFor input length buckets with baseline [0.50, 0.30, 0.15, 0.05] and recent [0.38, 0.30, 0.20, 0.12], PSI is about 0.109. A common rule of thumb from credit-scoring practice treats under 0.1 as small, 0.1 to 0.25 as moderate and above 0.25 as large. Those cut-offs are conventions, not laws, and PSI depends on how you choose bins, so calibrate your own alert level by looking at how much PSI fluctuates between healthy weeks.\n\nFor a rate such as the refusal rate or schema-valid rate, test the difference between baseline and recent windows with a two-proportion z-score:\n\nz = (p1 - p0) / sqrt(p x (1 - p) x (1/n0 + 1/n1)), where p is the pooled rate.\n\nA baseline of 2.0 percent over 20,000 requests against 3.5 percent over 1,200 recent requests gives z of about 3.5, far beyond noise. The same 1.5-point gap over only 100 recent requests would be much less convincing, so always compute z with sample sizes.\n\nChoose baselines deliberately. A fixed baseline (the launch month) detects slow creep but flags legitimate seasonal change. A rolling baseline adapts but can absorb a slow decline. Compare like with like: Monday against previous Mondays, because traffic composition often differs between weekdays and weekends. Keep both views, and treat drift as a prompt to investigate, not as proof of a quality problem.",
+          "example": {
+            "title": "A refusal-rate step after a quiet weekend",
+            "body": "In synthetic data, a support assistant's refusal rate averages 2.0 percent over 20,000 requests in a baseline window. On Monday morning the first 1,200 requests show 3.5 percent refusals. The z-score is about 3.5, so noise is an unlikely explanation. The team checks the stamps: model_served changed on Sunday night while prompt_version did not. Input drift is tested next, using topic categories: baseline proportions of billing 50, account 30, product 15 and other 5 percent against recent proportions of 38, 30, 20 and 12 percent, which gives PSI of about 0.11, only just above the small-change line. Two weak signals point in different directions, so the team does not declare an incident. They route 300 refusals to review: 220 are refusals of benign billing questions caused by the new model being more cautious, which is a real regression despite the modest PSI."
+          },
+          "misconception": {
+            "belief": "If an input distribution shifts, quality has dropped, and if it does not shift, quality is fine.",
+            "correction": "Input drift is a reason to look, not a verdict: users may shift towards easy requests and quality may even improve. Conversely, output quality can fall with no visible input drift, for example when a provider changes a model. Drift statistics tell you where to sample and judge, not what the quality is."
+          },
+          "exercise": {
+            "prompt": "Implement psi and a two-proportion z function. Test them on these synthetic inputs: baseline [0.50, 0.30, 0.15, 0.05] against recent [0.38, 0.30, 0.20, 0.12], and a rate of 2.0 percent over 20,000 against 3.5 percent over 1,200. Then compute z for 3.5 percent over 100 recent requests and explain in two sentences why you would not alert on that sample alone.",
+            "guidance": "Use math.sqrt and math.log. Pool the rates as (p0 x n0 + p1 x n1) / (n0 + n1). For the final part compute the z-score and compare it with 1.96, then discuss the impact of sample size.",
+            "selfCheck": "PSI is about 0.109; the first z-score is about 3.5; the 100-request z-score is much smaller, near 1.0 or below; your explanation identifies sample size as the reason and proposes waiting or aggregating more data."
+          },
+          "checkpoint": [
+            {
+              "question": "Baseline refusal rate is 2 percent over 20,000 requests. The latest 100 requests show 4 refusals (4 percent). What is the best conclusion?",
+              "choices": [
+                "Definitely drift, because 4 is double 2",
+                "Refusals can never change",
+                "The evidence is weak with only 100 requests, and more data or aggregation is needed",
+                "The baseline must be wrong"
+              ],
+              "answer": 2,
+              "explanation": "With 100 requests, four refusals is well within chance variation for a 2 percent rate, and the pooled z-score is only about 1.4. A large relative change on a tiny sample is not convincing."
+            },
+            {
+              "question": "Why compare Monday traffic with previous Mondays instead of with the whole previous week?",
+              "choices": [
+                "Traffic composition often has weekly seasonality, so a mixed baseline would raise false alarms or hide real changes",
+                "Mondays are always busier",
+                "It is required by PSI",
+                "Weekly baselines cannot be computed"
+              ],
+              "answer": 0,
+              "explanation": "Matching the weekday removes a predictable source of variation. Otherwise a normal weekend-to-weekday composition change would register as drift."
+            },
+            {
+              "question": "A PSI of 0.04 is computed on input length buckets while a human sample shows answer quality has dropped noticeably after a provider model change. What does this show?",
+              "choices": [
+                "PSI is broken",
+                "The sample must be wrong",
+                "Quality only changes with inputs",
+                "Input stability does not guarantee output quality, and quality drift can happen without input drift"
+              ],
+              "answer": 3,
+              "explanation": "A model change alters outputs for identical inputs. Input-side statistics watch the world, while output proxies, stamps and sampled judging watch the system."
+            }
+          ],
+          "recap": "Watch inputs, outputs and rates with cheap statistics: PSI on binned distributions and a pooled z-score on rates with sample sizes. Choose seasonality-aware baselines, calibrate alert levels from healthy weeks, and treat a firing signal as a pointer to sample and judge rather than as proof.",
+          "workedExample": {
+            "title": "Running a drift check on a weekly report",
+            "steps": [
+              "Choose the signal and binning in advance, for example four input-length buckets, and record baseline proportions from comparable weeks.",
+              "Compute recent proportions over a window large enough that each bin has a reasonable count.",
+              "Compute PSI with a small floor for empty bins and compare with the alert level you calibrated from healthy weeks.",
+              "For rate signals, compute the pooled two-proportion z-score using both sample sizes.",
+              "When either signal fires, split by stamps and by segment before deciding whether to sample outputs for judging."
+            ]
+          }
+        },
+        {
+          "id": "retrieval-health-signals",
+          "title": "Label-free retrieval health in production",
+          "minutes": 35,
+          "objectives": [
+            "Record retrieval fields that expose empty, weak and stale context without storing full documents",
+            "Distinguish citation validity from citation support and say what each can and cannot show",
+            "Use hit concentration and unanswered-query clusters to find content gaps"
+          ],
+          "explanation": "In a retrieval-backed feature the model is only as good as what it was given, and in production you have no ground-truth relevance labels. You can still observe a lot. Record a small set of retrieval fields on every interaction and derive health metrics from them.\n\n```python\ndef retrieval_fields(hits, cited_ids, index_version):\n    ids = [h[\"doc_id\"] for h in hits]\n    return {\n        \"index_version\": index_version,\n        \"n_hits\": len(hits),\n        \"empty\": len(hits) == 0,\n        \"top_score\": round(hits[0][\"score\"], 3) if hits else None,\n        \"hit_ids\": ids[:5],\n        \"n_cited\": len(cited_ids),\n        \"citation_in_context\": (all(c in ids for c in cited_ids)\n                                if cited_ids else None),\n    }\n```\n\nSeveral metrics follow. The **empty-retrieval rate** is the share of requests with no hits. A rise usually means an index fault, a filter bug or a new kind of question. The **top-score distribution** (watch its median and low percentiles, not its mean) shifts when you change an embedding model, a chunking rule or the index contents. Scores from different embedding models are not comparable, so compare only within one `index_version`. The **answered-without-context rate** counts responses produced when retrieval was empty or weak; if the model answers anyway, that is a hallucination risk, and it deserves its own alert.\n\nBe careful with **citation checks**. `citation_in_context` tests whether every id the model cited was actually among the retrieved documents. A failure proves a fabricated or garbled citation, which is valuable. But a pass proves only that the cited document was available, not that it supports the claim. Support requires a judgement, either by sampled review or by a calibrated entailment check, so label the field accurately and never present it as faithfulness. A null value means no citations were made, which is different from False.\n\n**Hit concentration** is the share of retrievals served by the top ten documents. A very high share suggests a few popular documents carry most traffic and long-tail content is never found, while documents that are never retrieved in thirty days are candidates for stale or mis-chunked content. Finally, cluster the queries that had empty or low-score retrieval, using hashed or redacted text, and review the clusters monthly: each cluster is a content gap or a query-understanding gap.",
+          "example": {
+            "title": "A score shift that was really an index change",
+            "body": "A synthetic internal-docs assistant shows its median top_score falling from 0.78 to 0.64 over two days, and an on-call engineer begins to worry about quality. Slicing by index_version shows the cause: a nightly rebuild moved to a new embedding model on Wednesday, and within each index_version the score distribution is stable (0.78 median for version i-41, 0.64 for version i-42). Scores from different embedding models are on different scales, so the cross-version drop is not evidence of worse retrieval. The empty-retrieval rate is flat at 1.1 percent and the citation_in_context rate is unchanged at 99.6 percent. The team decides to judge a stratified sample of 200 answers from each version rather than act on the raw score, and finds equal acceptable rates, so the alert threshold is re-based per index version."
+          },
+          "misconception": {
+            "belief": "If every cited document was in the retrieved context, the answer is faithful to its sources.",
+            "correction": "A valid citation id only shows the cited document was available. The model can cite a real, retrieved document and still state something the document does not say, so support needs separate review or a calibrated check."
+          },
+          "exercise": {
+            "prompt": "Given ten synthetic interaction records you write yourself, each with hits (doc_id and score), cited_ids and index_version, apply retrieval_fields to each. Compute the empty rate, the median top_score per index_version, and the citation_in_context rate with nulls excluded. Include at least one record with no hits, one with fabricated citation and one with no citations, and explain in three sentences what your numbers do and do not tell you about answer quality.",
+            "guidance": "Return None for top_score when there are no hits. Use statistics.median per group. Count only records with n_cited above zero in the citation denominator. In your explanation distinguish availability of the source from support of the claim.",
+            "selfCheck": "Your function handles empty hits without error; the empty rate, per-version median and citation rate are correct for your data; null is excluded from the denominator; your explanation states that citation_in_context cannot show support."
+          },
+          "checkpoint": [
+            {
+              "question": "A response cites document 17, which was among the retrieved documents. What does this prove?",
+              "choices": [
+                "That the response is faithful to document 17",
+                "Only that document 17 was available in context; support is unverified",
+                "That retrieval was perfect",
+                "That document 17 is relevant to the question"
+              ],
+              "answer": 1,
+              "explanation": "Membership in the retrieved set shows the citation is not fabricated, but the claim attached to it might still be unsupported. A separate judgement is needed for faithfulness."
+            },
+            {
+              "question": "After a switch to a new embedding model, median top_score falls from 0.78 to 0.64 across all traffic. What is the most careful reading?",
+              "choices": [
+                "Retrieval quality has certainly fallen",
+                "The users have changed",
+                "The empty-retrieval rate must be zero",
+                "Scores from different embedding models are not comparable, so compare within index_version and sample judged answers"
+              ],
+              "answer": 3,
+              "explanation": "Similarity scores depend on the embedding model and its scale. A cross-version shift in raw scores is a reason to sample and judge, not a measurement of quality."
+            },
+            {
+              "question": "What does a null value in citation_in_context mean in the lesson's schema?",
+              "choices": [
+                "All citations were invalid",
+                "Retrieval failed",
+                "The response made no citations, which is different from an invalid citation",
+                "The field is missing by mistake"
+              ],
+              "answer": 2,
+              "explanation": "None signals that the check did not apply because there was nothing to check. Treating it as False would conflate unattributed answers with fabricated citations and distort the rate."
+            }
+          ],
+          "recap": "Record empty, score and citation fields per retrieval and slice them by index version, since scores are only comparable within one embedding setup. Distinguish citation presence from support, watch the answered-without-context rate, and cluster unanswered queries to find content gaps.",
+          "workedExample": {
+            "title": "Building the retrieval health panel",
+            "steps": [
+              "Add the retrieval fields to the wide event at the retrieval stage, including index_version and the first five hit ids.",
+              "Compute daily the empty-retrieval rate, the median and 10th percentile of top_score, and the answered-without-context rate, each sliced by index_version.",
+              "Compute citation_in_context over interactions that have citations, excluding null values from the denominator.",
+              "Compute hit concentration for the top ten documents and list documents with zero retrievals in thirty days.",
+              "Extract redacted queries with empty or low top_score, cluster them, and file each cluster as a content-gap ticket."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "privacy-and-volume",
+      "title": "Privacy, volume and the cost of telemetry",
+      "summary": "Keeping observability affordable and safe: redaction that fails gracefully, pseudonymous joins, sampling that does not bias your metrics, and retention tied to purpose.",
+      "lessons": [
+        {
+          "id": "redaction-and-pseudonyms",
+          "title": "Redaction, pseudonyms and payload stores",
+          "minutes": 40,
+          "objectives": [
+            "Implement pattern-based redaction with a validity check to reduce false positives",
+            "Create keyed pseudonyms that allow joins without storing raw identifiers",
+            "State the limits of redaction and the controls that must back it up"
+          ],
+          "explanation": "Prompts and outputs contain whatever users type, and users type names, account numbers, medical details and credentials. Telemetry copies that content into places with broader access than your production database. Plan for leakage rather than assuming it will not occur.\n\nStart with an **allowlist** of fields that may be emitted. A denylist (\"do not log the password field\") fails the moment someone adds a new field; an allowlist fails safe. Then redact free text before it leaves the process, at the gateway, so every downstream system receives the redacted form.\n\n```python\nimport hashlib, hmac, re\n\nEMAIL = re.compile(r\"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\")\nCARD = re.compile(r\"\\b(?:\\d[ -]?){12,18}\\d\\b\")\n\ndef luhn_ok(digits: str) -> bool:\n    total, alt = 0, False\n    for ch in reversed(digits):\n        d = int(ch)\n        if alt:\n            d = d * 2 - 9 if d > 4 else d * 2\n        total += d\n        alt = not alt\n    return total % 10 == 0\n\ndef redact(text: str) -> str:\n    text = EMAIL.sub(\"[EMAIL]\", text)\n    def card(m):\n        digits = re.sub(r\"\\D\", \"\", m.group())\n        return \"[CARD]\" if luhn_ok(digits) else m.group()\n    return CARD.sub(card, text)\n\ndef pseudonym(value: str, key: bytes) -> str:\n    return hmac.new(key, value.encode(), hashlib.sha256).hexdigest()[:16]\n```\n\nThe Luhn checksum rejects most random digit runs such as order numbers, so the card pattern does not mangle every long number. Patterns catch structured identifiers well. They do not catch **names, addresses or descriptions of a medical condition**, which have no fixed shape. Entity-recognition models help but also miss items. So redaction lowers risk and never proves absence.\n\nBecause of that, back it with controls that do not depend on perfect detection: capture payloads only for a small sampled fraction, store them in a separate store with narrow access and a short time to live, log who reads them, and make the capture level a configuration value that defaults low in production.\n\nFor joins (\"all calls from this tenant\") use a **keyed pseudonym**. A plain SHA-256 of an email address can be reversed by hashing a list of likely addresses. An HMAC with a secret key, kept outside the telemetry system, cannot be reversed without that key; rotate the key on a schedule and accept that joins across rotations break.\n\nSubject deletion and retention rules depend on jurisdiction and on your contracts, so involve your privacy or legal function early. Technically, you need to know which stores can hold content, index payloads by pseudonym so one subject can be found, and have deletion reach derived copies such as evaluation datasets.",
+          "example": {
+            "title": "What the redactor catches and what it misses",
+            "body": "A synthetic input to the redactor: \"Hi, I'm Priya Raman, my card 4111 1111 1111 1111 was charged twice on order 20261014003, email priya.raman@example.com.\" After redaction the stored text reads: \"Hi, I'm Priya Raman, my card [CARD] was charged twice on order 20261014003, email [EMAIL].\" The test card number passes the Luhn check and is masked; the email is masked; the order number has only eleven digits, below the thirteen a card pattern requires, so it is kept, which is what an analyst needs (a longer order number would be kept only if it failed the Luhn check). The name \"Priya Raman\" survives, because no pattern describes a name. A reviewer therefore treats the redacted text as still sensitive: it goes to the restricted payload store with a 14-day expiry, its access is logged, and the record carries a pseudonym of the customer id so that the same customer's calls can be joined without a raw identifier."
+          },
+          "misconception": {
+            "belief": "We redact emails and card numbers, so our stored prompts contain no personal data.",
+            "correction": "Pattern redaction handles structured identifiers only. Names, addresses, free-text descriptions and context that identifies a person by combination remain. Treat redacted payloads as still sensitive and protect them with sampling, access control and short retention."
+          },
+          "exercise": {
+            "prompt": "Implement redact and pseudonym from the lesson and add one more pattern of your own for a phone number or national-ID-like format of your choice, with a validity check if the format has one. Write at least eight test strings, including three that must be masked, three near-misses that must not be, and two names or addresses that the patterns cannot catch. Then write a short note listing which controls cover what the patterns miss.",
+            "guidance": "Use Python's re and pytest.parametrize. For the near-misses, use long digit strings that fail the Luhn check and an ordinary sentence with an at sign but no address. Be honest in your note: list the failure cases rather than hiding them.",
+            "selfCheck": "Masked cases pass and near-misses are kept; the two uncatchable cases are shown to survive and are named in your note; the note lists sampling, restricted storage, short expiry and access logging; pseudonym uses HMAC with a key argument and not a bare hash."
+          },
+          "checkpoint": [
+            {
+              "question": "Why is an HMAC with a secret key better than a plain SHA-256 hash for pseudonymising an email address?",
+              "choices": [
+                "An attacker cannot rebuild the mapping by hashing guessed addresses without the key",
+                "It produces shorter output",
+                "SHA-256 is not deterministic",
+                "HMAC is faster to compute"
+              ],
+              "answer": 0,
+              "explanation": "Plain hashes of low-entropy values can be reversed by dictionary attack. Without the secret key an HMAC value cannot be recomputed from guesses, while still being deterministic for joins."
+            },
+            {
+              "question": "A developer proposes a denylist of field names that must never be logged. What is the main weakness compared with an allowlist?",
+              "choices": [
+                "Denylists are slower",
+                "New fields are emitted by default, so a forgotten sensitive field leaks until someone notices",
+                "Denylists cannot be tested",
+                "Allowlists never need updating"
+              ],
+              "answer": 1,
+              "explanation": "An allowlist fails safe: a new field is dropped until someone approves it. A denylist fails open, so every new or renamed field is a potential leak."
+            },
+            {
+              "question": "After redaction, a stored prompt still contains a customer's full name. What is the correct handling of this payload?",
+              "choices": [
+                "Treat it as non-sensitive because patterns were applied",
+                "Treat it as sensitive and keep it in a restricted, short-retention store with access logging",
+                "Publish it on the team dashboard",
+                "Hash it and keep it forever"
+              ],
+              "answer": 1,
+              "explanation": "Pattern redaction cannot guarantee removal of names. The residual risk is managed with narrow access, short expiry, sampling and audit logs."
+            }
+          ],
+          "recap": "Allowlist the fields you emit, redact free text at the gateway, validate pattern hits to avoid damaging useful data, and use HMAC pseudonyms for joins. Redaction reduces risk but never proves absence, so back it with sampling, restricted stores, short expiry and access logs.",
+          "workedExample": {
+            "title": "Adding the redactor to the gateway",
+            "steps": [
+              "Define the allowlist of event fields and strip any other key before emission.",
+              "Run every free-text field through redact before it is placed in a payload record.",
+              "Replace customer and tenant identifiers with keyed pseudonyms using a key loaded from a secrets manager, not from the telemetry configuration.",
+              "Write the redacted payload to a separate store with a time to live, record only a pointer and a length in the main event, and set sampling to a small fraction by default.",
+              "Add tests with known-sensitive strings and with near-misses such as long order numbers, and review a sample of stored payloads monthly for leakage the patterns missed."
+            ]
+          }
+        },
+        {
+          "id": "sampling-volume-retention",
+          "title": "Volume budgets, weighted sampling and retention tiers",
+          "minutes": 35,
+          "objectives": [
+            "Estimate daily and retained storage for events and payloads from request volume and record size",
+            "Design keep rules that retain all failures while sampling healthy traffic",
+            "Correct aggregate rates for non-uniform sampling by weighting each record by the inverse of its sampling rate"
+          ],
+          "explanation": "Telemetry has a budget, and an unbudgeted system tends to be switched off the first time the bill surprises someone. Do the arithmetic before you choose a design.\n\nTake a synthetic system with 2,000,000 requests a day. A metadata-only wide event of 1.5 KB gives 2,000,000 x 1.5 KB = 3 GB a day, or 270 GB over 90 days. Capturing a redacted 8 KB payload for every request would add 16 GB a day, or 1,440 GB over 90 days. Capturing payloads for 2 percent of requests adds 40,000 x 8 KB = 0.32 GB a day, and with 14-day retention only 4.48 GB is ever held. The design choice, not the volume, decides the cost.\n\nRetain in **tiers** matched to purpose. Aggregated metrics are tiny and can live for a year or more. Metadata events support investigations and cohort comparisons, so keep them for months. Payloads are valuable for debugging and risky to hold, so keep them briefly and in a restricted store.\n\nFor stored detail, use **keep rules**. Decide with a deterministic function of the interaction id so every component agrees:\n\n```python\nimport hashlib\n\ndef keep(interaction_id: str, rate: float) -> bool:\n    h = int(hashlib.sha256(interaction_id.encode()).hexdigest()[:8], 16)\n    return h / 0xFFFFFFFF < rate\n\ndef decide(ev: dict) -> tuple[bool, float]:\n    if ev[\"status\"] != \"ok\" or not ev.get(\"schema_valid\", True):\n        return True, 1.0                      # keep every failure\n    if ev[\"latency_ms\"] > 15000:\n        return True, 1.0                      # keep the slow tail\n    rate = 0.02\n    return keep(ev[\"interaction_id\"], rate), rate\n```\n\nAlways store the `sample_rate` used on each kept record. Once rates differ, a raw count over stored records is biased. Suppose storage holds 1,000 failures (rate 1.0) and 2,000 healthy records (rate 0.02). Naively, failures are 1,000 / 3,000 = 33 percent. Weighting each record by 1 / rate, the healthy records represent 2,000 / 0.02 = 100,000 requests, so the failure rate is 1,000 / 101,000, about 0.99 percent.\n\nTwo further rules. Compute counters and histograms from **every** request before sampling, at the gateway, so dashboards never depend on sampled data. And apply sampling only to stored detail, so a debugging convenience never distorts a service-level measurement.",
+          "example": {
+            "title": "A dashboard that said a third of requests failed",
+            "body": "After a cost-cutting change, a team keeps all failed interactions and 2 percent of successful ones in the event store, and builds a chart directly on that store. Overnight the error rate tile jumps from about 1 percent to 33 percent and the on-call engineer is paged. Nothing is wrong with the service: the store now holds 1,000 failures and 2,000 successes for the window, and 1,000 divided by 3,000 is 33 percent. The correct figure, weighting healthy records by 1 divided by 0.02, is 1,000 / (1,000 + 100,000) = 0.99 percent. The fix has two parts. The error rate chart moves to counters computed at the gateway before any sampling, and stored events carry sample_rate so that any analysis that must use them weights correctly."
+          },
+          "misconception": {
+            "belief": "If we keep all the failures and a sample of the rest, our stored data still gives the right failure rate.",
+            "correction": "Keeping failures preferentially is a deliberate bias that makes failures over-represented. Rates computed from the stored records are only correct after weighting each record by the inverse of its sampling probability, and service-level metrics are better taken from unsampled counters."
+          },
+          "exercise": {
+            "prompt": "A service handles 5,000,000 requests a day with a 2 KB metadata event and a 10 KB redacted payload. Compute metadata storage for 60 days, storage if payloads were kept for all requests for 30 days, and storage if payloads were kept for 1 percent of requests for 7 days. Then, given 4,000 stored failure records (rate 1.0) and 6,000 stored healthy records (rate 0.01), compute the true failure rate by weighting.",
+            "guidance": "Use decimal units (1 GB = 1,000,000 KB). Compute each storage figure as volume x size x days. For the weighted rate, convert healthy records into the number of requests they represent by dividing by the rate.",
+            "selfCheck": "Metadata for 60 days is 600 GB; payloads for all requests for 30 days is 1,500 GB; one percent for 7 days is 3.5 GB; the weighted failure rate is 4,000 / (4,000 + 600,000), about 0.66 percent."
+          },
+          "checkpoint": [
+            {
+              "question": "Storage holds 500 failure records (sample rate 1.0) and 1,000 healthy records (sample rate 0.05). What is the weighted failure rate?",
+              "choices": [
+                "33 percent",
+                "5 percent",
+                "0.5 percent",
+                "2.4 percent"
+              ],
+              "answer": 3,
+              "explanation": "The healthy records represent 1,000 / 0.05 = 20,000 requests, so the failure rate is 500 / 20,500, about 2.4 percent. The unweighted 500 / 1,500 = 33 percent is badly inflated."
+            },
+            {
+              "question": "Why compute dashboard counters and histograms at the gateway before sampling?",
+              "choices": [
+                "Service-level numbers should not depend on a debugging sample whose rules change",
+                "Sampling is illegal",
+                "Counters are larger than events",
+                "Sampling makes counters inaccurate in all cases"
+              ],
+              "answer": 0,
+              "explanation": "Metrics derived before sampling reflect every request. If they were derived from sampled storage, any change to keep rules would silently change the dashboards."
+            },
+            {
+              "question": "Why decide whether to keep a record by hashing the interaction id rather than calling a random number generator?",
+              "choices": [
+                "Hashes are slower and therefore safer",
+                "Random generators cannot produce fractions",
+                "Every component reaches the same decision for the same interaction, so traces and events stay complete together",
+                "Hashing removes personal data"
+              ],
+              "answer": 2,
+              "explanation": "A deterministic decision based on the id means that the event, the trace and the payload for one interaction are all kept or all dropped, instead of being partially missing."
+            }
+          ],
+          "recap": "Estimate storage from volume, record size and retention, tier retention by purpose, and keep failures and slow requests while sampling the rest by a deterministic hash. Store sample_rate, weight by its inverse, and compute service-level metrics from unsampled counters.",
+          "workedExample": {
+            "title": "Budgeting storage and checking sampling bias",
+            "steps": [
+              "Write requests per day, average metadata event size and average payload size, with the assumption behind each.",
+              "Compute metadata storage as requests x event size x retention days, and payload storage as requests x capture fraction x payload size x retention days.",
+              "Define keep rules: all failures, all slow requests and a fixed small fraction of the rest, deciding by hash of the interaction id.",
+              "Record sample_rate on every stored event and weight each record by 1 / sample_rate in any rate computed from stored data.",
+              "Verify by comparing the weighted failure rate from stored events with the unsampled counter from the gateway; they should agree within sampling error."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "operating-and-closing-the-loop",
+      "title": "Alerting, incidents and closing the loop",
+      "summary": "Using the telemetry: alerts that survive statistical noise, a disciplined way to find the dimension that explains an incident, and a pipeline that turns production failures into permanent regression tests.",
+      "lessons": [
+        {
+          "id": "alerting-on-quality",
+          "title": "Alerts for quality that do not cry wolf",
+          "minutes": 35,
+          "objectives": [
+            "Quantify the false-alarm rate of a naive repeated threshold check",
+            "Design an alert with a minimum sample, a confidence-based condition and a persistence requirement",
+            "Route alerts by severity so that pages map to user harm and tickets to slow degradation"
+          ],
+          "explanation": "Quality metrics are noisy because they are computed from small windows of traffic. An alert that compares a rate to a fixed threshold every few minutes will fire constantly on noise, then be muted, and then miss the real incident. The cure is statistical discipline in the alert rule.\n\nQuantify the problem. Suppose you test, every 5 minutes, whether a 95 percent interval excludes the healthy rate, and a healthy system has a 5 percent chance of a false positive on each test. Over a day there are 288 tests. If tests were independent, the chance of at least one false alarm is 1 - 0.95 to the power 288, which is indistinguishable from certain. Overlapping windows make tests correlated, so the true rate is lower, but the lesson holds: repeated testing inflates false alarms and must be controlled.\n\nThree controls work together:\n\n1. **Minimum sample**: do not evaluate a window with fewer than a set number of events, such as 100.\n2. **Confidence-based condition**: fire only when you are confident the rate exceeds the limit, meaning the lower bound of a Wilson interval is above the limit, rather than when the point estimate crosses it.\n3. **Persistence**: require the condition in several consecutive windows, so a single unlucky window does not page anyone.\n\n```python\nfrom math import sqrt\n\ndef wilson_lower(k, n, z=1.96):\n    p = k / n\n    d = 1 + z * z / n\n    centre = (p + z * z / (2 * n)) / d\n    half = z * sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d\n    return centre - half\n\ndef window_breach(k, n, limit=0.05, min_n=100):\n    return n >= min_n and wilson_lower(k, n) > limit\n\ndef should_page(windows, need=2):\n    \"\"\"windows: list of (bad, total) for the most recent windows, newest last.\"\"\"\n    recent = windows[-need:]\n    return len(recent) == need and all(window_breach(k, n) for k, n in recent)\n```\n\nWith a 5 percent limit and 300 events, 18 bad (6 percent) has a lower bound near 3.8 percent and does not breach, while 30 bad (10 percent) has a lower bound near 7.1 percent and does.\n\nThen decide what **severity** means. Page a human only for conditions that are harming users now and need action tonight: a high validation-failure rate on a customer-facing feature, or spend running far above a hard cap. Open a ticket for slow degradation, such as a gradual rise in unhelpful ratings. Attach to every alert the slice breakdown, the recent stamp changes and a link to a runbook, so the first responder starts with evidence.",
+          "example": {
+            "title": "Two windows, two decisions",
+            "body": "A synthetic extraction feature has a limit of 5 percent for invalid outputs. At 10:00 the 15-minute window shows 18 invalid of 300 (6 percent). A threshold-on-point-estimate rule would page, yet the lower Wilson bound is about 3.8 percent, below the limit, so the confidence rule stays quiet. At 10:15 the window shows 30 invalid of 300 (10 percent), with a lower bound of about 7.1 percent, which breaches. The persistence rule needs two consecutive breaches, so nothing pages yet. At 10:30 the window shows 33 invalid of 310, and the lower bound is again above 5 percent, so the page fires with the alert text listing model_served, prompt_version and tenant_tier slices. Responders see that all failures carry a model_served value first seen at 10:07. The rule delayed the page by roughly fifteen minutes relative to a naive rule, in exchange for not paging on the 10:00 noise."
+          },
+          "misconception": {
+            "belief": "To catch problems quickly, alert as soon as the rate crosses the threshold in any window.",
+            "correction": "Fast alerting on a noisy rate produces false pages, which train people to ignore the alert. A confidence condition and persistence trade a small delay for a large drop in false alarms, and the delay can be tuned against the speed of real incidents."
+          },
+          "exercise": {
+            "prompt": "Implement window_breach and should_page. Test them on these synthetic windows with limit 5 percent: (18, 300), (30, 300), (33, 310), (8, 60) and (40, 300). Then write the alert definition for a feature whose traffic is about 40 requests per hour overnight and 4,000 per hour in the day, explaining how you handle windows below the minimum sample and what a separate low-traffic alert would look like.",
+            "guidance": "Compute each window's lower bound before testing. For overnight traffic, 15-minute windows contain about 10 events, so propose a longer window or a different check. State how many consecutive breaches you require and why.",
+            "selfCheck": "(18, 300) does not breach and (30, 300) and (40, 300) do; should_page returns True only after two consecutive breaching windows; your overnight design avoids evaluating tiny windows and proposes a longer-window rule or ticket."
+          },
+          "checkpoint": [
+            {
+              "question": "A quality check runs every 5 minutes with a 5 percent false-positive chance per check and independent tests. About how likely is at least one false alarm per day?",
+              "choices": [
+                "About 5 percent",
+                "About 25 percent",
+                "Close to 100 percent",
+                "About 50 percent"
+              ],
+              "answer": 2,
+              "explanation": "With 288 checks, 1 - 0.95 to the power 288 is essentially 1. Correlation between overlapping windows lowers it somewhat, but repeated testing without controls will still produce frequent false alarms."
+            },
+            {
+              "question": "A window has 6 invalid outputs of 100 (6 percent) against a limit of 5 percent. The Wilson lower bound is about 2.8 percent. What does the confidence-based rule do?",
+              "choices": [
+                "Does not breach, because the data are consistent with a rate below the limit",
+                "Pages immediately because 6 percent exceeds 5 percent",
+                "Pages because the sample reached 100",
+                "Deletes the window"
+              ],
+              "answer": 0,
+              "explanation": "The point estimate exceeds the limit, but the interval is wide enough to include rates under 5 percent. The rule waits for stronger evidence, which a later window may supply."
+            },
+            {
+              "question": "Which condition most deserves a human page at night?",
+              "choices": [
+                "A slow week-long decline in average thumbs-up rate",
+                "A minor change in median output length",
+                "A new model identifier appearing in staging",
+                "A sudden rise of validation failures on a customer-facing feature, confirmed over consecutive windows"
+              ],
+              "answer": 3,
+              "explanation": "Pages should map to ongoing user harm needing action now. Slow degradation and minor shifts belong in tickets and weekly reviews."
+            }
+          ],
+          "recap": "Control false alarms with a minimum sample, an interval-based condition and persistence across windows, and test the rule against replayed history. Page only for current user harm, and attach slices, recent stamp changes and a runbook link to every alert.",
+          "workedExample": {
+            "title": "Turning a noisy threshold into a defensible alert",
+            "steps": [
+              "Write the objective in plain words, such as no more than 5 percent invalid outputs on the feature, and choose the window length from typical traffic so most windows exceed the minimum sample.",
+              "Choose the minimum sample, for example 100, and decide what the alert does when the minimum is not met (usually nothing, with a separate low-traffic check).",
+              "Implement the confidence condition using the lower bound of a Wilson interval compared with the limit.",
+              "Add the persistence requirement of two or three consecutive windows, and replay a week of historical windows to count how many pages the rule would have caused.",
+              "Review each simulated page against known incidents; adjust the window or persistence until the rule pages on real incidents and rarely on noise."
+            ]
+          }
+        },
+        {
+          "id": "incident-slicing",
+          "title": "Finding the dimension that explains an incident",
+          "minutes": 40,
+          "objectives": [
+            "Build a timeline of changes and compare it with the start of a metric change",
+            "Slice a failure rate along each stored dimension to locate where it concentrates",
+            "Distinguish a change in rates within segments from a change in traffic mix"
+          ],
+          "explanation": "When a metric degrades, resist the urge to read raw examples first. A structured search through your dimensions is faster and less biased than anecdote.\n\nBegin by stating the symptom precisely: which metric, on which feature, from which minute, by how much. Then build a **change timeline**: deployments, prompt-version first-seen times, model_served first-seen times, index rebuilds, configuration changes, provider status notices, and marketing or product launches that could change traffic. Look for items that start within a short window of the symptom.\n\nThen **slice**. For each stored dimension (model_served, prompt_version, release, feature, tenant tier, language, input-length bucket, retrieval index version) compute the bad rate and the count within each value.\n\n```python\nfrom collections import defaultdict\n\ndef slice_rates(events, dim):\n    agg = defaultdict(lambda: [0, 0])\n    for e in events:\n        cell = agg[e[dim]]\n        cell[0] += 0 if e[\"schema_valid\"] else 1\n        cell[1] += 1\n    return {k: (bad / n, n) for k, (bad, n) in agg.items()}\n```\n\nYou are searching for a dimension where one value carries a rate far above the others, and where that value's share of traffic increased or its rate changed at the symptom time. Always read rates with counts: a 40 percent rate over 5 events is not a finding.\n\nA frequent trap is **mix shift**. Suppose short documents are 70 percent of traffic with a 2 percent failure rate, and long documents are 30 percent with a 10 percent rate. The overall rate is 0.7 x 2 + 0.3 x 10 = 4.4 percent. Next week the rates inside each segment are unchanged but long documents become 50 percent of traffic after a new customer onboards. The overall rate is 0.5 x 2 + 0.5 x 10 = 6.0 percent. The headline worsened with no regression anywhere; the population changed. The reverse also occurs, where a within-segment regression is hidden by a favourable mix shift. To tell them apart, compare rates within each segment across periods, then separately compare the mix.\n\nFinish by **verifying the hypothesis** with a counterfactual. If you suspect a model change, find traffic on the old model after the change, or replay stored inputs against the old configuration in your evaluation harness. Only then choose the action: roll back, pin a version, fix a prompt or accept a changed population, and write down what the telemetry made visible or failed to make visible.",
+          "example": {
+            "title": "A 4.4 percent to 6.0 percent move with no regression",
+            "body": "A synthetic weekly review shows invalid outputs rising from 4.4 to 6.0 percent, and a manager asks for a rollback of the latest prompt. The analyst slices by prompt_version first: all traffic used the same version, so the prompt is exonerated. By model_served and release the rates are flat. By input-length segment, short documents sit at 2 percent in both weeks and long documents at 10 percent in both weeks, so no segment regressed. The mix changed: long documents rose from 30 to 50 percent of traffic, tied to a customer onboarding on Monday. The 1.6-point move is entirely composition. The right actions are to improve the long-document path, which has always been weaker, and to set the alert limit per segment, not to roll anything back. The report records that the timeline row for the onboarding was missing at first and is now part of the incident template."
+          },
+          "misconception": {
+            "belief": "The fastest way to diagnose a quality incident is to read a few bad examples and form a theory.",
+            "correction": "A handful of examples is biased towards whatever you happened to open and cannot show proportion. Slicing the stored dimensions shows where the problem concentrates and how large it is, and the examples are then most useful inside the slice you have found."
+          },
+          "exercise": {
+            "prompt": "You are given a synthetic week of records (invent at least 60 with fields day, model_served, prompt_version, doc_length_bucket and schema_valid) in which exactly one dimension explains a rise in failures from the fourth day. Write the code that uses slice_rates on each dimension before and after the change and prints the result. Then create a second dataset in which no segment's rate changes but the traffic mix does, and show with your numbers that the overall rate rises anyway.",
+            "guidance": "Plant the cause in model_served for the first dataset. For the second, hold per-segment rates fixed and change only the proportion of long documents, and compute the overall rate by weighting. Always print counts beside rates.",
+            "selfCheck": "Your first script isolates the planted dimension and shows that the others are flat; your second dataset reproduces a rate rise with fixed segment rates and you explained the weighted calculation; counts appear beside every rate."
+          },
+          "checkpoint": [
+            {
+              "question": "Overall failures rise from 4.4 to 6.0 percent. Short documents fail at 2 percent and long ones at 10 percent in both weeks. What changed?",
+              "choices": [
+                "The model regressed on short documents",
+                "The traffic mix shifted towards long documents",
+                "The prompt regressed on long documents",
+                "Nothing changed; the data must be wrong"
+              ],
+              "answer": 1,
+              "explanation": "Rates inside each segment are unchanged, so the rise must come from segment shares. With 50 percent long documents the overall rate is 0.5 x 2 + 0.5 x 10 = 6.0 percent."
+            },
+            {
+              "question": "A slice shows 2 failures out of 5 records (40 percent) for one tenant, against 3 percent elsewhere. How should you treat it?",
+              "choices": [
+                "As proof that this tenant is the cause",
+                "As a certain regression",
+                "As irrelevant because 5 is too small to display",
+                "As a weak lead that needs more data, since five records is too few to conclude anything"
+              ],
+              "answer": 3,
+              "explanation": "Small counts give extremely wide uncertainty. Report counts with rates, and collect more data or widen the window before building an explanation on it."
+            },
+            {
+              "question": "Why build a change timeline before slicing the data?",
+              "choices": [
+                "It is required by regulation",
+                "Timelines replace slicing",
+                "Dimensions that changed near the symptom time are the best candidates to test first, which makes slicing targeted",
+                "To assign blame"
+              ],
+              "answer": 2,
+              "explanation": "A timeline of deployments, stamp first-seen times and launches suggests which dimension to check first and gives a plausible mechanism to test by counterfactual."
+            }
+          ],
+          "recap": "State the symptom, build a timeline, slice every stored dimension with counts, and separate rate change inside segments from mix shift. Test the leading cause by counterfactual before acting, and record telemetry gaps found during the investigation.",
+          "workedExample": {
+            "title": "Slicing an incident from symptom to cause",
+            "steps": [
+              "Write the symptom with metric, feature, start time and magnitude, and the baseline it is compared with.",
+              "List every change in the timeline within hours before the symptom, including first-seen times of stamp values and traffic launches.",
+              "Compute bad rate and count for each value of each stored dimension, before and after the symptom time.",
+              "Check whether the difference comes from rates inside segments or from segment shares by comparing each segment across periods and the mix separately.",
+              "Test the leading hypothesis with a counterfactual such as old-model traffic or a replay, then choose the action and record what was missing from the telemetry."
+            ]
+          }
+        },
+        {
+          "id": "closing-the-loop",
+          "title": "From production traces to regression tests and review habits",
+          "minutes": 35,
+          "objectives": [
+            "Convert a reviewed production failure into a deduplicated, privacy-safe evaluation case with provenance",
+            "Assign cases to development and holdout splits deterministically",
+            "Define the ownership, coverage checks and review cadence that keep observability alive"
+          ],
+          "explanation": "Observability that ends in a dashboard lets the same failure happen twice. The point of collecting production evidence is to feed it back into the evaluation suite so that every real failure becomes a permanent test.\n\nThe pipeline has five stages. **Select**: pull flagged interactions (validation failures, low feedback, judged-bad samples) plus a random sample of healthy ones, since a test set made only of failures cannot detect regressions in what currently works. **Sanitise**: use the redacted form of the input, and remove anything you could not justify keeping. **Deduplicate**: near-identical inputs inflate one failure mode and waste evaluation spend. **Label**: a person writes the expected behaviour or acceptance criteria, following the labelling guideline of your evaluation suite. **Promote**: add the case with provenance, so that when its source is deleted or a policy changes, you can find and remove it.\n\n```python\nimport hashlib\n\ndef split_for(key: str, holdout: float = 0.3) -> str:\n    h = int(hashlib.sha256(key.encode()).hexdigest()[:8], 16) / 0xFFFFFFFF\n    return \"holdout\" if h < holdout else \"dev\"\n\ndef to_case(event: dict, expected: dict, reviewer: str) -> dict:\n    return {\n        \"case_id\": \"c-\" + event[\"interaction_id\"],\n        \"input\": event[\"input_redacted\"],\n        \"expected\": expected,\n        \"provenance\": {\n            \"interaction_id\": event[\"interaction_id\"],\n            \"date\": event[\"ts\"][:10],\n            \"prompt_version\": event[\"prompt_version\"],\n            \"model_served\": event[\"model_served\"],\n        },\n        \"reviewer\": reviewer,\n        \"split\": split_for(event[\"interaction_id\"]),\n    }\n```\n\nFix the split by hash of a stable key, so a case never migrates between development and holdout as the dataset grows. Develop and tune against the dev split, and consult the holdout only to confirm. Run the whole set on every prompt, model or retrieval change, and record the run against the stamps.\n\nObservability also needs an **owner and a rhythm**. Name an owner for each service-level indicator. Hold a short weekly quality review with a fixed agenda: alerts fired, intervals for sampled quality, drift statistics, top error classes, new clusters of unanswered queries, and cases promoted. Track **coverage** as an operational metric of its own: the share of model calls that pass through the instrumented wrapper, checked by reconciling event counts and costs with provider usage.\n\nLast, propagate deletion. When a data subject or a contract requires removal, the provenance field lets you find derived evaluation cases and delete them with the originals.",
+          "example": {
+            "title": "A failure becomes a permanent test",
+            "body": "A synthetic support assistant produced an invalid refund summary for a message with two order numbers (interaction int_72ae). A reviewer confirms the failure from the redacted record, writes the expected output (both orders listed, schema valid), and checks the dataset for near-duplicates, finding one earlier case with the same structure that is kept as a variant. The case is promoted as c-int_72ae with provenance showing prompt_version p-3c91e0 and model_served provider-model-2026-09, and the hash puts it in the holdout split. Two weeks later a prompt edit that improved tone passes the dev split but fails c-int_72ae and three similar holdout cases, so the release is held. Without the promotion step, the same two-order failure would have re-entered production, and the team would have met it again as a fresh customer complaint."
+          },
+          "misconception": {
+            "belief": "A failure we fixed once will not come back, so we do not need to keep the example.",
+            "correction": "Prompts, models and retrieval indexes change constantly, and a fix in one configuration can be undone by the next change. A stored, labelled case is the only reliable way to notice that an old failure has returned."
+          },
+          "exercise": {
+            "prompt": "Write the to_case and split_for functions, then create five synthetic failure events with fields interaction_id, ts, input_redacted, prompt_version and model_served, two of which are near-duplicates. Promote them to cases, show the split assigned to each, and write the agenda for a 30-minute weekly quality review, plus one coverage check that compares instrumented calls with provider usage.",
+            "guidance": "Choose realistic input_redacted strings with placeholder tokens such as [EMAIL]. Decide how you detect the near-duplicates (normalise case and whitespace, then compare). State what the coverage check compares and what gap size would trigger an investigation.",
+            "selfCheck": "Every case has provenance and a reviewer; splits are stable if you rerun; the near-duplicates are identified and handled explicitly; the agenda lists at least five items with an owner; the coverage check names two data sources and a trigger threshold."
+          },
+          "checkpoint": [
+            {
+              "question": "Why assign the dev or holdout split by hashing a stable key rather than by random choice each time the dataset is built?",
+              "choices": [
+                "A case stays in the same split as the dataset grows, so holdout results are not contaminated by tuning on moved cases",
+                "Hashing is more secure",
+                "Random choice is impossible",
+                "Hashing removes duplicates"
+              ],
+              "answer": 0,
+              "explanation": "If cases can migrate between splits, a case you tuned against may appear in the holdout later and inflate results. A stable hash keeps the assignment fixed."
+            },
+            {
+              "question": "Why include a random sample of healthy production interactions as well as failures in the evaluation set?",
+              "choices": [
+                "Healthy interactions are cheaper to label",
+                "A set of only failures cannot reveal regressions in behaviour that currently works",
+                "Failures are not useful",
+                "It reduces the dataset size"
+              ],
+              "answer": 1,
+              "explanation": "Changes can break what used to work. Healthy cases act as a safety net, whereas failure-only sets measure only whether known problems were fixed."
+            },
+            {
+              "question": "What is the purpose of the provenance fields on a promoted case?",
+              "choices": [
+                "They make the file larger",
+                "They allow tracing and deletion of derived cases when the source interaction must be removed, and show which configuration produced the failure",
+                "They improve model accuracy",
+                "They are required by the JSON format"
+              ],
+              "answer": 1,
+              "explanation": "Provenance supports privacy obligations and debugging: you can find every case derived from a removed interaction and understand which prompt and model the failure came from."
+            }
+          ],
+          "recap": "Close the loop by selecting flagged and healthy interactions, sanitising, deduplicating, labelling and promoting them with provenance and a stable hash split. Give indicators owners, hold a fixed-agenda review, track instrumentation coverage by reconciliation, and propagate deletions into derived datasets.",
+          "workedExample": {
+            "title": "Promoting a production failure to the evaluation suite",
+            "steps": [
+              "Select the flagged interaction and confirm from its stamps and trace that the failure is real and not a transient provider error.",
+              "Take the redacted input and remove or generalise anything not needed to reproduce the failure.",
+              "Search the existing dataset for near-duplicates by normalised text or embedding similarity, and decide whether this case is new or a variant of an existing one.",
+              "Have a reviewer write the expected behaviour using the labelling guideline, then build the case with provenance and reviewer fields.",
+              "Assign the split by hash, add the case, rerun the suite on the current configuration to confirm it fails now, and note which fix should make it pass."
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "trace-vs-metric",
+        "module": "telemetry-foundations",
+        "skill": "ai.llm-app-architecture",
+        "prompt": "Which statement best distinguishes a trace from a metric in an LLM application?",
+        "choices": [
+          "A trace records the causal tree of stages for one request, while a metric aggregates many requests into a number over time",
+          "A trace is an aggregate over many requests, while a metric records the stages of one request",
+          "A trace records only errors, while a metric records only successes",
+          "A trace and a metric are the same data stored in different file formats"
+        ],
+        "answer": 0,
+        "explanation": "Traces keep per-request structure (which stage ran, in what order, for how long). Metrics deliberately discard individual requests to give cheap, fast aggregates. They answer different questions, which is why both are kept."
+      },
+      {
+        "id": "label-explosion",
+        "module": "telemetry-foundations",
+        "skill": "ai.ai-observability",
+        "prompt": "A counter has labels feature (3 values), model (5), status (4) and region (6), giving 360 series. A developer adds session_id, with about 100,000 distinct values per day, as another label. What is the likely outcome and the right fix?",
+        "choices": [
+          "Nothing changes, because series are free to store",
+          "Up to 36,000,000 series, which can overwhelm the metric store; keep session_id in wide events instead",
+          "Only 100,000 extra series appear, which is acceptable",
+          "The metric becomes more accurate, so keep it and add more labels"
+        ],
+        "answer": 1,
+        "explanation": "Series count is the product of label cardinalities: 360 x 100,000 = 36,000,000. Unbounded identifiers belong in events, where a unique value costs one row, not a whole new time series."
+      },
+      {
+        "id": "silent-fallback",
+        "module": "instrumenting-the-call-path",
+        "skill": "ai.llm-app-architecture",
+        "prompt": "Your orchestrator silently falls back to a cheaper model when the primary model times out. Users report that quality varies from hour to hour, and dashboards show only the model you requested. What instrumentation addresses this?",
+        "choices": [
+          "Increase the timeout and add no new fields",
+          "Log the full prompt for every request",
+          "Record model_requested, model_served and a fallback flag with its reason on every interaction",
+          "Average the latency across both models"
+        ],
+        "answer": 2,
+        "explanation": "A silent decision in your own code must be visible in the record. Requested and served model plus a fallback reason let you slice quality by what actually answered, and show how often the fallback occurs."
+      },
+      {
+        "id": "freezing-stream",
+        "module": "instrumenting-the-call-path",
+        "skill": "ai.ai-observability",
+        "prompt": "For a streamed chat feature, p95 time to first token is 700 ms and p95 total duration is 5 seconds, yet users complain that responses freeze mid-way. Which additional measurement is most likely to expose the problem?",
+        "choices": [
+          "Average output tokens per request",
+          "The provider's region",
+          "The number of internal client retries",
+          "The largest gap between consecutive chunks within each stream"
+        ],
+        "answer": 3,
+        "explanation": "Freezes are gaps inside a stream. Neither TTFT nor total duration captures a nine-second stall in the middle, whereas the maximum inter-chunk gap does."
+      },
+      {
+        "id": "telemetry-isolation",
+        "module": "instrumenting-the-call-path",
+        "skill": "ai.ai-observability",
+        "prompt": "Why should the code that emits telemetry be guarded so that its own failures never propagate into the request path?",
+        "choices": [
+          "Because telemetry exceptions are always harmless",
+          "Because a fault in the log pipeline should not turn a valid user answer into an error; telemetry faults are tracked separately",
+          "Because guarded code runs faster",
+          "Because exceptions cannot be logged"
+        ],
+        "answer": 1,
+        "explanation": "Telemetry is outside the product contract. Isolating it keeps users unaffected by observability outages, while a separate counter or health check ensures the telemetry failure itself is noticed."
+      },
+      {
+        "id": "cost-per-success",
+        "module": "cost-and-latency-telemetry",
+        "skill": "ai.ai-observability",
+        "prompt": "A feature processes 1,000 tasks using 1,300 attempts at 0.02 dollars per attempt, and 950 tasks end successfully. What is the cost per successful task?",
+        "choices": [
+          "0.0200 dollars",
+          "0.0260 dollars",
+          "0.0274 dollars",
+          "0.0137 dollars"
+        ],
+        "answer": 2,
+        "explanation": "Total spend is 1,300 x 0.02 = 26 dollars. Divided by 950 successes it is about 0.0274 dollars. Dividing by tasks gives 0.026 and ignores failures, and dividing by attempts gives the per-attempt price."
+      },
+      {
+        "id": "fleet-percentile",
+        "module": "cost-and-latency-telemetry",
+        "skill": "ai.ai-observability",
+        "prompt": "Three pods report p95 latencies of 1.2, 1.4 and 4.0 seconds, and a dashboard tile shows their mean, 2.2 seconds, as the fleet p95. What is wrong, and what should be done?",
+        "choices": [
+          "Nothing; the mean of percentiles is the fleet percentile",
+          "The tile should show the maximum pod value instead",
+          "The tile should show the median of the three values",
+          "Percentiles cannot be averaged; merge the pods' histogram buckets and compute the percentile from the merged distribution"
+        ],
+        "answer": 3,
+        "explanation": "A percentile belongs to one population of requests. Pods carry different traffic, so the combined p95 depends on counts as well as values, and only mergeable histograms or raw samples can give it correctly."
+      },
+      {
+        "id": "interval-reporting",
+        "module": "quality-and-drift-monitoring",
+        "skill": "ai.ai-observability",
+        "prompt": "Why should a sampled quality rate be reported with an interval and sample size, not as a single number?",
+        "choices": [
+          "Because the estimate has uncertainty that depends on how many items were judged and how they were drawn",
+          "Because intervals make the number look more scientific",
+          "Because single numbers cannot be stored",
+          "Because larger samples always give a higher rate"
+        ],
+        "answer": 0,
+        "explanation": "With 9 bad of 150 the plausible range is roughly 3 to 11 percent. The interval tells readers whether a change between weeks is meaningful or just sampling noise."
+      },
+      {
+        "id": "score-shift-after-swap",
+        "module": "quality-and-drift-monitoring",
+        "skill": "ai.ai-observability",
+        "prompt": "After a nightly rebuild moves to a new embedding model, the median top retrieval score falls from 0.78 to 0.64, while empty-retrieval and citation-in-context rates are flat. What is the most careful next step?",
+        "choices": [
+          "Roll back immediately because retrieval has certainly degraded",
+          "Ignore the change, since scores never matter",
+          "Compare scores within each index_version and judge a stratified sample of answers from each version",
+          "Raise the score threshold to restore the old median"
+        ],
+        "answer": 2,
+        "explanation": "Scores from different embedding models are not on the same scale, so the cross-version shift is not a quality measurement. Judging samples from each version tests whether answers actually changed."
+      },
+      {
+        "id": "refusal-z-score",
+        "module": "quality-and-drift-monitoring",
+        "skill": "ai.ai-observability",
+        "prompt": "A baseline refusal rate is 2.0 percent over 20,000 requests, and the latest 1,200 requests show 3.5 percent, a pooled z-score of about 3.5. What is the best conclusion?",
+        "choices": [
+          "The result is within normal noise",
+          "Quality has definitely fallen by 1.5 percentage points",
+          "The baseline must have been miscomputed",
+          "The shift is very unlikely to be noise, so investigate by stamps and segment and sample outputs for judging"
+        ],
+        "answer": 3,
+        "explanation": "A z of 3.5 is strong evidence that the rate changed, but not evidence of why or whether quality fell, since some refusals are appropriate. The next move is to find the cause and judge a sample."
+      },
+      {
+        "id": "names-in-payloads",
+        "module": "privacy-and-volume",
+        "skill": "ai.ai-observability",
+        "prompt": "Your redactor masks emails and card numbers, but a reviewer finds customers' full names in stored payloads. What is the right conclusion?",
+        "choices": [
+          "This is an expected limit of pattern redaction, so rely on sampling, restricted access, short retention and audit logs for the residue",
+          "The stored payloads are now certainly free of personal data",
+          "Names are not personal data",
+          "Switch to hashing the payload text with plain SHA-256 and keep it forever"
+        ],
+        "answer": 0,
+        "explanation": "Patterns cannot describe names. Redaction lowers risk but cannot guarantee absence, so the other controls carry the remaining risk, and hashing free text does not make it safe or useful."
+      },
+      {
+        "id": "weighted-failure-rate",
+        "module": "privacy-and-volume",
+        "skill": "ai.ai-observability",
+        "prompt": "Storage holds 200 failure records (sample rate 1.0) and 3,000 healthy records (sample rate 0.1). What is the true failure rate once sampling is accounted for?",
+        "choices": [
+          "About 6.3 percent",
+          "About 0.66 percent",
+          "About 6.7 percent",
+          "About 0.2 percent"
+        ],
+        "answer": 1,
+        "explanation": "Healthy records represent 3,000 / 0.1 = 30,000 requests, so the rate is 200 / 30,200, about 0.66 percent. The unweighted 200 / 3,200 gives 6.3 percent, which is inflated by deliberate over-sampling of failures."
+      },
+      {
+        "id": "false-alarm-controls",
+        "module": "operating-and-closing-the-loop",
+        "skill": "ai.ai-observability",
+        "prompt": "Which combination most effectively reduces false pages from a noisy quality-rate alert?",
+        "choices": [
+          "A lower threshold and a shorter window",
+          "Evaluating every request individually",
+          "Muting the alert at night",
+          "A minimum sample, a condition based on an interval bound, and persistence across consecutive windows"
+        ],
+        "answer": 3,
+        "explanation": "These three controls address small-window noise, point-estimate noise and one-off spikes respectively, and each trades a little delay for far fewer false alarms."
+      },
+      {
+        "id": "mix-shift-diagnosis",
+        "module": "operating-and-closing-the-loop",
+        "skill": "ai.ai-observability",
+        "prompt": "Segment X fails 2 percent of the time and segment Y fails 10 percent, in both weeks. Y's traffic share rises from 30 to 60 percent, so the overall rate moves from 4.4 to 6.8 percent. What explains the change?",
+        "choices": [
+          "A shift in traffic mix; no segment's own rate changed",
+          "A regression in the model for segment X",
+          "A regression in the prompt for segment Y",
+          "A fault in the metrics pipeline"
+        ],
+        "answer": 0,
+        "explanation": "Overall rate is the share-weighted sum: 0.7 x 2 + 0.3 x 10 = 4.4, then 0.4 x 2 + 0.6 x 10 = 6.8. With segment rates constant, the composition alone moved the headline."
+      },
+      {
+        "id": "keep-fixed-failure",
+        "module": "operating-and-closing-the-loop",
+        "skill": "ai.ai-observability",
+        "prompt": "A teammate says a production failure was fixed last month, so its evaluation case should be deleted to save run time. What is the best response?",
+        "choices": [
+          "Delete it, since fixed failures cannot return",
+          "Keep it as a labelled regression case with provenance and a stable split, because later prompt, model or index changes can bring the failure back",
+          "Move it into the live prompt as an example",
+          "Keep it but only run it once a year"
+        ],
+        "answer": 1,
+        "explanation": "Fixes are fragile under constant change. A cheap labelled case is the mechanism that detects the failure's return, and provenance keeps it manageable for privacy and debugging."
+      },
+      {
+        "id": "invoice-gap",
+        "module": "cost-and-latency-telemetry",
+        "skill": "ai.llm-app-architecture",
+        "prompt": "The daily sum of cost computed from your events is consistently 20 percent below the provider invoice. What should you investigate first?",
+        "choices": [
+          "Whether the provider is overcharging",
+          "Whether users are making fewer requests than the invoice shows",
+          "Whether some code path calls the model outside the instrumented wrapper, or a token category or price is missing from your calculation",
+          "Whether the dashboard colours are accurate"
+        ],
+        "answer": 2,
+        "explanation": "A persistent shortfall points to unrecorded calls or an incomplete cost model, for example a background job with its own client or an unpriced token category. Reconciliation exists to expose those gaps."
+      }
+    ]
+  },
+  "project": {
+    "title": "Instrument, monitor and diagnose an LLM feature",
+    "brief": "You are the observability owner for a synthetic customer-support assistant. It handles about 250,000 requests a day: 70 percent are ticket summaries returned as JSON (not streamed) and 30 percent are streamed reply drafts that use retrieval over a help-centre index. Traffic comes from three tenant tiers. Build the observability layer for it using only synthetic data. First, produce an instrumentation map and wide-event schema. Second, implement a recording wrapper for the non-streamed path and a streaming wrapper, with tests. Third, write the monitoring plan: metrics with cardinality counts, a sampled-quality plan with a sample size, drift signals, alert rules with minimum sample and persistence, and a privacy and retention policy within a stated storage budget (payloads retained at most 14 days). Fourth, generate at least 2,000 synthetic event records in which one provider-side change (a model_served change) and one traffic mix shift both occur, and write the slicing analysis that separates them. Finally, promote at least five of the failures into evaluation cases and write the weekly review agenda. No real personal data, no real customer names, and no invented provider prices or benchmark figures.",
+    "deliverables": [
+      "An instrumentation map (stage, on-call question, field, bounded or unbounded, gateway or call-site) and a wide-event JSON schema with at least 15 fields including version stamps.",
+      "Python source for a non-streaming recording wrapper and a streaming wrapper, plus a test file covering success, error, a broken log sink and client cancellation.",
+      "A monitoring plan document: metric definitions with computed series counts, a stratified quality-sampling plan with sample size, drift signals with thresholds, alert rules with minimum sample, interval condition and persistence, and a privacy, sampling and retention policy with a storage budget calculation.",
+      "A generated synthetic dataset of at least 2,000 events with a planted model change and a planted mix shift, the slicing script, and a written analysis separating the two causes with counts beside every rate.",
+      "At least five promoted evaluation cases with provenance and stable splits, and a 30-minute weekly quality review agenda with owners and a coverage check."
+    ],
+    "rubric": [
+      {
+        "criterion": "Instrumentation design and wrapper correctness",
+        "weight": 0.25,
+        "excellent": "Every request stage has a question and a named field; silent decisions are recorded; wrappers emit exactly one record on success, error, cancellation and abandonment; telemetry faults are isolated; tests prove each behaviour.",
+        "adequate": "Most stages are covered and the wrappers work on success and error, but streaming outcomes are incomplete or one behaviour such as sink failure is untested.",
+        "insufficient": "Fields are chosen from the SDK without questions, failures are not recorded, or telemetry exceptions can reach the user."
+      },
+      {
+        "criterion": "Metric, cost and alert design",
+        "weight": 0.25,
+        "excellent": "Labels are bounded with series counts shown; cost is computed from tokens and a versioned synthetic price table with cost per successful task; alerts use a minimum sample, an interval condition and persistence, and are replayed against the dataset to count pages.",
+        "adequate": "Metrics and alerts are sensible and mostly justified, but cardinality is not computed, or the alert rule is not tested against data.",
+        "insufficient": "Labels include unbounded values, cost is a stored dollar amount only, or alerts fire on a raw point estimate with no sample control."
+      },
+      {
+        "criterion": "Quality sampling and drift analysis",
+        "weight": 0.2,
+        "excellent": "Sample sizes are derived from a margin of error, strata keep small features visible, rates carry intervals, and PSI or z-scores are calibrated and interpreted as pointers rather than verdicts.",
+        "adequate": "A sampling plan and drift statistics are present and correct, but strata or calibration are thin.",
+        "insufficient": "Single unqualified percentages are reported, sampling is unstratified for a small high-stakes feature, or drift statistics are treated as proof of quality loss."
+      },
+      {
+        "criterion": "Privacy, volume and retention",
+        "weight": 0.15,
+        "excellent": "Allowlisted fields, tested redaction with stated limits, HMAC pseudonyms, tiered retention and a storage budget with arithmetic; sampling stores sample_rate and aggregates are weighted or taken from unsampled counters.",
+        "adequate": "Redaction and retention are present with a budget, but limits of redaction or weighting are stated only partly.",
+        "insufficient": "Raw prompts are stored by default, hashing is plain and reversible, or sampled data is used to compute rates without weighting."
+      },
+      {
+        "criterion": "Incident diagnosis and loop closure",
+        "weight": 0.15,
+        "excellent": "The analysis builds a timeline, slices every dimension with counts, separates the model change from the mix shift, proposes a counterfactual test and promotes cases with provenance and a stable split.",
+        "adequate": "The planted cause is found, but the mix shift is not cleanly separated or promotion lacks provenance.",
+        "insufficient": "Conclusions rest on anecdotes or on rates without counts, or failures are not carried into regression tests."
+      }
+    ],
+    "skills": [
+      "ai.ai-observability",
+      "ai.llm-app-architecture"
+    ],
+    "estimatedHours": 6
+  },
+  "simulation": {
+    "title": "Tuesday morning quality incident",
+    "scenario": "It is 08:40 on a Tuesday. You are on call for the support assistant described in the project. A customer-success manager reports that ticket summaries 'look wrong' for two tenants, and the alert channel shows a ticket-level notice that the schema-valid rate for the summary feature dipped below its limit in the last two 15-minute windows. Yesterday's release was a small UI change only. The event store contains the last seven days of synthetic records with the version stamps, retrieval fields, sample_rate and tenant tier, and the metrics system shows normal request volume and normal p95 latency. You have 45 minutes before the daily operations stand-up, where you must state the cause, the user impact and the action.",
+    "tasks": [
+      "Write the symptom statement and build a change timeline for the previous 48 hours, listing every stamp value with its first-seen time and every deployment or traffic event you would check.",
+      "Slice the schema-valid rate by model_served, prompt_version, release, tenant tier and input-length bucket, with counts beside each rate, and decide whether the cause is a rate change inside segments, a mix shift, or both.",
+      "Compute a Wilson interval for the affected slice, estimate how many summaries were invalid in the last 24 hours using weighted counts, and propose a counterfactual test, such as replaying stored inputs against the previous model identifier, before any rollback.",
+      "State the action (pin, roll back, fix prompt or accept), write the three-sentence stand-up update, and list the telemetry gap you found and the evaluation cases you would promote."
+    ],
+    "rubric": [
+      {
+        "criterion": "Diagnostic method",
+        "weight": 0.4,
+        "excellent": "Builds the timeline first, slices every stored dimension with counts, correctly separates rate change from mix shift, and names the stamp that explains the change.",
+        "adequate": "Finds the main cause by slicing but skips the timeline or does not test for mix shift.",
+        "insufficient": "Relies on reading examples or guesses a cause without slicing, or reports rates without counts."
+      },
+      {
+        "criterion": "Quantification and evidence",
+        "weight": 0.35,
+        "excellent": "Reports an interval and sample size, weights sampled records correctly to estimate impact, and proposes a counterfactual test before acting.",
+        "adequate": "Reports rates with counts but weights or intervals are missing or partly wrong.",
+        "insufficient": "Gives single percentages from sampled data without weighting or uncertainty."
+      },
+      {
+        "criterion": "Communication and follow-up",
+        "weight": 0.25,
+        "excellent": "The stand-up update states cause, impact and action precisely and honestly about uncertainty, and the follow-up lists a telemetry gap and promoted cases with provenance.",
+        "adequate": "The update is clear but omits uncertainty or follow-up items.",
+        "insufficient": "The update is vague, overstates certainty or assigns blame without evidence."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "OpenTelemetry documentation",
+      "url": "https://opentelemetry.io/docs/",
+      "note": "Official concepts and language guides for traces, spans, attributes, metrics, logs and the Collector; confirm current API signatures here before adopting any code pattern from this course."
+    },
+    {
+      "title": "OpenTelemetry semantic conventions for generative AI",
+      "url": "https://opentelemetry.io/docs/specs/semconv/gen-ai/",
+      "note": "The evolving standard names for model-call attributes and events; check its current status before standardising field names across teams."
+    },
+    {
+      "title": "W3C Trace Context recommendation",
+      "url": "https://www.w3.org/TR/trace-context/",
+      "note": "The standard for the traceparent header that carries trace identity between services, useful when joining wide events to traces."
+    },
+    {
+      "title": "Site Reliability Engineering (Google), table of contents",
+      "url": "https://sre.google/sre-book/table-of-contents/",
+      "note": "Free online book whose monitoring and alerting chapters explain symptom-based alerting, percentiles and the discipline of pages versus tickets."
+    },
+    {
+      "title": "Prometheus: histograms and summaries",
+      "url": "https://prometheus.io/docs/practices/histograms/",
+      "note": "Explains why histograms can be aggregated across instances while precomputed quantiles cannot, and how bucket choice limits accuracy."
+    },
+    {
+      "title": "NIST AI Risk Management Framework",
+      "url": "https://www.nist.gov/itl/ai-risk-management-framework",
+      "note": "A government framework that treats monitoring of AI systems in operation as part of managing risk; useful for connecting telemetry practices to governance language."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "production-ai-reliability"
+  ],
+  "accessibilityNotes": "All content is text-first: code appears in fenced text blocks, tables have header rows and are also explained in prose, and no meaning depends on colour. Every exercise and the project can be done with a keyboard and a plain text editor or terminal, and any charts a learner draws should carry direct labels and a table of the underlying numbers. Worked calculations are written out step by step so a screen reader user does not need to interpret a figure.",
+  "reviewVolatility": "high",
+  "lastReviewed": "2026-10-25"
+}

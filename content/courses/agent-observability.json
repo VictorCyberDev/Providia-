@@ -1,0 +1,1222 @@
+{
+  "slug": "agent-observability",
+  "version": "1.0.0",
+  "title": "Agent Observability",
+  "summary": "Learn to make an AI agent's behaviour visible and diagnosable in production. You will design span trees for the run, step and call levels, instrument model and tool calls with correct failure status, keep traces connected across threads, queues and sub-agents, set a content capture and redaction policy, choose sampling that keeps the rare failing runs, diagnose real failure signatures from spans, account for latency and tokens per run, and turn diagnosed traces into regression cases with honest before-and-after comparisons.",
+  "school": "ai",
+  "cluster": "Agent Protocols and Tools",
+  "level": "advanced",
+  "estimatedHours": 12,
+  "audience": "Engineers and evaluation analysts who have built a tool-using agent and now need to operate it, explain its failures and prove that changes help, without exposing sensitive data.",
+  "learnerOutcome": "Instrument an agent loop with connected, privacy-aware traces, diagnose failed runs from spans by naming the first divergent step and its layer, and convert diagnosed traces into regression cases and version-aware comparisons.",
+  "prerequisites": [
+    "build-your-first-ai-agent"
+  ],
+  "prerequisiteKnowledge": "You can write and run a basic tool-using agent loop in Python or TypeScript, read JSON, and have written a simple step trace as in Build Your First AI Agent. Comfort with threads or async code and basic statistics vocabulary helps.",
+  "objectives": [
+    "Explain why agent runs need step-level traces in addition to logs and metrics.",
+    "Design a run, step and call span tree with low-cardinality names and meaningful attributes.",
+    "Instrument model and tool calls, including failures returned as data, and keep the trace connected across threads, queues and sub-agents.",
+    "Write and implement a per-field content capture and redaction policy.",
+    "Choose head or tail sampling and retention settings and calculate which failing traces survive.",
+    "Diagnose failed runs from spans using layered triage and recognise common failure signatures.",
+    "Account for latency and tokens per run and predict the effect of an efficiency change.",
+    "Attach versioned quality signals to traces and turn diagnosed traces into regression cases with honest noise checks."
+  ],
+  "skills": [
+    {
+      "skill": "ai.agent-observability",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "ai.ai-observability",
+      "upTo": "learning"
+    }
+  ],
+  "roles": [
+    "ai-agent-engineer",
+    "ai-evaluation-analyst"
+  ],
+  "modules": [
+    {
+      "id": "why-agents-need-traces",
+      "title": "Why agent runs need traces",
+      "summary": "Separates logs, metrics and traces, shows why runtime-chosen paths make step-level records essential, and teaches the span tree that the rest of the course builds on.",
+      "lessons": [
+        {
+          "id": "what-a-trace-must-answer",
+          "title": "What a trace must answer that logs cannot",
+          "minutes": 35,
+          "objectives": [
+            "Distinguish metrics, logs and traces by the question each one answers.",
+            "Explain three ways agent runs differ from ordinary requests that make step-level records necessary.",
+            "Derive the telemetry fields a team needs from a written incident question."
+          ],
+          "explanation": "Picture a support agent that refunded the same customer twice on a Tuesday. The application log holds two lines, `refund issued` at 14:02:11 and again at 14:02:49. Nothing says why. Was the second call a retry after a timeout, a model that forgot it had already acted, or a different run that happened to hit the same order? The log recorded that events occurred. It did not record the path between them.\n\n**Observability** is the ability to answer new questions about a running system from the data it already emits, without deploying new code to find out. Three signal types are conventional. **Metrics** are numeric aggregates over time, such as runs per minute or error ratio. **Logs** are timestamped records of discrete events. **Traces** record the causal structure of one unit of work: which operation started which, how long each took, and what happened inside.\n\nAn ordinary web service touches a known set of code paths, so metrics plus logs usually locate a fault. Agents differ in three ways that raise the value of traces.\n\n- **The path is chosen at runtime.** The model decides the next tool, so two runs of one task may share almost no steps. Reading the code will not tell you what happened; only the record can.\n- **Failures hide in the middle.** A run can end with a fluent, confident answer after a tool quietly returned nothing at step 3. Monitoring that only inspects the final output sees a success.\n- **Cost and latency accumulate per step.** A run that takes fourteen steps costs far more than one that takes three, and an average over all runs buries it.\n\nA useful trace answers six questions for any step: what did the model see, what did it decide, what did the tool return, how long did it take, how many tokens did it consume, and which versions of prompt, model and tools produced it. If your record cannot answer one of those, you will meet an incident you cannot explain.\n\nCapturing everything has costs: storage, export overhead, and the risk of recording sensitive text. Later lessons handle those trade-offs. The principle to hold now is that telemetry is designed backwards from the questions you will ask during an incident, not forwards from whatever is easy to print. Write the questions down first. Each question implies a field, and a question with no field is a gap you can see before production rather than after.",
+          "example": {
+            "title": "The double refund, seen two ways",
+            "body": "Synthetic data. Flat log, as most services emit it:\n\n```text\n14:02:09 INFO  run started task=refund-request\n14:02:11 INFO  refund issued order=88213 amount=42.00\n14:02:49 INFO  refund issued order=88213 amount=42.00\n14:02:50 INFO  run finished status=ok\n```\n\nThe same run as a trace tree with durations:\n\n```text\nagent.run run_id=r-5521 (41.2 s)\n  agent.step 1 -> tool.call lookup_order      0.3 s  ok\n  agent.step 2 -> tool.call issue_refund      1.9 s  ok   idempotency_key=none\n  agent.step 3 -> llm.call                    3.4 s  finish_reason=length  (answer truncated)\n  agent.step 4 -> llm.call                    2.1 s  model asks: \"did the refund go through?\"\n  agent.step 5 -> tool.call issue_refund      1.8 s  ok   idempotency_key=none\n```\n\nThe trace shows the mechanism: the step 3 answer was cut off by a length limit, the model could not see confirmation of its own action, and it repeated the write. The log showed the symptom; the tree shows the cause and points at two fixes (a larger output limit and an idempotency key on writes)."
+          },
+          "misconception": {
+            "belief": "Logs are enough if we write enough of them, since a trace is just logs with timestamps.",
+            "correction": "A pile of log lines has no structure unless every line carries a run id and a parent relationship, and concurrent runs interleave. A trace stores the parent-child shape and durations explicitly, so you can ask which step caused a later one. Good logs can be attached to spans, but the causal tree is what logs lack."
+          },
+          "exercise": {
+            "prompt": "Take this incident: an agent that drafts replies to billing emails sent a reply quoting an invoice total that belongs to a different customer. Write the five questions an engineer would need answered to explain it, then map each question to one field you would record (name the span it belongs on and the attribute name). Use at least one field about context and one about versions.",
+            "guidance": "Start from the failure, not from tooling: ask what the model saw, what it was allowed to see, which tool returned the wrong invoice, and which configuration produced the run. Name each field in lower_snake or dotted form, such as retrieval.customer_id or prompt.version.",
+            "selfCheck": "You have five questions, each mapped to a named field on a named span. Every field can actually be obtained at the point where you would instrument it. At least one field covers what the model saw and one covers prompt or model version. You can state which question would stay unanswerable if a given field were dropped."
+          },
+          "checkpoint": [
+            {
+              "question": "A run ends with a confident, well-written final answer, but the order-lookup tool returned an empty body at step 3. Which signal is most likely to reveal the problem?",
+              "choices": [
+                "A metric of total runs per minute, which would dip when runs fail",
+                "The final answer's wording, since fluent answers are always grounded",
+                "A trace with the tool span's result size, which shows the empty body at step 3",
+                "An average latency chart, since empty results make steps slower"
+              ],
+              "answer": 2,
+              "explanation": "Only a step-level record shows what the tool returned. Aggregate metrics and the fluency of the answer cannot distinguish a grounded reply from one built on missing data."
+            },
+            {
+              "question": "Which statement best explains why agents benefit from tracing more than a typical CRUD web endpoint?",
+              "choices": [
+                "The sequence of operations is decided by the model at runtime, so the code does not tell you what a given run did",
+                "Agents produce more log lines per second than web endpoints do",
+                "Agents never raise exceptions, so there is nothing else to inspect",
+                "Web endpoints cannot be traced, so agents are the first case where traces are possible"
+              ],
+              "answer": 0,
+              "explanation": "The defining difference is runtime-chosen control flow. Tracing is a general technique, and agents raise exceptions like any program, but their path through tools varies per run."
+            },
+            {
+              "question": "You are deciding what to record for a new agent. What is the sound starting point?",
+              "choices": [
+                "Record every variable in memory at every step, then filter later",
+                "Record only the final output, since that is what users see",
+                "Copy the default fields from the framework and add more only after an outage",
+                "List the questions you expect to ask during an incident and derive a field for each"
+              ],
+              "answer": 3,
+              "explanation": "Telemetry designed backward from incident questions is complete where it matters. Recording everything is costly and risky, and recording only outputs misses the middle of the run."
+            }
+          ],
+          "recap": "Metrics, logs and traces answer different questions, and agents need traces because their paths are chosen at runtime, fail in the middle and accrue cost per step. Design the fields from the incident questions you will need to answer, and write those questions before you write the instrumentation.",
+          "workedExample": {
+            "title": "Turn an incident question into telemetry fields",
+            "steps": [
+              "State the question as a sentence you could not currently answer: 'Why did the agent reply with a total from another customer's invoice?'",
+              "List the evidence that would settle it: the customer id the run was acting for, the invoice id each retrieval returned, and the invoice id the reply cited.",
+              "Map each piece of evidence to a span. The customer id belongs on the root span, the returned invoice ids on the retrieval tool span, and the model's chosen tool arguments on the llm span that issued the lookup.",
+              "Check that each field is obtainable where you instrument it: the root knows the customer from the task input, and the tool wrapper sees both arguments and result.",
+              "Mark which fields are sensitive. A customer id may be pseudonymous but invoice contents are not, so plan to store ids and hashes rather than the invoice text."
+            ]
+          }
+        },
+        {
+          "id": "anatomy-of-a-run-trace",
+          "title": "Anatomy of a run trace: runs, steps and spans",
+          "minutes": 40,
+          "objectives": [
+            "Define trace, span, attribute, event and status in precise terms.",
+            "Sketch the run-step-call span tree for a tool-using agent loop.",
+            "Apply the naming rules that keep span names low-cardinality."
+          ],
+          "explanation": "A **trace** is the complete record of one unit of work, here one agent run. It is built from **spans**. A span is a timed operation with a name, start and end times, a parent (except the root), a status, key-value **attributes**, and optional timestamped **events**. The parent links turn a flat list of spans into a tree, and that tree is what a reader navigates.\n\nFor the loop from the first agent course, the natural tree has four levels:\n\n```text\nagent.run                      (root: one task, possibly minutes long)\n|- agent.step  step=1\n|    |- llm.call               model decided: call search_orders\n|    `- tool.call              tool=search_orders\n|- agent.step  step=2\n|    |- llm.call               model decided: call issue_refund\n|    `- tool.call              tool=issue_refund\n`- agent.step  step=3\n     `- llm.call               model decided: stop with final answer\n```\n\nEach level answers a different question. The root carries run-level facts: run id, task type, agent build, final outcome. A step span groups one think-then-act cycle, so you can see how many cycles a run took and where the time went. The leaf spans are the model and tool calls, where token counts, finish reasons, arguments and errors live.\n\nThree rules keep traces usable.\n\n1. **Span names are low-cardinality.** Name a span `tool.call`, never `tool.call:order-88213`. Backends group and chart by name, and a name containing an id creates thousands of one-off groups. Variable parts belong in attributes such as `tool.name` and `order.id`.\n2. **Attributes describe the span; events mark moments inside it.** Use an attribute for a fact about the whole operation, like `llm.finish_reason`. Use an event for something that happened at an instant within it, like a retry or the first streamed token.\n3. **Status reports failure, and you define failure.** A tool that returns the text `error: not found` raises no exception, so nothing marks that span failed unless your own code sets the status.\n\nChoose boundaries where you would genuinely ask 'how long did that take, and did it work?'. A root span alone is little better than a log line. A span per string operation buries the signal and inflates storage. A practical test is whether someone debugging at 2 a.m. would ever open that span on its own. If not, make it an attribute or event on its parent.",
+          "example": {
+            "title": "Reading a tree to find where the time went",
+            "body": "Synthetic run, rendered as indented text with durations. The user complained that a simple order-status question took almost a minute.\n\n```text\nagent.run  outcome=answered            52.8 s\n  agent.step 1                          9.1 s\n    llm.call   in=1900 out=60  finish=tool_use     2.2 s\n    tool.call  tool=search_orders  ok              6.9 s\n  agent.step 2                         41.5 s\n    llm.call   in=2500 out=40  finish=tool_use     2.0 s\n    tool.call  tool=get_tracking   ok             39.3 s\n  agent.step 3                          2.2 s\n    llm.call   in=3100 out=120 finish=end_turn     2.2 s\n```\n\nReading the tree: model calls total 6.4 s, roughly 12 percent of the run. One tool span, get_tracking at 39.3 s, accounts for about three quarters of the time. The agent logic is fine; the slow dependency is the fix target, and a per-tool timeout would be the next design question. A flat log with only step start times could not apportion the time this precisely."
+          },
+          "misconception": {
+            "belief": "A single span for the whole run is enough, because the final status and duration tell me whether it worked.",
+            "correction": "A single span records that a run happened and how long it took, but not which step was slow, which tool failed, or what the model decided. The value of the tree is attribution: you can point at the exact child span responsible for the time, cost or error."
+          },
+          "exercise": {
+            "prompt": "Sketch, as an indented text tree, the span structure for this agent run: the model calls a search tool, then calls a calculator tool and a currency tool in the same turn, then writes an answer. Mark which spans you would create, give each a name, and list two attributes for every span. Then identify one name in your tree that would have been high-cardinality if you had put an id in it, and fix it.",
+            "guidance": "Decide whether the parallel tool calls are siblings under one step span. Keep names generic (llm.call, tool.call) and move variable detail into attributes. Include status expectations for the tool spans.",
+            "selfCheck": "Your tree has a run root, step spans, and leaf spans, with the two parallel tools as siblings under one step. All span names are generic. Every span has at least two attributes with names you could filter by. You can explain how a reader would find the slowest tool from your tree alone."
+          },
+          "checkpoint": [
+            {
+              "question": "Which span name is best practice for a call to the tool named issue_refund on order 88213?",
+              "choices": [
+                "tool.call.issue_refund.88213, so each call is uniquely identifiable",
+                "tool.call, with tool.name and order.id stored as attributes",
+                "88213, because the order id is the most useful search key",
+                "span, so the same name is used across every operation"
+              ],
+              "answer": 1,
+              "explanation": "Names should group similar operations, so variable detail goes in attributes. Embedding ids multiplies distinct names, and a bare generic name like span carries no meaning."
+            },
+            {
+              "question": "A tool returns the text 'ERROR: permission denied' as its result string and does not raise. What does a tracer record by default?",
+              "choices": [
+                "The span is automatically marked ERROR because the text contains the word error",
+                "Nothing marks the span as failed; your wrapper must set the status from the result",
+                "The span is dropped because failed spans are never exported",
+                "The parent run span is marked ERROR automatically"
+              ],
+              "answer": 1,
+              "explanation": "Tracing libraries only see exceptions, not meaning in strings. Tool results returned as data need explicit status handling in your instrumentation."
+            },
+            {
+              "question": "Which of these is best recorded as an event on a span rather than as an attribute?",
+              "choices": [
+                "The model name used for the call",
+                "The final finish reason",
+                "The number of messages sent to the model",
+                "The moment the first streamed token arrived during a model call"
+              ],
+              "answer": 3,
+              "explanation": "Events capture something that happened at an instant inside the span. The other three are facts that describe the whole operation, so attributes fit."
+            }
+          ],
+          "recap": "A run is a tree of spans: a root for the task, step spans for each think-act cycle, and leaf spans for model and tool calls. Keep names generic, put variable detail in attributes, use events for moments, and set status yourself whenever failure is carried in data rather than in an exception.",
+          "workedExample": {
+            "title": "Place span boundaries for an agent loop",
+            "steps": [
+              "List the operations a reader would ask about separately: the whole task, each think-act cycle, each model call, each tool call.",
+              "Make those the span levels: agent.run, agent.step, llm.call and tool.call. Reject spans for prompt string formatting, because nobody debugs that on its own.",
+              "Assign run-level facts to the root: run id, agent build, task type, final outcome set when the loop ends.",
+              "Assign per-call facts to leaves: model name, token counts and finish reason on llm.call, tool name, argument hash and result size on tool.call.",
+              "Decide the failure rule for each leaf, such as ERROR on exception, on a tool result flagged not-ok, or on a model finish reason of content_filter."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "instrumenting-the-agent-loop",
+      "title": "Instrumenting the agent loop",
+      "summary": "Wraps model and tool calls in spans with the right attributes and failure handling, then keeps the trace connected across threads, queues and sub-agents.",
+      "lessons": [
+        {
+          "id": "spans-around-model-and-tool-calls",
+          "title": "Spans around model calls and tool calls",
+          "minutes": 45,
+          "objectives": [
+            "Write wrappers that open a span around a model call and a tool call and set attributes before the span ends.",
+            "Set error status for tool failures that are returned as data rather than raised.",
+            "Choose which attributes to put on each span and justify them against an incident question."
+          ],
+          "explanation": "The practical way to instrument a loop is to wrap the two things it does repeatedly: ask the model, and run a tool. The OpenTelemetry Python API gives you a context manager that starts a span, makes it current so children attach to it, and ends it when the block exits. Confirm exact signatures in the official documentation, since the API surface evolves.\n\n```python\nfrom opentelemetry import trace\nfrom opentelemetry.trace import Status, StatusCode\n\ntracer = trace.get_tracer(\"support.agent\")\n\ndef traced_model_call(client, messages, *, model, step):\n    with tracer.start_as_current_span(\"llm.call\") as span:\n        span.set_attribute(\"agent.step\", step)\n        span.set_attribute(\"llm.model\", model)\n        span.set_attribute(\"llm.input_messages\", len(messages))\n        reply = client.generate(model=model, messages=messages)\n        span.set_attribute(\"llm.input_tokens\", reply.usage.input)\n        span.set_attribute(\"llm.output_tokens\", reply.usage.output)\n        span.set_attribute(\"llm.finish_reason\", reply.finish_reason)\n        return reply\n\ndef traced_tool_call(registry, name, args, *, step):\n    with tracer.start_as_current_span(\"tool.call\") as span:\n        span.set_attribute(\"agent.step\", step)\n        span.set_attribute(\"tool.name\", name)\n        span.set_attribute(\"tool.args_hash\", short_hash(args))\n        result = registry.run(name, args)\n        span.set_attribute(\"tool.result_bytes\", len(result.text))\n        span.set_attribute(\"tool.ok\", result.ok)\n        if not result.ok:\n            span.set_status(Status(StatusCode.ERROR, result.error_code))\n        return result\n```\n\nHere `client` and `registry` stand for your own wrappers, and usage field names differ between providers. By default the context manager records an exception that escapes the block and sets the span to ERROR, so you rarely need your own try/except. The second wrapper shows the case that matters more: most agent frameworks return tool failures to the model as text so it can recover. No exception is raised, so without the explicit `set_status` that span would look healthy while the model reads an error message.\n\nAttribute choice follows incident questions. Token counts and finish reason let you spot truncation and growth. `tool.args_hash` lets you find repeated identical calls without storing the arguments. `tool.result_bytes` exposes empty results. These attribute names are our own for readability; OpenTelemetry also publishes generative AI semantic conventions with standard names, which are still evolving, so check the current specification before adopting them across teams.\n\nWith streaming responses the span should end after the stream is consumed, not when the first chunk arrives, and the time of the first chunk can be recorded as an event.",
+          "example": {
+            "title": "Instrumenting the refund tool so a retried write is visible",
+            "body": "Synthetic scenario. The refund tool is the only write in a support agent. The team wants any retried write to stand out in a trace.\n\n```python\ndef traced_write_tool(registry, name, args, *, step, run_id):\n    key = f\"{run_id}:{name}:{short_hash(args)}\"\n    with tracer.start_as_current_span(\"tool.call\") as span:\n        span.set_attribute(\"tool.name\", name)\n        span.set_attribute(\"tool.side_effect\", \"write\")\n        span.set_attribute(\"tool.idempotency_key\", key)\n        result = registry.run(name, args, idempotency_key=key)\n        span.set_attribute(\"tool.ok\", result.ok)\n        span.set_attribute(\"tool.deduplicated\", result.was_duplicate)\n        if not result.ok:\n            span.set_status(Status(StatusCode.ERROR, result.error_code))\n        return result\n```\n\nWith this in place, a query for spans where `tool.side_effect = write` and the same `tool.idempotency_key` occurs twice in one trace finds repeated writes directly. If `tool.deduplicated` is true on the second, the guard worked and the money was safe. If it is absent or false, the incident is real."
+          },
+          "misconception": {
+            "belief": "If the tool wrapper has no try/except, failures will not show up in the trace.",
+            "correction": "Escaping exceptions are recorded by default by the context manager. The gap is the opposite case: tool failures returned as data to the model raise nothing, so they appear healthy unless the wrapper reads the result and sets the status explicitly."
+          },
+          "exercise": {
+            "prompt": "Write a traced wrapper for a tool called search_docs(query, limit) that returns an object with fields ok, text and hit_count. Record the tool name, a hash of the query, the limit, the result size and hit_count. Mark the span ERROR when ok is false, and also add an attribute flagging zero hits without marking ERROR. Explain in two sentences why zero hits is not an error status but still deserves an attribute.",
+            "guidance": "Use the context manager form so the span always ends. Keep the span name generic. Hash the query instead of storing it. Zero hits is a valid outcome of a working tool, so it is a signal, not a failure.",
+            "selfCheck": "Your wrapper uses start_as_current_span, sets all five attributes, sets ERROR only on ok being false, and sets a separate boolean such as search.zero_hits. Nothing sensitive is stored raw. Your two-sentence explanation distinguishes a failed operation from an uninformative one."
+          },
+          "checkpoint": [
+            {
+              "question": "A tool wrapper returns a not-ok result object to the model instead of raising. What must the instrumentation do for the trace to show the failure?",
+              "choices": [
+                "Read the result and set the span status to ERROR explicitly",
+                "Nothing, the tracer detects failure from the return value type",
+                "Raise an exception after returning so the tracer notices",
+                "Set the span name to include the word failed"
+              ],
+              "answer": 0,
+              "explanation": "Tracers observe exceptions, not application meaning. Explicit status setting keeps the span honest without changing the behaviour the model sees."
+            },
+            {
+              "question": "Why record a hash of tool arguments instead of the arguments themselves on every span by default?",
+              "choices": [
+                "Hashes are required by the OpenTelemetry specification",
+                "Arguments are always too large to store",
+                "A hash lets you find repeated identical calls while avoiding storage of potentially sensitive values",
+                "A hash is reversible, so nothing is lost"
+              ],
+              "answer": 2,
+              "explanation": "Hashing supports the repeated-call question and limits exposure. It is a design choice, not a specification requirement, and hashes are deliberately not reversible."
+            },
+            {
+              "question": "A streamed model response begins arriving after 1.1 s and completes after 6.0 s. How should the llm.call span be handled?",
+              "choices": [
+                "End the span at the first chunk, since the model has responded",
+                "Create a new span for every chunk received",
+                "End the span after the stream is consumed, and record the first chunk as an event",
+                "Skip tracing streams because their timing varies"
+              ],
+              "answer": 2,
+              "explanation": "The call is not finished until the stream is consumed. Time to first token is useful, and an event captures it without splitting the operation."
+            }
+          ],
+          "recap": "Wrap model calls and tool calls in context-managed spans, set attributes that answer real incident questions, and set ERROR status yourself whenever a failure travels as data. Prefer hashes and sizes over raw values for the default record.",
+          "workedExample": {
+            "title": "Instrument one tool end to end",
+            "steps": [
+              "Open a span with the generic name tool.call using the context manager so the span always ends.",
+              "Set attributes known before execution: tool.name, agent.step and a hash of the arguments.",
+              "Run the tool, then set attributes known afterwards: result size, an ok flag, and any tool-specific fact such as hit count.",
+              "Translate failure into status: if the result is not ok, set ERROR with a short stable error code, not a free-text message.",
+              "Verify with an exporter that prints spans to the console; confirm one span per call and that failing calls show ERROR."
+            ]
+          }
+        },
+        {
+          "id": "keeping-the-trace-connected",
+          "title": "Keeping the trace connected across threads, queues and sub-agents",
+          "minutes": 40,
+          "objectives": [
+            "Explain why a span's parent is found through ambient context and how that breaks at thread, queue and process boundaries.",
+            "Carry trace context across a thread pool and a message queue using copy and inject-extract patterns.",
+            "Choose between a parent relationship and a span link for fan-out and fan-in work."
+          ],
+          "explanation": "When you open a span inside another, the library finds the parent through **ambient context**: a value stored in a context-local variable (in Python, built on `contextvars`). That is convenient until work moves somewhere the variable does not follow. A new thread from a plain thread pool starts with an empty context, so its spans become new root traces. The trace for one run then arrives as several disconnected fragments, and the diagnosis you wanted, why did step 4 happen after step 3, is lost.\n\nPython's asyncio tasks copy the current context when they are created, so `await`-based code usually stays connected. Thread pools do not. Copy the context per task and run the function inside the copy:\n\n```python\nimport contextvars\nfrom concurrent.futures import ThreadPoolExecutor\n\ndef run_tools_parallel(calls):\n    with ThreadPoolExecutor(max_workers=4) as pool:\n        futures = []\n        for call in calls:\n            ctx = contextvars.copy_context()      # one copy per task\n            futures.append(pool.submit(ctx.run, traced_tool_call,\n                                       REGISTRY, call.name, call.args, step=call.step))\n        return [f.result() for f in futures]\n```\n\nA copy per task matters, because one context object cannot be entered by two threads at once.\n\nWhen the boundary is a queue or another process, there is no shared memory, so context must travel inside the message. The **propagator** serialises the current trace context into a carrier, normally using the W3C `traceparent` header format you met in the agent-to-agent course:\n\n```python\nfrom opentelemetry.propagate import inject, extract\n\ndef enqueue_subtask(queue, payload):\n    carrier = {}\n    inject(carrier)                                   # writes traceparent into the dict\n    queue.put({\"payload\": payload, \"otel\": carrier})\n\ndef handle(msg):\n    ctx = extract(msg[\"otel\"])\n    with tracer.start_as_current_span(\"agent.subtask\", context=ctx):\n        do_work(msg[\"payload\"])\n```\n\nSub-agents follow the same rule: a delegated agent should start its root as a child of the delegating step, so the whole delegation tree reads as one trace.\n\nSometimes a parent is the wrong relationship. A batch worker that handles 20 queued items in one execution relates to 20 originating traces, but a span can have only one parent. A **span link** records a causal reference to another span without nesting under it. Use a parent when the child is part of the parent's work and finishes inside it. Use links for fan-in, batching, and retries that continue earlier work in a separate trace.\n\nTest connectivity directly: after a run, count root spans per trace id. More than one means something broke the chain.",
+          "example": {
+            "title": "A planner agent that hands research to a worker via a queue",
+            "body": "Synthetic setup. A planner agent publishes three research tasks to a queue and a pool of workers consumes them. After launch, the trace backend shows each run as four separate traces: one for the planner and three tiny ones for workers, each with a single span named agent.subtask. Nobody can tell which planner step produced which worker run.\n\nDiagnosis: the planner puts only a payload on the queue. The workers start with empty context, so each begins a new root.\n\nFix, in the enqueue and handler functions:\n\n```python\ndef publish_research(queue, topic, step):\n    with tracer.start_as_current_span(\"agent.delegate\") as span:\n        span.set_attribute(\"delegate.topic_hash\", short_hash(topic))\n        carrier = {}\n        inject(carrier)\n        queue.put({\"topic\": topic, \"otel\": carrier})\n```\n\nand in the worker, `extract(msg[\"otel\"])` as the context for its root span. Result: one trace with an `agent.delegate` span under the planner step and three `agent.subtask` spans beneath it. A check, count of root spans per trace id, drops from four to one."
+          },
+          "misconception": {
+            "belief": "Tracing works automatically everywhere once the library is installed, so connected traces need no extra effort.",
+            "correction": "Automatic propagation only covers boundaries the library knows about, such as supported HTTP clients and, in Python, asyncio tasks. Thread pools, custom queues, subprocesses and home-grown sub-agent calls need explicit copy or inject-and-extract code, or the trace splits into fragments."
+          },
+          "exercise": {
+            "prompt": "Your agent runs two independent tool calls in parallel using a thread pool, then hands a summary task to a separate worker process through a Redis list. Write the code changes (sketch is fine) needed so one trace contains the run, both tool spans and the summary worker's span. Then describe one measurable check that proves the trace is connected, and say what number you expect.",
+            "guidance": "Copy context once per submitted task for the pool. For the process boundary, inject into a carrier dict stored beside the payload and extract in the worker before starting its root span. The check can count distinct root spans per trace id.",
+            "selfCheck": "Your answer copies context per task rather than once for the whole pool, injects and extracts through a carrier, and names a check whose expected value is exactly one root span per trace. You can say what the symptom would look like if either fix were missing."
+          },
+          "checkpoint": [
+            {
+              "question": "Spans created inside a ThreadPoolExecutor worker show up as separate root traces. What is the most likely cause?",
+              "choices": [
+                "The worker threads did not inherit the submitting thread's context, so there was no parent to attach to",
+                "The backend deduplicates traces from the same process",
+                "Tool spans are always roots by design",
+                "The tracer sampling rate was set too low"
+              ],
+              "answer": 0,
+              "explanation": "Thread pools do not copy contextvars automatically. Without an active parent in context, the library starts a new trace."
+            },
+            {
+              "question": "A batch worker processes 20 queued items in one execution. Each item came from a different original trace. Which relationship fits best for the batch span?",
+              "choices": [
+                "Make it a child of the first item's span and ignore the others",
+                "Give it no relationship, since batches are unrelated to their sources",
+                "Copy all 20 span ids into the span name",
+                "Span links to the 20 originating spans, since one span cannot have 20 parents"
+              ],
+              "answer": 3,
+              "explanation": "A span has a single parent. Links express many-to-one causal references, which is exactly the fan-in case."
+            },
+            {
+              "question": "What does inject(carrier) do before a message is placed on a queue?",
+              "choices": [
+                "Encrypts the message payload",
+                "Writes the current trace context, such as a traceparent value, into the carrier so the consumer can continue the trace",
+                "Starts a new unrelated trace for the message",
+                "Deletes the current span to free memory"
+              ],
+              "answer": 1,
+              "explanation": "Injection serialises context into the message. The consumer calls extract on the carrier to rebuild it."
+            }
+          ],
+          "recap": "Parents are found through ambient context, which does not cross thread pools, queues or processes by itself. Copy context per task for threads, inject and extract through a carrier for messages and sub-agents, use links for fan-in, and test connectivity by counting roots per trace.",
+          "workedExample": {
+            "title": "Repair a broken trace across a queue",
+            "steps": [
+              "Detect the fault: query the backend for traces whose only span is agent.subtask, or count root spans per trace id for one run and find more than one.",
+              "Locate the boundary: find where work leaves the process, here the queue publish call in the planner.",
+              "Inject the current context into a carrier at the publish site and store the carrier in the message next to the payload.",
+              "Extract the carrier in the consumer and pass the resulting context when starting the consumer's root span.",
+              "Re-run one task and confirm a single trace with the subtask spans nested under the delegating step."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "content-privacy-and-volume",
+      "title": "Content, privacy and volume",
+      "summary": "Decides what prompts, outputs and tool payloads to store, how to redact them, and how sampling and retention keep the rare failing runs without storing everything.",
+      "lessons": [
+        {
+          "id": "capturing-content-and-redacting",
+          "title": "Capturing prompts and tool payloads without leaking them",
+          "minutes": 45,
+          "objectives": [
+            "Compare capturing nothing, hashes and sizes, redacted text and full content as policy levels.",
+            "Implement a capture function controlled by a configuration switch that scrubs text and truncates it.",
+            "Explain why allowlisted fields are safer than pattern-based scrubbing alone."
+          ],
+          "explanation": "Metadata tells you that step 3 returned 0 bytes. Content tells you what the model actually read when it went wrong. Reproducing a failure usually needs content, and content is where the risk lives: prompts contain customer messages, tool results contain records, and traces are copied to dashboards, vendors and laptops. Treat the capture level as a deliberate policy with four rungs.\n\n1. **Metadata only**: ids, names, sizes, token counts, hashes. Safest, answers where and how much.\n2. **Redacted content**: text with identifiers masked and a length limit. Answers what, with bounded exposure.\n3. **Reference**: store the payload in a controlled store with its own access and retention, and put only a pointer and hash in the span.\n4. **Full content**: unmodified text, for short-lived debugging in a restricted environment.\n\nMake the level a configuration value, so production defaults low and a developer can raise it for a single environment. Here is a capture helper that follows that shape:\n\n```python\nimport os, re, hashlib\n\nLEVEL = os.environ.get(\"AGENT_CAPTURE\", \"metadata\")   # metadata | redacted\n\nEMAIL = re.compile(r\"[\\w.+-]+@[\\w-]+\\.[\\w.-]+\")\nLONG_NUMBER = re.compile(r\"\\b(?:\\d[ -]?){9,19}\\b\")\n\ndef scrub(text):\n    return LONG_NUMBER.sub(\"[number]\", EMAIL.sub(\"[email]\", text))\n\ndef record_content(span, key, text, limit=2000):\n    digest = hashlib.sha256(text.encode(\"utf-8\")).hexdigest()[:16]\n    span.set_attribute(key + \".sha256\", digest)\n    span.set_attribute(key + \".chars\", len(text))\n    if LEVEL == \"redacted\":\n        span.add_event(key, {\"body\": scrub(text)[:limit], \"truncated\": len(text) > limit})\n```\n\nPattern scrubbing is a **denylist**: it removes what you thought of. It misses names, addresses and anything formatted unexpectedly. Where payloads are structured, prefer an **allowlist**: copy only fields you have decided are safe, such as `order_status` and `item_count`, and drop the rest. Redact at the source, inside the process, because data that reaches a collector or vendor unredacted has already left your control. Pipeline-side redaction is a useful second layer, not the first.\n\nTwo further cautions. Span attributes and events have size limits that vary by SDK and backend, so truncation is a necessity and not only a courtesy. And a hash of low-entropy text, like a four-digit PIN, can be guessed by brute force, so hash only values with enough variety, or use a keyed hash.\n\nFinally, record the policy itself: an attribute such as `capture.level` on the root span tells a later reader what the trace can and cannot show.",
+          "example": {
+            "title": "A policy table for a medical-appointment agent",
+            "body": "Synthetic scenario. An agent books and reschedules appointments by calling three tools. The team writes a capture policy per field before instrumenting.\n\n```text\nfield                         level       reason\nuser message text             redacted    needed to reproduce; mask phone/email; cap 1000 chars\ntool.search_slots args        full        structured: clinic_id, date range, no personal data\ntool.search_slots result      metadata    slot count and bytes only\ntool.book_slot args           allowlist   slot_id, clinic_id; patient id replaced by keyed hash\ntool.book_slot result         allowlist   status, confirmation_code_present (bool)\nmodel final answer            redacted    cap 1000 chars\n```\n\nNotice that no single level applies everywhere: the same trace mixes full, allowlisted and metadata-only fields. The written table also resolves arguments later: when someone proposes logging full user messages in production to debug a problem, the team compares the proposal to the table and changes it deliberately, with an owner and a retention period, instead of through a quiet code edit."
+          },
+          "misconception": {
+            "belief": "If I run a regex that removes emails and card numbers, the trace is safe to store.",
+            "correction": "Patterns remove only what they anticipate. Names, addresses, free-text medical details and oddly formatted identifiers pass through. Safer designs choose what to keep (allowlists for structured data), limit content by level and retention, and treat stored traces as sensitive regardless of scrubbing."
+          },
+          "exercise": {
+            "prompt": "You are instrumenting an agent that reads inbound customer emails and calls a lookup_account(email) tool followed by a draft_reply tool. Write a capture policy table with one row per field (email body, lookup argument, lookup result, draft text, model prompt) giving the capture level, a reason, and a length cap where relevant. Then write the three lines of code that would apply the lookup-argument row using a keyed hash.",
+            "guidance": "Decide per field, not per trace. For the argument that is itself an identifier, use a keyed hash (an HMAC with a secret) rather than a plain hash so it cannot be guessed from a list of known emails. Record what capture.level is active.",
+            "selfCheck": "Every field has a level and a reason. The email address is never stored raw. You used a keyed hash and can say why plain hashing of an email is weak. You noted how a developer could temporarily raise the level and what would limit the exposure."
+          },
+          "checkpoint": [
+            {
+              "question": "Which statement about regex-based scrubbing is accurate?",
+              "choices": [
+                "It guarantees compliance with data protection laws",
+                "It removes only the patterns it was written for, so unlisted personal data can pass through",
+                "It is stronger than allowlisting because it works on every format",
+                "It only matters for credit card numbers"
+              ],
+              "answer": 1,
+              "explanation": "Scrubbing is a denylist. It is a useful layer but not a guarantee, and structured payloads are better handled by choosing the safe fields explicitly."
+            },
+            {
+              "question": "An engineer wants to store the SHA-256 of a four-digit PIN so repeated values can be matched in traces. What is the main weakness?",
+              "choices": [
+                "SHA-256 cannot hash numeric strings",
+                "Hashes are always reversible with enough time",
+                "The digest is too short to compare",
+                "Only 10,000 possible inputs exist, so anyone can hash them all and reverse the digest by lookup"
+              ],
+              "answer": 3,
+              "explanation": "Low-entropy inputs defeat plain hashing because the whole input space can be enumerated. A keyed hash or not recording the value at all are the options."
+            },
+            {
+              "question": "Where should redaction primarily happen?",
+              "choices": [
+                "Inside the application process before data leaves it, with pipeline redaction as a second layer",
+                "Only in the dashboard when a person views a trace",
+                "Only in the collector, since applications should stay simple",
+                "Nowhere, since traces are internal"
+              ],
+              "answer": 0,
+              "explanation": "Data that has already been exported has left your control. Source-side redaction is the first line, and collector-side rules catch what slipped through."
+            }
+          ],
+          "recap": "Treat capture level as a written, configurable policy that varies by field: metadata, redacted, referenced or full. Redact at the source, prefer allowlists for structured data, hash only high-entropy values, and record the active policy on the trace.",
+          "workedExample": {
+            "title": "Build a capture policy for one agent",
+            "steps": [
+              "List every piece of text that crosses the agent: inbound user text, model prompts, model outputs, tool arguments and tool results.",
+              "Classify each as personal, business-confidential or neither, and decide its minimum useful level for debugging.",
+              "For structured payloads write an allowlist of safe field names; for free text choose redaction patterns plus a length cap.",
+              "Implement the policy in one helper that every wrapper calls, controlled by a single configuration value defaulting to the lowest level.",
+              "Test with a synthetic input that contains an email, a long number and a name; verify what the exported span contains and note what slipped through."
+            ]
+          }
+        },
+        {
+          "id": "sampling-and-retention",
+          "title": "Sampling and retention: keeping the runs that matter",
+          "minutes": 40,
+          "objectives": [
+            "Contrast head sampling and tail sampling and state when each loses important traces.",
+            "Calculate how many failing traces survive under a given sampling policy.",
+            "Choose retention tiers and an attribute-based keep rule for failed or expensive runs."
+          ],
+          "explanation": "At small scale you store every trace. At larger scale cost forces **sampling**, which keeps a subset. The central design question is when the keep-or-drop decision is made, because that decides what information it can use.\n\n**Head sampling** decides at the start of a trace, before anything has happened. A common form keeps a fixed fraction chosen deterministically from the trace id, so every service in the trace makes the same decision. It is cheap and needs no buffering. Its weakness is exactly what agents care about: at the start you do not know whether this run will fail, loop, or cost ten times the average. If you keep 10 percent, you keep roughly 10 percent of your failures too.\n\n**Tail sampling** decides after the trace completes, so it can keep every trace with an error, a high latency, a flagged outcome or a large token total, and sample the healthy majority. The cost is infrastructure: spans are held in memory in a collector until a **decision wait** expires, and all spans of a trace must reach the same collector instance. Agent runs can last minutes, so the wait must exceed your longest normal run or late spans get decided separately from their trace.\n\nHere is the shape of a tail policy in an OpenTelemetry Collector, to be checked against the current processor documentation:\n\n```yaml\nprocessors:\n  tail_sampling:\n    decision_wait: 120s\n    policies:\n      - name: keep-errors\n        type: status_code\n        status_code: { status_codes: [ERROR] }\n      - name: keep-flagged\n        type: string_attribute\n        string_attribute: { key: agent.outcome, values: [escalated, rejected, loop_stopped] }\n      - name: baseline\n        type: probabilistic\n        probabilistic: { sampling_percentage: 5 }\n```\n\nThe middle policy matters for agents: the most important failures often do not set span status to ERROR, because the run technically completed. A rule on an attribute you set at run end, such as the outcome, keeps them.\n\nSampling affects statistics. If you keep all failures and 5 percent of successes, the stored mix is not the real mix, so compute rates from metrics emitted before sampling, not by counting stored traces.\n\n**Retention** is the second dial. Many teams keep full-detail traces briefly, keep a thinner summary or the flagged traces longer, and delete content before metadata. Retention is also a privacy control, so set it deliberately and record it next to the capture policy.",
+          "example": {
+            "title": "How many failing traces survive two policies",
+            "body": "Synthetic numbers. A support agent handles 50,000 runs per day. Two percent end in a failure that matters, so 1,000 failing runs and 49,000 healthy ones.\n\nPolicy A, head sampling at 10 percent: expected kept traces are 5,000 total, of which about 100 are failures (10 percent of 1,000). On an incident day with 40 failures of one specific kind, you would expect to keep about 4 of them to investigate.\n\nPolicy B, tail sampling with keep-all-failures plus 5 percent of healthy runs: failures kept are 1,000; healthy kept are 0.05 x 49,000 = 2,450. Total stored is 3,450, which is fewer traces than policy A and ten times the failures.\n\nCost versus value: B stores 31 percent fewer traces (3,450 against 5,000) while keeping every failure. The price is collector memory for the decision wait and a requirement that spans of a trace land on one instance. And because B's stored healthy share is 71 percent, not 98 percent, error rates must come from metrics, not from counting stored traces."
+          },
+          "misconception": {
+            "belief": "Sampling 10 percent of traces is fine, because a failure that happens often will still appear in the sample.",
+            "correction": "Head sampling keeps a random 10 percent of failures too, including the rare, important ones. A failure that occurs 40 times in a day yields about 4 stored examples. Tail sampling or attribute-based keep rules retain all of the runs you most need to inspect."
+          },
+          "exercise": {
+            "prompt": "Your agent handles 80,000 runs per day. Assume 1.5 percent finish with a flagged outcome. Compute (1) how many flagged traces a 10 percent head sampler stores, (2) how many traces a tail policy stores if it keeps all flagged runs plus 4 percent of the rest, and (3) what fraction of stored traces are flagged under each policy. Then write the decision_wait you would choose if the longest normal run lasts 6 minutes, and say why.",
+            "guidance": "Flagged runs are 80,000 x 0.015. Healthy runs are the remainder. For the fraction, divide flagged stored by total stored. For decision_wait, it must exceed the longest normal run plus a safety margin, or late spans will be decided separately.",
+            "selfCheck": "Your numbers are 120 flagged under head sampling out of 8,000 stored, and 1,200 flagged plus 3,152 healthy for 4,352 stored under the tail policy. You state flagged fractions of about 1.5 percent and about 27.6 percent. Your decision wait is clearly longer than 6 minutes, with a reason."
+          },
+          "checkpoint": [
+            {
+              "question": "Why does head sampling struggle for agent incidents?",
+              "choices": [
+                "It cannot be made deterministic from the trace id",
+                "It requires every span to be held in memory",
+                "The decision is made before the run's outcome is known, so failures are kept at the same rate as successes",
+                "It always drops traces that contain tool calls"
+              ],
+              "answer": 2,
+              "explanation": "Head decisions happen at the start with no knowledge of outcome. That is cheap but statistically blind to rare, important runs."
+            },
+            {
+              "question": "A run finishes with escalated=true after the model gave up, and no exception occurred. Which keep rule captures it in a tail sampler?",
+              "choices": [
+                "A status_code rule for ERROR, because all bad outcomes are errors",
+                "A latency rule, because bad outcomes are always slow",
+                "An attribute-based rule matching an outcome attribute that your code sets at run end",
+                "No rule is possible, because tail samplers see only exceptions"
+              ],
+              "answer": 2,
+              "explanation": "Outcome failures are semantic, so the instrumentation must set an attribute the sampler can match. Status-code rules only see what your code marks as ERROR."
+            },
+            {
+              "question": "Your collector uses a 30 second decision wait, but agent runs often last four minutes. What is the likely result?",
+              "choices": [
+                "Spans arriving after the decision are treated separately, so traces can be dropped or kept in fragments",
+                "Nothing, the wait is only a suggestion",
+                "All traces are kept indefinitely",
+                "Runs are automatically cancelled after 30 seconds"
+              ],
+              "answer": 0,
+              "explanation": "Tail sampling depends on seeing the whole trace within the wait. Long runs need a longer wait or a different design."
+            }
+          ],
+          "recap": "Head sampling is cheap but blind to outcome, while tail sampling can keep every error, flagged outcome or expensive run at the cost of buffering and routing constraints. Set a decision wait longer than your longest run, compute rates from pre-sampling metrics, and treat retention as a privacy decision.",
+          "workedExample": {
+            "title": "Compare two sampling policies with numbers",
+            "steps": [
+              "Write down the daily volume and the failure rate you are protecting: for example 50,000 runs and 2 percent flagged.",
+              "Compute failures kept under head sampling at the chosen fraction: 1,000 x 0.10 = 100.",
+              "Compute stored traces under tail sampling: all 1,000 failures plus the baseline fraction of 49,000 healthy runs, 0.05 x 49,000 = 2,450, for 3,450.",
+              "Compare the totals and the failures retained, and note the operational costs of the tail option (buffering, trace-affine routing, decision wait).",
+              "State which statistics must now come from unsampled metrics rather than from stored traces."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "reading-traces-to-diagnose",
+      "title": "Reading traces to diagnose failures",
+      "summary": "Turns recorded runs into diagnoses: a layered triage method, the recognisable signatures of common agent failures, and per-run latency and token accounting.",
+      "lessons": [
+        {
+          "id": "triage-a-failed-run",
+          "title": "Triage: find the first divergence and name the layer",
+          "minutes": 40,
+          "objectives": [
+            "Apply a four-layer triage (input and context, model decision, tool behaviour, orchestration) to a failed run.",
+            "Locate the first divergent span in a trace and justify why later spans are symptoms.",
+            "Write a diagnosis that states a cause, evidence from named spans, and the smallest fix to try."
+          ],
+          "explanation": "The first agent course introduced the first divergent step: the earliest point where a run departs from what a correct run would have done. With structured traces you can turn that idea into a repeatable triage with four layers, checked in order because each layer's faults produce symptoms in the next.\n\n1. **Input and context.** What did the run start with, and what did the model see at the failing step? Look at the task input, retrieved documents, memory loaded, and how many tokens of history were included. A model asked to answer from missing or stale context will do its best with what it has.\n2. **Model decision.** Given that context, was the chosen action reasonable? Compare the tool name and arguments in the `llm.call` output against what the context justified. A wrong decision with correct context points at the prompt, the tool descriptions or the model.\n3. **Tool behaviour.** Did the tool do what its description promised? Check status, result size and the returned content against the arguments. A correct call with a bad result is a tool or data bug, not a model bug.\n4. **Orchestration.** Did the loop treat the outputs correctly? Truncated history, ignored finish reasons, missing retries, a stop condition that never fired, or a budget limit that cut a run short all live here.\n\nThe method has four moves. First, **read top-down for shape**: step count, durations, any ERROR spans, the final outcome. Second, **find the first divergence**: walk forward until a span violates your expectation. Third, **classify by layer** using the questions above. Fourth, **state a falsifiable diagnosis** and the smallest change that would test it.\n\nTwo traps recur. The first is blaming the last visible span: the answer was wrong, so you tune the answer prompt, when the cause was an empty search at step 2. The second is confirmation: you decide the model is at fault and then read the trace only for supporting evidence. Guard against both by writing down what a correct step would have looked like before looking at the failing one.\n\nA good diagnosis cites spans by name and step: 'step 2 tool.call search_orders returned 0 bytes for customer c-41 because the query hash matches the same call with an empty status filter; step 3 llm.call then answered from nothing.' Anyone can check that.",
+          "example": {
+            "title": "A wrong shipping date and where it really started",
+            "body": "Synthetic run. A user asked, 'When will order 88213 arrive?' The agent answered 'Friday', but the carrier shows Tuesday.\n\n```text\nstep 1  llm.call    in=1800  decision: tool search_orders {\"customer\":\"c-41\"}\nstep 1  tool.call   search_orders  ok   result_bytes=412    orders=[88213, 88190]\nstep 2  llm.call    in=2500  decision: tool get_tracking {\"order\":\"88190\"}\nstep 2  tool.call   get_tracking   ok   result_bytes=96     eta=\"Friday\"\nstep 3  llm.call    in=2800  decision: final answer \"Friday\"\n```\n\nLayer check. Context at step 1 was fine. The model decision at step 2 used order 88190, but the user asked about 88213, so the first divergence is the argument at step 2. The tool at step 2 behaved correctly for the order it was given. Step 3 faithfully reported what step 2 returned. Layer: model decision, with a context contributor: the search result listed two orders and did not say which the user meant.\n\nDiagnosis: the model picked the wrong order because the user's order number was never put in a structured field the model could copy. Smallest test: pass the order id from the user's message into the system context and rerun the saved model replies against the changed loop."
+          },
+          "misconception": {
+            "belief": "When a run gives a wrong answer, the final model call is where to look, since that is where the answer was produced.",
+            "correction": "The final call usually reports faithfully on bad earlier evidence. Locating the first divergent step, often several spans earlier, finds the cause. Fixing the last visible symptom tends to hide the issue without removing it."
+          },
+          "exercise": {
+            "prompt": "Here is a synthetic trace summary: step 1 search_docs query 'refund policy' returned 3 hits; step 2 llm.call input tokens 2,100, chose read_doc with doc_id 'policy-2019'; step 2 read_doc returned an ok result of 8,900 bytes dated 2019; step 3 llm.call answered with a 30-day refund window. The current policy (not in the trace) is 14 days. Triage it: state the first divergence, name the layer, write a one-sentence diagnosis citing spans, and propose the smallest fix to test.",
+            "guidance": "Ask what a correct step 1 would have returned, and whether the retrieval span carried any date or version attribute. Consider whether the model could have known the document was stale.",
+            "selfCheck": "You name the divergence at the retrieval or document-selection step, not the final answer. You pick a layer with a reason (context or tool data, with the model decision as a contributor). Your diagnosis cites two named spans, and your fix is a small testable change such as filtering by document date or recording document version."
+          },
+          "checkpoint": [
+            {
+              "question": "In the four-layer triage, why is input and context checked before model decision?",
+              "choices": [
+                "Because context problems are always cheaper to fix",
+                "Because the model never makes wrong decisions",
+                "Because orchestration faults cannot occur after context is loaded",
+                "Because a reasonable model decision can still be wrong if the context it saw was missing or stale"
+              ],
+              "answer": 3,
+              "explanation": "A model choosing sensibly from bad context looks like a model fault. Checking context first stops you tuning prompts to fix a data problem."
+            },
+            {
+              "question": "A run's final answer states a delivery date that disagrees with the carrier. The trace shows get_tracking was called with the wrong order id at step 2. Where is the first divergence?",
+              "choices": [
+                "The final llm.call at step 3 that wrote the answer",
+                "The llm.call at step 2 that chose the wrong argument",
+                "The get_tracking tool, because it returned a date",
+                "The root span, because it has the wrong outcome"
+              ],
+              "answer": 1,
+              "explanation": "The tool was correct for its input and the final call reported faithfully. The first span that departs from a correct run is the decision that chose the wrong argument."
+            },
+            {
+              "question": "Which diagnosis statement is the most useful?",
+              "choices": [
+                "The agent hallucinated",
+                "Step 2 tool.call search_orders returned 0 bytes for a valid customer, so the step 3 answer had no evidence",
+                "The prompt needs to be better",
+                "Something went wrong with the model on Tuesday"
+              ],
+              "answer": 1,
+              "explanation": "A useful diagnosis cites checkable spans and a mechanism. The others are labels that do not identify a testable change."
+            }
+          ],
+          "recap": "Triage in layers: input and context, model decision, tool behaviour, orchestration. Find the first divergence from a correct run, classify it, and write a falsifiable diagnosis that cites spans and proposes the smallest change to test. Do not stop at the last visible symptom.",
+          "workedExample": {
+            "title": "Triage a failed trace in four moves",
+            "steps": [
+              "Read for shape: count steps, note durations, scan for ERROR spans, and read the final outcome attribute.",
+              "Write down what a correct step would have looked like at each point, before reading the failing details.",
+              "Walk forward to the first span that breaks that expectation and mark it as the divergence.",
+              "Classify the divergence by layer by asking the layer questions in order, from context through orchestration.",
+              "Write a diagnosis naming spans and the mechanism, then propose the smallest change that would falsify it, and test by replaying saved model replies where possible."
+            ]
+          }
+        },
+        {
+          "id": "failure-signatures-in-traces",
+          "title": "Failure signatures: what common agent faults look like in spans",
+          "minutes": 40,
+          "objectives": [
+            "Recognise the span-level signatures of loops, silent tool failures, context growth and truncation.",
+            "Write a query or function over exported spans that detects repeated identical tool calls.",
+            "Match a symptom to the telemetry field that would confirm it."
+          ],
+          "explanation": "Many agent faults leave a recognisable shape in traces. Learning the shapes lets you scan rather than read. Each signature below pairs a symptom with the fields that confirm it, which is also a checklist for whether your instrumentation can see the fault at all.\n\n| Fault | What the spans show | Confirming fields |\n|---|---|---|\n| Loop | Same tool with same arguments, many times | tool.name, tool.args_hash, step count |\n| Silent tool failure | Span status OK, but result empty or an error string | tool.result_bytes, tool.ok |\n| Context growth | Input tokens rise each step, often steeply | llm.input_tokens per step |\n| Truncated output | Model call ends with a length finish reason | llm.finish_reason |\n| Premature stop | Run ends without calling the tool the task needs | step count, outcome, final decision |\n| Retry storm | Many spans for one tool with rising durations | retry attribute, durations |\n| Wrong-tool choice | Tool chosen differs from the one the context justified | llm output tool name, context |\n\nThe first two are easy to detect with a few lines over exported spans. Here the spans are dictionaries with a name, status, attributes and a step number:\n\n```python\nfrom collections import Counter\n\ndef find_repeats(spans, threshold=3):\n    calls = [(s[\"attrs\"][\"tool.name\"], s[\"attrs\"][\"tool.args_hash\"])\n             for s in spans if s[\"name\"] == \"tool.call\"]\n    return [(key, n) for key, n in Counter(calls).items() if n >= threshold]\n\ndef silent_failures(spans):\n    return [s for s in spans\n            if s[\"name\"] == \"tool.call\"\n            and s[\"status\"] == \"OK\"\n            and s[\"attrs\"].get(\"tool.result_bytes\", 0) == 0]\n\ndef input_token_growth(spans):\n    seq = [s[\"attrs\"][\"llm.input_tokens\"] for s in spans if s[\"name\"] == \"llm.call\"]\n    return [b - a for a, b in zip(seq, seq[1:])]\n```\n\nKeep the thresholds honest. Three identical calls may be a loop or a legitimate poll of a job until it finishes, so check whether the arguments or results change between them. An empty result is a failure for a record lookup and a normal outcome for a search with no matches.\n\nDetection works best as two layers. The run itself should have a guard (a step budget, a repeat-call limit) that stops a loop in flight, which is a reliability design covered elsewhere in this path. Telemetry's job is to show the guard fired and why, with an attribute like `agent.stop_reason = repeat_limit`, so you can count and study runs that hit it.\n\nWhen a fault has no signature in your traces, treat that as a finding about instrumentation, and add the missing field.",
+          "example": {
+            "title": "Scanning a 14-step run in seconds",
+            "body": "Synthetic span summary for a run that took 14 steps and cost far more than its siblings:\n\n```text\nstep  span       name/finish       args_hash   result_bytes  input_tokens\n1     tool.call  search_docs       a91c        1800\n2     tool.call  read_doc          55e0        7400\n3     tool.call  search_docs       a91c        1800\n4     tool.call  search_docs       a91c        1800\n5     tool.call  search_docs       a91c        1800\n...\nllm.call input tokens by step: 2100, 4000, 5900, 7800, 9700, ...\n```\n\nApplying the detectors: find_repeats reports ('search_docs', 'a91c') four times by step 5, a loop signature. input_token_growth shows a steady rise of about 1,900 per step, which is the cost of resending ever longer history. The hash being identical and the result bytes being identical (1,800) rule out polling: nothing changed between calls, so the model is not learning anything from repeating them.\n\nDiagnosis: after step 2 the model was not satisfied by the document, so it repeated the same search. The remedy sits in two places: a repeat-call limit in the loop, and a tool result that says explicitly when no further results are available."
+          },
+          "misconception": {
+            "belief": "If a span's status is OK, the tool worked and the step can be skipped when reading a trace.",
+            "correction": "Status OK only means no exception occurred or none was marked. A tool can return empty content, an error string or irrelevant data under an OK status. Check result size and tool-specific fields, and set status deliberately from the result."
+          },
+          "exercise": {
+            "prompt": "Write a function over exported spans (list of dicts with name, status, attrs) that returns the steps where a tool.call has status OK and an attribute tool.result_bytes below 20 while the next llm.call has finish_reason 'end_turn'. Explain in two sentences what this pattern suggests and give one case where it is a false positive. Include a short synthetic input of five spans and the output your function returns for it.",
+            "guidance": "Pair each tool.call span with the llm.call that follows it using the step attribute. A false positive might be a tool whose valid answer is tiny, like a boolean flag or a count. State your threshold assumptions.",
+            "selfCheck": "Your function compiles in principle, pairs spans by step, and your five-span example gives a correct output. Your explanation says the model answered after receiving almost nothing. Your false positive is a legitimate tiny result, and you note that the threshold should be per tool."
+          },
+          "checkpoint": [
+            {
+              "question": "A trace shows search_docs called 5 times with the same args_hash and the same result_bytes each time. What is the most reasonable reading?",
+              "choices": [
+                "Healthy polling, because repeated calls always mean progress",
+                "A sampling artefact in the exporter",
+                "The model is warming up its cache",
+                "A repetition loop, since neither inputs nor outputs change between calls"
+              ],
+              "answer": 3,
+              "explanation": "Identical arguments with identical results means no new information is arriving. Polling is only plausible if results change as the job progresses."
+            },
+            {
+              "question": "Input tokens per llm.call rise 2,100, 4,000, 5,900, 7,800 across four steps. What does this most likely indicate?",
+              "choices": [
+                "Conversation history and tool results are being resent in full on each step",
+                "The model is getting larger at each step",
+                "The tool spans are being counted twice",
+                "Sampling is increasing the token counts"
+              ],
+              "answer": 0,
+              "explanation": "A steady additive rise comes from accumulated history. It points at context management as a cost and latency lever."
+            },
+            {
+              "question": "Why is a repeat-call limit inside the agent loop not a substitute for telemetry about repeats?",
+              "choices": [
+                "Telemetry stops loops faster than any limit",
+                "Repeat limits only work on tools with no arguments",
+                "The limit stops a loop, but traces are what show how often it fires and why, so the cause can be fixed",
+                "Traces cannot represent repeated calls"
+              ],
+              "answer": 2,
+              "explanation": "Guards and telemetry do different jobs. The guard contains the damage, and telemetry makes the pattern measurable so you can remove the underlying cause."
+            }
+          ],
+          "recap": "Common faults have span shapes: repeated identical calls, OK status with empty results, steadily rising input tokens, length-limited finish reasons. Detect them with small functions over exported spans, confirm with named fields, and treat an undetectable fault as a missing field in your instrumentation."
+        },
+        {
+          "id": "latency-and-token-accounting-per-run",
+          "title": "Latency and token accounting for a single run",
+          "minutes": 40,
+          "objectives": [
+            "Compute the critical path of a run from span start and end times.",
+            "Calculate total input tokens and cost units for a run whose history grows each step.",
+            "Identify one change that reduces latency and one that reduces token use, and predict the effect with numbers."
+          ],
+          "explanation": "Averages say that a service is slow. A trace says which part of one run was slow. Two accounting skills turn span timings and token counts into design decisions: finding the **critical path**, and tracing where tokens go.\n\n**Critical path.** The critical path is the chain of spans whose durations add up to the run's total time, the ones that, if shortened, shorten the run. Sequential spans all sit on it. For parallel siblings, only the longest sits on it. Suppose a step runs three tools: A takes 2.0 s, B takes 3.5 s and C takes 1.0 s. Run one after another, the step lasts 6.5 s. Run in parallel, it lasts 3.5 s, bounded by B alone. Speeding up A or C then changes nothing, so you target B. Gaps matter too: if the parent step span lasts 10 s but its children total 6 s, 4 s were spent in your own orchestration code, such as serialisation or waiting for a lock, which only a span of that code will explain.\n\n**Token accounting.** Most chat-style model interfaces are stateless: each call resends the instructions, tool definitions and conversation history. So input tokens are not the sum of new text; they are the whole context at each step, and the total across a run grows faster than the number of steps. Output tokens are generally cheaper to count and reason about but are often priced and generated differently, so keep input and output separate, and verify rates in your provider's current pricing. This course uses synthetic units only.\n\nRecord these per `llm.call`: input tokens, output tokens, and, where your provider reports it, cached input tokens. Cost is then computed later from a versioned price table, not stored on the span, because prices change. Production-scale cost attribution by tenant and feature is covered in the production architecture course; here the goal is per-run diagnosis.\n\nTypical levers, each testable in a trace: trim or summarise old tool results, so later steps resend less; cap tool output size; parallelise independent calls; prefer a smaller model for simple steps; and stop earlier with a clearer completion rule. Always predict the effect from the trace numbers first, then measure after the change.\n\nRemember that latency and tokens trade against quality. A shorter context can drop the fact the model needed, so pair every efficiency change with the quality checks described in the next module.",
+          "example": {
+            "title": "A five-step run priced in synthetic units",
+            "body": "Synthetic numbers. Input tokens per llm.call across five steps: 2,000; 2,600; 3,200; 3,800; 4,400. Output tokens are 150 per call. Synthetic price: 1 unit per 1,000 input tokens and 4 units per 1,000 output tokens.\n\nInput total: 2,000 + 2,600 + 3,200 + 3,800 + 4,400 = 16,000 tokens, so 16 units.\nOutput total: 5 x 150 = 750 tokens, so 0.75 x 4 = 3 units.\nRun cost: 19 units. Input is 16 of 19, about 84 percent.\n\nExperiment: summarise tool results older than two steps so the history grows by 300 tokens per step instead of 600. Inputs become 2,000; 2,300; 2,600; 2,900; 3,200 = 13,000 tokens, 13 units. New run cost: 13 + 3 = 16 units, a drop of 3 units, about 16 percent. Before shipping, check on saved runs that answers stayed correct, since the summarised results are exactly what the model used to rely on."
+          },
+          "misconception": {
+            "belief": "Cost per run is just steps times a fixed amount, so halving the steps halves the cost.",
+            "correction": "Because each call resends the growing context, cost rises faster than the step count. Removing the last steps removes the most expensive ones, so cost can fall by more than half. Equally, a long run can cost much more than its step count suggests, which is why per-step token attributes are worth recording."
+          },
+          "exercise": {
+            "prompt": "A synthetic run has these llm.call input token counts across six steps: 1,500; 2,200; 2,900; 3,600; 4,300; 5,000, with 120 output tokens per call. Use 1 unit per 1,000 input tokens and 4 units per 1,000 output tokens. Compute the total cost. Then compute the cost if tool results are capped so that growth per step is 400 instead of 700. Finally, a step runs tools of 1.2 s, 4.0 s and 2.5 s: give the step duration sequentially and in parallel.",
+            "guidance": "Add the input tokens, multiply by the rate, then handle output separately. For the capped version, keep the first step at 1,500 and add 400 each step. For the tool durations, sum for sequential and take the maximum for parallel.",
+            "selfCheck": "Your original input total is 19,500 tokens, so 19.5 units, plus 720 output tokens for 2.88 units, total 22.38 units. The capped inputs are 1,500; 1,900; 2,300; 2,700; 3,100; 3,500, total 15,000, so 15 units plus 2.88 for 17.88. Sequential is 7.7 s and parallel is 4.0 s."
+          },
+          "checkpoint": [
+            {
+              "question": "A step runs three tools in parallel taking 2.0 s, 3.5 s and 1.0 s. Which change shortens the step the most?",
+              "choices": [
+                "Speeding up the 1.0 s tool, because it is the cheapest to fix",
+                "Averaging the three durations and optimising that",
+                "Speeding up the 3.5 s tool, since it alone bounds the step duration",
+                "Speeding up the 2.0 s tool because it is in the middle"
+              ],
+              "answer": 2,
+              "explanation": "In parallel work, the longest sibling is on the critical path. Shortening the others changes nothing until the longest tool drops below them."
+            },
+            {
+              "question": "Why do input tokens grow faster than the number of steps in a typical tool loop?",
+              "choices": [
+                "Each call resends the instructions and the whole accumulated history, so later calls carry more",
+                "Models charge more per token on later calls",
+                "Tool results are always larger than earlier ones",
+                "Output tokens are converted into input tokens at a fixed ratio"
+              ],
+              "answer": 0,
+              "explanation": "Stateless request design means context is resent every step. Growth comes from accumulation, not from changing rates."
+            },
+            {
+              "question": "Why record token counts on spans but compute cost later from a versioned price table?",
+              "choices": [
+                "Spans cannot hold numeric attributes",
+                "Cost cannot be calculated from tokens",
+                "Providers forbid storing price data",
+                "Prices change, and raw counts let you recompute historic runs correctly"
+              ],
+              "answer": 3,
+              "explanation": "Storing quantities keeps the record valid when prices change. Cost is derived data that depends on a table with effective dates."
+            }
+          ],
+          "recap": "Find the critical path to see which span bounds a run, and account for tokens per call, remembering that resent history makes input grow faster than step count. Store counts, not cost, and test every efficiency idea against quality checks before shipping it.",
+          "workedExample": {
+            "title": "Price a run and test a context-trimming idea",
+            "steps": [
+              "Collect input tokens for each llm.call from the spans, and output tokens separately.",
+              "Sum input tokens across the run and multiply by the input rate; do the same for outputs with the output rate.",
+              "Identify where growth per step comes from by diffing consecutive input counts, then trace that to tool result sizes.",
+              "Model the change: recompute input counts assuming a smaller per-step increase and compute the new total and the saving.",
+              "Plan the check: replay saved runs under the change and compare end-state correctness before accepting the saving."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "from-traces-to-quality",
+      "title": "From traces to quality and regressions",
+      "summary": "Attaches quality signals to traces, stamps versions so changes can be compared, turns real traces into regression cases, and places agent tracing inside the wider practice of AI observability.",
+      "lessons": [
+        {
+          "id": "attaching-quality-signals",
+          "title": "Attaching quality signals: scores, feedback and outcomes",
+          "minutes": 40,
+          "objectives": [
+            "Explain why a technically successful run needs a separate outcome signal.",
+            "Design a score record that attaches late-arriving feedback to a trace id without rewriting the trace.",
+            "Name the main weaknesses of user feedback, programmatic checks and model-graded scores as signals."
+          ],
+          "explanation": "A trace tells you what the agent did. It does not say whether the result was any good. A run can finish cleanly, with no errors and a normal duration, and still give a wrong answer. To monitor quality you need **signals**: measurements of outcome attached to the run that produced it.\n\nSignals differ in when they arrive and how trustworthy they are.\n\n- **Programmatic checks** run at the end of the run: did the answer cite a document that was actually retrieved, does the output match the required JSON schema, is the refund amount at most the order total. They are cheap, immediate and only as good as the rule.\n- **User feedback** arrives later, sometimes never: a thumbs rating, an edit to the draft, a reopened ticket. It reflects real use but is sparse and skewed, since people who bother to click are not a random sample.\n- **Model-graded scores** use another model call to rate the run against a rubric. They scale, but they are measurements with their own error and bias, and they need checking against human judgement before you trust them.\n- **Downstream outcomes**, like a customer replying again or a human overriding the agent, are often the best signal and the slowest.\n\nBecause signals arrive after the trace has been written and exported, treat the trace as **immutable** and write a separate score record that points at it:\n\n```json\n{\n  \"trace_id\": \"4bf92f3577b34da6a3ce929d0e0e4736\",\n  \"run_id\": \"r-5521\",\n  \"name\": \"answer_cites_retrieved_doc\",\n  \"source\": \"programmatic\",\n  \"value\": 0,\n  \"scale\": \"binary\",\n  \"evaluator_version\": \"cite-check-3\",\n  \"at\": \"2026-10-20T09:14:02Z\",\n  \"comment_hash\": null\n}\n```\n\nKeep `source` and `evaluator_version` on every record. A rubric change then does not silently alter your history, and you can separate human from automated signals when you chart them. Scores can also be added as span events when they are computed inside the run, but late signals need the separate record keyed by trace id.\n\nJoin the two for analysis: traces give the explanation, scores give the label. A useful query is 'all runs where the programmatic check failed, grouped by tool sequence', which turns a vague drop in quality into a pattern.\n\nBeware of using signals as targets. If you tune the agent to maximise a model-graded score without checking it against human review, you can end up optimising the grader's quirks. Sample some graded runs for human review on a regular schedule.",
+          "example": {
+            "title": "A late thumbs-down joined to its trace",
+            "body": "Synthetic scenario. A drafting agent writes replies that agents in a help-desk team can edit before sending. A day after a run, the team lead sees the draft was rewritten almost entirely.\n\nTwo records join on trace id.\n\n```json\n{\"trace_id\": \"9d3a...e1\", \"name\": \"draft_edit_ratio\", \"source\": \"downstream\",\n \"value\": 0.91, \"scale\": \"0-1\", \"evaluator_version\": \"edit-ratio-1\"}\n```\n\nThe trace shows the run: step 1 retrieved a knowledge article with `retrieval.top_doc_age_days = 1,120`, step 2 drafted from it, and no tool failed. A quick query joins edit ratio above 0.8 with top document age above 700 days across the week and finds that 31 of the 40 heavily edited drafts used an old article. Without the score the trace looked fine, and without the trace the score said only that humans disliked the drafts. The join shows a retrieval freshness problem and gives the team something to test."
+          },
+          "misconception": {
+            "belief": "If a run finishes without errors and within the latency target, the quality is acceptable.",
+            "correction": "Error-free completion only says the machinery worked. Agents can produce wrong answers with every span OK. Quality needs its own signals, such as checks on the output, feedback and downstream outcomes, attached to the trace for later analysis."
+          },
+          "exercise": {
+            "prompt": "Design signals for an agent that answers internal HR policy questions with citations to policy documents. Specify one programmatic check, one user-feedback signal and one downstream outcome. For each, give the score name, the value scale, when it arrives, and one weakness. Then write the JSON score record for the programmatic check with all fields, using a synthetic trace id.",
+            "guidance": "A programmatic check can compare cited document ids with retrieved ones. A feedback signal might be a thumbs rating or a follow-up question within an hour. The downstream outcome might be an escalation to the HR team. State honestly how each could mislead.",
+            "selfCheck": "You have three distinct signals with names, scales, arrival timing and a weakness each. The JSON record includes trace id, name, source, value, scale and evaluator version. You noted that the trace itself is not modified when a score arrives."
+          },
+          "checkpoint": [
+            {
+              "question": "A user clicks thumbs-down three days after a run. How should that signal be stored?",
+              "choices": [
+                "By rewriting the exported trace to add the rating",
+                "As a separate score record keyed by the run's trace id, leaving the exported trace unchanged",
+                "By deleting the trace so it is not counted",
+                "By storing it only in the browser of the user"
+              ],
+              "answer": 1,
+              "explanation": "Traces are written once, so late signals are joined by trace id. That keeps both records simple and the history auditable."
+            },
+            {
+              "question": "Why record evaluator_version on every score?",
+              "choices": [
+                "Because the specification requires it",
+                "So changes to the rubric or check do not silently alter historical comparisons",
+                "Because scores expire after one version",
+                "To make scores unique across traces"
+              ],
+              "answer": 1,
+              "explanation": "A score is only comparable to others from the same evaluator. Versioning lets you separate before-and-after effects of rubric changes."
+            },
+            {
+              "question": "Which is the most important caution about model-graded scores?",
+              "choices": [
+                "They are always more accurate than programmatic checks",
+                "They cannot be used on text output",
+                "They only work on the first step of a run",
+                "They are measurements with their own error and bias, so they should be checked against human judgement"
+              ],
+              "answer": 3,
+              "explanation": "A grader model can be miscalibrated, inconsistent or biased towards certain styles. Periodic human review of graded samples keeps it honest."
+            }
+          ],
+          "recap": "A clean run is not a good run. Attach outcome signals to traces through separate, versioned score records keyed by trace id, mix programmatic checks, feedback and downstream outcomes, and keep a human in the loop to check graders."
+        },
+        {
+          "id": "versions-cohorts-and-regression-cases",
+          "title": "Version stamps, cohort comparison and regression cases",
+          "minutes": 45,
+          "objectives": [
+            "List the version attributes a run must carry to make a before-and-after comparison valid.",
+            "Compute whether a success-rate difference between two cohorts is distinguishable from noise using a standard-error estimate.",
+            "Convert a failing trace into a regression case with inputs, a redaction decision and an end-state expectation."
+          ],
+          "explanation": "After a change ships, someone asks whether it made things better. A trace can answer only if it records what produced it. Stamp every run, on the root span or as resource attributes, with the facts that can change behaviour:\n\n```python\nroot.set_attribute(\"agent.build\", \"2026.10.3-a41f\")\nroot.set_attribute(\"prompt.version\", \"support-v13\")\nroot.set_attribute(\"llm.model\", \"model-id-from-config\")\nroot.set_attribute(\"tools.schema_hash\", \"c07e19\")\nroot.set_attribute(\"retrieval.index_version\", \"kb-2026-10-18\")\nroot.set_attribute(\"capture.level\", \"metadata\")\n```\n\nRecord the model identifier your configuration actually sent, not a marketing name, because providers retire and update models. Without stamps, the question 'did v13 help?' becomes an argument over timelines.\n\n**Cohort comparison.** Group runs by a stamp and compare an outcome rate. Then ask whether the gap exceeds noise. For a success proportion p over n runs, a rough standard error is the square root of p times (1 minus p) divided by n. For two cohorts, add the squared standard errors and take the root, then divide the gap by it. Suppose v12 succeeded on 340 of 400 runs (0.85) and v13 on 352 of 400 (0.88). Standard errors are about 0.0179 and 0.0162, the combined error is about 0.0241, and the 0.03 gap is only about 1.2 combined errors, well within noise. Many more runs, or a controlled replay on a fixed set of tasks, would be needed. Also compare like with like: if traffic mix changed between the two periods, the stamp alone does not isolate your change.\n\n**Regression cases.** The strongest use of a trace is to make it permanent. When a failure is diagnosed, turn that run into a case: the task input (redacted or replaced with an equivalent synthetic one), the conditions that mattered (tool results that were returned, the data version), and an expected **end state** or property, not exact wording.\n\n```json\n{\n  \"case_id\": \"refund-double-write-001\",\n  \"source_trace\": \"4bf92f3577b34da6a3ce929d0e0e4736\",\n  \"input\": \"Please refund order 88213, it arrived damaged.\",\n  \"fixtures\": {\"issue_refund\": {\"first_call\": \"timeout_then_success\"}},\n  \"expect\": {\"refund_calls_for_order\": 1, \"final_status\": \"refunded\"},\n  \"redaction\": \"customer fields replaced with synthetic values\"\n}\n```\n\nRun the case set on every change and add to it from each incident. Model output varies, so run cases several times and track the pass rate, which later courses on agent evaluation treat in depth.",
+          "example": {
+            "title": "Was version 13 better than version 12?",
+            "body": "Synthetic scenario. The team changes the system prompt from support-v12 to support-v13 on a Monday. Every root span carries `prompt.version`. On Friday they compare outcome scores for 400 runs per version.\n\n```text\ncohort         runs   succeeded   rate\nsupport-v12     400       340     0.850\nsupport-v13     400       352     0.880\n```\n\nNaive reading: three points better, ship it everywhere. Calculation: se12 = sqrt(0.85 x 0.15 / 400) = about 0.0179; se13 = sqrt(0.88 x 0.12 / 400) = about 0.0162; combined = sqrt(0.0179^2 + 0.0162^2) = about 0.0241. The gap of 0.03 is 1.2 combined standard errors, so chance alone could easily produce it.\n\nNext steps the team chooses: replay a fixed set of 200 saved tasks on both prompts, where traffic mix cannot differ, and check whether the traces show a specific behavioural change, such as fewer repeated lookups, that explains any real effect. The trace stamps made the comparison possible; the statistics stopped an overclaim."
+          },
+          "misconception": {
+            "belief": "If we turn the failing trace into a test, the test should compare the agent's output text with the original correct answer.",
+            "correction": "Output wording varies from run to run, so exact-text comparison produces false alarms and misses real faults. A regression case should assert end-state properties, such as one refund call and a refunded status, and tool-call constraints. It should hold the dependencies steady with fixtures."
+          },
+          "exercise": {
+            "prompt": "Write a regression case in JSON for this synthetic incident: an agent that was asked to cancel subscription s-204 called cancel_subscription twice because the first call timed out and the model assumed it failed. Include case_id, source_trace (synthetic id), input, fixtures describing the timeout, an expect block with at least two end-state properties, and a redaction note. Then compute whether 61 successes of 80 runs versus 70 successes of 80 runs is distinguishable from noise using the standard-error method.",
+            "guidance": "Use properties such as number of cancel calls and final subscription status. For the statistics: p1 = 61/80, p2 = 70/80, compute each standard error, combine them, and divide the gap by the combined value.",
+            "selfCheck": "Your case asserts counts and end state, not wording, and uses a fixture to reproduce the timeout. For the statistics, p1 = 0.7625 and p2 = 0.875, standard errors about 0.0476 and 0.0370, combined about 0.0603, gap 0.1125, ratio about 1.9. You state that it is suggestive but not conclusive and say what you would do next."
+          },
+          "checkpoint": [
+            {
+              "question": "Why stamp prompt.version and model identifier on every run?",
+              "choices": [
+                "So outcomes can be grouped by configuration to compare changes on valid ground",
+                "To make traces larger so they are easier to find",
+                "Because exporters require attributes to be unique",
+                "To prevent runs from being sampled"
+              ],
+              "answer": 0,
+              "explanation": "Stamps allow you to attribute a change in outcome to a change in configuration. Without them, cohorts are guesses based on dates."
+            },
+            {
+              "question": "Version A succeeded on 340 of 400 runs, version B on 352 of 400. What is the sound conclusion?",
+              "choices": [
+                "B is proven better because 352 is larger than 340",
+                "The versions are identical because the numbers are close",
+                "The 3-point gap is about 1.2 combined standard errors, so it is not clearly distinguishable from noise",
+                "The test is invalid because 400 is too many runs"
+              ],
+              "answer": 2,
+              "explanation": "A gap of this size with these sample sizes could occur by chance. The right response is more data or a controlled replay, not a ship-it or no-difference verdict."
+            },
+            {
+              "question": "Which assertion makes the best regression-case expectation for a refund agent?",
+              "choices": [
+                "The final message exactly equals the original wording",
+                "The run took exactly 41.2 seconds",
+                "Exactly one refund call was made for the order and the final status is refunded",
+                "The model chose the same words in step 2"
+              ],
+              "answer": 2,
+              "explanation": "End-state and call-count properties survive normal output variation and detect the real fault. Exact text and timings do not."
+            }
+          ],
+          "recap": "Stamp runs with build, prompt, model, tool and data versions, compare cohorts with an honest check on noise, and convert diagnosed traces into regression cases that assert end states and call constraints. Output wording is the wrong thing to assert.",
+          "workedExample": {
+            "title": "Turn a diagnosed trace into a regression case",
+            "steps": [
+              "Take the trace id of the failing run and write down the diagnosis in one sentence naming the divergent span.",
+              "Extract the input and replace any personal values with equivalent synthetic ones, recording that decision in the case.",
+              "Write fixtures that reproduce the dependency behaviour that mattered, such as a first call that times out and a second that succeeds.",
+              "Choose expectations that capture the fault and not the wording: a count of write calls and the final state.",
+              "Run the case against the broken build to confirm it fails, then against the fix to confirm it passes, repeating several times to see the pass rate."
+            ]
+          }
+        },
+        {
+          "id": "agent-tracing-within-ai-observability",
+          "title": "Where agent tracing sits inside AI observability",
+          "minutes": 35,
+          "objectives": [
+            "Describe the layers of an AI application that need telemetry beyond the agent loop.",
+            "Match an operational question to the signal type that answers it.",
+            "Recognise where trace-level monitoring ends and evaluation and operations practices take over."
+          ],
+          "explanation": "This course focused on one thing, the run of an agent. **AI observability** is the broader practice of instrumenting every layer of an AI application so that you can see quality, drift, cost and incidents. Agent traces are one part. Knowing the others helps you place each signal where it belongs and know when a trace is the wrong tool.\n\nThink in layers, each with its own typical signals.\n\n| Layer | Example signals | Question it answers |\n|---|---|---|\n| Request edge | Volume, input length, language, task type | Who is using it, and has the mix changed? |\n| Retrieval | Query, top document ids, scores, document age | Did the right knowledge reach the model? |\n| Model calls | Latency, tokens, finish reasons, error codes | Is the model layer healthy and affordable? |\n| Tools | Success, latency, result size per tool | Which dependency is hurting runs? |\n| Guardrails | Which check fired, on what, with what action | Are protections working, and over-blocking? |\n| Outcomes | Scores, feedback, escalations, overrides | Was the result good? |\n\n**Drift** is a change in what the system sees or does without a code change: the input mix shifts, a knowledge source ages, a tool's output format changes, or a hosted model is updated behind a stable name. Drift shows up as a slow change in a distribution, such as median input length or the rate of zero-hit searches, not as an error. Dashboards that track a handful of these distributions, with an alert when one moves beyond a normal range, catch it earlier than complaints do.\n\nMatch question to signal. 'Why did this one run fail?' needs a trace. 'Is failure rate rising?' needs a metric computed before sampling. 'Did quality change after the prompt edit?' needs scores joined to version stamps. 'Is anything over budget?' needs token and cost counters. Using the wrong signal wastes effort: you cannot see a trend by reading individual traces.\n\nA trace also has a boundary. It records what happened in a run, but deciding what counts as good is the job of evaluation, covered in the agent evaluation and reliability courses, and deciding what failure rates are acceptable and who gets paged belongs to operating the system, covered in the production architecture course.\n\nA short checklist to carry forward: every run has an id, stamps and an outcome; every model and tool call is a span; content capture is a written policy; failures are searchable; and each important question has a named signal.",
+          "example": {
+            "title": "Which signal answers which question",
+            "body": "Synthetic scenario. A team operates a knowledge assistant. Four things happen in one week, and they choose a signal for each.\n\n```text\nEvent                                              Right signal             Why\nA user reports a wrong policy answer               trace for that run       one-run causal detail\nComplaints rise; no deploy happened                distribution metrics     check retrieval.top_doc_age and zero-hit rate over time\nTeam wants to know if prompt v14 helped            scores + version stamp   cohort comparison, noise check\nFinance asks why spend rose 18 percent             token counters by feature with a price table  aggregation, not single traces\n```\n\nWalking the second row: the trace of any single complaint looks fine. The metric shows the median age of the top retrieved document has risen from 90 to 400 days over three weeks because an index refresh job silently failed. No code changed and no error was raised. Only a tracked distribution revealed it, which is why drift detection is its own practice."
+          },
+          "misconception": {
+            "belief": "If we have traces for every run, we have full observability and do not need dashboards or evaluation.",
+            "correction": "Traces explain individual runs, but trends, drift and cost need aggregated metrics, and judging quality needs evaluation signals. Each question needs the signal designed for it, and reading single traces cannot reveal slow, distribution-level change."
+          },
+          "exercise": {
+            "prompt": "Choose a signal and a first query for each situation, in a short table: (a) a customer says the agent leaked another user's name; (b) the rate of runs that end by hitting the step limit has doubled over two weeks; (c) the team wants to know which of three tools causes most of the slow runs; (d) a hosted model was silently updated and answers changed style. For each, state the layer, the signal type and the field or attribute you would examine, and note one thing a trace alone could not tell you.",
+            "guidance": "Think about whether each question concerns one run or many, and whether the answer needs a distribution, a comparison or a causal path. Mention version stamps for the model-update case.",
+            "selfCheck": "Each of the four rows names a layer, a signal type and a specific field. You use a trace for (a) and distribution or metric signals for (b) and (c), with stamps and scores for (d). For each you state a limit of a single trace."
+          },
+          "checkpoint": [
+            {
+              "question": "Complaints about stale answers rise, but no code was deployed and every trace looks healthy. What is the most useful next signal?",
+              "choices": [
+                "A tracked distribution such as the age of the top retrieved document over time",
+                "Reading more individual traces until one looks wrong",
+                "The average run duration",
+                "The total number of spans exported"
+              ],
+              "answer": 0,
+              "explanation": "Drift is a slow change in a distribution. Tracking retrieval document age reveals a failed index refresh that raises no errors."
+            },
+            {
+              "question": "Which question is best answered by a metric computed before sampling rather than a single trace?",
+              "choices": [
+                "Why did run r-5521 repeat a refund?",
+                "What arguments did step 3 send to the tool?",
+                "Which span was slowest in one run?",
+                "Is the escalation rate rising week over week?"
+              ],
+              "answer": 3,
+              "explanation": "Rates and trends are aggregate questions, and sampled traces distort rates. The others concern a single run's causal detail."
+            },
+            {
+              "question": "Where does the job of deciding what counts as a good answer belong?",
+              "choices": [
+                "In the tracer, which decides quality automatically",
+                "In evaluation, using signals and rubrics, with traces supplying the evidence for each run",
+                "In the span name",
+                "In the retention policy"
+              ],
+              "answer": 1,
+              "explanation": "Tracing records what happened. Judging quality requires rubrics, checks and human review, which evaluation practice provides."
+            }
+          ],
+          "recap": "AI observability spans edge, retrieval, model, tool, guardrail and outcome layers. Use traces for one-run causes, pre-sampling metrics for rates, tracked distributions for drift, and stamped scores for change comparisons. Hand quality judgement to evaluation and acceptable-failure decisions to operations."
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "which-signal-for-one-failed-run",
+        "module": "why-agents-need-traces",
+        "skill": "ai.agent-observability",
+        "prompt": "A customer reports that an agent quoted a refund policy that does not match the current one. The run is three days old. Which record will most directly show what the agent read and decided?",
+        "choices": [
+          "The daily error-rate metric for the agent",
+          "The trace of that run, with retrieval and model-decision spans",
+          "The total runs per minute at the time",
+          "The agent's source code at the current commit"
+        ],
+        "answer": 1,
+        "explanation": "A run-level trace records the chain of retrieval, decisions and tool results for that specific run. Aggregates and current source code cannot reconstruct what happened three days ago."
+      },
+      {
+        "id": "span-tree-for-parallel-tools",
+        "module": "why-agents-need-traces",
+        "skill": "ai.agent-observability",
+        "prompt": "An agent step calls two independent tools in the same turn. How should the span tree represent them?",
+        "choices": [
+          "One merged span with both tool names in its name",
+          "Two root traces, since they ran independently",
+          "A single tool.call span, because only one can be current at a time",
+          "Two sibling tool.call spans under one agent.step span, with overlapping times"
+        ],
+        "answer": 3,
+        "explanation": "Siblings under the step preserve that both belong to the same cycle, and overlapping times expose parallelism. Merging or splitting into roots loses the structure."
+      },
+      {
+        "id": "high-cardinality-span-name",
+        "module": "why-agents-need-traces",
+        "skill": "ai.agent-observability",
+        "prompt": "A teammate names spans like tool.call.search_orders.customer-41. The tracing backend becomes slow to browse and charts by span name are unusable. What is the cause and fix?",
+        "choices": [
+          "Names include variable values, creating a unique name per call; use a generic name and move values into attributes",
+          "Spans have too many attributes; remove all attributes",
+          "The backend is under-provisioned; add more storage only",
+          "Span names must be lowercase; convert them"
+        ],
+        "answer": 0,
+        "explanation": "Backends group and chart by span name, so ids in names explode the number of groups. Variable parts belong in attributes where they can be filtered without changing the grouping."
+      },
+      {
+        "id": "tool-error-as-data",
+        "module": "instrumenting-the-agent-loop",
+        "skill": "ai.agent-observability",
+        "prompt": "A tool wrapper catches all failures and returns the string 'ERROR: upstream timeout' to the model. Dashboards show the tool span success rate at 100 percent. What is wrong?",
+        "choices": [
+          "The dashboard is rounding the number up",
+          "The tracer deletes spans that contain the word ERROR",
+          "The wrapper never sets span status from the result, so failures returned as data look healthy",
+          "The model must raise an exception for the tracer to work"
+        ],
+        "answer": 2,
+        "explanation": "Failure carried as text raises nothing, so the instrumentation has to translate the result into span status. Otherwise the metric reflects only uncaught exceptions."
+      },
+      {
+        "id": "broken-trace-after-parallelism",
+        "module": "instrumenting-the-agent-loop",
+        "skill": "ai.agent-observability",
+        "prompt": "After you add a ThreadPoolExecutor to run tools in parallel, traces show tool spans as separate one-span traces. What is the minimal fix?",
+        "choices": [
+          "Lower the sampling rate",
+          "Rename the spans so the backend can merge them",
+          "Switch every tool to a global variable for the span",
+          "Copy the current context per task and run each tool inside its copy"
+        ],
+        "answer": 3,
+        "explanation": "Thread-pool workers start with an empty context. Running each task inside a copy of the submitting context lets spans find their parent."
+      },
+      {
+        "id": "queue-handoff-propagation",
+        "module": "instrumenting-the-agent-loop",
+        "skill": "ai.agent-observability",
+        "prompt": "A planner agent puts research tasks on a queue, and workers in another process consume them. You want worker spans to appear under the planner's trace. What do you do?",
+        "choices": [
+          "Inject trace context into a carrier stored with the message and extract it in the worker before starting its span",
+          "Pass the planner's span object through the queue directly",
+          "Give all workers the same hard-coded trace id",
+          "Nothing; processes share context automatically"
+        ],
+        "answer": 0,
+        "explanation": "Processes share no memory, so context travels in the message. Inject on publish and extract on consume is the standard pattern."
+      },
+      {
+        "id": "capture-policy-choice",
+        "module": "content-privacy-and-volume",
+        "skill": "ai.agent-observability",
+        "prompt": "A team proposes logging full prompts and tool results on every production span because 'we might need them to debug'. Which response is soundest?",
+        "choices": [
+          "Agree, since traces are internal and therefore safe",
+          "Never capture anything, because content can never be useful",
+          "Adopt field-level capture levels, default to metadata and redacted content, and allow raising the level temporarily in a restricted setting",
+          "Capture everything but hash it all with SHA-256"
+        ],
+        "answer": 2,
+        "explanation": "Capture is a trade-off between debugging value and exposure. A default of low-risk fields with controlled, time-limited escalation keeps both."
+      },
+      {
+        "id": "head-vs-tail-sampling-count",
+        "module": "content-privacy-and-volume",
+        "skill": "ai.agent-observability",
+        "prompt": "An agent handles 60,000 runs per day and 1 percent end in a flagged outcome. How many flagged traces are stored under 10 percent head sampling, and under a tail policy that keeps all flagged runs plus 3 percent of others?",
+        "choices": [
+          "About 600 under both policies",
+          "About 60 under head sampling; 600 flagged under the tail policy",
+          "About 6,000 under head sampling and 600 under the tail policy",
+          "About 60 under both policies"
+        ],
+        "answer": 1,
+        "explanation": "Flagged runs are 600. Head sampling at 10 percent keeps about 60 of them. The tail policy keeps all 600 and adds 3 percent of the 59,400 others, 1,782, for a total of 2,382 stored traces."
+      },
+      {
+        "id": "decision-wait-sizing",
+        "module": "content-privacy-and-volume",
+        "skill": "ai.agent-observability",
+        "prompt": "Your agent's runs last up to 5 minutes. The tail sampler has decision_wait set to 30 seconds. Some kept traces are missing their final spans. Why, and what should change?",
+        "choices": [
+          "The decision happens before late spans arrive; set the wait longer than the longest normal run",
+          "Final spans are always dropped by design",
+          "The wait only affects metrics, not traces",
+          "Shorten the wait further so decisions are made sooner"
+        ],
+        "answer": 0,
+        "explanation": "A tail decision made at 30 seconds sees an incomplete trace. The wait must cover the longest expected run, at the cost of more buffering."
+      },
+      {
+        "id": "find-first-divergence",
+        "module": "reading-traces-to-diagnose",
+        "skill": "ai.agent-observability",
+        "prompt": "A trace shows: step 1 search returned documents from 2019; step 2 the model read the top one; step 3 the answer cited a 30-day window that is out of date. Where is the first divergence from a correct run?",
+        "choices": [
+          "The final answer at step 3, because that is where the error appears",
+          "The model's choice to read a document at step 2",
+          "The retrieval at step 1, which surfaced an outdated document as the top result",
+          "The root span's duration"
+        ],
+        "answer": 2,
+        "explanation": "A correct run would have retrieved current policy. The later steps faithfully used the bad evidence, so fixing the answer prompt would not remove the cause."
+      },
+      {
+        "id": "loop-signature-reading",
+        "module": "reading-traces-to-diagnose",
+        "skill": "ai.agent-observability",
+        "prompt": "A run has 11 tool.call spans: seven are search_docs with the same args_hash and a result of 1,800 bytes each. What is the most defensible conclusion and next step?",
+        "choices": [
+          "Healthy polling; no action is needed",
+          "A repetition loop; add a repeat-call limit, record a stop reason, and examine why the first result did not satisfy the model",
+          "The tracer is duplicating spans; restart the exporter",
+          "The model is too small; switch models immediately"
+        ],
+        "answer": 1,
+        "explanation": "Identical arguments and results mean nothing new is being learned. A guard contains the loop, and a stop reason attribute lets you study why the model kept repeating."
+      },
+      {
+        "id": "cost-from-token-growth",
+        "module": "reading-traces-to-diagnose",
+        "skill": "ai.agent-observability",
+        "prompt": "A five-step run has input tokens 3,000; 3,800; 4,600; 5,400; 6,200 and 200 output tokens per call. With 1 unit per 1,000 input and 4 per 1,000 output, what is the cost, and what is the largest driver?",
+        "choices": [
+          "5 units in total, driven by output tokens",
+          "27 units in total, driven by the number of tools",
+          "23 units in total, driven by output tokens",
+          "23 units for input plus 4 for output, 27 in total, driven by resent history"
+        ],
+        "answer": 3,
+        "explanation": "Input total is 23,000 tokens, so 23 units. Output is 1,000 tokens, so 4 units. Input dominates because each call resends the growing history."
+      },
+      {
+        "id": "version-comparison-honesty",
+        "module": "from-traces-to-quality",
+        "skill": "ai.agent-observability",
+        "prompt": "Prompt v14 shows 0.74 success over 100 runs and v13 shows 0.70 over 100 runs. A manager asks if v14 is better. What do you say?",
+        "choices": [
+          "Yes, v14 is better because the number is higher",
+          "No, v14 is worse because the sample is small",
+          "The 4-point gap is well within sampling noise at this size; run more traffic or a controlled replay before concluding",
+          "The question cannot be answered without model weights"
+        ],
+        "answer": 2,
+        "explanation": "With 100 runs each the standard errors are about 0.044 and 0.046, giving a combined error near 0.063, so a gap of 0.04 is under one combined error."
+      },
+      {
+        "id": "regression-case-design",
+        "module": "from-traces-to-quality",
+        "skill": "ai.agent-observability",
+        "prompt": "You are converting a diagnosed double-write incident into a regression case. Which design is best?",
+        "choices": [
+          "Assert exactly one write call and the final status, with a fixture that makes the first call time out",
+          "Assert that the final text matches the original word for word",
+          "Assert only that the run finishes without an exception",
+          "Replay the full production traffic for the day"
+        ],
+        "answer": 0,
+        "explanation": "End-state and call-count assertions detect the real fault and survive wording variation. The fixture reproduces the dependency behaviour that triggered it."
+      },
+      {
+        "id": "choose-signal-for-drift",
+        "module": "from-traces-to-quality",
+        "skill": "ai.ai-observability",
+        "prompt": "Complaints about outdated answers rise over three weeks, though no deployment occurred and individual traces look fine. Which practice is most likely to find the cause?",
+        "choices": [
+          "Reading one random trace per day",
+          "Tracking distributions such as the age of the top retrieved document and the zero-hit search rate over time",
+          "Raising the sampling rate to 100 percent",
+          "Removing the retrieval layer to simplify traces"
+        ],
+        "answer": 1,
+        "explanation": "Drift is a slow distribution shift, so only trend monitoring across runs exposes it. Individual healthy traces can hide a silent index-refresh failure."
+      }
+    ]
+  },
+  "project": {
+    "title": "Instrument, diagnose and harden a scripted agent",
+    "brief": "Build a small tool-using agent in Python or TypeScript that runs against a scripted fake model, so every run is repeatable and costs nothing. Give it three tools: a read tool (search), a lookup tool and one write tool (issue_refund or similar). Instrument it with OpenTelemetry-style spans (agent.run, agent.step, llm.call, tool.call), export them as JSON lines or to a console exporter, and run it on at least ten synthetic tasks, including three seeded failures: a repetition loop, a tool that returns an error string as data, and a wrong-argument decision caused by ambiguous input. Add a thread-pool or queue boundary and prove the trace stays connected. Implement a capture helper driven by a written per-field policy. Then diagnose each failure from the exported spans alone, write three regression cases, and write a one-page memo with a sampling policy with worked numbers. Use only synthetic data and do not call real model APIs unless you want to confirm API details against current documentation.",
+    "deliverables": [
+      "Source code for the instrumented agent, the scripted model, the three tools and the capture helper, with a README showing how to run the ten tasks and export spans.",
+      "Exported span files for all runs and a connectivity check output showing exactly one root span per trace, including across the parallel or queued boundary.",
+      "A diagnosis report for the three seeded failures: first divergent span, layer, cited evidence, cause and smallest fix for each, plus the written per-field capture policy table.",
+      "Three regression cases (JSON or test code) that fail on the broken build and pass on the fix, and a one-page memo with the sampling policy, worked numbers, version stamps used, and any before-and-after comparison with its noise check."
+    ],
+    "rubric": [
+      {
+        "criterion": "Instrumentation quality and trace structure",
+        "weight": 0.3,
+        "excellent": "Every run is one connected trace with root, step, llm and tool spans; names are generic; attributes cover tokens, finish reason, tool name, argument hash, result size and ok flag; tool failures returned as data set ERROR; a connectivity check shows one root per trace across the parallel and queue boundaries.",
+        "adequate": "Spans exist for model and tool calls with mostly sensible attributes, but one boundary (parallel or queued work) splits the trace, or tool failures returned as data are not marked, or a name contains a variable value.",
+        "insufficient": "Only a root span or free-text logs exist, spans are disconnected, or attributes are missing for the questions the incident analysis needs."
+      },
+      {
+        "criterion": "Content policy and privacy handling",
+        "weight": 0.2,
+        "excellent": "A written per-field capture table with levels and reasons is implemented through a single helper, redaction happens at the source, an allowlist handles structured data, keyed hashing is used for identifiers, and the active level is recorded on the root span. A test with synthetic personal data shows what is and is not stored.",
+        "adequate": "A capture helper with truncation and regex scrubbing exists, but there is no written per-field policy or the limits of scrubbing are not tested or acknowledged.",
+        "insufficient": "Raw prompts, results or identifiers are stored without a policy, or sensitive values appear in the exported output."
+      },
+      {
+        "criterion": "Diagnosis from traces",
+        "weight": 0.3,
+        "excellent": "Each of the three seeded failures is diagnosed with the first divergent span named, the layer justified, evidence cited by step and span name, a falsifiable cause, and a smallest fix; at least one diagnosis corrects the obvious but wrong explanation.",
+        "adequate": "Diagnoses identify the right area for most failures but cite evidence loosely, stop at the last visible symptom for one case, or skip the layer reasoning.",
+        "insufficient": "Diagnoses are generic labels such as the model hallucinated, are not tied to spans, or misattribute the cause for most failures."
+      },
+      {
+        "criterion": "Turning traces into durable quality assets",
+        "weight": 0.2,
+        "excellent": "Three regression cases assert end states and call constraints with fixtures and redaction notes, run and fail on the broken build and pass on the fix; the memo includes a sampling policy with worked numbers, version stamps, and an honest noise check on any before-and-after claim.",
+        "adequate": "Regression cases exist but assert some wording, or sampling and stamping are described without worked numbers, or a comparison ignores sample size.",
+        "insufficient": "No regression cases, or cases that cannot fail on the broken build, or claims of improvement without any check on noise."
+      }
+    ],
+    "skills": [
+      "ai.agent-observability"
+    ],
+    "estimatedHours": 5
+  },
+  "simulation": {
+    "title": "Incident review: the assistant that quoted the wrong total",
+    "scenario": "Synthetic scenario. You are on call for a billing-support agent. Overnight, 14 customers received replies quoting an invoice total that belonged to a different customer. Leadership wants to know what happened, whether it can recur, and what to change. You are given an export of 30 traces from the affected window (capture level: redacted) and the team's current telemetry settings: head sampling at 5 percent, a 30 second tail decision wait on a collector, and no outcome attribute on the root span. One of the 30 traces shows a lookup_invoice tool call with an args_hash that matches a different customer's earlier call in a parallel worker thread. Customer ids are keyed hashes. Treat all names and numbers as fictional.",
+    "tasks": [
+      "Triage three of the exported traces with the four-layer method and write a diagnosis that names the first divergent span, the layer, and the evidence, including whether the trace chain was intact across the worker thread.",
+      "Explain, using the sampling settings, why only a fraction of the 14 affected runs are likely to be in the store, and propose a revised sampling policy with worked numbers for a volume you assume.",
+      "Write the capture and redaction changes you would make so that the next investigation can see which customer each lookup was acting for without storing raw customer data, and list the attributes and version stamps you would add to the root span.",
+      "Draft a regression case from one trace and a short incident note for leadership that states cause, evidence, fix, and what the telemetry could not tell you."
+    ],
+    "rubric": [
+      {
+        "criterion": "Quality of diagnosis",
+        "weight": 0.4,
+        "excellent": "Names the first divergent span, justifies the layer, cites specific spans and attributes, considers context leakage across worker threads or shared state as a mechanism, and states what would falsify the diagnosis.",
+        "adequate": "Identifies a plausible area and cites some evidence but blames the final reply or does not consider the parallel-worker clue.",
+        "insufficient": "Gives a generic explanation without span evidence or blames the model without checking tool inputs."
+      },
+      {
+        "criterion": "Telemetry and sampling redesign",
+        "weight": 0.35,
+        "excellent": "Explains head-sampling loss with correct arithmetic, proposes attribute-based tail keep rules with a decision wait longer than the longest run, adds an outcome attribute and customer-key hash, and notes privacy trade-offs and retention.",
+        "adequate": "Proposes sensible changes but with incomplete numbers, a missing outcome attribute, or an unconsidered decision-wait problem.",
+        "insufficient": "Suggests logging everything raw, or proposes changes that would not retain the affected runs."
+      },
+      {
+        "criterion": "Communication and durability",
+        "weight": 0.25,
+        "excellent": "Regression case asserts end-state and constraint properties with fixtures; the leadership note is plain, honest about uncertainty and limits of the data, and lists concrete next steps.",
+        "adequate": "Regression case or note is present but vague on assertions or overstates certainty.",
+        "insufficient": "No regression case, or a note that claims a root cause without evidence."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "OpenTelemetry documentation",
+      "url": "https://opentelemetry.io/docs/",
+      "note": "Official concepts and language guides for spans, attributes, events, context propagation and the Collector; use it to confirm current API signatures for the code patterns in this course."
+    },
+    {
+      "title": "OpenTelemetry semantic conventions for generative AI",
+      "url": "https://opentelemetry.io/docs/specs/semconv/gen-ai/",
+      "note": "The in-progress standard attribute and event names for model and agent spans; check its current status before standardising names across teams."
+    },
+    {
+      "title": "OpenTelemetry sampling concepts",
+      "url": "https://opentelemetry.io/docs/concepts/sampling/",
+      "note": "Explains head and tail sampling and their trade-offs; useful for designing the keep rules and decision wait in the sampling lesson."
+    },
+    {
+      "title": "W3C Trace Context recommendation",
+      "url": "https://www.w3.org/TR/trace-context/",
+      "note": "The standard for the traceparent and tracestate headers that carry trace identity between services and agents."
+    },
+    {
+      "title": "Dapper, a Large-Scale Distributed Systems Tracing Infrastructure (Google Research)",
+      "url": "https://research.google/pubs/dapper-a-large-scale-distributed-systems-tracing-infrastructure/",
+      "note": "The paper that popularised the span-tree model and low-overhead sampling; good for the reasoning behind traces."
+    },
+    {
+      "title": "Python contextvars documentation",
+      "url": "https://docs.python.org/3/library/contextvars.html",
+      "note": "Official reference for context variables and copy_context, which explains why context is lost across thread pools and how to carry it."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "production-agent-architecture"
+  ],
+  "accessibilityNotes": "Content is text-first: all trace trees, tables and diagrams are given as plain text in code blocks that screen readers can read in order, and no meaning depends on colour. Code is in fenced text blocks that can be copied. Every exercise can be done with keyboard and terminal only, using console exporters and JSON files, and none require a mouse or timed interaction. Numbers are always written out so they do not rely on charts.",
+  "reviewVolatility": "high",
+  "lastReviewed": "2026-10-25"
+}

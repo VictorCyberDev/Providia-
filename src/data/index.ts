@@ -2,7 +2,8 @@ import { OPPORTUNITIES } from "./opportunities";
 import { COUNTRY_NAMES } from "./countries";
 import type { Opportunity } from "./types";
 
-export type { Opportunity, Article, Requirement, Trust, ScamSignalId, Level, Field, Funding } from "./types";
+export type { CardOpportunity, Opportunity, Article, Requirement, Trust, ScamSignalId, Level, Field, Funding } from "./types";
+export { toCardOpportunity } from "./card";
 export { SCAM_SIGNALS, SCAM_SIGNAL_ORDER, SCAM_PATTERNS, checkText } from "./scam-signals";
 export { DOC_TYPES, docLabel } from "./doc-types";
 
@@ -32,14 +33,14 @@ const AFRICA = new Set(["NG", "GH", "KE", "ZA", "EG", "ET", "TZ", "UG", "RW", "S
  * (e.g. "for Nigerians" programmes hosted abroad). Africa = same continent (for African viewers).
  * Global = everything else. Works for any country the viewer is in.
  */
-export function isLocalTo(o: Opportunity, viewerCountry: string): boolean {
+export function isLocalTo(o: Pick<Opportunity, "country" | "eligibility">, viewerCountry: string): boolean {
   if (!viewerCountry) return false;
   if (o.country === viewerCountry) return true;
   const c = o.eligibility.countries;
   return Array.isArray(c) && c.length > 0 && c.length <= 3 && c.includes(viewerCountry);
 }
 
-export function regionFor(o: Opportunity, viewerCountry: string): "local" | "africa" | "global" {
+export function regionFor(o: Pick<Opportunity, "country" | "eligibility" | "continent">, viewerCountry: string): "local" | "africa" | "global" {
   if (isLocalTo(o, viewerCountry)) return "local";
   if (AFRICA.has(viewerCountry) && o.continent === "africa") return "africa";
   return "global";

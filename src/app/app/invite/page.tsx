@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toast";
 import { PLUS } from "@/lib/company";
 import { cn } from "@/lib/cn";
-import { demoStage, ensureReferral, inviteLink, STAGES } from "@/lib/referrals";
+import { demoStage, ensureReferral, fetchTrackedInvite, INVITE_CHANNELS, inviteLink, STAGES, type InviteChannel } from "@/lib/referrals";
 import { fetchReferralProgress } from "@/lib/supabase/client";
 import { useHydrated, useStore, type State } from "@/lib/store";
 
@@ -20,6 +20,7 @@ export default function InvitePage() {
   const tier = useStore(selTier);
   const [link, setLink] = useState("");
   const [server, setServer] = useState<{ confirmed: number; stage: number; rewarded: boolean } | null>(null);
+  const [channel, setChannel] = useState<InviteChannel>("direct");
 
   useEffect(() => {
     if (!hydrated) return;
@@ -31,6 +32,12 @@ export default function InvitePage() {
   const confirmed = server?.confirmed ?? referral?.confirmed ?? 0;
   const stage = server?.stage ?? demoStage(confirmed);
   const unlocked = stage === STAGES.length - 1;
+
+  // Signed in: label the link with where it is shared (a tracked link from the server). Signed out: the plain link stays.
+  const pickChannel = (c: InviteChannel) => {
+    setChannel(c);
+    if (server) void fetchTrackedInvite(c).then((u) => u && setLink(u));
+  };
 
   const copy = () =>
     void navigator.clipboard?.writeText(link).then(
@@ -49,6 +56,21 @@ export default function InvitePage() {
           <h2 id="link-h" className="text-[17px] font-[650] text-ink">
             Your invite link
           </h2>
+          {server && (
+            <div role="group" aria-label="Where will you share it?" className="flex flex-wrap gap-2">
+              {INVITE_CHANNELS.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  aria-pressed={channel === c.id}
+                  onClick={() => pickChannel(c.id)}
+                  className={cn("min-h-9 rounded-full px-3 text-[13px] font-semibold transition-colors", channel === c.id ? "bg-accent text-accent-ink" : "bg-surface-2 text-ink-2")}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="flex items-center gap-2 rounded-md bg-surface-2 py-1.5 pl-3.5 pr-1.5">
             <span className="min-w-0 flex-1 truncate font-mono text-[14px] text-ink" data-testid="invite-link">
               {link || "…"}
@@ -62,7 +84,7 @@ export default function InvitePage() {
               Share
             </Button>
           )}
-          <p className="text-[13px] leading-5 text-ink-3">A friend counts once they create an account with your link and confirm their email.</p>
+          <p className="text-[13px] leading-5 text-ink-3">A friend counts once they create an account with your link, confirm their email and start using Providia, for example by saving an opportunity or starting a course. Joining alone does not count towards the reward.</p>
         </section>
 
         <section className="flex flex-col gap-4" aria-labelledby="progress-h">
@@ -71,7 +93,7 @@ export default function InvitePage() {
               Your progress
             </h2>
             <span className="tabular text-[14px] text-ink-3" data-testid="invite-count">
-              {confirmed} friend{confirmed === 1 ? "" : "s"} joined
+              {confirmed} friend{confirmed === 1 ? "" : "s"} active
             </span>
           </div>
           <ol className="flex flex-col rounded-xl bg-surface p-5 shadow-1" aria-label="Progress toward free Plus">
@@ -112,7 +134,7 @@ export default function InvitePage() {
         </section>
 
         <p className="px-1 text-[13px] leading-5 text-ink-3">
-          Only real new accounts count: one per person, with a confirmed email. Fake or duplicate sign-ups don’t count. See the Terms of Service for the full rules.
+          Only real new accounts count: one per person, with a confirmed email and real use. Fake or duplicate sign-ups don’t count and are held for review. See the Terms of Service for the full rules.
         </p>
       </div>
     </SubPage>

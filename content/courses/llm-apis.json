@@ -1,0 +1,1541 @@
+{
+  "slug": "llm-apis",
+  "version": "1.0.0",
+  "title": "LLM APIs",
+  "summary": "Learn to call hosted language-model APIs from Python the way production code does: build and inspect raw requests, manage conversation state, tune generation parameters, keep secrets safe, parse and validate responses, classify failures, retry with jittered backoff, respect rate limits, count tokens and cost, and test the whole integration offline. By the end you can deliver a small, observable, well-tested client that survives timeouts, 429s, truncation and malformed output, and explain each design choice with evidence.",
+  "school": "ai",
+  "cluster": "LLM Application Engineering",
+  "level": "intermediate",
+  "estimatedHours": 12,
+  "audience": "Developers and technically minded professionals who can write basic Python and want to integrate a hosted language model into an application, script or internal tool reliably rather than through copy-pasted snippets.",
+  "learnerOutcome": "You can design, build and test a Python client for a hosted LLM API that handles secrets, conversation state, response parsing, failures, retries, rate limits, cost and latency, and you can justify its behaviour with logs and tests.",
+  "prerequisites": [
+    "python-fundamentals",
+    "how-large-language-models-work"
+  ],
+  "prerequisiteKnowledge": "Comfortable writing Python functions and classes, using pip and virtual environments, reading JSON, and a conceptual grasp of tokens and context windows from the earlier LLM course.",
+  "objectives": [
+    "Explain the HTTP request and response behind an LLM API call and reproduce one with curl",
+    "Manage conversation history and choose generation parameters while reading finish reasons",
+    "Keep API keys out of source and browser code and respond correctly to a leaked key",
+    "Wrap a provider behind a narrow typed client interface that can be faked in tests",
+    "Parse, validate and bound-repair model-produced JSON without trusting it",
+    "Classify errors and implement retries with backoff, jitter, deadlines and rate-limit control",
+    "Compute token cost and latency, and apply streaming, caching and model tiering with measurement",
+    "Test the integration offline and instrument it with content-free structured logs and release practices"
+  ],
+  "skills": [
+    {
+      "skill": "ai.llm-api-integration",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "ai.api-and-json-handling",
+      "upTo": "assessed"
+    },
+    {
+      "skill": "ai.llm-cost-and-latency",
+      "upTo": "learning"
+    }
+  ],
+  "roles": [
+    "llm-application-engineer",
+    "ai-engineer-generalist",
+    "ai-automation-specialist"
+  ],
+  "modules": [
+    {
+      "id": "request-anatomy",
+      "title": "Anatomy of an LLM API request",
+      "summary": "Break a hosted-model call into its HTTP parts, learn why conversations are your application's responsibility, and control length and randomness with the right parameters.",
+      "lessons": [
+        {
+          "id": "http-exchange-behind-sdk",
+          "title": "The HTTP exchange behind every SDK",
+          "minutes": 40,
+          "objectives": [
+            "Identify the endpoint, method, headers, body and status code in a raw LLM API call",
+            "Write a raw HTTPS request to a chat-style endpoint with an explicit timeout",
+            "Reproduce a failing SDK call with curl to separate your bug from a provider problem"
+          ],
+          "explanation": "A hosted language model is reached through an ordinary HTTPS web API. Your program sends a **request**: a method (almost always POST), a URL called the **endpoint**, **headers**, and a JSON **body**. The provider answers with a **status code** and, usually, a JSON body. Every vendor SDK is a convenience layer over that exchange, and when something goes wrong the SDK's exception is usually a translated status code, so you debug faster if you know what is underneath.\n\nThree headers matter. `Authorization` (or a provider-specific key header) proves who is calling. `Content-Type: application/json` tells the server how to parse the body. Some providers also want a version header that pins the wire format. The body typically names a **model identifier**, the **messages** to continue, and generation settings such as a maximum output length. Header and field names differ between vendors, so treat everything below as a provider-neutral sketch and confirm exact names in the official documentation.\n\n```python\nimport os\nimport requests\n\nresp = requests.post(\n    \"https://api.example-llm.test/v1/chat\",   # hypothetical endpoint\n    headers={\n        \"Authorization\": f\"Bearer {os.environ['LLM_API_KEY']}\",\n        \"Content-Type\": \"application/json\",\n    },\n    json={\n        \"model\": \"example-model-1\",\n        \"max_output_tokens\": 200,\n        \"messages\": [{\"role\": \"user\", \"content\": \"Say hello in French.\"}],\n    },\n    timeout=(5, 30),   # (connect, read) seconds\n)\nprint(resp.status_code, resp.headers.get(\"x-request-id\"))\nresp.raise_for_status()\ndata = resp.json()\n```\n\nNotice the `timeout`. The `requests` library applies no timeout unless you pass one, so a stalled connection would hang your worker indefinitely. A tuple sets the connect and read limits separately; model calls can legitimately take many seconds, so the read limit is far larger than the connect limit.\n\nStatus codes follow HTTP semantics (RFC 9110): 2xx means success, 4xx means the request itself was refused, 5xx means the server failed. That split drives later decisions about retrying. Also capture any request-id header the provider returns; support teams ask for it first.\n\nThe trade-off of going raw is that you hand-write retries and typing the SDK would give you. The trade-off of SDK-only knowledge is helplessness when a proxy, a corporate firewall or a new field breaks something. Learn the raw shape once, then use the SDK day to day.",
+          "example": {
+            "title": "A 400 that only happens in production",
+            "body": "A support-tools team gets `BadRequestError: invalid value for max_output_tokens` from their SDK, but only in production. Locally the call works. They replay it with curl, using the production configuration value printed from a debug log:\n\n```bash\ncurl -sS -i https://api.example-llm.test/v1/chat \\\n  -H \"Authorization: Bearer $LLM_API_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"model\":\"example-model-1\",\"max_output_tokens\":\"200\",\"messages\":[{\"role\":\"user\",\"content\":\"ping\"}]}'\n```\n\nThe response is `HTTP/2 400` with a JSON error body saying the field must be an integer. The environment variable was read as a string and passed through unchanged; locally the code default was the integer 200. The fix is `int(os.environ.get(\"MAX_OUT\", \"200\"))` at config load time. Because the team reproduced the call outside their application, they proved the provider was behaving correctly in minutes rather than opening a support ticket."
+          },
+          "workedExample": {
+            "title": "Isolating whether a failure is yours or the provider's",
+            "steps": [
+              "Copy the exact request your code sent, taking the URL, headers (with the key from an environment variable) and the serialised body from a debug log.",
+              "Replay it with curl using -i so the status line and response headers are visible, and note the status code and any request-id header.",
+              "Change one thing at a time, for example remove optional fields or lower the output cap, and replay again to find which field triggers the failure.",
+              "If curl reproduces it, the cause is the request content: fix your serialisation or configuration. If curl succeeds but your code fails, compare headers and body byte for byte, then check timeouts and proxies in your runtime.",
+              "Record the request id of a failing call so that, if it is a provider problem, you can attach it to a support report."
+            ]
+          },
+          "misconception": {
+            "belief": "An SDK call is a special private channel, so there is no point learning the underlying HTTP request.",
+            "correction": "SDKs serialise your arguments into the same kind of JSON-over-HTTPS request shown here and translate status codes into exceptions. Knowing the wire format lets you reproduce failures with curl, read provider error bodies, and reason about timeouts and retries."
+          },
+          "exercise": {
+            "prompt": "Using only the specification above, write down (not run) a curl command that calls a hypothetical endpoint https://api.example-llm.test/v1/chat with the model example-model-1, a single user message asking for a one-sentence definition of 'timeout', and a cap of 80 output tokens. Then annotate each part as header, body field or URL. Finally list two different failures that would produce a 4xx and one that would produce a 5xx.",
+            "guidance": "Use an environment variable for the key rather than a literal. Put the JSON body in single quotes so the shell does not interpret it. For failures, think about what the client did wrong (4xx) versus what the server could not do (5xx).",
+            "selfCheck": "Your command contains no real secret, sets Content-Type, and has valid JSON (quotes balanced, integer for the token cap). Your annotations name at least URL, two headers and three body fields. Your failures include a client-side cause (for example a bad key or malformed JSON) and a server-side cause (for example the provider being overloaded)."
+          },
+          "checkpoint": [
+            {
+              "question": "A request to an LLM endpoint returns status 401. What does the status class tell you first?",
+              "choices": [
+                "The request was refused because of something about the client request, here the credentials, so resending it unchanged will fail again",
+                "The provider's servers are down, so you should retry in a few seconds",
+                "The model produced an answer you are not allowed to read",
+                "The JSON body was too long for the model to process"
+              ],
+              "answer": 0,
+              "explanation": "A 4xx code means the server understood the request but refused it. For 401 the credentials are missing or wrong, so a blind retry cannot help. Server outages show up as 5xx."
+            },
+            {
+              "question": "Why should every raw HTTP call to a model API set an explicit timeout?",
+              "choices": [
+                "Timeouts make the model answer faster by limiting how long it thinks",
+                "The provider rejects requests that do not include a timeout field",
+                "Some HTTP libraries wait indefinitely by default, so a stalled connection would block your worker with no error",
+                "Without a timeout the response will be returned as plain text instead of JSON"
+              ],
+              "answer": 2,
+              "explanation": "A timeout is a client-side guard, not a model parameter. Libraries such as requests have no default, so an unresponsive server could hang the caller forever."
+            },
+            {
+              "question": "Which statement about vendor SDKs is accurate?",
+              "choices": [
+                "They use a separate binary protocol that cannot be inspected",
+                "They wrap the same HTTP request-and-response exchange and map status codes to exceptions",
+                "They guarantee that a request never needs a retry",
+                "They remove the need to store an API key"
+              ],
+              "answer": 1,
+              "explanation": "An SDK is a convenience layer over HTTPS and JSON. It does not remove authentication or guarantee delivery; it mainly adds typing, helpers and sometimes default retries."
+            }
+          ],
+          "recap": "An LLM API call is an authenticated HTTPS POST with a JSON body and a JSON reply. Set explicit timeouts, read the status code class before anything else, keep the request id, and use curl to reproduce failures independently of your code."
+        },
+        {
+          "id": "messages-statelessness",
+          "title": "Messages, roles and the stateless model",
+          "minutes": 45,
+          "objectives": [
+            "Explain why a chat model has no memory between API calls and what your code must resend",
+            "Maintain a message list with system, user and assistant roles across several turns",
+            "Calculate how input tokens accumulate over a conversation and choose a truncation strategy"
+          ],
+          "explanation": "The model remembers nothing between calls. That sentence surprises people who have used a chat product, where the conversation seems to persist. The persistence lives in the application: on every turn it sends the whole relevant transcript again, and the model reads it from scratch. A **message** is one entry in that transcript, tagged with a **role**. Roles commonly seen are `system` (standing instructions from the developer), `user` (the person) and `assistant` (earlier model replies). Some providers carry the system instruction in a separate top-level field rather than as a message, which is one of the details to verify in the docs.\n\n```python\nhistory = []          # the application owns this list\n\ndef ask(client, system_text, user_text):\n    history.append({\"role\": \"user\", \"content\": user_text})\n    reply = client.complete(\n        system=system_text,\n        messages=history,\n        max_tokens=300,\n    )\n    history.append({\"role\": \"assistant\", \"content\": reply.text})\n    return reply.text\n```\n\nTwo consequences follow. First, cost and latency grow with the transcript: turn *n* resends everything from turns 1 to *n-1* as input, so total input tokens over a conversation grow roughly with the square of its length. Second, the context window is finite. When history no longer fits you must choose what to drop.\n\nCommon truncation strategies each trade something away:\n\n- **Sliding window**: keep the system text plus the last N turns. Simple, but the model forgets early facts such as the user's name or constraints.\n- **Summarise old turns**: replace early turns with a short summary produced by another call. Preserves gist, costs an extra call, and can distort details.\n- **Pin important facts**: store durable facts (account tier, chosen language) in a structured record and inject them into the system text every turn.\n\nNever drop the system instruction to save tokens, and keep an assistant message together with the user message that prompted it so the transcript still reads coherently.\n\nA subtle failure mode is **history poisoning**: if you append an assistant reply that was truncated or an error string, the model will treat it as something it said and may continue the pattern. Append only well-formed replies. Another is storing history in a global list, as the sketch does for brevity; a real service keeps one history per conversation id, otherwise users read each other's context.",
+          "example": {
+            "title": "Why the support bot forgot the order number",
+            "body": "A retail chatbot implements a sliding window of the last four messages to save money. At turn 1 the customer writes \"My order is LB-104233 and it arrived damaged.\" By turn 4 the customer has answered two clarifying questions about photos and packaging. At turn 5 the customer asks \"Can you refund it?\" The window now contains turns 2 to 5, so the order number is gone and the bot replies \"Which order do you mean?\"\n\nThe team's fix keeps the window but adds a small `facts` dict updated by simple extraction code (order id, language, issue type) and prepends it to the system text on every call:\n\n```python\nsystem = BASE_PROMPT + \"\\nKnown facts: \" + json.dumps(facts)\n```\n\nImportant details survive truncation, the window stays small, and the facts are inspectable in logs, which a summary hidden inside prose would not be."
+          },
+          "workedExample": {
+            "title": "Counting input tokens across a five-turn chat",
+            "steps": [
+              "Fix synthetic sizes: a 200-token system text, 50 tokens per user message and 150 tokens per assistant reply.",
+              "Write the formula: input on turn n = 200 + 200 x (n - 1) + 50, because each earlier turn adds one user plus one assistant message (200 tokens).",
+              "Evaluate each turn: 250, 450, 650, 850 and 1,050 input tokens for turns 1 to 5.",
+              "Add them: 250 + 450 + 650 + 850 + 1,050 = 3,250 input tokens in total, although the new content you wrote was only 5 x 50 = 250 tokens.",
+              "Conclude that resent history dominates: cutting it with a pinned-facts approach attacks the largest cost, while shortening user messages barely moves the total."
+            ]
+          },
+          "misconception": {
+            "belief": "The model keeps the conversation in its own memory, so I only need to send the newest user message.",
+            "correction": "Each API call is independent. If you send only the newest message the model has no idea what was said before. Your application must resend the prior turns it wants the model to consider, and pay for them as input tokens."
+          },
+          "exercise": {
+            "prompt": "A chat has a system prompt of 300 tokens. Each turn the user writes about 60 tokens and the assistant replies with about 140 tokens. Calculate the input tokens sent on turns 1, 3 and 6, then the total input tokens across 6 turns. Next, design a truncation policy for this bot: state the strategy, which facts you would pin, and what condition triggers truncation.",
+            "guidance": "Turn n sends the system text, all earlier (user plus assistant) pairs, and the new user message. Write the formula before using numbers. For the policy, decide a token budget below the context limit rather than a turn count, and say how you would avoid cutting between a user message and its reply.",
+            "selfCheck": "Your turn 1 input is 360 tokens, turn 3 is 760 and turn 6 is 1,360; the six-turn total is 6,360 (show the arithmetic). Your policy names a strategy, a budget measured in tokens, at least two pinned facts, and keeps system text and message pairs intact."
+          },
+          "checkpoint": [
+            {
+              "question": "An engineer sends only the latest user message on each call and finds the model ignores earlier instructions. What is the cause?",
+              "choices": [
+                "The model deletes its memory after a fixed number of minutes",
+                "The API is stateless, so earlier turns are only visible if the application resends them",
+                "System messages are only read on the first ever call",
+                "Short messages are ignored by the model"
+              ],
+              "answer": 1,
+              "explanation": "Providers do not store your conversation for the model to recall on its own. The transcript you send is the model's whole view of the conversation."
+            },
+            {
+              "question": "Which change reduces the cost of long conversations without discarding important early facts?",
+              "choices": [
+                "Remove the system message once the conversation has started",
+                "Send assistant replies but not user messages",
+                "Pin durable facts in a structured record injected each turn and drop or summarise old turns",
+                "Increase the maximum output length"
+              ],
+              "answer": 2,
+              "explanation": "Pinning keeps the information that matters while shrinking the transcript. Removing the system instruction or half of each pair breaks behaviour, and raising the output cap adds cost."
+            },
+            {
+              "question": "Why is appending an error string such as 'Request failed' to the history as an assistant message a bad idea?",
+              "choices": [
+                "The provider rejects messages that contain the word failed",
+                "It makes the system prompt longer",
+                "It resets the temperature to zero",
+                "The model will read it as something it said earlier and may imitate or build on it"
+              ],
+              "answer": 3,
+              "explanation": "Everything in the history is treated as real earlier conversation. Only append well-formed replies; track failures in your own logs."
+            }
+          ],
+          "recap": "The API is stateless, so your application owns the transcript, resends it every call, and pays for it each time. Plan truncation by token budget, pin durable facts, keep message pairs intact and never append failed output as an assistant turn."
+        },
+        {
+          "id": "sampling-and-length-parameters",
+          "title": "Sampling, length caps and finish reasons",
+          "minutes": 40,
+          "objectives": [
+            "Describe what temperature, top-p, maximum output tokens and stop sequences control",
+            "Detect a truncated response using the finish reason field and handle it explicitly",
+            "Choose parameter settings for an extraction task versus a brainstorming task and justify them"
+          ],
+          "explanation": "Generation parameters are the dials on a single call. A model produces a probability distribution over possible next tokens; **sampling** picks one. **Temperature** rescales that distribution before the pick: low values concentrate probability on the likeliest tokens, high values flatten it so unlikely tokens appear more often. **Top-p** (nucleus sampling) restricts the pick to the smallest set of tokens whose probabilities add to p. Adjust one of the two, not both at once, or you will not know which change caused a behaviour. Some newer models fix or ignore sampling settings, so check the current docs for the model you use.\n\nLength is controlled differently. **Max output tokens** is a hard ceiling on how many tokens the model may generate; it is not a target, and it does not make answers shorter by itself, it only cuts them off. **Stop sequences** are strings that end generation when produced, which is handy for delimiters such as `###`.\n\nEvery response says why it stopped. Field names vary (`stop_reason`, `finish_reason`), as do values, but expect roughly four kinds: natural end, hit the length ceiling, hit a stop sequence, and stopped for a policy or tool reason. Your code must branch on it:\n\n```python\ndef finished_cleanly(reply) -> bool:\n    return reply.finish_reason in {\"stop\", \"end_turn\", \"stop_sequence\"}\n\nreply = client.complete(messages=msgs, max_tokens=120)\nif reply.finish_reason in {\"length\", \"max_tokens\"}:\n    # the text ends mid-thought: do not display or parse it as complete\n    raise TruncatedOutput(f\"cut off after {reply.output_tokens} tokens\")\n```\n\nChoosing settings is task driven. Extraction, classification and code generation reward low temperature because you want the most probable, consistent answer. Brainstorming, naming and drafting variants benefit from higher temperature. Even at the lowest setting outputs can differ between calls because of batching and hardware effects, so never build logic that assumes bit-identical text.\n\nThe costly mistake is a cap set without thinking about the content. A 100-token ceiling on a task that needs 160 tokens yields a sentence cut in half or, worse, JSON missing its closing brace that fails to parse downstream. Size the cap from measured outputs plus headroom, log how often the length reason occurs, and treat a rising rate as an alert.",
+          "example": {
+            "title": "A summary that stopped at 'the customer wants a'",
+            "body": "A team summarises support tickets with `max_output_tokens=60`. In testing, summaries were short. After launch, long tickets produce summaries like `The customer reports that the router restarts every night and wants a`. The UI displays them as if complete.\n\nTheir response object shows `finish_reason: \"length\"` on these calls. The fix has three parts:\n\n1. Raise the cap to 150, based on the longest of 200 sampled summaries (112 tokens) plus headroom.\n2. Add the instruction \"Summarise in at most 40 words\" so length is controlled by the prompt, not by chopping.\n3. Reject truncated replies: if `finish_reason` is the length value, retry once with a higher cap, otherwise mark the ticket for manual review rather than show half a sentence.\n\nMetrics now track the share of calls ending in the length reason; a jump from near zero to 5 percent after a prompt change would flag that the prompt grew verbose."
+          },
+          "workedExample": {
+            "title": "Sizing a max output tokens setting from evidence",
+            "steps": [
+              "Collect 200 representative inputs and run the task with a generous cap, recording output tokens for each reply from the usage field.",
+              "Sort the lengths and note the median, the 99th percentile and the maximum, for example 58, 97 and 112 tokens.",
+              "Set the cap above the maximum with headroom, for example 150, and instruct the model on desired length in the prompt so the cap is a safety net, not the control.",
+              "Add code that treats a length finish reason as a failure and logs it with the request id.",
+              "Review the length-reason rate weekly; a rise means inputs or prompts changed and the cap needs revisiting."
+            ]
+          },
+          "misconception": {
+            "belief": "Setting temperature to 0 makes the model deterministic and always correct.",
+            "correction": "Low temperature makes outputs more consistent, not more truthful: a confident wrong answer is just as likely to repeat. Many providers also do not guarantee identical output across calls even at zero. Verify correctness with checks and tests, not with a temperature setting."
+          },
+          "exercise": {
+            "prompt": "Write a small decision table for three tasks (extract invoice totals from emails, generate five product-name ideas, classify a message as spam or not spam) giving temperature range, max output tokens with a stated reason, and whether you would use a stop sequence. Then write the code branch that handles a length-ended reply for the invoice task, using the finished_cleanly style check shown in the lesson.",
+            "guidance": "Estimate tokens roughly (one English word is often a bit more than one token, confirm with your provider's tokenizer or usage field). State what the code does in the truncated case: retry, fail loudly, or route to review, and why showing the partial text is unsafe for extraction.",
+            "selfCheck": "The table has all three tasks with a reasoned cap (not a round number with no reason). Extraction and classification use low temperature, naming uses higher. Your truncation branch never returns the partial text as a normal result and says what happens next."
+          },
+          "checkpoint": [
+            {
+              "question": "What does max output tokens do?",
+              "choices": [
+                "It sets the target length the model aims for",
+                "It limits the size of the prompt you may send",
+                "It sets a hard ceiling on generated tokens and cuts the reply off when reached; it does not make the model write more concisely",
+                "It controls how creative the wording is"
+              ],
+              "answer": 2,
+              "explanation": "The ceiling stops generation. Conciseness has to be requested in the prompt. Prompt size is limited by the context window, and creativity is a sampling matter."
+            },
+            {
+              "question": "A parser fails on about 3 percent of responses, and all failing replies end without a closing brace. What should you inspect first?",
+              "choices": [
+                "The finish reason of the failing calls, to see whether the length cap truncated the JSON",
+                "Whether the temperature is too high for the parser",
+                "Whether the user message contained a closing brace",
+                "Whether the HTTP status was 200 on those calls"
+              ],
+              "answer": 0,
+              "explanation": "A reply that ends mid-structure is the signature of a length cutoff. A 200 status is normal even for truncated output, so the finish reason is the evidence to check."
+            },
+            {
+              "question": "You are building a feature that proposes five alternative email subject lines. Which setup fits best?",
+              "choices": [
+                "Temperature 0 so that every line is the most probable one",
+                "A moderate to higher temperature, since variety is the goal, with a cap sized for five short lines",
+                "A cap of 1 token so replies stay short",
+                "Both temperature and top-p at their extremes to maximise randomness"
+              ],
+              "answer": 1,
+              "explanation": "Variety needs some randomness. Temperature 0 would favour near-identical lines, and a tiny cap would cut the answer. Changing both sampling dials to extremes makes behaviour hard to reason about."
+            }
+          ],
+          "recap": "Temperature and top-p shape how a token is chosen; the output cap only truncates. Always read the finish reason, treat a length stop as an incomplete result, and size caps from measured outputs with headroom."
+        }
+      ]
+    },
+    {
+      "id": "secrets-and-structure",
+      "title": "Secrets, configuration and client structure",
+      "summary": "Protect credentials and put a single well-shaped client between your application and the provider so that the rest of the code stays simple, testable and swappable.",
+      "lessons": [
+        {
+          "id": "keeping-keys-secret",
+          "title": "Keeping API keys out of harm's way",
+          "minutes": 40,
+          "objectives": [
+            "Load an API key from the environment with a fail-fast check instead of hard-coding it",
+            "Explain why a key must never ship in browser code and design a server-side proxy",
+            "Carry out the correct order of steps when a key has leaked"
+          ],
+          "explanation": "An API key is a bearer credential: whoever holds the string can spend your money and read whatever your account can reach. Treat it like a password to a payment account, because functionally it is one. Leaks rarely come from sophisticated attacks. They come from a key pasted into source code, committed to a repository, printed in a log line, embedded in a mobile app or placed in front-end code that every visitor can open in developer tools.\n\nThe baseline pattern is configuration through the environment. The key lives outside the source tree and is read at start-up:\n\n```python\nimport os\n\ndef load_settings() -> dict:\n    key = os.environ.get(\"LLM_API_KEY\")\n    if not key:\n        raise RuntimeError(\"LLM_API_KEY is not set; refusing to start\")\n    return {\"api_key\": key, \"model\": os.environ.get(\"LLM_MODEL\", \"example-model-1\")}\n```\n\nFailing at start-up beats failing on the first user request at 3 a.m. A local `.env` file is convenient for development, but it must be listed in `.gitignore` before it is created, and a committed `.env.example` with fake values documents the names. In production use the platform's secret store rather than files.\n\nBrowsers are the other hard boundary. Many web frameworks expose any variable whose name carries a specific prefix to client-side code, so putting a model key in such a variable publishes it. The key belongs only on a server you control. The browser talks to **your** endpoint, a proxy, which authenticates the user, applies your own rate limit and spend ceiling, adds the key, calls the provider and returns the result. That also lets you restrict which models and parameters callers may request.\n\nReduce blast radius with separate keys per environment and per service, provider-side spend limits where offered, and a rotation habit so that replacing a key is routine, not an emergency. Never log full request headers; redact Authorization values in any HTTP debugging output.\n\nDeleting a leaked key from the latest commit does not remove it from history, forks or caches, so assume anything pushed is public. Secret-scanning tools exist in most Git hosting platforms and run in CI; enable them, but do not count on them as the only defence.",
+          "example": {
+            "title": "The key in the mobile demo",
+            "body": "A freelancer builds a recipe-suggestion app. To get a demo working quickly, the Authorization header, including the live key, is compiled into the mobile client. Two weeks later the provider dashboard shows a spend spike at 4 a.m. from IP addresses unrelated to any user.\n\nThe recovery plan, in order: (1) revoke the key in the provider console immediately, because every minute it stays valid costs money; (2) create a new key and place it only on a small server function; (3) change the app to call `https://recipes.example.test/api/suggest` with a per-user token, and have the function enforce 20 requests per user per day and a fixed maximum output length; (4) review usage logs to estimate the damage and contact the provider if charges look fraudulent; (5) search the repository history and old builds for the key and treat it as burned permanently.\n\nStep one is revocation, not investigation. Investigating first while the key is live keeps the leak open."
+          },
+          "workedExample": {
+            "title": "Responding to a leaked key in the right order",
+            "steps": [
+              "Revoke the exposed key in the provider console at once, since a valid key keeps accruing charges while you investigate.",
+              "Create a replacement key, store it in the platform's secret manager, and deploy the services that need it; confirm with a health check that calls succeed.",
+              "Pull the usage and billing data for the exposure window, identify unfamiliar traffic, and decide whether to report abuse to the provider.",
+              "Find out how it leaked (committed file, log line, client bundle), fix that path and add a secret-scanning step to CI so the same class of mistake is caught earlier.",
+              "Write a short incident note with timeline, cost impact and the preventive change; share it with the team."
+            ]
+          },
+          "misconception": {
+            "belief": "If I delete the key from my code and push a new commit, the secret is safe again.",
+            "correction": "Version control keeps history, and forks, clones and CI caches may hold copies. Once a key has been pushed, treat it as compromised: revoke it at the provider first, then issue a new one. Cleaning history is optional tidying, never the fix."
+          },
+          "exercise": {
+            "prompt": "Take a small web project you know (or imagine a notes app with an AI summarise button). Draw a text diagram showing where the browser, your server and the provider sit, mark which side holds the key, and list the four checks your proxy performs before forwarding a request. Then write the .gitignore line and the .env.example file for the project, using obviously fake values.",
+            "guidance": "A diagram in plain text is enough: three boxes joined by arrows. Think about authentication of the user, rate limit per user, allowed models and parameters, and maximum request size. The example file must contain only variable names and placeholder values.",
+            "selfCheck": "The key appears only in the server box. Your four checks include user authentication and a per-user limit. .env is ignored and .env.example contains no real secret. A teammate could set up the project from your example file alone."
+          },
+          "checkpoint": [
+            {
+              "question": "A front-end developer proposes putting the model key in a variable that the framework exposes to browser code so the page can call the provider directly. What is wrong with this?",
+              "choices": [
+                "Browsers cannot send HTTPS requests to model providers",
+                "Anyone can read values shipped to the browser, so the key would be public and usable by strangers",
+                "Keys stored in variables are automatically rotated every hour",
+                "It makes responses slower because of the extra variable"
+              ],
+              "answer": 1,
+              "explanation": "Client-side code is delivered to every visitor and can be inspected. Secrets must stay on servers; the browser should call your own proxy."
+            },
+            {
+              "question": "You discover that a live key was committed to a public repository two days ago. What is the right first action?",
+              "choices": [
+                "Revoke the key at the provider, then issue a replacement and review usage",
+                "Rewrite the git history and wait to see if anyone used it",
+                "Rename the variable in the code and redeploy",
+                "Email the team and continue until the next release"
+              ],
+              "answer": 0,
+              "explanation": "Revocation ends the exposure immediately. History rewriting cannot recall copies that already exist, and waiting leaves the key valid."
+            },
+            {
+              "question": "What does a fail-fast check on a missing key at application start-up achieve?",
+              "choices": [
+                "It encrypts the key for the rest of the run",
+                "It lets the app fall back to a shared default key",
+                "It reduces the number of tokens sent per request",
+                "It surfaces the misconfiguration at deploy time instead of during the first user request"
+              ],
+              "answer": 3,
+              "explanation": "A clear start-up error is cheap to diagnose. A default or shared key would hide the problem and weaken isolation between environments."
+            }
+          ],
+          "recap": "Keys are bearer credentials: keep them in the environment or a secret store, never in source, logs or browser code, put a proxy between users and the provider, and when a leak happens revoke first and investigate second."
+        },
+        {
+          "id": "thin-client-wrapper",
+          "title": "A thin, replaceable client wrapper",
+          "minutes": 45,
+          "objectives": [
+            "Define a narrow provider-agnostic interface with a typed completion result",
+            "Implement the interface for a real HTTP provider and for a scripted fake",
+            "Judge when an abstraction helps and when it hides provider features you need"
+          ],
+          "explanation": "Calling the provider's SDK directly from fifty places couples your whole codebase to one vendor's field names, error classes and model identifiers. A **client wrapper** is a small module that is the only place your application talks to the provider. Everything else asks the wrapper for a **completion** and receives a plain value object. The payoffs are practical: one place to add timeouts and retries, one place to log usage, one place to swap providers or models, and an easy seam for tests.\n\nKeep the interface narrow. Model what your application needs, not everything the provider offers:\n\n```python\nfrom dataclasses import dataclass\nfrom typing import Protocol\n\n@dataclass(frozen=True)\nclass Completion:\n    text: str\n    finish_reason: str          # normalised: \"stop\" | \"length\" | \"other\"\n    input_tokens: int\n    output_tokens: int\n    request_id: str | None = None\n\nclass ChatClient(Protocol):\n    def complete(self, messages: list[dict], *, system: str = \"\",\n                 max_tokens: int = 300, timeout_s: float = 30.0) -> Completion: ...\n\nclass FakeClient:\n    def __init__(self, scripted: list[Completion | Exception]):\n        self.scripted, self.calls = list(scripted), []\n    def complete(self, messages, *, system=\"\", max_tokens=300, timeout_s=30.0):\n        self.calls.append({\"messages\": messages, \"system\": system})\n        item = self.scripted.pop(0)\n        if isinstance(item, Exception):\n            raise item\n        return item\n```\n\nThe real implementation translates between your types and one provider's wire format, mapping its stop values onto your normalised ones. It also reads the model identifier from configuration, never from scattered string literals, because identifiers get retired and replaced.\n\nAbstraction has costs. A lowest-common-denominator interface can block features your product needs, such as a provider-specific caching hint or tool-use format. Good practice is a two-tier design: the narrow interface for common calls and an explicit escape hatch (an `extra` dict forwarded to the provider, or direct use of the SDK inside one adapter module) for the rest. Do not build a grand framework for providers you have no plan to use; a single adapter behind a clean interface is enough, and a second adapter is cheap when it is really needed.\n\nNormalising error types matters as much as normalising results. Decide now that the wrapper raises your own exceptions (`RateLimited`, `TransientError`, `PermanentError`), a topic developed in the failure module.",
+          "example": {
+            "title": "Swapping the summariser's model without touching callers",
+            "body": "A newsletter tool summarises articles through a wrapper class `HttpChatClient`. The model name comes from `LLM_MODEL`. Six months later the provider announces that the current model identifier will be retired. The team's change list is:\n\n1. Set `LLM_MODEL` to the successor in staging.\n2. Run the 40-article regression set through the wrapper and compare summary length, finish reasons and a human spot check of ten summaries.\n3. Update the one place in the adapter that mapped the provider's stop value `\"max_tokens\"` to the normalised `\"length\"`, because the successor reports an additional stop value for refusals that now maps to `\"other\"`.\n4. Deploy; no feature code changes, because callers see only `Completion`.\n\nHad `client.chat.create(...)` calls been scattered across the codebase, the same migration would touch every call site and each would need its own stop-value fix and its own test."
+          },
+          "workedExample": {
+            "title": "Building the wrapper in five moves",
+            "steps": [
+              "List what callers need from a call: text, whether it finished cleanly, token usage and a request id, and nothing else.",
+              "Define a frozen Completion dataclass and a ChatClient protocol containing a single complete method with explicit timeout and token cap parameters.",
+              "Write the HTTP adapter that builds the provider's request body, applies headers from configuration, parses the response and maps stop values to your normalised set.",
+              "Write FakeClient so tests can script a sequence of successes and exceptions, recording the calls it receives.",
+              "Add an extra options dict on the adapter for provider-only features, and document in the module header which behaviours are provider-specific."
+            ]
+          },
+          "misconception": {
+            "belief": "A provider-neutral wrapper means my code will work unchanged with any model from any vendor.",
+            "correction": "A wrapper isolates field names and error types, not behaviour. Models differ in quality, limits, supported parameters and tokenisation, so you still need to re-test prompts and outputs after a switch. The wrapper just shrinks the code you have to change."
+          },
+          "exercise": {
+            "prompt": "Design a wrapper for a hypothetical provider. Write the Completion dataclass, a ChatClient protocol with a single complete method, and a FakeClient that returns a scripted list of replies and exceptions in order. Then write one test in pytest style that uses FakeClient to prove a function summarise(text, client) passes the system text through and returns the completion text.",
+            "guidance": "Use the code in the lesson as a model but write it yourself from memory of the structure. The summarise function should accept the client as an argument, which is what makes it testable. Assert on both the return value and the recorded calls.",
+            "selfCheck": "Your dataclass is immutable and includes token counts and a finish reason. summarise never imports a vendor library. The test passes without any network access and checks that the system text reached the client."
+          },
+          "checkpoint": [
+            {
+              "question": "What is the main reason to funnel all model calls through one wrapper module?",
+              "choices": [
+                "It makes the model respond faster because requests are batched automatically",
+                "It removes the need for API keys",
+                "Timeouts, retries, logging and model identifiers live in one place, and tests can swap in a fake",
+                "It guarantees identical output across providers"
+              ],
+              "answer": 2,
+              "explanation": "A wrapper centralises cross-cutting behaviour and creates a test seam. It does not change latency or give identical outputs across vendors."
+            },
+            {
+              "question": "Your product needs a provider-specific feature that the wrapper interface lacks. What is a sound approach?",
+              "choices": [
+                "Add an explicit escape hatch in one adapter, such as an extra options dict, and keep the common interface narrow",
+                "Delete the wrapper and call the SDK everywhere",
+                "Expand the interface to include every provider feature for all providers",
+                "Hard-code the feature as a string inside each caller"
+              ],
+              "answer": 0,
+              "explanation": "A narrow core with a deliberate escape hatch keeps common calls simple while allowing special cases without spreading vendor details."
+            },
+            {
+              "question": "Why does the wrapper map the provider's stop values onto a small normalised set?",
+              "choices": [
+                "Because providers refuse requests that use raw stop values",
+                "So the rest of the code can branch on one vocabulary even if the provider or model changes its raw values",
+                "To reduce the number of tokens billed",
+                "Because normalised values make the model more accurate"
+              ],
+              "answer": 1,
+              "explanation": "Callers only need to know whether a reply finished cleanly or was cut off. Normalising confines vendor wording to the adapter."
+            }
+          ],
+          "recap": "Put one narrow, typed wrapper between your application and the provider: normalised results and errors, configuration-driven model ids, and a fake for tests. Keep an escape hatch for provider features, and remember a wrapper does not make models interchangeable."
+        }
+      ]
+    },
+    {
+      "id": "responses-and-json",
+      "title": "Reading and validating responses",
+      "summary": "Treat every response as untrusted data: unwrap the envelope safely, separate HTTP success from generation success, and validate any JSON the model writes before your code depends on it.",
+      "lessons": [
+        {
+          "id": "reading-response-envelope",
+          "title": "Reading the response envelope defensively",
+          "minutes": 40,
+          "objectives": [
+            "Locate the generated text, finish reason and usage figures inside a nested JSON response",
+            "Write extraction code that tolerates missing fields, empty content and multiple content blocks",
+            "Distinguish a successful HTTP response from a successful generation"
+          ],
+          "explanation": "The text you want is rarely the top of the response. It sits inside an **envelope**: metadata about the call wrapped around one or more pieces of content. A typical shape, again provider-neutral and synthetic, looks like this:\n\n```json\n{\n  \"id\": \"resp_8f2c\",\n  \"model\": \"example-model-1\",\n  \"content\": [\n    {\"type\": \"text\", \"text\": \"Your parcel left the depot at 09:12.\"},\n    {\"type\": \"text\", \"text\": \" Expect delivery tomorrow.\"}\n  ],\n  \"stop_reason\": \"end_turn\",\n  \"usage\": {\"input_tokens\": 412, \"output_tokens\": 19}\n}\n```\n\nReal providers differ. Some return a `choices` list with a message inside each choice; some return content as a list of typed **blocks** (text, tool request, and so on); some can return several alternative completions. The structural point holds everywhere: the answer is a path through nested objects, and any step on that path can be absent or empty in an edge case.\n\nNaive code such as `data[\"choices\"][0][\"message\"][\"content\"]` raises `KeyError` or `IndexError` when content is empty, filtered or when the reply is a tool request with no text. Write an extraction function once, in the adapter, that handles the variants and fails with a clear, typed error:\n\n```python\ndef extract_text(data: dict) -> str:\n    blocks = data.get(\"content\") or []\n    parts = [b.get(\"text\", \"\") for b in blocks if b.get(\"type\") == \"text\"]\n    text = \"\".join(parts).strip()\n    if not text:\n        raise EmptyCompletion(f\"no text; stop_reason={data.get('stop_reason')}\")\n    return text\n\nusage = data.get(\"usage\", {})\ntokens_in = int(usage.get(\"input_tokens\", 0))\n```\n\nTwo distinctions prevent confusion. First, **HTTP success is not generation success**: a 200 status means the server processed the request, while the stop reason may say the output was cut off, withheld by a safety system or replaced by a tool request. Check both layers. Second, keep **usage** next to every reply. Token counts are your only direct view of cost and a handy early signal when prompts balloon.\n\nBe sceptical of unknown fields and ignore them gracefully: providers add fields over time, and code that rejects anything unfamiliar breaks on a harmless upgrade. Be strict about the fields you depend on.",
+          "example": {
+            "title": "The empty string that passed every test",
+            "body": "A feature shows an AI-written reply to a customer. For a small share of messages, customers see a blank bubble. Logs show HTTP 200. The raw response for one case:\n\n```json\n{\"id\": \"resp_71aa\", \"content\": [], \"stop_reason\": \"refusal\", \"usage\": {\"input_tokens\": 233, \"output_tokens\": 0}}\n```\n\nThe original code did `data[\"content\"][0][\"text\"]` inside a bare `try/except: return \"\"`. The empty list raised an exception that was swallowed and converted to an empty string.\n\nThe repaired adapter raises `EmptyCompletion` with the stop reason. The application catches it and shows \"I can't help with that request here. A person will follow up,\" and creates a review task. The refusal rate also appears on a dashboard, so a prompt change that doubles it is noticed within a day. The lesson is that swallowing errors at the parsing layer converted a meaningful provider signal into silent bad output."
+          },
+          "workedExample": {
+            "title": "Hardening an extraction function",
+            "steps": [
+              "Start from the failing case: capture the raw response JSON for a call that displayed a blank reply, and save it as a test fixture.",
+              "Write a failing test that calls extract_text on the fixture and expects a typed EmptyCompletion containing the stop reason.",
+              "Implement extraction by filtering content blocks by type, joining their text, stripping whitespace and raising when nothing remains.",
+              "Read usage with defaults and attach it, together with the request id, to the returned object.",
+              "Remove the bare except in the caller; handle EmptyCompletion explicitly with a user-facing message and a log event."
+            ]
+          },
+          "misconception": {
+            "belief": "If the API returned status 200, the answer is in the response and ready to show.",
+            "correction": "Status 200 only says the request was processed. The content may be empty, truncated, a refusal or a tool request. Always inspect the stop reason and confirm there is usable text before passing it on."
+          },
+          "exercise": {
+            "prompt": "Given this synthetic response, write a function parse(data) that returns a small dataclass with text, stop_reason, input_tokens and output_tokens, raising a custom exception when there is no text. Response A has two text blocks and a tool block between them; response B has an empty content list. Say what parse returns or raises for each and why.\n\nSynthetic response A: {\"content\": [{\"type\": \"text\", \"text\": \"Part one. \"}, {\"type\": \"tool_use\", \"name\": \"lookup\"}, {\"type\": \"text\", \"text\": \"Part two.\"}], \"stop_reason\": \"end_turn\", \"usage\": {\"input_tokens\": 50, \"output_tokens\": 12}}",
+            "guidance": "Filter blocks by type instead of indexing by position. Decide whether a tool block with no text should make the whole response fail or be passed through, and record that decision in a comment. Use dict.get with defaults for usage.",
+            "selfCheck": "A returns the text 'Part one. Part two.' with the tool block ignored (or your documented alternative); B raises your exception including the stop reason. No bare except appears, and usage defaults to zero when absent."
+          },
+          "checkpoint": [
+            {
+              "question": "Why is data['choices'][0]['message']['content'] risky as the only extraction logic?",
+              "choices": [
+                "Any link in that path can be missing or empty, such as for refusals, empty outputs or tool requests, which would raise an error",
+                "Python cannot index into lists nested inside dictionaries",
+                "The path always changes between calls from the same provider",
+                "It sends an extra request to the provider"
+              ],
+              "answer": 0,
+              "explanation": "A nested path assumes the happy case. Edge cases are where silent bugs live, so extraction belongs in one defensive function with typed errors."
+            },
+            {
+              "question": "A call returns HTTP 200 with output_tokens of 0 and a stop reason indicating refusal. What is the correct interpretation?",
+              "choices": [
+                "The provider crashed and the call should be retried indefinitely",
+                "The model answered with an empty but correct reply",
+                "The API key is invalid",
+                "The request succeeded technically but no usable generation was produced, so the application must handle it as a distinct outcome"
+              ],
+              "answer": 3,
+              "explanation": "HTTP status and generation status are separate layers. A refusal should be shown to the user in a controlled way, not retried blindly or hidden."
+            },
+            {
+              "question": "Why should your parser ignore unknown extra fields in the response?",
+              "choices": [
+                "Unknown fields always contain malicious code",
+                "Providers add fields over time, and rejecting them would break your code on harmless upgrades",
+                "JSON parsers cannot represent unknown fields",
+                "Extra fields change the billed token count"
+              ],
+              "answer": 1,
+              "explanation": "Be strict about the fields you rely on and tolerant of additions. Over-strict parsing makes routine provider updates into outages."
+            }
+          ],
+          "recap": "The reply text is one path through a nested envelope that may be empty, multi-part or a refusal. Extract it in one defensive function, check stop reason as well as HTTP status, keep usage with every result, and never swallow parse errors into empty strings."
+        },
+        {
+          "id": "validating-model-json",
+          "title": "Validating JSON that a model wrote",
+          "minutes": 45,
+          "objectives": [
+            "Parse model-generated JSON safely and reject malformed or truncated output",
+            "Validate parsed data against a schema including value constraints, not just types",
+            "Implement a bounded repair loop that feeds the validation error back at most once"
+          ],
+          "explanation": "When your application asks for JSON, the string returned is **text that looks like JSON**, produced token by token. It is not a guaranteed data structure. Models sometimes wrap it in prose or markdown fences, miss a closing brace after a length cutoff, use `True` instead of `true`, rename a key, or put a string where you wanted a number. Providers offer features that constrain output to a schema, covered in a dedicated structured-outputs course, but defensive validation on your side stays valuable: schemas can still be satisfied by wrong values, and you must handle truncation and refusals regardless.\n\nValidation has two layers. **Syntactic**: does the text parse under the JSON grammar (RFC 8259)? **Semantic**: does the parsed value satisfy your rules, such as required keys, allowed enum values, numeric ranges, string lengths? A schema library handles both neatly:\n\n```python\nimport json\nfrom pydantic import BaseModel, Field, ValidationError\nfrom typing import Literal\n\nclass Triage(BaseModel):\n    category: Literal[\"billing\", \"delivery\", \"technical\", \"other\"]\n    urgency: int = Field(ge=1, le=5)\n    summary: str = Field(min_length=10, max_length=300)\n\ndef parse_triage(raw: str) -> Triage:\n    raw = raw.strip()\n    if raw.startswith(\"```\"):\n        raw = raw.strip(\"`\")\n        raw = raw.removeprefix(\"json\").strip()\n    return Triage.model_validate_json(raw)\n```\n\nIf validation fails, you have three options. **Reject** and route to a human or default path. **Retry** the call, hoping variance helps. Or **repair**: send the model its own bad output plus the validation error and ask for a corrected version. Repair works well for formatting slips, but bound it: one repair attempt, then fail. Unbounded loops burn money and can spin forever on an input the model cannot handle.\n\n```python\ntry:\n    return parse_triage(reply.text)\nexcept ValidationError as err:\n    fixed = client.complete(messages + [\n        {\"role\": \"assistant\", \"content\": reply.text},\n        {\"role\": \"user\", \"content\": f\"That failed validation: {err.errors()[:3]}. Return only corrected JSON.\"}])\n    return parse_triage(fixed.text)   # a second failure propagates\n```\n\nNever use `eval` on model output, and never trust field values for security decisions: a validated `category` is merely well-formed, not verified.",
+          "example": {
+            "title": "Urgency 'high' where a number was required",
+            "body": "A triage service expects `{\"category\": \"delivery\", \"urgency\": 4, \"summary\": \"...\"}`. Over a week of 2,000 calls (synthetic figures), the logs show three kinds of failure:\n\n- 31 calls: valid JSON, but `\"urgency\": \"high\"` instead of an integer.\n- 12 calls: `finish_reason` was the length value, and the JSON ends at `\"summary\": \"The customer says the par`.\n- 5 calls: the reply began with \"Here is the JSON you asked for:\" before the object.\n\nThe team classifies the fixes. Prefix text is handled by locating the first `{` and last `}` before parsing, a small deterministic repair. The 'high' cases get one repair call quoting the validation error, which succeeds for 29 of the 31. The truncated cases are not repaired by asking again; their root cause is the output cap, so they raise the cap and treat any remaining length stop as a hard failure routed to a person. Classifying failures by cause is what lets each get the cheapest correct response."
+          },
+          "workedExample": {
+            "title": "Triage of a failing JSON feature",
+            "steps": [
+              "Collect failing raw replies from logs along with finish reason and request id; do not rely on the exception message alone.",
+              "Group them by cause: wrapped in prose or fences, truncated by length, wrong type or enum, wrong or missing key.",
+              "Apply the cheapest correct fix per group: deterministic extraction of the outermost braces, a higher cap, a single repair call with the validation error, a prompt change for key names.",
+              "Add each collected failure as a regression fixture in the test suite so the same bug cannot return silently.",
+              "Track the validation failure rate by cause on a dashboard and alert when it doubles after a prompt or model change."
+            ]
+          },
+          "misconception": {
+            "belief": "A model that was told to return only JSON will always return valid JSON that matches my schema.",
+            "correction": "Instructions lower the failure rate but do not remove it. Output can be truncated, wrapped in prose or contain wrong types and values. Parse and validate every reply, even when using schema-constrained features, and decide in advance what happens on failure."
+          },
+          "exercise": {
+            "prompt": "Define a Pydantic or JSON Schema model for a product-review classifier returning sentiment (positive, neutral, negative), a confidence between 0 and 1, and a list of up to three topic strings. Then take the five synthetic outputs below and say for each whether parsing fails, validation fails, or it passes, and what you would do:\n1) {\"sentiment\": \"Positive\", \"confidence\": 0.9, \"topics\": [\"battery\"]}\n2) {\"sentiment\": \"neutral\", \"confidence\": 1.4, \"topics\": []}\n3) {\"sentiment\": \"negative\", \"confidence\": 0.7, \"topics\": [\"price\", \"fit\", \"colour\", \"box\"]}\n4) {\"sentiment\": \"negative\", \"confidence\": 0.7, \"topics\": [\"price\"\n5) Here you go: {\"sentiment\": \"neutral\", \"confidence\": 0.5, \"topics\": []}",
+            "guidance": "Decide whether casing differences are rejected or normalised and say why. For each failure choose reject, deterministic repair or a model repair call, and state the cheapest choice that is still safe. Item 4 is a typical truncation signature.",
+            "selfCheck": "Your schema enforces the enum, the 0 to 1 range and a maximum of three topics. You classify 1 as an enum failure (or normalised by a stated rule), 2 and 3 as validation failures, 4 as a syntax failure likely from truncation (check finish reason, raise cap), and 5 as syntactically fixable by extracting the braces. Each has a stated action."
+          },
+          "checkpoint": [
+            {
+              "question": "A reply parses as valid JSON, but the 'urgency' value is the string 'high' while your code expects an integer from 1 to 5. Which layer failed?",
+              "choices": [
+                "Semantic validation: the syntax is fine, but the value violates your schema",
+                "Syntax: the JSON grammar was broken",
+                "The HTTP layer: the status code should have been 4xx",
+                "Nothing failed, because strings are valid JSON values"
+              ],
+              "answer": 0,
+              "explanation": "Syntactic validity only means the text parses. Whether the content satisfies your rules is a separate schema check, which is where this error is caught."
+            },
+            {
+              "question": "Why should the repair loop for malformed JSON be limited to a small, fixed number of attempts?",
+              "choices": [
+                "Repair calls are not permitted by providers",
+                "Each repair makes the model forget the schema",
+                "Repeated repair calls cost money and can loop forever on an input the model cannot handle correctly",
+                "The first attempt is always the most accurate one"
+              ],
+              "answer": 2,
+              "explanation": "A bounded repair gives the common formatting slip a chance to be fixed cheaply, while a hard stop prevents runaway cost and latency."
+            },
+            {
+              "question": "Output ends with '\"summary\": \"The customer says the par' and nothing else. What should you check before trying to repair the text?",
+              "choices": [
+                "Whether the system prompt contains the word JSON",
+                "The finish reason, because a length cutoff means the cause is the token cap rather than a model formatting slip",
+                "Whether the model temperature is above zero",
+                "Whether the HTTP method was POST"
+              ],
+              "answer": 1,
+              "explanation": "A truncated string is the signature of hitting max output tokens. Asking the model to fix text it never finished does not address the cap, so raise the cap or fail the call."
+            },
+            {
+              "question": "Which use of model-produced JSON is unsafe?",
+              "choices": [
+                "Parsing it with a standard JSON parser",
+                "Validating it against a schema before use",
+                "Logging the validation error with the request id",
+                "Passing it to eval so Python builds the structure for you"
+              ],
+              "answer": 3,
+              "explanation": "eval executes arbitrary code. Model output can contain anything, including content influenced by an attacker, so only parse it as data."
+            }
+          ],
+          "recap": "Model JSON is untrusted text: parse it, validate types and constraints with a schema, classify failures by cause (syntax, semantics, truncation), repair at most once, and never eval it."
+        }
+      ]
+    },
+    {
+      "id": "failure-and-limits",
+      "title": "Failures, retries and rate limits",
+      "summary": "Decide what each failure means, retry only what can succeed with spaced and bounded attempts, and shape your traffic so that quotas are respected instead of discovered the hard way.",
+      "lessons": [
+        {
+          "id": "classifying-failures",
+          "title": "Classifying failures: retry, fix or escalate",
+          "minutes": 40,
+          "objectives": [
+            "Map HTTP status codes and client exceptions to retryable, permanent and rate-limit categories",
+            "Identify failures that arrive inside a successful response or part-way through a stream",
+            "Raise typed exceptions from the wrapper so callers can react without reading status codes"
+          ],
+          "explanation": "Before writing any retry code, decide what each failure means, because the right reaction differs sharply. A useful three-way split is **transient** (try again soon), **rate-limited** (try again after waiting a specific time), and **permanent** (retrying cannot help, so fix or escalate).\n\nStatus codes give a first cut, following HTTP semantics (RFC 9110) with provider-specific refinements to confirm in the docs:\n\n| Signal | Usual meaning | Reaction |\n|---|---|---|\n| 400, 422 | Request invalid (bad field, wrong type) | Permanent: fix your code |\n| 401, 403 | Bad credentials or no permission | Permanent: alert, do not retry |\n| 404 | Unknown endpoint or retired model id | Permanent: configuration problem |\n| 413 | Request too large | Permanent: trim input |\n| 429 | Too many requests (RFC 6585) | Rate-limited: wait, honour Retry-After |\n| 500, 502, 503, 504 | Server or gateway trouble | Transient: retry with backoff |\n| Some providers: 529 or similar overload code | Capacity pressure | Transient |\n\nNetwork-level exceptions matter too. A **connect timeout** or connection reset means the request probably never reached the model; a **read timeout** means it may have been processed and you were not told. Both are transient, but the second can double-bill if you retry.\n\nNot all failures arrive as errors. A 200 response can carry a stop reason for truncation or refusal (see the response-envelope lesson), and a streamed response can break after tokens were already delivered. Those are application-level outcomes your code must classify as well.\n\nEncode the classification once, in the wrapper, as exception types:\n\n```python\nclass LLMError(Exception): ...\nclass TransientError(LLMError): ...\nclass RateLimited(LLMError):\n    def __init__(self, retry_after_s: float | None): self.retry_after_s = retry_after_s\nclass PermanentError(LLMError): ...\n\ndef classify(status: int, headers: dict) -> LLMError | None:\n    if status < 400: return None\n    if status == 429:\n        ra = headers.get(\"retry-after\")\n        return RateLimited(float(ra) if ra and ra.isdigit() else None)\n    if status in (408, 500, 502, 503, 504, 529): return TransientError(str(status))\n    return PermanentError(str(status))\n```\n\nThe failure mode to avoid is the blanket `except Exception: retry`. It retries invalid requests until the attempt budget runs out, hides bugs, and multiplies cost. The opposite failure is giving up on the first 503. Classification is how you avoid both.",
+          "example": {
+            "title": "Three alerts, three different reactions",
+            "body": "An operations channel receives three alerts within an hour from a document-processing job:\n\n1. `401 Unauthorized` on every call since 10:02. A teammate rotated the key at 10:00 and one worker still has the old value in its environment. Reaction: no retries; page the owner; restart the worker with the new secret.\n2. `503 Service Unavailable` on about 8 percent of calls between 10:20 and 10:35, then back to normal. Reaction: the wrapper's backoff handled it; no one is paged, but the transient-error rate is graphed.\n3. `429 Too Many Requests` with `Retry-After: 12` after a batch import launched 40 parallel workers. Reaction: the wrapper waits as instructed, but the real fix is lowering concurrency to a limit that matches the account's quota.\n\nIf all three had been handled by \"retry three times\", alert one would burn thirty useless calls and alert three would have kept hammering the limit, making recovery slower."
+          },
+          "workedExample": {
+            "title": "Building a classifier from an incident log",
+            "steps": [
+              "Export a day of failed calls with status code, exception class, latency and request id.",
+              "Group by status code or exception and count each group so the biggest causes are visible first.",
+              "For each group answer one question: could the identical request succeed if sent later? Mark yes as transient or rate-limited, no as permanent.",
+              "Implement the mapping as a classify function returning typed exceptions, with unit tests built from real log examples.",
+              "Review unclassified or surprising codes monthly against the provider's current error documentation, because the list changes."
+            ]
+          },
+          "misconception": {
+            "belief": "A failed LLM call should simply be retried a few times, whatever the error.",
+            "correction": "Retries only help with transient conditions. A 400 or 401 will fail identically every time, wasting time and money and delaying the alert that someone must fix a bug or a credential. Classify first, retry only what can succeed."
+          },
+          "exercise": {
+            "prompt": "For each situation below choose transient, rate-limited or permanent, state the reaction, and say what you log: (a) 400 with message 'max_output_tokens must be an integer'; (b) 502 from a gateway; (c) 429 with Retry-After 30; (d) read timeout after 60 s; (e) 404 'model not found' after a model was retired; (f) HTTP 200 with a stop reason of length. Then write the Python classify function from the lesson from memory, extending it to treat 413 as permanent with a hint to trim input.",
+            "guidance": "Think about whether the request could succeed if sent again unchanged. For (d) consider the risk of being billed twice. For (f) remember it is an application-level outcome, not a transport error.",
+            "selfCheck": "Your table labels a, e and 413 permanent; b and d transient (with a note on duplicate billing for d); c rate-limited with a 30 second wait; f is handled as truncation, not retried unchanged. The function returns None for success, parses Retry-After safely and never retries 4xx other than 429 and 408."
+          },
+          "checkpoint": [
+            {
+              "question": "A request fails with 401. What is the best reaction?",
+              "choices": [
+                "Do not retry; alert the owner because a credential is wrong, revoked or missing",
+                "Retry with exponential backoff until it succeeds",
+                "Lower the temperature and resend",
+                "Wait for the Retry-After header and resend"
+              ],
+              "answer": 0,
+              "explanation": "401 is a permanent client-side problem. Retrying cannot repair credentials and only delays the alert."
+            },
+            {
+              "question": "Why can retrying after a read timeout cost more than retrying after a connect timeout?",
+              "choices": [
+                "Read timeouts always return a 429 status",
+                "A read timeout means the request may already have been processed, so a retry could generate and bill the work twice",
+                "Connect timeouts are not retryable at all",
+                "Read timeouts mean the API key is invalid"
+              ],
+              "answer": 1,
+              "explanation": "After a connection is established the server may have done the work even though you did not receive the answer. A connect failure means it almost certainly never started."
+            },
+            {
+              "question": "Which of these is an example of failure that does not show up as an error status?",
+              "choices": [
+                "A 503 from an upstream gateway",
+                "A 404 for a missing model id",
+                "A 200 response whose stop reason says the output was cut off by the length limit",
+                "A DNS lookup failure"
+              ],
+              "answer": 2,
+              "explanation": "Truncation and refusals are carried in successful responses. Your code must inspect the stop reason or it will pass bad data downstream."
+            }
+          ],
+          "recap": "Sort failures into transient, rate-limited and permanent before retrying. Encode the sort as typed exceptions in the wrapper, remember that read timeouts may double-bill, and watch for failures hidden inside 200 responses and broken streams."
+        },
+        {
+          "id": "retries-backoff-jitter",
+          "title": "Retries with backoff, jitter and deadlines",
+          "minutes": 45,
+          "objectives": [
+            "Compute exponential backoff with full jitter and explain why jitter is needed",
+            "Implement a retry loop that respects Retry-After, a maximum attempt count and an overall deadline",
+            "Explain retry amplification across layers and when a retry could duplicate side effects"
+          ],
+          "explanation": "A retry is a bet that the next attempt will find the world in a better state. Backoff and jitter make that bet cheaper for everyone. **Exponential backoff** doubles the wait after each failure: roughly 1 s, 2 s, 4 s, 8 s. It gives a struggling server room to recover. **Jitter** adds randomness. Without it, a hundred clients that failed together retry together, producing a synchronised surge that fails again. The widely cited approach known as **full jitter** sleeps for a random duration between zero and the exponential bound, capped at a ceiling.\n\n```python\nimport random, time\n\ndef backoff(attempt: int, base=0.5, cap=20.0) -> float:\n    return random.uniform(0, min(cap, base * 2 ** attempt))\n\ndef call_with_retries(fn, *, max_attempts=4, deadline_s=30.0):\n    start = time.monotonic()\n    for attempt in range(max_attempts):\n        try:\n            return fn()\n        except RateLimited as e:\n            err = e\n            delay = e.retry_after_s if e.retry_after_s is not None else backoff(attempt)\n        except TransientError as e:\n            err, delay = e, backoff(attempt)\n        # PermanentError is deliberately not caught: it propagates at once\n        if attempt == max_attempts - 1 or time.monotonic() - start + delay > deadline_s:\n            raise err\n        time.sleep(delay)\n```\n\nThree limits keep this honest. A **maximum attempt count** stops infinite loops. A **deadline** (total time budget) reflects what the caller can wait for; a person looking at a spinner will not wait ninety seconds. **Retry-After**, when the server sends it (RFC 9110), overrides your guess.\n\nRetry **amplification** is the hidden danger. If your web handler retries three times, and the job runner around it retries three times, and a gateway retries three times, one user action can become 27 provider calls during an outage, which turns a brownout into a collapse. Retry at one layer, usually the wrapper, and have others fail fast.\n\nFinally, think about **side effects**. A model call itself produces text and has no effect on your systems, but it is billed, and the code around it may write to a database or send email. If a retry re-runs that surrounding code, you could send two emails. Attach an idempotency key to your own side-effecting operations so repeating them is harmless.",
+          "example": {
+            "title": "Fifty workers retrying in lockstep",
+            "body": "A nightly job runs 50 workers that each call the model. At 02:00 the provider has a 30-second blip and every in-flight call fails with 503. The first version of the retry code sleeps exactly 2 seconds and tries again. At 02:00:02 all 50 workers retry together; the provider, still recovering, rejects many of them, and at 02:00:04 they all retry again, each time landing as a spike.\n\nAfter the team switches to full jitter with `base=0.5, cap=20`, the retries spread over time. On attempt 2 (zero-based) a worker waits somewhere between 0 and 2 seconds, so the 50 retries are scattered rather than stacked. The job completes in a few minutes with a modest bump in the provider's error graph rather than a second outage.\n\nThey also lower the job's own deadline to 120 seconds per item and mark items that exceed it as 'failed, retry tomorrow', which is acceptable for a nightly batch but would be unacceptable for an interactive chat."
+          },
+          "workedExample": {
+            "title": "Working out the worst case before shipping",
+            "steps": [
+              "Write the settings: 4 attempts, 20 s per-attempt timeout, backoff base 0.5 s with a 20 s cap.",
+              "Add up the maximum waiting: attempts spend at most 4 x 20 = 80 s timing out.",
+              "Add the maximum sleeps between attempts: up to 0.5 + 1 + 2 = 3.5 s for the three gaps, so the worst case is about 83.5 s.",
+              "Compare with the product's promise of 30 s and conclude that a total deadline is required, with per-attempt timeouts set to the remaining budget.",
+              "Re-run the arithmetic with the deadline in place: the call ends by 30 s whatever happens, and the failure path shows a clear message and logs the outcome."
+            ]
+          },
+          "misconception": {
+            "belief": "More retries always make a system more reliable.",
+            "correction": "Retries add load exactly when a dependency is struggling. Without backoff, jitter, attempt limits and a deadline they can turn a short blip into a sustained outage, and nested retries multiply the damage. Reliability comes from bounded, spaced retries at one layer."
+          },
+          "exercise": {
+            "prompt": "A chat feature has a hard 30-second budget for an answer. Each attempt has a 20-second read timeout. Using the retry settings max_attempts=4, base=0.5 and cap=20, calculate the worst-case total time without a deadline, then explain why the deadline check in the loop is needed. Next, rewrite call_with_retries so the per-attempt timeout shrinks to the time remaining in the budget, and write two unit tests with a FakeClient: one where a TransientError is followed by success, and one where PermanentError propagates without any sleep.",
+            "guidance": "Worst case equals attempts times timeout plus the sleeps; remember full jitter's maximum is the upper bound at each step. Inject a sleep function so tests do not actually wait. Count the calls recorded by the fake to prove no retry occurred for the permanent error.",
+            "selfCheck": "You compute 4 x 20 = 80 s of timeouts plus up to 0.5 + 1 + 2 = 3.5 s of sleeps, about 83.5 s, which breaks the 30 s promise. Your loop checks remaining budget before each attempt. The tests use an injected sleep and assert two calls in the first case and exactly one call in the second."
+          },
+          "checkpoint": [
+            {
+              "question": "Why add random jitter to the backoff delay?",
+              "choices": [
+                "To make the delay shorter on average than the base value",
+                "To prevent the server from ever returning 429",
+                "To stop many failed clients from retrying at the same instant and re-creating the overload",
+                "To ensure the model returns a different answer"
+              ],
+              "answer": 2,
+              "explanation": "Synchronised retries create bursts. Randomising the wait spreads them out so the dependency can recover."
+            },
+            {
+              "question": "A request handler, a job queue and an HTTP gateway each retry failed provider calls up to three times. What happens during a provider outage?",
+              "choices": [
+                "A single user action can generate many provider calls because the retries multiply, worsening the outage",
+                "Nothing: layered retries make success more likely without extra load",
+                "Only the gateway's retries count, so total calls stay at three",
+                "The provider automatically deduplicates the repeated requests"
+              ],
+              "answer": 0,
+              "explanation": "Nested retries multiply (three layers of three is potentially 27 calls). Choose one layer to retry and let the others fail fast."
+            },
+            {
+              "question": "The server answers 429 with a Retry-After of 12 seconds. What should the client do?",
+              "choices": [
+                "Retry at once with a shorter timeout",
+                "Wait at least that long before trying again, because the server has stated when capacity returns",
+                "Ignore the header and apply the usual one-second backoff",
+                "Treat it as a permanent error and give up"
+              ],
+              "answer": 1,
+              "explanation": "Retry-After is the server's own estimate. Using a shorter guess just earns another rejection and adds load."
+            },
+            {
+              "question": "Your wrapper retries a model call that was followed by code that emails the customer. How do you avoid sending two emails?",
+              "choices": [
+                "Increase the number of retries so one eventually succeeds quietly",
+                "Lower the temperature so the email text is identical",
+                "Disable the deadline for that code path",
+                "Make the email step idempotent, for example by keying it to the ticket id so repeating it has no extra effect"
+              ],
+              "answer": 3,
+              "explanation": "Protecting your own side effects with idempotency keys is the reliable fix. The model call is safe to repeat; the code around it may not be."
+            }
+          ],
+          "recap": "Retry only transient and rate-limited failures, with exponential delay, full jitter, a cap on attempts, an overall deadline and respect for Retry-After. Retry in one layer only, and make your own side effects idempotent."
+        },
+        {
+          "id": "rate-limits-concurrency",
+          "title": "Rate limits and controlled concurrency",
+          "minutes": 45,
+          "objectives": [
+            "Distinguish requests-per-minute from tokens-per-minute limits and estimate throughput for a batch",
+            "Bound concurrency with a semaphore and pace requests to stay under quota",
+            "Design a queue-based approach for non-urgent bulk work"
+          ],
+          "explanation": "Providers cap how much work an account can send. Limits usually come in two forms: **requests per minute (RPM)**, a count of calls, and **tokens per minute (TPM)**, a count of tokens processed. Either can be the binding one: many tiny calls hit RPM first, a few huge prompts hit TPM first. Exact definitions, for example whether reserved output tokens count toward TPM, vary by provider and change over time, so read the current rate-limit documentation and any limit headers the responses return.\n\nWhen you exceed a limit you get a 429. Handling that response (see the retry lesson) is the safety net; the better design is not to hit the limit in the first place. Two tools help.\n\n**Bounded concurrency** caps how many calls are in flight at once. In asyncio a semaphore does this:\n\n```python\nimport asyncio\n\nasync def run_batch(items, client, max_in_flight=5):\n    sem = asyncio.Semaphore(max_in_flight)\n\n    async def one(item):\n        async with sem:\n            return await asyncio.to_thread(summarise, item, client)\n\n    return await asyncio.gather(*(one(i) for i in items), return_exceptions=True)\n```\n\nPassing `return_exceptions=True` means one failed item does not cancel the others; you inspect results afterwards and requeue failures.\n\n**Pacing** spaces calls out over time. A **token bucket** holds permits that refill at a steady rate; each call takes one (or, for TPM, a number proportional to its estimated tokens) and waits when the bucket is empty. A simple version is a `min_interval = 60 / rpm_target` sleep between launches.\n\nChoose your concurrency from arithmetic, not hope. Throughput is roughly concurrency divided by average latency; if each call takes 4 s and you allow 5 in flight, you produce about 1.25 calls per second, or 75 per minute. Compare that with the RPM and TPM allowances and leave headroom, since other services in your organisation may share the same quota.\n\nFor bulk, non-urgent work consider a **queue** feeding a small worker pool, or a provider's batch interface where offered (confirm availability and terms in the docs). Queues turn a spike into a steady stream, give you retries and a dead-letter list for items that keep failing, and keep interactive users from being starved by a nightly import.",
+          "example": {
+            "title": "Re-processing 600 documents without a 429 storm",
+            "body": "A compliance team must re-summarise 600 archived documents. Synthetic assumptions: each call sends about 2,000 input tokens and returns about 300 output tokens, averaging 2,300 tokens; the account's stated limit is 200,000 TPM and 500 RPM; each call takes about 6 seconds.\n\nThe first attempt launches all 600 calls at once. The first few dozen succeed, then a wave of 429s arrives, and every worker backs off and retries at roughly the same time, producing repeated waves and a poor finish time.\n\nThe second design computes capacity first. TPM allows 200,000 / 2,300 = about 87 calls per minute, which is far below the 500 RPM, so TPM is the binding limit. Aiming for 70 per minute for headroom, 600 documents need roughly 600 / 70, about 8.6 minutes. With 6-second calls, concurrency of 70 x 6 / 60 = 7 in flight sustains that rate. They set a semaphore of 7, pace launches, put failures in a retry list and finish with no 429 storm."
+          },
+          "workedExample": {
+            "title": "Sizing concurrency for a batch",
+            "steps": [
+              "Gather inputs: average tokens per call (input plus output), average latency, and the account's RPM and TPM allowances from the provider's current documentation.",
+              "Convert the token limit into calls per minute by dividing TPM by tokens per call, and compare with RPM; the smaller number is the binding limit.",
+              "Apply headroom, for example target 80 percent of the binding limit, to get a calls-per-minute target.",
+              "Derive in-flight requests as target calls per second multiplied by average latency in seconds, then round up.",
+              "Estimate duration as total items divided by the target rate, set the semaphore, and plan where permanently failed items are stored for later review."
+            ]
+          },
+          "misconception": {
+            "belief": "If I just fire more parallel requests the job will finish proportionally faster.",
+            "correction": "Throughput is capped by your quota and the provider's capacity. Beyond that point extra parallelism only produces 429s, retries and wasted time. Work out the binding limit (RPM or TPM) and set concurrency to match it with headroom."
+          },
+          "exercise": {
+            "prompt": "You must classify 3,000 customer emails overnight. Synthetic facts: each call sends about 900 input tokens and returns about 100 output tokens, a call takes about 3 seconds, and the account limits are 90,000 TPM and 300 RPM. Work out which limit binds, the safe target calls per minute at 80 percent of that limit, the number of in-flight requests needed to hold that rate, and the estimated total duration. Then write the asyncio semaphore code that implements your concurrency and say where failed items go.",
+            "guidance": "Per-call tokens are the sum of input and output. Divide TPM by that sum, compare with RPM, take the smaller. In-flight equals rate per second times latency in seconds. State what happens to an email that fails three times.",
+            "selfCheck": "Tokens per call are 1,000, so TPM allows 90 calls per minute while RPM allows 300; TPM binds. At 80 percent the target is 72 per minute, or 1.2 per second, so about 3.6, round to 4 in flight. 3,000 / 72 is about 42 minutes. The code uses a semaphore of 4 with return_exceptions and a retry or dead-letter list for persistent failures."
+          },
+          "checkpoint": [
+            {
+              "question": "A job sends a few very long prompts and keeps getting 429 even though the number of calls per minute is low. Which limit is the likely cause?",
+              "choices": [
+                "The requests-per-minute limit, because long prompts count as several calls",
+                "The tokens-per-minute limit, since large prompts consume the token allowance quickly",
+                "The connect timeout setting",
+                "The temperature parameter"
+              ],
+              "answer": 1,
+              "explanation": "TPM measures volume of tokens, so a few big requests can exhaust it even when the call count is small."
+            },
+            {
+              "question": "What does asyncio.Semaphore(5) accomplish in a batch runner?",
+              "choices": [
+                "It ensures at most five calls are in flight at once, with others waiting for a free slot",
+                "It guarantees each call succeeds on the first try",
+                "It limits each response to five tokens",
+                "It sends five copies of every request for safety"
+              ],
+              "answer": 0,
+              "explanation": "A semaphore is a concurrency limiter. It controls load on the provider and on your own process but does not change the content or reliability of single calls."
+            },
+            {
+              "question": "Calls average 5 seconds each and you allow 10 in flight. Roughly how many calls per minute will you generate, ignoring other overhead?",
+              "choices": [
+                "About 50, since 10 times 5 is 50",
+                "About 600, since concurrency multiplies by 60",
+                "About 120, because 10 in flight divided by 5 seconds is 2 per second",
+                "About 12, since 60 divided by 5"
+              ],
+              "answer": 2,
+              "explanation": "Throughput equals concurrency divided by latency: 10 / 5 = 2 calls per second, 120 per minute. Compare that with the quota before choosing the setting."
+            },
+            {
+              "question": "A nightly import and the live chat feature share one API key and quota. What design protects chat users?",
+              "choices": [
+                "Run the import with unbounded parallelism so it ends sooner",
+                "Disable retries on the chat path only",
+                "Use a higher temperature for the import",
+                "Queue the import with its own capped worker pool and a lower target rate, leaving headroom for chat"
+              ],
+              "answer": 3,
+              "explanation": "Shared quota means bulk work can starve interactive work. Capping and queueing the bulk job keeps headroom available for latency-sensitive traffic."
+            }
+          ],
+          "recap": "Know which limit binds (RPM or TPM), size concurrency from arithmetic, bound it with a semaphore, pace launches, queue bulk work and keep headroom for shared quota; treat 429 handling as the safety net, not the plan."
+        }
+      ]
+    },
+    {
+      "id": "tokens-cost-latency",
+      "title": "Tokens, cost and latency",
+      "summary": "Count what you send and receive, translate tokens into money and time, and apply the common levers (streaming, caching, trimming, model choice) only where measurement says they pay.",
+      "lessons": [
+        {
+          "id": "token-budgets-and-cost",
+          "title": "Token budgets and the arithmetic of cost",
+          "minutes": 40,
+          "objectives": [
+            "Compute the cost of a call and a month of traffic from token counts and a price table",
+            "Read token usage from responses and record it per feature",
+            "Identify the largest cost driver in a request and propose a targeted reduction"
+          ],
+          "explanation": "Hosted models bill by **tokens**, the sub-word pieces a tokenizer splits text into. A call has input tokens (system text, history, your new message, any retrieved documents) and output tokens (what the model generates). Providers usually price the two separately, with output commonly costing more per token than input, though you must confirm both facts and the actual rates on the provider's current pricing page. Never hard-code prices into logic you cannot update, and never trust figures remembered from a blog post; they go stale quickly.\n\nThe arithmetic is simple enough to do by hand:\n\n```\ncost = input_tokens x input_price + output_tokens x output_price\n```\n\nPrices are usually quoted per million tokens, so convert carefully. Using clearly **synthetic** prices of 1.00 per million input tokens and 4.00 per million output tokens, a call with 3,000 input and 500 output tokens costs 3,000 x 1.00 / 1,000,000 + 500 x 4.00 / 1,000,000 = 0.003 + 0.002 = 0.005 in currency units.\n\nSingle calls look cheap; volume is what hurts. At 40,000 such calls a month the total is 200 units. Now ask which term dominates. Here input is 60 percent of the cost, so trimming 1,000 tokens of unnecessary history saves a third of the input bill, while cutting output verbosity by 100 tokens saves only 0.0004 per call. Always reduce the largest term first.\n\nCollect the numbers from the response's usage fields rather than estimating:\n\n```python\ndef record_usage(feature: str, c: Completion, price_in=1.00, price_out=4.00):\n    cost = (c.input_tokens * price_in + c.output_tokens * price_out) / 1_000_000\n    log.info(\"llm_usage\", extra={\"feature\": feature, \"in\": c.input_tokens,\n                                 \"out\": c.output_tokens, \"cost\": round(cost, 6)})\n    return cost\n```\n\nTag usage by **feature** and, where privacy allows, by customer tier so you can see which part of the product costs what. Add a **budget guard** for runaway loops: a per-request cap on total tokens and a per-day alert threshold.\n\nTokenisation differs between models, so the same text can have a different token count after a model change. Measure with the provider's counting tool or the usage field, and do not assume four characters per token for non-English text or code.",
+          "example": {
+            "title": "Where the 1,100-token tax came from",
+            "body": "A feature costs more than forecast. Usage logs (synthetic) show an average of 3,400 input tokens and 180 output tokens per call at 60,000 calls a month. Using the synthetic prices above, cost per call is 3,400 x 1.00 / 1M + 180 x 4.00 / 1M = 0.0034 + 0.00072 = 0.00412, so about 247 units a month.\n\nInspecting a sample prompt, the team finds a 1,100-token block of company policy text pasted into every call, although only one of five request types needs it. Moving it behind a condition means four fifths of calls drop to 2,300 input tokens while the remaining fifth stay at 3,400. The new average input is 0.8 x 2,300 + 0.2 x 3,400 = 2,520 tokens, so cost per call becomes 2,520 x 1.00 / 1M + 0.00072 = 0.00324, about 194 units a month instead of 247, a saving of roughly 21 percent without touching output.\n\nThe moral is to find the biggest term with measured data. The team had initially planned to shorten replies, which would have saved far less."
+          },
+          "workedExample": {
+            "title": "Costing a feature and finding the lever",
+            "steps": [
+              "Pull a week of usage records and compute average input and output tokens per call for the feature.",
+              "Look up the current per-million prices on the provider's official page and write them in a config file, not in code.",
+              "Compute per-call cost for each term separately, then multiply by monthly volume to get the forecast.",
+              "Identify the larger term and inspect sample prompts to locate the biggest avoidable block, for example repeated policy text or full history.",
+              "Change the prompt or retrieval, re-measure on the same sample, confirm quality is unchanged on a fixed test set, and compare cost before and after."
+            ]
+          },
+          "misconception": {
+            "belief": "The cost of an LLM call is about the length of the answer, so I only need to limit the output.",
+            "correction": "Input tokens are billed too, and with history, retrieved documents and long system text they often outweigh the output. Compute both terms with real usage numbers and attack the larger one."
+          },
+          "exercise": {
+            "prompt": "Using the synthetic prices in the lesson (1.00 per million input tokens, 4.00 per million output tokens), compute the cost per call and per month for two designs of a document Q and A feature handling 25,000 calls a month. Design A: 6,000 input tokens and 400 output tokens. Design B: 2,000 input tokens and 400 output tokens, using retrieval of the relevant passages. State which term dominates in each, the percentage saving of B over A, and one quality risk of B that you would test.",
+            "guidance": "Convert to per-million prices step by step and show the arithmetic. Compare per-call costs first, then multiply by volume. For the risk, think about what retrieval might miss.",
+            "selfCheck": "A costs 0.006 + 0.0016 = 0.0076 per call, or 190 per month. B costs 0.002 + 0.0016 = 0.0036 per call, or 90 per month. Saving is about 52.6 percent. Input dominates in A and is roughly 56 percent of B. Your risk names missed or irrelevant retrieval, with a stated way to test it, for example a set of questions with known answers."
+          },
+          "checkpoint": [
+            {
+              "question": "A call uses 2,000 input and 250 output tokens, with synthetic prices of 2.00 per million input and 8.00 per million output. What is its cost?",
+              "choices": [
+                "0.0045",
+                "0.006 (0.004 for input plus 0.002 for output)",
+                "0.010",
+                "0.002"
+              ],
+              "answer": 1,
+              "explanation": "2,000 x 2.00 / 1,000,000 = 0.004 and 250 x 8.00 / 1,000,000 = 0.002, totalling 0.006. Remember to convert from per-million prices."
+            },
+            {
+              "question": "A team wants to cut cost on a chat feature where history accounts for most input tokens. Which change attacks the largest term?",
+              "choices": [
+                "Trim or summarise old turns and pin the important facts",
+                "Shorten the assistant's replies by 10 tokens",
+                "Raise the temperature",
+                "Add a longer system prompt with more examples"
+              ],
+              "answer": 0,
+              "explanation": "Reduce the dominant cost first. Here that is input from resent history. Shortening output a little or lengthening the prompt would not help."
+            },
+            {
+              "question": "Why should you read token counts from the response's usage field rather than estimate from character counts?",
+              "choices": [
+                "Usage fields are always zero in production",
+                "Character counts are billed directly",
+                "Tokenisation varies by model and content type, so the usage field is the authoritative figure for what is billed",
+                "Usage is only reported for failed calls"
+              ],
+              "answer": 2,
+              "explanation": "Providers bill by their tokenizer's count. Estimates can be off, especially for code and non-English text, so log the reported usage."
+            }
+          ],
+          "recap": "Cost is input tokens times input price plus output tokens times output price. Use real usage figures and current official prices, tag usage by feature, find the dominant term and cut that first, and add budget guards against runaway loops."
+        },
+        {
+          "id": "latency-and-streaming",
+          "title": "Where latency comes from and what streaming changes",
+          "minutes": 45,
+          "objectives": [
+            "Decompose the latency of a model call into queueing, input processing and output generation",
+            "Read a server-sent events stream line by line and measure time to first token",
+            "Handle a stream that fails after partial output without silently duplicating text"
+          ],
+          "explanation": "Wait time in an LLM feature is not one number. A call's latency has parts. **Network and queueing** covers the trip and any wait for capacity. **Input processing** (often called prefill) grows with the number of input tokens. **Output generation** (decoding) proceeds token by token, so it grows with output length. A reply of 500 tokens takes much longer than one of 20, which is why concise outputs are the first latency lever and trimming huge prompts the second. Exact speeds vary by model and load, so measure your own, do not assume.\n\nTwo measurements matter to users. **Time to first token (TTFT)** is how long until anything appears. **Total time** is until the reply finishes. **Streaming** returns tokens as they are generated instead of waiting for the whole reply. It does not shorten total time, but it slashes perceived latency: a user reading text after 0.8 s feels the system is responsive even if the full answer takes 9 s.\n\nOver HTTP, streams are often delivered as **server-sent events (SSE)**, a text format defined in the WHATWG HTML standard: lines beginning `data:` followed by a payload, events separated by a blank line.\n\n```python\nimport json, time, requests\n\nt0 = time.monotonic()\nfirst = None\nwith requests.post(URL, headers=HEADERS, json={**body, \"stream\": True},\n                   stream=True, timeout=(5, 60)) as r:\n    r.raise_for_status()\n    for line in r.iter_lines(decode_unicode=True):\n        if not line or not line.startswith(\"data:\"):\n            continue\n        payload = line[len(\"data:\"):].strip()\n        if payload == \"[DONE]\":          # sentinel used by some providers\n            break\n        event = json.loads(payload)\n        if first is None:\n            first = time.monotonic() - t0\n        handle(event)\nprint(f\"TTFT {first:.2f}s, total {time.monotonic() - t0:.2f}s\")\n```\n\nStreaming adds failure modes. The connection can drop **after** you already showed 200 tokens. Retrying silently from the start would append a second copy of the text. Decide the policy up front: show an error and a retry button, or discard the partial text and regenerate before display, or resume only if the provider supports it. Also, the stop reason and the final usage figures usually arrive in the last events, so keep the accumulated state until the stream closes cleanly. Interface concerns such as cancellation and rendering are developed in the streaming interfaces course.",
+          "example": {
+            "title": "Fast to start, slow to finish",
+            "body": "A legal-research tool shows answers of about 450 tokens. Users complain it is slow. Measurements on a sample of 50 calls (synthetic) show a median TTFT of 1.4 s and a median total of 11 s, with a prompt that carries 7,000 tokens of retrieved context.\n\nThe team considers three changes:\n\n1. Stream the answer. TTFT remains 1.4 s but users start reading at once; total stays 11 s. Perceived speed improves enormously for no change in cost.\n2. Reduce retrieved context from 7,000 to 3,000 tokens. Input processing shrinks, so TTFT should drop; they measure 0.9 s TTFT, quality must be checked on 30 reference questions first.\n3. Ask for a tighter format: a 120-word answer plus a source list instead of a long essay. Output tokens fall from 450 to around 250 and total time falls to about 6.5 s.\n\nThey ship 1 immediately, test 2 and 3 on the reference set, and ship each only if answer quality holds. The key insight is that different changes address different parts of the latency."
+          },
+          "workedExample": {
+            "title": "Measuring and attributing latency",
+            "steps": [
+              "Record start time, time of the first streamed event and end time for 50 representative calls, along with input and output token counts.",
+              "Compute median and 95th percentile for TTFT and total time, since slow outliers matter to users.",
+              "Plot or tabulate TTFT against input tokens and total time against output tokens to see which relationship is stronger.",
+              "Pick the lever that matches the dominant part: trim context for TTFT, shorten output for total, stream for perceived delay.",
+              "Re-measure the same sample after each change and keep it only if latency improves and a fixed quality test still passes."
+            ]
+          },
+          "misconception": {
+            "belief": "Streaming makes the model generate faster, so it reduces total response time.",
+            "correction": "Streaming changes when you receive tokens, not how fast they are produced. Total time is about the same; time to first token and perceived responsiveness improve because users see text early."
+          },
+          "exercise": {
+            "prompt": "Write a small Python function that streams a response using the SSE pattern shown (you may use a fake generator of lines instead of real HTTP) and returns a dict containing ttft_s, total_s, text and complete (True only if the stream ended with a DONE marker). Then write a test that feeds it a stream cut off after three data lines and asserts that complete is False and the partial text is preserved but flagged. Finally write two sentences describing what your UI should do in that case.",
+            "guidance": "Accept an iterable of lines so the function is testable without a network. Use time.monotonic for timing. Represent the cut-off stream by simply ending the iterable without a DONE line.",
+            "selfCheck": "Your function sets complete only on the DONE marker, records ttft on the first data event, and joins text pieces in order. The test asserts complete is False and the text equals the three received pieces. Your UI note says to show the partial text marked as incomplete with a retry action, not to resend and append silently."
+          },
+          "checkpoint": [
+            {
+              "question": "A chat answer takes 10 seconds to complete but users complain about the blank screen. What does streaming change?",
+              "choices": [
+                "Users see the first words early, improving perceived latency, although total time stays about the same",
+                "The model generates tokens twice as fast",
+                "The prompt is processed for free",
+                "The reply is shortened automatically"
+              ],
+              "answer": 0,
+              "explanation": "Streaming gives earlier feedback. It does not speed up generation or change what is billed."
+            },
+            {
+              "question": "Which change most directly reduces output-generation time for a reply?",
+              "choices": [
+                "Using a stronger password for the API key",
+                "Moving the client to a faster HTTP library",
+                "Asking for a shorter answer, so fewer tokens must be generated one after another",
+                "Adding more retries"
+              ],
+              "answer": 2,
+              "explanation": "Decoding is sequential per token, so output length drives that part of latency. HTTP libraries and retries do not shorten generation."
+            },
+            {
+              "question": "A stream disconnects after 200 tokens were displayed. What is the risky reaction?",
+              "choices": [
+                "Marking the text as incomplete and offering a retry action",
+                "Silently retrying from the start and appending the new text to the already displayed text",
+                "Discarding the partial text and regenerating before display",
+                "Logging the failure with the request id"
+              ],
+              "answer": 1,
+              "explanation": "Appending a fresh generation to partial text duplicates or contradicts the earlier words. Make the policy explicit and visible to the user."
+            },
+            {
+              "question": "In the SSE format, how are individual events separated?",
+              "choices": [
+                "By a closing JSON brace only",
+                "By a new HTTP request for each token",
+                "By the Content-Length header of each event",
+                "By a blank line, with each event's payload on lines beginning data:"
+              ],
+              "answer": 3,
+              "explanation": "SSE is a line-based text format: field lines such as data: and a blank line that ends an event."
+            }
+          ],
+          "recap": "Latency is network plus input processing plus token-by-token output. Streaming lowers perceived delay, not total time. Measure TTFT and total, read SSE lines carefully, and decide how to treat a stream that breaks after partial output."
+        },
+        {
+          "id": "cheap-wins-caching-and-tiering",
+          "title": "Caching, trimming and model tiering",
+          "minutes": 35,
+          "objectives": [
+            "Build a safe cache key for an exact-match response cache and state when caching is inappropriate",
+            "Describe how provider-side prompt caching rewards a stable prompt prefix",
+            "Choose between a small and a large model for a task using a measured quality threshold"
+          ],
+          "explanation": "Once you can measure tokens and latency, a handful of techniques cut both. None is free of risk, and all need testing against a quality bar.\n\n**Exact-match response caching** stores the answer for a request you have seen before. The key must include every input that can change the output: model identifier, system text, messages, and generation parameters.\n\n```python\nimport hashlib, json\n\ndef cache_key(model, system, messages, params):\n    blob = json.dumps({\"m\": model, \"s\": system, \"msgs\": messages, \"p\": params},\n                      sort_keys=True, separators=(\",\", \":\"))\n    return hashlib.sha256(blob.encode()).hexdigest()\n```\n\nCache only when answers do not depend on who is asking or on fresh data. Caching a reply that contains one customer's details and serving it to another is a privacy breach; caching a stock summary for a day serves stale facts. Add a time-to-live and do not cache failures or truncated replies.\n\n**Provider prompt caching**, where offered, reduces cost or latency when consecutive requests begin with the same long prefix, such as a large instruction block or document. The design rule is to put stable content first and variable content last, so the prefix repeats exactly. Behaviour, minimum sizes, lifetimes and pricing differ by provider, so read the current documentation.\n\n**Trimming** means sending fewer tokens: remove duplicated instructions, truncate retrieved passages sensibly and cap output length. Always re-run quality tests, since over-trimming silently removes information.\n\n**Model tiering** routes easy tasks to a smaller, cheaper, faster model and hard ones to a larger model. The method is empirical: build a labelled test set of 100 or so real inputs, run both models, and compare the accuracy that matters to you. If the small model passes your threshold, use it; if it fails on a recognisable subset, route only that subset upward. A cheap **router** can be rules (\"message under 20 words and matches a known intent\") or a small classifier call. Re-check after any model update.\n\n**Batch interfaces** from some providers trade immediacy for lower prices on non-urgent work; confirm availability and conditions in the docs. Each of these levers can degrade quality quietly, so tie every change to a measurement.",
+          "example": {
+            "title": "Routing refund questions to the small model",
+            "body": "A retailer's assistant handles 30,000 messages a month. A sample of 200 labelled messages (synthetic) shows that 120 are simple 'where is my order' or 'refund policy' questions and 80 need multi-step reasoning about damaged goods or disputes.\n\nThey run both a smaller and a larger model on the 200 messages and have two reviewers score each answer as acceptable or not. Results: small model acceptable on 114 of 120 simple messages (95 percent) and on 40 of 80 complex messages (50 percent); large model acceptable on 118 of 120 and 72 of 80.\n\nThe team sets a rule: send messages matching the simple intents to the small model, everything else to the large one, and escalate to the large model whenever the small model's reply fails a format check. They keep a weekly sample of 50 routed answers for human review, and re-run the 200-message test whenever either model identifier changes. The savings come only from the 60 percent of traffic the small model handles well, and the 50 percent figure on complex questions explains why a blanket switch would have been a mistake."
+          },
+          "misconception": {
+            "belief": "A cache will always save money, so I should cache every model response.",
+            "correction": "A cache is only safe when the answer does not depend on the user or on changing facts. Otherwise it leaks one user's data to another or serves stale information. Key it on every input, add a time-to-live, skip failures and measure the hit rate to confirm it pays off."
+          },
+          "exercise": {
+            "prompt": "Pick a feature (for example, an email subject-line suggester or a FAQ answerer). Decide whether exact-match caching is safe, and if so write the cache key function and a TTL; if not, explain why. Then design a 40-example evaluation to decide whether a smaller model could replace a larger one: say what you would label, how you would score, what pass threshold you would require and what you would do if the small model passes only on part of the inputs.",
+            "guidance": "Think about whether the same input can legitimately produce different correct answers for different users or at different times. For the evaluation, include some deliberately hard examples; a test containing only easy items proves nothing.",
+            "selfCheck": "Your caching decision names the user-dependence or freshness risk explicitly. The key includes model, system text, messages and parameters. Your evaluation has labelled examples with difficult cases, a defined metric, a numeric threshold chosen before running it, and a partial-routing fallback."
+          },
+          "checkpoint": [
+            {
+              "question": "Which of these must be part of an exact-match cache key?",
+              "choices": [
+                "Model identifier, system text, messages and generation parameters",
+                "Only the final user message",
+                "The timestamp of the request",
+                "The IP address of the server"
+              ],
+              "answer": 0,
+              "explanation": "Anything that can change the output must be in the key; otherwise two different requests collide and one receives the other's cached answer."
+            },
+            {
+              "question": "To benefit from provider-side prompt caching, how should a prompt be arranged?",
+              "choices": [
+                "Variable content first so the prefix is unique",
+                "Stable instructions and documents first, variable per-request content last",
+                "Randomise the order of instructions on each call",
+                "Keep prompts as short as possible with no repeated prefix"
+              ],
+              "answer": 1,
+              "explanation": "Prefix caching depends on the beginning of consecutive requests matching exactly. Putting the changing part at the end preserves a long identical prefix."
+            },
+            {
+              "question": "A team switches all traffic to a cheaper model after it scored well on easy questions in a demo. What was wrong with the decision?",
+              "choices": [
+                "Cheaper models cannot answer any question",
+                "Demos are forbidden by providers",
+                "They did not measure quality on representative hard cases, so failures on complex requests went unnoticed",
+                "Model identifiers cannot be changed after launch"
+              ],
+              "answer": 2,
+              "explanation": "Tiering needs an evaluation set that includes realistic difficult inputs. Route only the portion where the smaller model clears your threshold."
+            },
+            {
+              "question": "Which response should NOT be stored in a shared exact-match cache?",
+              "choices": [
+                "The answer to a public FAQ question",
+                "A fixed translation of a static sentence",
+                "A classification of a public product description",
+                "A reply containing one customer's account details generated for their personal question"
+              ],
+              "answer": 3,
+              "explanation": "Personal or time-sensitive answers must not be served to other users or after they go stale. Public, stable answers are good cache candidates."
+            }
+          ],
+          "recap": "Four levers: exact-match caching with a complete key and TTL, prefix-friendly prompts for provider caching, trimming, and model tiering decided by an evaluation set. Each can silently hurt quality or privacy, so measure before and after."
+        }
+      ]
+    },
+    {
+      "id": "testing-and-operating",
+      "title": "Testing and operating LLM calls",
+      "summary": "Verify the deterministic parts of your integration offline, watch live behaviour through content-free structured records, and make model and prompt changes the way you would make any risky release.",
+      "lessons": [
+        {
+          "id": "testing-without-the-network",
+          "title": "Testing LLM code without calling the model",
+          "minutes": 45,
+          "objectives": [
+            "Write unit tests for retry, parsing and truncation logic using a scripted fake client",
+            "Build regression fixtures from real captured responses",
+            "Separate deterministic tests from an occasional live smoke test and assert on properties instead of exact text"
+          ],
+          "explanation": "Tests that call a live model are slow, cost money, depend on the network and give different text on each run. Yet most of the bugs in LLM integrations are not about the model's wording at all: they are in your code's handling of timeouts, 429s, empty content, truncated JSON and retries. All of that is deterministic once the provider's behaviour is scripted, so test it with a **fake client**, the test double from the wrapper lesson.\n\n```python\nimport pytest\n\ndef ok(text, reason=\"stop\"):\n    return Completion(text, reason, input_tokens=100, output_tokens=20, request_id=\"r1\")\n\ndef test_retries_transient_then_succeeds():\n    fake = FakeClient([TransientError(\"503\"), ok('{\"category\":\"billing\",\"urgency\":2,\"summary\":\"Refund asked twice.\"}')])\n    result = triage(\"my refund\", client=fake, sleep=lambda s: None)\n    assert result.category == \"billing\"\n    assert len(fake.calls) == 2\n\ndef test_permanent_error_is_not_retried():\n    fake = FakeClient([PermanentError(\"401\")])\n    with pytest.raises(PermanentError):\n        triage(\"hello\", client=fake, sleep=lambda s: None)\n    assert len(fake.calls) == 1\n\ndef test_truncated_json_is_rejected_not_displayed():\n    fake = FakeClient([ok('{\"category\":\"bill', reason=\"length\")])\n    with pytest.raises(TruncatedOutput):\n        triage(\"hello\", client=fake, sleep=lambda s: None)\n```\n\nPassing `sleep` as a parameter keeps tests instant. Each test pins one behaviour and checks the call count, which proves whether a retry happened.\n\n**Fixtures captured from real traffic** make regression tests honest. When a production failure occurs, save the raw response (with personal data removed) into a `tests/fixtures/` file and add a test that feeds it to your parser. Over months the suite becomes a record of every strange thing the provider has done to you.\n\nTests of model quality are a different category. Outputs vary, so assert **properties**, not strings: the JSON validates, the category is one of the allowed values, the summary is under 60 words, and a known refund email is classified as billing in at least 9 of 10 runs. Keep such an **evaluation set** separate from unit tests and run it when prompts or models change, not on every commit.\n\nFinally, keep one small **live smoke test**, marked so it runs only on demand or on a nightly schedule with a restricted key and a low spend cap. It proves credentials, endpoint and basic parsing work end to end, which fakes cannot.",
+          "example": {
+            "title": "The 429 bug that only tests could find",
+            "body": "A developer reads their own retry code and sees nothing wrong. A scripted test finds it in a minute:\n\n```python\ndef test_rate_limit_honours_retry_after():\n    waits = []\n    fake = FakeClient([RateLimited(retry_after_s=12), ok(\"fine\")])\n    call_with_retries(lambda: fake.complete([]), sleep=waits.append)\n    assert waits == [12]\n```\n\nThe test fails: `waits == [0.31]`. The implementation caught `RateLimited` together with `TransientError` in one `except` clause and always used `backoff(attempt)`, ignoring the `retry_after_s` attribute. In production this would have caused the client to retry after a third of a second during a rate-limit window the server said would last twelve seconds, producing a cascade of further 429s.\n\nThe fix separates the two handlers. The test now documents the behaviour permanently, and it ran without a network connection, in four milliseconds, with no money spent. Compare that with discovering the bug in a live incident where the only symptom is a rising error graph."
+          },
+          "workedExample": {
+            "title": "Turning a production failure into a regression test",
+            "steps": [
+              "Capture the raw failing response from logs, remove personal data and save it as a JSON fixture named after the failure.",
+              "Write a test that loads the fixture and calls your parser, asserting the typed error you want to see; confirm it fails against the current code.",
+              "Fix the code until the test passes, keeping the change minimal.",
+              "Run the full suite to confirm earlier behaviours still hold, including the call-count assertions for retries.",
+              "Commit the fixture and test together with a message that links the incident, so future readers know why the case exists."
+            ]
+          },
+          "misconception": {
+            "belief": "Testing an LLM feature requires calling the real model, because only the model's answers matter.",
+            "correction": "Most defects live in your code around the model: retries, parsing, truncation handling and routing. These are deterministic when the provider is scripted. Use fakes for them, evaluate model quality separately with property checks, and keep only a thin live smoke test."
+          },
+          "exercise": {
+            "prompt": "Write three pytest tests for a function summarise_ticket(text, client, sleep) of your own design, using the FakeClient pattern: (1) the summary text is returned when the first call succeeds; (2) a RateLimited(retry_after_s=5) followed by a success results in exactly one recorded sleep of 5; (3) a reply with finish_reason length raises TruncatedOutput. Then write the file name and contents of a fixture for a refusal response (synthetic, with an empty content list) and a test that proves your parser raises on it.",
+            "guidance": "Inject sleep so that no test waits. Assert the number of recorded calls. Keep fixtures as plain JSON files and load them in the test. Name tests after the behaviour, not the function.",
+            "selfCheck": "All four tests would pass offline in milliseconds. Test 2 asserts the sleep list equals [5]. Test 3 asserts an exception, not a returned string. The fixture is valid JSON containing no personal data, and the test asserts a typed error with the stop reason in its message."
+          },
+          "checkpoint": [
+            {
+              "question": "Why should retry logic be tested with a scripted fake client instead of the live API?",
+              "choices": [
+                "Live APIs refuse to return errors on request",
+                "A fake client makes the model smarter",
+                "The failures can be reproduced exactly and instantly, with no cost or network dependence",
+                "Unit tests are not allowed to use sleep"
+              ],
+              "answer": 2,
+              "explanation": "You cannot make a live provider return a 503 then a success on demand. A fake can, so the logic is tested deterministically."
+            },
+            {
+              "question": "A test asserts that the summary equals an exact sentence returned by a live model. Why is this a poor test?",
+              "choices": [
+                "The model can phrase the answer differently on each run, so the test fails for reasons unrelated to bugs",
+                "Models never produce complete sentences",
+                "Exact matching is slower than property checks in Python",
+                "Sentences cannot be compared with assert"
+              ],
+              "answer": 0,
+              "explanation": "Assert on properties such as valid structure, allowed values and length, or evaluate quality over a set of examples instead of pinning exact text."
+            },
+            {
+              "question": "What is the purpose of the single live smoke test?",
+              "choices": [
+                "To replace the unit tests entirely",
+                "To confirm credentials, endpoint and end-to-end parsing work, which fakes cannot prove",
+                "To measure the model's accuracy across all tasks",
+                "To warm up the provider's cache before every commit"
+              ],
+              "answer": 1,
+              "explanation": "Fakes verify your logic; only a real call verifies that the real service still accepts your key and request shape. Keep it small, cheap and infrequent."
+            }
+          ],
+          "recap": "Script the provider with a fake to test retries, parsing and truncation deterministically, keep real captured responses as fixtures, assert properties not exact wording, evaluate quality on a separate set, and run one thin live smoke test on demand."
+        },
+        {
+          "id": "observing-and-changing-models",
+          "title": "Observing calls and changing models safely",
+          "minutes": 40,
+          "objectives": [
+            "Design a structured log record for each model call that omits sensitive content by default",
+            "Choose metrics and alerts that reveal cost, latency and quality drift",
+            "Plan a model or prompt change using pinned identifiers and a regression set"
+          ],
+          "explanation": "You cannot fix what you cannot see, and LLM features hide their failures: the HTTP call succeeds while the content is poor. Instrument the wrapper so every call emits one **structured log record** with the same fields, so questions can be answered by querying instead of guessing.\n\n```python\nlog.info(\"llm_call\", extra={\n    \"request_id\": c.request_id, \"feature\": feature, \"model\": model,\n    \"latency_ms\": int(elapsed * 1000), \"attempts\": attempts,\n    \"input_tokens\": c.input_tokens, \"output_tokens\": c.output_tokens,\n    \"finish_reason\": c.finish_reason, \"outcome\": \"ok\",   # or error class\n    \"prompt_version\": \"triage-v7\",\n})\n```\n\nNotice what is **absent**: the prompt and the reply text. Raw content often contains personal data, so logging it by default creates a privacy and retention problem. Log content only for a small sampled, access-controlled debug channel, with redaction of obvious identifiers and a short retention period, and check your organisation's data rules first.\n\nFrom these records derive a few metrics: latency percentiles (median and 95th), error rate by class, retry rate, share of calls ending in the length reason, tokens and cost per feature per day, and a validation-failure rate for structured outputs. Alerts should fire on changes: cost per request up 30 percent day over day, length-stop rate doubling, or 429s sustained for ten minutes.\n\nModel changes are the other source of surprise. Providers retire model identifiers and may update what an alias such as 'latest' points to, which can change behaviour overnight. Prefer a **pinned identifier** taken from configuration, subscribe to the provider's deprecation notices, and treat any change of model or prompt as a release:\n\n1. Run the **regression set** of 50 to 200 real or realistic inputs through old and new configurations.\n2. Compare the properties you care about: validity rate, length, finish reasons, latency, cost, and human review of a sample.\n3. Roll out gradually (a small percentage of traffic first) with the old configuration one setting away.\n4. Record the prompt version and model in logs, so any regression can be traced to a change.\n\nPrompt text deserves version control like code, which makes this loop possible. Prompt testing is explored in a later course; here the point is that observability and a regression set are what make change safe.",
+          "example": {
+            "title": "The silent rise of the length stop",
+            "body": "A dashboard for a ticket-summarising feature shows (synthetic data) that the share of calls ending with the length reason went from 0.4 percent to 6 percent on Wednesday. Error rates and latency are unchanged, and no user has complained yet.\n\nThe team queries the structured logs by `prompt_version`: the rise starts exactly when `triage-v8` shipped, which added a request to 'explain your reasoning briefly' before the JSON. Outputs now run longer and sometimes hit the 150-token cap, so summaries are cut off and fall back to manual review.\n\nOptions considered: raise the cap to 250 (more cost per call, longer latency), or move the reasoning request out of the prompt. They roll back to `triage-v7` within the hour (one configuration value), then run v8 against the regression set with a 250 cap and discover validity stays at 99 percent but median latency grows by 40 percent, which they judge not worth it. Without the `prompt_version` field and the length-reason metric, the first signal would have been a pile of complaints about blank summaries."
+          },
+          "workedExample": {
+            "title": "Rolling out a new model identifier",
+            "steps": [
+              "Put the model identifier and prompt version in configuration and make sure both appear on every log record.",
+              "Assemble a regression set of at least 100 realistic inputs, including known hard cases and past failures, with expected properties.",
+              "Run old and new configurations over the set and compare validity rate, length distribution, finish reasons, latency percentiles and cost per call; have a person review a sample of 20 outputs.",
+              "Release to 5 percent of traffic and watch the dashboards for a day for changes in truncation, validation failure and cost.",
+              "Increase gradually if metrics hold, or roll back by restoring the old configuration value; record the decision and results."
+            ]
+          },
+          "misconception": {
+            "belief": "If the call returns 200 and no exception is thrown, the feature is working.",
+            "correction": "Quality problems rarely raise errors: truncation, refusals, drift after a model update and rising cost all happen under 200 responses. You need metrics on finish reasons, validation failures, cost and latency, plus a regression set to catch changes."
+          },
+          "exercise": {
+            "prompt": "Design the observability for a feature that classifies support emails into five categories. Write the exact fields of the per-call log record (at least ten), three metrics with the alert condition for each and a reason, and a rule for logging message content. Then write the five-step plan for moving from model-A to model-B, naming the regression set size, the properties compared, the rollout fraction and the rollback mechanism.",
+            "guidance": "Choose fields that let you slice by feature, model, prompt version and outcome. Alert conditions should be changes or thresholds with a number. For content logging, address redaction, sampling, access and retention. The plan should include a human review sample.",
+            "selfCheck": "Your record has at least ten fields including request id, model, prompt version, latency, tokens, finish reason and outcome, and no raw content. Each metric has a numeric alert. Your content rule mentions sampling, redaction, restricted access and retention. The plan has a regression set of 50 or more, compares validity, cost and latency, starts at a small percentage, and rolls back by changing configuration."
+          },
+          "checkpoint": [
+            {
+              "question": "Why should the default per-call log record omit the prompt and reply text?",
+              "choices": [
+                "Log systems cannot store strings longer than 100 characters",
+                "They often contain personal or confidential data, so logging them broadly creates privacy and retention risks",
+                "The provider forbids logging of replies",
+                "Content makes the token count inaccurate"
+              ],
+              "answer": 1,
+              "explanation": "Log metadata by default and capture content only through a controlled, sampled, redacted and short-lived debug path."
+            },
+            {
+              "question": "A provider announces that the identifier you use will be retired in 60 days. What is the best response?",
+              "choices": [
+                "Run your regression set against the successor, compare properties, and roll out gradually from a configurable identifier",
+                "Wait until the old identifier stops working and then see what breaks",
+                "Switch immediately in production because newer is always better",
+                "Point every call at an alias without testing"
+              ],
+              "answer": 0,
+              "explanation": "Treat the change as a release. Behaviour, length, latency and cost can all differ, so verify with a regression set and keep a quick rollback."
+            },
+            {
+              "question": "The length-stop rate doubles overnight but error rate and latency are flat. What does this suggest?",
+              "choices": [
+                "The provider's network is failing",
+                "The API key has expired",
+                "Outputs have grown, for example from a prompt or model change, so truncated replies are rising even though calls 'succeed'",
+                "Users are sending fewer requests"
+              ],
+              "answer": 2,
+              "explanation": "Finish reasons reveal quality problems that status codes hide. Slice by prompt version and model to find what changed."
+            },
+            {
+              "question": "Which field in the log record best lets you tie a regression to a change?",
+              "choices": [
+                "The hostname of the server",
+                "The color theme of the dashboard",
+                "The size of the log file",
+                "The prompt version and model identifier recorded on each call"
+              ],
+              "answer": 3,
+              "explanation": "Without version fields you cannot say which configuration produced a call. With them a metric shift can be traced to a specific release."
+            }
+          ],
+          "recap": "Emit one structured, content-free record per call; derive latency, error, truncation, validation and cost metrics with change-based alerts; and treat every model or prompt change as a release with a pinned identifier, a regression set, gradual rollout and a rollback."
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "a-worker-hangs",
+        "module": "request-anatomy",
+        "skill": "ai.api-and-json-handling",
+        "prompt": "A nightly worker that calls a model endpoint with the requests library sometimes freezes for hours with no error and no log line. The call has no timeout argument. What is the most likely explanation and the right fix?",
+        "choices": [
+          "The library waits indefinitely by default, so a stalled connection blocks the worker; set explicit connect and read timeouts",
+          "The model is still thinking, so the worker should be left alone until the answer arrives",
+          "The API key has expired, so it should be rotated",
+          "The JSON body is too short, so more messages should be added"
+        ],
+        "answer": 0,
+        "explanation": "Without a timeout the HTTP client may wait forever on an unresponsive connection. A tuple such as (5, 60) bounds connect and read separately and turns a hang into a catchable error."
+      },
+      {
+        "id": "a-history-input-tokens",
+        "module": "request-anatomy",
+        "skill": "ai.llm-api-integration",
+        "prompt": "A chat uses a 100-token system text. Each turn the user writes 40 tokens and the assistant replies with 60 tokens, and the application resends the full history. How many input tokens does the call on turn 4 send, and what does that imply?",
+        "choices": [
+          "140 tokens, because only the newest turn is sent",
+          "440 tokens (100 + 3 x 100 + 40), so input cost grows each turn because the transcript is resent",
+          "400 tokens, because the system text is only sent once",
+          "100 tokens, because the model remembers earlier turns"
+        ],
+        "answer": 1,
+        "explanation": "The API is stateless, so turn 4 includes the system text, three earlier user-plus-assistant pairs of 100 tokens each, and the new 40-token message: 100 + 300 + 40 = 440."
+      },
+      {
+        "id": "a-max-tokens-meaning",
+        "module": "request-anatomy",
+        "skill": "ai.llm-api-integration",
+        "prompt": "Which description of the maximum output tokens parameter is correct?",
+        "choices": [
+          "A target length the model tries to hit exactly",
+          "A limit on how many tokens the prompt may contain",
+          "A setting that makes answers more factual",
+          "A hard ceiling that cuts generation off when reached, which does not itself make the model write more briefly"
+        ],
+        "answer": 3,
+        "explanation": "The cap only stops generation. Brevity must be requested in the prompt, and the finish reason tells you whether the cap cut the reply off."
+      },
+      {
+        "id": "a-leaked-key",
+        "module": "secrets-and-structure",
+        "skill": "ai.llm-api-integration",
+        "prompt": "A teammate reports that a live API key was pushed to a public repository an hour ago and has already been forked. Which sequence is best?",
+        "choices": [
+          "Delete the file in a new commit, then watch the usage graph for a week",
+          "Rewrite history so the key disappears, then keep the same key",
+          "Revoke the key now, issue and deploy a replacement through the secret store, review usage for abuse, then fix the leak path and add scanning",
+          "Rename the environment variable and redeploy"
+        ],
+        "answer": 2,
+        "explanation": "Once public, a key must be assumed copied. Revocation is the only step that ends the exposure; cleaning history is tidiness, not remediation."
+      },
+      {
+        "id": "a-switch-provider-design",
+        "module": "secrets-and-structure",
+        "skill": "ai.llm-api-integration",
+        "prompt": "A product calls a vendor SDK directly from 40 places. The vendor announces the retirement of the model identifier in use, and the company also wants to trial a second vendor. Which refactoring helps most?",
+        "choices": [
+          "Copy the SDK calls into more files so each team owns one",
+          "Add a global variable that holds the latest model name as a string literal",
+          "Wrap every call in a try block that returns an empty string",
+          "Introduce one thin wrapper with a normalised result type and configuration-driven model id, and a fake for tests"
+        ],
+        "answer": 3,
+        "explanation": "A narrow wrapper confines vendor details to one module, so changing a model or adding an adapter touches one place, and tests can use a fake."
+      },
+      {
+        "id": "a-empty-content",
+        "module": "responses-and-json",
+        "skill": "ai.api-and-json-handling",
+        "prompt": "Users occasionally see a blank assistant bubble. Logs show HTTP 200. The raw response has an empty content list and a stop reason indicating refusal. Where is the defect?",
+        "choices": [
+          "The provider returns 200 by mistake and should be reported",
+          "The extraction code assumes text always exists and swallows the error, so the refusal is turned into an empty string instead of a handled outcome",
+          "The temperature is too high",
+          "The JSON is invalid so the parser fails"
+        ],
+        "answer": 1,
+        "explanation": "A 200 status does not guarantee usable content. Extraction should raise a typed error carrying the stop reason so the UI can show a controlled message and log the event."
+      },
+      {
+        "id": "a-validate-urgency",
+        "module": "responses-and-json",
+        "skill": "ai.api-and-json-handling",
+        "prompt": "A triage service receives valid JSON where urgency is the string 'high' but the schema requires an integer from 1 to 5. The same failure occurs on 1 percent of calls. What is the best handling?",
+        "choices": [
+          "Pass the value through, since it is valid JSON",
+          "Retry the identical call up to ten times",
+          "Fail schema validation, attempt a single repair call quoting the error, and send persistent failures to review while logging the rate",
+          "Use eval so Python converts the word to a number"
+        ],
+        "answer": 2,
+        "explanation": "Syntax validity is not semantic validity. A bounded repair, a safe fallback and a failure-rate metric handle the common slip without loops or unsafe execution."
+      },
+      {
+        "id": "a-model-not-found",
+        "module": "failure-and-limits",
+        "skill": "ai.llm-api-integration",
+        "prompt": "After a provider retires a model, every call returns 404 'model not found'. The wrapper retries each call four times with backoff, which delays alerts and raises load. What is the correct classification?",
+        "choices": [
+          "A transient error: retry with longer delays",
+          "A permanent configuration error: do not retry, raise an alert and update the model identifier",
+          "A rate limit: wait for the Retry-After header",
+          "A truncation: raise the output cap"
+        ],
+        "answer": 1,
+        "explanation": "A request that cannot succeed unchanged must not be retried. A 404 for a retired model needs a configuration fix, and fast failure speeds up the alert."
+      },
+      {
+        "id": "a-retry-amplification",
+        "module": "failure-and-limits",
+        "skill": "ai.llm-api-integration",
+        "prompt": "During a provider outage a gateway, a job queue and your wrapper each retry failed calls three times. Support sees the provider traffic jump far above normal. What explains it and what is the fix?",
+        "choices": [
+          "The provider duplicates requests on its side; add more retries to cope",
+          "Jitter always increases traffic; remove it",
+          "The model generates extra tokens during outages; lower the temperature",
+          "Layered retries multiply the calls; keep retries in one layer, with backoff, jitter and a deadline, and let the others fail fast"
+        ],
+        "answer": 3,
+        "explanation": "Three layers of three attempts can produce up to 27 calls per user action. A single retry layer with bounded attempts avoids turning an outage into a collapse."
+      },
+      {
+        "id": "a-jitter-purpose",
+        "module": "failure-and-limits",
+        "skill": "ai.llm-api-integration",
+        "prompt": "What is the purpose of adding jitter to exponential backoff?",
+        "choices": [
+          "To spread retries from many clients over time so they do not hit the recovering service simultaneously",
+          "To make every retry wait exactly twice as long as the previous one",
+          "To guarantee that the next attempt succeeds",
+          "To change the output of the model on each retry"
+        ],
+        "answer": 0,
+        "explanation": "Without randomness, clients that failed together retry together. Random delays desynchronise them and give the service room to recover."
+      },
+      {
+        "id": "a-concurrency-arithmetic",
+        "module": "failure-and-limits",
+        "skill": "ai.llm-api-integration",
+        "prompt": "Calls take about 8 seconds each and the account can sustain roughly 90 calls per minute. You are choosing a concurrency setting for a batch. Which choice fits best?",
+        "choices": [
+          "60 in flight, so the batch finishes as fast as possible",
+          "1 in flight, since parallel calls always cause errors",
+          "About 12 in flight, since 90 per minute is 1.5 per second and 1.5 x 8 = 12",
+          "90 in flight, because the limit is per minute"
+        ],
+        "answer": 2,
+        "explanation": "Required concurrency equals target rate times latency. Going far above that only generates 429 responses and retries without improving throughput."
+      },
+      {
+        "id": "a-cost-term",
+        "module": "tokens-cost-latency",
+        "skill": "ai.llm-cost-and-latency",
+        "prompt": "With synthetic prices of 1.00 per million input tokens and 4.00 per million output tokens, a feature sends 5,000 input tokens and gets 200 output tokens per call at 20,000 calls a month. A manager asks to cut reply length by half. What do the numbers say?",
+        "choices": [
+          "Input costs 0.005 per call and output 0.0008, so trimming input is the bigger lever; halving replies saves only 0.0004 per call",
+          "Output is the main cost because it has a higher unit price, so halving replies saves the most",
+          "Both terms cost the same, so either change is equal",
+          "Cost depends only on the number of calls, not on tokens"
+        ],
+        "answer": 0,
+        "explanation": "5,000 x 1.00 / 1M = 0.005 versus 200 x 4.00 / 1M = 0.0008. Halving output saves 0.0004 per call (8 units a month), while cutting input by a fifth saves 0.001 per call."
+      },
+      {
+        "id": "a-streaming-claim",
+        "module": "tokens-cost-latency",
+        "skill": "ai.llm-cost-and-latency",
+        "prompt": "What does enabling streaming change for a feature whose replies take about 9 seconds to complete?",
+        "choices": [
+          "Total time drops to about 1 second",
+          "Time to first visible text drops so it feels faster, while total completion time is roughly unchanged",
+          "Input tokens are no longer billed",
+          "The reply becomes shorter automatically"
+        ],
+        "answer": 1,
+        "explanation": "Streaming delivers tokens as they are produced. It improves perceived latency but does not speed generation or alter billing."
+      },
+      {
+        "id": "a-test-design",
+        "module": "testing-and-operating",
+        "skill": "ai.llm-api-integration",
+        "prompt": "A developer wants confidence that the wrapper retries after a 503 but not after a 401, and that truncated JSON is rejected. Which approach is best?",
+        "choices": [
+          "Call the live model many times and hope a 503 happens",
+          "Unit tests with a scripted fake client and an injected sleep, asserting the number of calls and the raised errors",
+          "Assert that the live model returns an exact sentence",
+          "Skip tests because model output varies"
+        ],
+        "answer": 1,
+        "explanation": "Failure handling is deterministic once the provider is scripted. Fakes reproduce exact sequences instantly and cheaply, and call counts prove whether retries occurred."
+      },
+      {
+        "id": "a-observability-signal",
+        "module": "testing-and-operating",
+        "skill": "ai.llm-cost-and-latency",
+        "prompt": "After a prompt release, error rate and median latency look unchanged, yet users report cut-off summaries. Which instrumented signal would have caught this and how do you trace the cause?",
+        "choices": [
+          "The server's CPU temperature, sliced by hostname",
+          "The count of HTTP 200 responses, with no further breakdown",
+          "The share of calls with a length finish reason, sliced by the prompt version recorded in each log record",
+          "The number of characters in the API key"
+        ],
+        "answer": 2,
+        "explanation": "Truncation is a 200 response, so only the finish reason shows it. A prompt-version field ties the rise to the release that caused it."
+      }
+    ]
+  },
+  "project": {
+    "title": "Build and prove a resilient LLM client",
+    "brief": "Build a small Python package that classifies and summarises support tickets through a hosted language model, written so that the model call is isolated, safe and observable. You may use a real provider (with your own key kept in the environment) or run entirely against the supplied fake client; either way the package must be developed and tested offline. Inputs: 20 short synthetic support tickets that you write yourself (include at least three edge cases such as an empty message, a very long message and a message in another language). Each ticket must produce a validated record with category (billing, delivery, technical, other), urgency 1 to 5 and a summary of at most 40 words. Constraints: no secret in the repository, an explicit timeout on every call, retries only for transient and rate-limited failures with jittered backoff and an overall deadline, no unbounded loops, no bare except, and no raw ticket text in logs.",
+    "deliverables": [
+      "A package or single module with a typed client wrapper (Completion result, normalised exceptions), configuration loaded from the environment with a fail-fast check, and a .env.example file with placeholder values",
+      "A pytest suite using a scripted fake client covering at least: retry then success, permanent error without retry, Retry-After honoured, truncated output rejected, empty-content refusal handled, malformed JSON repaired once and then failing, and one captured-style fixture",
+      "A run report for the 20 tickets showing, per ticket, outcome, attempts, input and output tokens, finish reason and latency, plus totals and a cost estimate using prices you cite from the provider's current pricing page or label as synthetic",
+      "A one-page README with a failure table (each failure, how it is classified, what the code does, what is logged) and a short list of choices you would change before production"
+    ],
+    "rubric": [
+      {
+        "criterion": "Client structure and secrets handling",
+        "weight": 0.25,
+        "excellent": "One narrow wrapper isolates all provider details; results and errors are normalised; the key comes only from the environment with a fail-fast check; .env is ignored and the example file is safe; the model id is configuration; timeouts are explicit everywhere.",
+        "adequate": "A wrapper exists and secrets are not committed, but some provider details leak into callers, or the model id or a timeout is hard-coded in places.",
+        "insufficient": "Provider calls are scattered, a key or key-like string appears in the repository or logs, or calls have no timeout."
+      },
+      {
+        "criterion": "Failure handling and retries",
+        "weight": 0.3,
+        "excellent": "Failures are classified into transient, rate-limited and permanent; backoff uses jitter, Retry-After and a total deadline; permanent errors are never retried; truncation and refusals are treated as distinct outcomes; no bare except or unbounded loops exist.",
+        "adequate": "Retries and backoff work for common cases, but jitter, a deadline or Retry-After handling is missing, or truncation and refusals are only partly handled.",
+        "insufficient": "All errors are retried blindly, or errors are swallowed into empty results, or retries can loop without a limit."
+      },
+      {
+        "criterion": "Response parsing and validation",
+        "weight": 0.2,
+        "excellent": "Extraction is defensive and typed; JSON is validated against a schema with enum and range constraints; one bounded repair attempt feeds back the error; edge-case tickets are handled and recorded; nothing is passed to eval.",
+        "adequate": "Parsing and schema validation exist and mostly work, but constraints are loose or edge cases such as the empty ticket are not covered.",
+        "insufficient": "Replies are used without validation, parse errors are hidden, or output is executed or trusted blindly."
+      },
+      {
+        "criterion": "Tests, observability and cost evidence",
+        "weight": 0.25,
+        "excellent": "Offline tests cover every listed behaviour with call-count assertions and injected sleep; the run report is accurate and complete; logs are structured and content-free; the cost estimate shows its arithmetic and identifies the dominant term.",
+        "adequate": "Tests cover the main paths and a report exists, but a required behaviour is untested or the cost estimate lacks working or a source for prices.",
+        "insufficient": "Tests need the live network or are missing, no report exists, or logs contain raw ticket text."
+      }
+    ],
+    "skills": [
+      "ai.llm-api-integration",
+      "ai.api-and-json-handling"
+    ],
+    "estimatedHours": 5
+  },
+  "simulation": {
+    "title": "Tuesday incident: summaries stop arriving",
+    "scenario": "You are the on-call engineer for a help-desk product whose 'Summarise ticket' button calls a hosted language model through your team's wrapper. At 14:10 (synthetic scenario) the support lead reports that about one in six summaries is blank or cut off mid-sentence, and the finance channel flags that today's model spend is already 60 percent above the daily average. A prompt change shipped at 13:30, a nightly-style bulk re-summarise job was started by a colleague at 13:45 with 40 parallel workers against the same API key, and the dashboard shows a mix of 429 responses and 200 responses with a length finish reason. You have read access to structured logs (request id, prompt version, model, latency, attempts, tokens, finish reason, outcome) but not to message content. The provider status page shows no incident.",
+    "tasks": [
+      "Triage in order: state what you check first in the logs, which two or three queries separate the prompt-change effect from the bulk-job effect, and what you expect each to show if your hypothesis is right.",
+      "Stabilise: list the immediate, reversible actions you take within the first 15 minutes (for example pausing or throttling the bulk job, rolling back the prompt version), who you tell, and why you do not simply increase retries or the output cap as the first response.",
+      "Diagnose and fix: explain how the length-stopped replies, the 429s and the cost spike each connect to a cause, and describe the permanent code or configuration changes you would make (cap sizing, concurrency limit, deadline, classification, alerts).",
+      "Communicate and prevent: write a short update for the support lead and a five-line follow-up plan covering a regression test using a captured fixture, a metric and alert for length-stop rate, and a rule for coordinating bulk jobs with interactive traffic."
+    ],
+    "rubric": [
+      {
+        "criterion": "Evidence-led triage",
+        "weight": 0.3,
+        "excellent": "Uses finish reason, prompt version, attempts and status code slices to separate causes, states hypotheses with predicted results, and avoids touching content logs or guessing.",
+        "adequate": "Checks the right signals but mixes causes or does not say what result would confirm each hypothesis.",
+        "insufficient": "Jumps to a fix without evidence, or proposes reading private message content as the first step."
+      },
+      {
+        "criterion": "Safe stabilisation",
+        "weight": 0.3,
+        "excellent": "Takes reversible, minimal steps first (throttle the bulk job, roll back the prompt), notifies the right people, and explains why more retries or a bigger cap would worsen load or cost.",
+        "adequate": "Takes reasonable actions but misses a stakeholder or an obvious reversible step.",
+        "insufficient": "Chooses irreversible or load-increasing actions such as raising retries and concurrency."
+      },
+      {
+        "criterion": "Root-cause fix and prevention",
+        "weight": 0.25,
+        "excellent": "Links each symptom to a cause and proposes concrete changes with numbers or settings, plus a fixture-based regression test, a length-stop alert and bulk-job coordination.",
+        "adequate": "Gives sensible fixes but with vague settings or without tests and alerts.",
+        "insufficient": "Names no durable change or addresses only one of the three symptoms."
+      },
+      {
+        "criterion": "Clear communication",
+        "weight": 0.15,
+        "excellent": "The update is brief, factual, states impact, current status and next step, and avoids blame and jargon.",
+        "adequate": "Accurate but either too technical for the audience or missing next steps.",
+        "insufficient": "Unclear, speculative or alarmist, or missing impact and status."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "RFC 9110: HTTP Semantics",
+      "url": "https://www.rfc-editor.org/rfc/rfc9110",
+      "note": "The standard definition of methods, status code classes and headers such as Retry-After; use it to check what a status code or header means."
+    },
+    {
+      "title": "RFC 8259: The JavaScript Object Notation (JSON) Data Interchange Format",
+      "url": "https://www.rfc-editor.org/rfc/rfc8259",
+      "note": "The JSON grammar, useful for understanding exactly what counts as syntactically valid JSON when parsing model output."
+    },
+    {
+      "title": "HTML Living Standard: Server-sent events",
+      "url": "https://html.spec.whatwg.org/multipage/server-sent-events.html",
+      "note": "The specification of the data: line format and event separation used by many streaming model APIs."
+    },
+    {
+      "title": "AWS Architecture Blog: Exponential Backoff and Jitter",
+      "url": "https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/",
+      "note": "A well-known explanation of why jitter matters and how the full jitter variant compares with other retry strategies."
+    },
+    {
+      "title": "Anthropic API documentation",
+      "url": "https://docs.anthropic.com",
+      "note": "Official provider documentation for current request fields, errors, limits and model identifiers; confirm details here rather than from memory."
+    },
+    {
+      "title": "OpenAI API documentation",
+      "url": "https://platform.openai.com/docs",
+      "note": "A second provider's official documentation, useful for comparing how request shapes, stop values and rate limits differ between vendors."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "function-calling",
+    "build-llm-applications",
+    "streaming-ai-interfaces"
+  ],
+  "accessibilityNotes": "All content is text-first with code and JSON in fenced text blocks that screen readers can read line by line; tables have header rows and every table fact is also stated in prose. No information is carried by colour alone. Exercises can be completed using only a keyboard and a terminal or editor, with no drawing or mouse use required (text diagrams are accepted). Synthetic numbers are labelled, and worked examples show arithmetic step by step so they can be followed without charts. Learners using screen magnification or dictation can work with plain Python files and pytest output.",
+  "reviewVolatility": "high",
+  "lastReviewed": "2026-10-25"
+}

@@ -48,7 +48,7 @@ export default function ReceiptPage() {
           <Check className="size-9" strokeWidth={2.2} />
         </motion.span>
         <h1 className="text-[28px] font-[720] leading-[33px] tracking-[-0.03em] text-ink">You’re on Plus</h1>
-        <p className="text-[15px] text-ink-3">Unlimited drafts, the letter builder and unlimited Vault are unlocked.</p>
+        <p className="text-[15px] text-ink-3">Drafts and letters have no monthly limit, and the Vault has no document cap.</p>
       </div>
       <dl className="overflow-hidden rounded-lg bg-surface shadow-1 [&>*+*]:hairline-t">
         {rows.map(([k, v]) => (

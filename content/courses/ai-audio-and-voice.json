@@ -1,0 +1,1108 @@
+{
+  "slug": "ai-audio-and-voice",
+  "version": "1.0.0",
+  "title": "AI Audio and Voice",
+  "summary": "Learn how speech recognition, speech synthesis and real-time voice agents work, and build the judgement to use them well. You will size and prepare audio, measure transcripts with word error rate on production-like recordings, control and test synthetic speech, budget the latency of a voice agent and handle turn-taking, and design consent, disclosure and privacy controls for cloned voices and call recordings.",
+  "school": "ai",
+  "cluster": "Multimodal and Creative AI",
+  "level": "intermediate",
+  "estimatedHours": 12,
+  "audience": "Developers, data practitioners and technical product people who already understand how multimodal models represent media and now need to build or evaluate features that listen or speak.",
+  "learnerOutcome": "Design, measure and safely ship a speech feature: choose between batch and streaming recognition, evaluate transcript and synthetic voice quality with appropriate tests, set a latency budget for a voice agent, and apply consent and data-handling controls to voice data.",
+  "prerequisites": [
+    "multimodal-ai"
+  ],
+  "prerequisiteKnowledge": "The Multimodal AI course, basic Python (functions, classes, files) and comfort reading short code samples; no signal-processing background is needed.",
+  "objectives": [
+    "Calculate the size and format requirements of digital audio from sample rate, bit depth and channels",
+    "Describe how spectrograms and neural codec tokens represent audio for recognition and generation models",
+    "Choose and configure batch or streaming speech recognition and handle long audio and silence hallucinations",
+    "Measure transcript quality with normalised word error rate, sliced by condition and critical terms",
+    "Control, normalise and test text-to-speech output using spoken-form text, SSML, round trips and listening tests",
+    "Build a latency budget for a voice agent and compare cascaded and speech-to-speech architectures",
+    "Implement endpointing and barge-in behaviour that keeps conversation state consistent",
+    "Apply consent, disclosure, retention and redaction controls to voice cloning and recordings"
+  ],
+  "skills": [
+    {
+      "skill": "ai.audio-and-voice-ai",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "ai.multimodal-ai-concepts",
+      "upTo": "assessed"
+    }
+  ],
+  "roles": [
+    "multimodal-ai-developer"
+  ],
+  "modules": [
+    {
+      "id": "sound-as-data",
+      "title": "Sound as data",
+      "summary": "How a pressure wave becomes numbers, how those numbers are sized and stored, and how spectrograms and neural codecs turn audio into the arrays and tokens that models consume.",
+      "lessons": [
+        {
+          "id": "sampling-and-pcm",
+          "title": "Sampling, bit depth and the size of raw audio",
+          "minutes": 40,
+          "objectives": [
+            "Calculate the byte rate and file size of uncompressed PCM audio from sample rate, bit depth and channel count",
+            "Explain why a given sample rate can only represent frequencies below half its value",
+            "Choose a sample rate and channel layout for a speech workload and justify the choice"
+          ],
+          "explanation": "A microphone converts air pressure into a voltage that changes continuously. A computer cannot store a continuous signal, so an analogue-to-digital converter measures the voltage at fixed instants and stores each measurement as an integer. Two settings define the result: the **sample rate** (how many measurements per second, in hertz) and the **bit depth** (how many bits describe each measurement). Storing the integers with no further compression is called **PCM**, pulse-code modulation, and it is the form that WAV files usually hold.\n\nSample rate sets a ceiling on which frequencies survive. The Nyquist limit says a signal sampled at rate *fs* can represent frequencies only up to *fs / 2*. Content above that limit does not vanish; it folds back down as false lower frequencies, an artefact called aliasing. This is why converters apply a low-pass filter before sampling. Telephone audio uses 8 kHz sampling, so nothing above 4 kHz is present, which is why fricatives such as \"s\" and \"f\" blur on a phone line. Most speech recognition models are trained on 16 kHz audio, keeping content up to 8 kHz, which covers the information that carries speech.\n\nBit depth sets the resolution of each measurement. With 16 bits there are 65,536 levels; with 8 bits only 256, and quiet passages become audibly grainy. Float32 samples are common inside processing code because values between -1.0 and 1.0 are convenient for maths.\n\nSize follows directly:\n\n```python\ndef pcm_bytes_per_second(rate_hz: int, bits: int, channels: int) -> int:\n    return rate_hz * (bits // 8) * channels\n\nprint(pcm_bytes_per_second(16_000, 16, 1))   # 32000\nprint(pcm_bytes_per_second(44_100, 16, 2))   # 176400\n```\n\nMono speech at 16 kHz and 16 bits costs 32,000 bytes per second, about 1.92 MB per minute. Studio-style stereo at 44.1 kHz costs 176,400 bytes per second, about 10.6 MB per minute.\n\nThe practical consequences are mismatches. A model expecting 16 kHz mono that receives 44.1 kHz stereo either fails or, worse, silently reads the stream at the wrong speed, producing slowed, deep-sounding audio and garbage text. Always resample and downmix explicitly, and read the header rather than assuming. Upsampling cannot restore content that was never captured: a phone call stretched to 16 kHz still contains nothing above 4 kHz.",
+          "example": {
+            "title": "A voicemail pipeline reads the wrong rate",
+            "body": "A team receives voicemail from a call platform as raw PCM bytes with no header. The developer wraps the bytes in a WAV container declaring 16,000 Hz because that is what the transcription service documents. Transcripts come back as nonsense. Inspecting the call platform's documentation shows the stream is 8,000 Hz, 16-bit, mono.\n\nDeclaring 16 kHz on 8 kHz data makes the player and the model consume samples twice as fast as they were recorded, so a 30-second message plays as 15 seconds with the pitch doubled. The fix is to declare the true rate in the header and then resample properly to 16 kHz:\n\n```python\nimport wave\nwith wave.open(\"voicemail.wav\", \"wb\") as w:\n    w.setnchannels(1)\n    w.setsampwidth(2)       # 16-bit\n    w.setframerate(8000)    # the real rate, not the rate the model wants\n    w.writeframes(raw_pcm)\n```\n\nResampling to 16 kHz is then a separate, explicit step with a resampling library. Nothing above 4 kHz is recovered, so the team also sets expectations that phone-band accuracy will trail wideband accuracy."
+          },
+          "workedExample": {
+            "title": "Sizing a day of call-centre recordings",
+            "steps": [
+              "State the format: 8,000 Hz, 16-bit (2 bytes), 2 channels because agent and customer are recorded on separate channels.",
+              "Compute bytes per second: 8,000 x 2 x 2 = 32,000 bytes per second.",
+              "Compute one hour: 32,000 x 3,600 = 115,200,000 bytes, which is 115.2 MB.",
+              "Scale to 400 hours per day: 115.2 MB x 400 = 46,080 MB, roughly 46 GB of raw PCM per day before compression.",
+              "Decide: store compressed (for example a speech codec), and keep the two channels separate because that later makes speaker attribution easy."
+            ]
+          },
+          "misconception": {
+            "belief": "Converting audio to a higher sample rate improves its quality for a speech model.",
+            "correction": "Resampling upward only interpolates between existing samples. It cannot add frequencies that were never recorded. A model trained on 16 kHz audio needs the rate to match, but a call recorded at 8 kHz stays band-limited at 4 kHz after conversion."
+          },
+          "exercise": {
+            "prompt": "Record or obtain a 10-second WAV clip of your own voice. Use Python's wave module (or the soundfile library) to print its sample rate, sample width in bits, channel count and duration. Then compute the expected byte size from the formula and compare it with the file size on disk.",
+            "guidance": "File size is the payload plus a header of roughly 44 bytes for a plain WAV, so a small difference is expected. If the numbers differ by a large amount, find out why: the file may be compressed, stereo, or a different bit depth than you assumed. Write one sentence on whether this format suits a 16 kHz mono recogniser and what conversion it would need.",
+            "selfCheck": "Your computed size is within a few hundred bytes of the file size. You can state the exact rate, bit depth and channels without guessing. You identified every conversion needed (rate, channels, sample type) or correctly said none is needed."
+          },
+          "checkpoint": [
+            {
+              "question": "A model expects 16 kHz mono audio. Which highest frequency can that format represent according to the Nyquist limit?",
+              "choices": [
+                "16 kHz",
+                "4 kHz",
+                "8 kHz",
+                "32 kHz"
+              ],
+              "answer": 2,
+              "explanation": "The limit is half the sample rate, so 16 kHz sampling represents content up to 8 kHz. Sampling at 8 kHz would cap at 4 kHz, which is why telephone speech sounds dull."
+            },
+            {
+              "question": "How many bytes per second does uncompressed 16-bit stereo audio at 44,100 Hz use?",
+              "choices": [
+                "176,400",
+                "44,100",
+                "352,800",
+                "88,200"
+              ],
+              "answer": 0,
+              "explanation": "44,100 samples x 2 bytes x 2 channels = 176,400 bytes per second. Forgetting either the 2-byte width or the second channel gives the wrong answers listed as distractors."
+            },
+            {
+              "question": "Raw 8 kHz PCM is wrapped in a WAV header that claims 16 kHz. What happens on playback?",
+              "choices": [
+                "It sounds identical but louder",
+                "The decoder rejects the file as corrupt",
+                "It plays half as fast with lowered pitch",
+                "It plays twice as fast with raised pitch"
+              ],
+              "answer": 3,
+              "explanation": "The header only labels the data. Declaring a rate twice the true one makes the player consume samples twice as fast, so duration halves and pitch rises. Nothing flags the file as corrupt."
+            }
+          ],
+          "recap": "Digital audio is a list of integers measured at a fixed rate. Sample rate caps the frequencies you keep at half its value, bit depth sets resolution, and size is rate times width times channels. Always read and convert format explicitly, because a mismatched header silently ruins recognition."
+        },
+        {
+          "id": "spectrograms-and-audio-tokens",
+          "title": "From waveforms to spectrograms and codec tokens",
+          "minutes": 45,
+          "objectives": [
+            "Compute the number of frames and the array shape of a log-mel spectrogram for a given clip length, window and hop",
+            "Distinguish continuous spectrogram features from discrete neural-codec tokens and say what each is used for",
+            "Estimate the token count of a clip given a frame rate and a number of codebooks"
+          ],
+          "explanation": "Raw samples are a poor input for a neural network. One second at 16 kHz is 16,000 numbers, and the pattern that makes a vowel sound like \"ah\" is not visible in any single sample; it lives in how energy is spread across frequencies over a few tens of milliseconds. So the standard first step is to build a **spectrogram**.\n\nThe procedure is the short-time Fourier transform. Cut the waveform into overlapping windows, typically 25 ms long, advancing by a **hop** of 10 ms. Apply a Fourier transform to each window to get the energy at each frequency. Stack the results over time and you have a two-dimensional picture: time on one axis, frequency on the other. Speech models then usually warp the frequency axis onto the **mel scale**, which spaces frequencies roughly the way human hearing does (fine resolution low, coarse high), keep 80 or so mel bands, and take the logarithm of the energies. The result is a log-mel spectrogram. At 16 kHz, a 25 ms window is 400 samples and a 10 ms hop is 160 samples, so a clip yields about 100 frames per second, each a vector of 80 numbers.\n\nThat is a continuous feature: real-valued, lossy, and not directly invertible back to clean audio without a separate vocoder. Recognition models read it well.\n\nGeneration needs something different. A language-model-style generator works over discrete symbols, so **neural audio codecs** learn an encoder that compresses the waveform to a low frame rate and a quantiser that snaps each frame to entries in learned codebooks. Using several codebooks in sequence (residual quantisation) adds detail layer by layer. A decoder reconstructs audio from the codes. Each code is an integer, so audio becomes a token sequence a transformer can model, and generated tokens decode back to sound.\n\nToken counts are the practical budget. Treat these figures as **illustrative**, since every codec differs: a codec running at 75 frames per second with 8 codebooks yields 75 x 8 = 600 tokens per second, so 10 seconds is 6,000 tokens. Compare that with a text transcript of the same 10 seconds, perhaps 30 tokens. This 200-fold gap is why spoken-language models are costly to run and why many systems still pass text between a recogniser and a synthesiser. Check a codec's paper or model card for real frame rates and codebook counts.",
+          "example": {
+            "title": "Shaping the input for a 30-second clip",
+            "body": "A developer prepares a 30-second, 16 kHz clip for a recogniser that takes 80-band log-mel features with a 25 ms window and 10 ms hop. The clip has 480,000 samples. The window is 400 samples and the hop is 160, so without padding the number of frames is 1 + (480,000 - 400) / 160 = 2,998 frames. With the centred padding that many libraries add, expect 3,001. The feature array is therefore about 3,000 x 80 = 240,000 values, half the size of the raw 480,000 samples, but each value is far more informative.\n\nFor comparison, if the same clip were encoded by an illustrative codec at 50 frames per second with 4 codebooks, the result would be 30 x 50 x 4 = 6,000 integer tokens. The team notes that features suit their recogniser while the tokens would only matter if they were generating audio, and writes both shapes into the design note so nobody feeds one where the other is expected."
+          },
+          "workedExample": {
+            "title": "Counting tokens for a spoken reply",
+            "steps": [
+              "Fix the assumptions and label them illustrative: 75 codec frames per second, 8 codebooks.",
+              "Compute tokens per second: 75 x 8 = 600.",
+              "Compute a 12-second spoken answer: 600 x 12 = 7,200 tokens.",
+              "Compare with text: a 12-second answer is around 35 spoken words, so roughly 50 text tokens.",
+              "Conclude that generating audio tokens directly is on the order of 100 times more sequence length than generating the words, which affects latency and cost, and decide to confirm the real figures from the codec's documentation before budgeting."
+            ]
+          },
+          "misconception": {
+            "belief": "A spectrogram is a lossless picture of the audio, so a model could always turn it back into the original recording.",
+            "correction": "A magnitude spectrogram discards phase, and mel warping and log compression discard more. Audio can be synthesised from it by a vocoder, but the waveform will not match the original sample for sample. Codecs, by contrast, are designed to reconstruct audio, with loss that depends on bitrate."
+          },
+          "exercise": {
+            "prompt": "Load a short clip with librosa or torchaudio and compute an 80-band log-mel spectrogram with a 400-sample window and a 160-sample hop at 16 kHz. Print its shape. Then predict the shape by hand from the clip's duration before you run it, and explain any difference. Finally, write down how many tokens the clip would need under an illustrative codec of 75 frames per second and 8 codebooks.",
+            "guidance": "Frames should be close to 100 per second of audio. Differences of one to three frames come from padding conventions, not errors. Check the library defaults for window, hop and centring, because they rarely match your assumptions. Label the codec numbers as illustrative in your note.",
+            "selfCheck": "Your predicted frame count is within about 1 percent of the printed one. Your note states which axis is time and which is frequency. The token estimate multiplies seconds by frame rate by codebooks and is labelled as an assumption."
+          },
+          "checkpoint": [
+            {
+              "question": "A 10-second, 16 kHz clip is turned into a log-mel spectrogram with a 10 ms hop. Roughly what is the shape?",
+              "choices": [
+                "About 100 frames by 80 bands",
+                "About 1,000 frames by 80 bands",
+                "About 160,000 frames by 1 band",
+                "About 10 frames by 800 bands"
+              ],
+              "answer": 1,
+              "explanation": "A 10 ms hop gives 100 frames per second, so 10 seconds gives about 1,000 frames, each with the chosen number of mel bands such as 80."
+            },
+            {
+              "question": "Why do audio generators typically use discrete codec tokens rather than spectrogram frames?",
+              "choices": [
+                "Spectrograms cannot be computed on a GPU",
+                "Tokens are smaller than the original text transcript",
+                "Codec tokens carry no information about timing",
+                "A sequence model can predict discrete symbols and a decoder turns them back into a waveform"
+              ],
+              "answer": 3,
+              "explanation": "Discrete codes let a transformer model audio the way it models words, and the codec decoder reconstructs sound. Tokens are far longer than text, spectrograms run fine on GPUs, and timing is preserved by the frame rate."
+            },
+            {
+              "question": "An illustrative codec runs at 50 frames per second with 4 codebooks. How many tokens does 20 seconds produce?",
+              "choices": [
+                "1,000",
+                "200",
+                "4,000",
+                "2,000"
+              ],
+              "answer": 2,
+              "explanation": "20 s x 50 frames x 4 codebooks = 4,000 tokens. Forgetting the codebook multiplier gives 1,000, a common slip."
+            }
+          ],
+          "recap": "Models rarely read raw samples. Recognisers take log-mel spectrograms, about 100 frames per second of 80 numbers, while generators use codec tokens whose count is seconds times frame rate times codebooks. Audio sequences are far longer than text, which shapes latency and cost."
+        }
+      ]
+    },
+    {
+      "id": "speech-recognition",
+      "title": "Speech recognition",
+      "summary": "How automatic speech recognition systems turn audio into text, how to run them on long and live audio, and how to measure whether the transcripts are good enough for a job.",
+      "lessons": [
+        {
+          "id": "how-asr-systems-decode",
+          "title": "How recognisers decode speech, in batch and streaming modes",
+          "minutes": 45,
+          "objectives": [
+            "Contrast CTC-style and encoder-decoder recognisers in terms of output behaviour and failure modes",
+            "Explain why transcripts of long audio require chunking and how overlap prevents lost words",
+            "Select batch or streaming recognition for a described use case and name the accuracy trade-off"
+          ],
+          "explanation": "Speech recognition maps a sequence of audio frames to a sequence of text symbols, and the two sequences have very different lengths: roughly 100 frames per second against perhaps three words. Architectures differ mainly in how they resolve that mismatch.\n\n**CTC** (connectionist temporal classification) models emit a symbol or a special blank for every frame, then collapse repeats and blanks. Because each frame is predicted from audio alone, output is fast and naturally streamable, but the model has no built-in sense of language, so it produces phonetically plausible misspellings unless paired with a language model. **Encoder-decoder** models, the family that includes Whisper-style systems, encode a whole window of audio and then generate text token by token, conditioning on what was already written. They produce fluent, punctuated text and handle accents and noise well, but the same fluency is the risk: when audio is silent, music or unclear, the decoder can generate confident text that nobody said. These **hallucinated transcripts** often appear as repeated phrases or stock sign-offs over silence.\n\nEncoder-decoder recognisers accept a fixed window, commonly around 30 seconds. Longer audio must be split. Cutting at fixed points can slice a word in half, so use overlap and merge, or cut at detected pauses:\n\n```python\ndef windows(n_samples, rate=16000, size_s=30, overlap_s=2):\n    size, step = size_s * rate, (size_s - overlap_s) * rate\n    start = 0\n    while start < n_samples:\n        yield start, min(start + size, n_samples)\n        if start + size >= n_samples:\n            break\n        start += step\n```\n\nWith 2 seconds of overlap, a word cut at a boundary appears whole in the next window; your merge step then drops the duplicate from one side, usually by timestamps.\n\n**Batch** recognition processes a finished file and may look at all the context, giving the best accuracy. **Streaming** recognition returns partial hypotheses while the speaker is still talking, which a live caption or voice assistant needs. Streaming models see less right-hand context, so early words may be revised as more audio arrives. Design interfaces to treat partial results as provisional, and act on the final result only. Choose batch whenever nobody is waiting; choose streaming only when the delay of waiting for the end of speech would hurt the experience.",
+          "example": {
+            "title": "Choosing a mode for three products",
+            "body": "A company has three speech features. (1) Meeting recordings are uploaded and summarised an hour later. Nobody waits, so batch is right and accuracy matters most; a 30-second windowed encoder-decoder model with 2 seconds of overlap works. (2) A live-caption overlay for a webinar must show words within about a second, so streaming is required and the team accepts that the last two or three words flicker as they are corrected. (3) A voice command for a car stereo needs a fast, bounded vocabulary; a streaming model with a restricted word list avoids hallucination on road noise.\n\nDuring testing the meeting product produces the line \"Thanks for watching and see you next time\" over a two-minute stretch where everyone had muted themselves. The encoder-decoder invented text for silence. The team adds a voice-activity check that skips windows with no speech before recognition and flags any transcript segment that contains text over detected silence."
+          },
+          "workedExample": {
+            "title": "Merging overlapping window transcripts",
+            "steps": [
+              "Run recognition on window A (0 to 30 s) and window B (28 to 58 s) with word-level timestamps, shifting window B's timestamps by 28 s so both share the clip clock.",
+              "Identify the overlap region, 28 to 30 s, and list the words each window produced inside it.",
+              "Choose a seam in the middle of the overlap, at 29 s, and keep window A's words that end before it and window B's words that start after it.",
+              "Check for a word that straddles the seam; if a word's start is before 29 s and its end after, keep the version from the window where it sits further from its own edge.",
+              "Join the kept words and read the seam aloud for duplicated or missing words; log how many seams needed manual correction to tune the overlap length."
+            ]
+          },
+          "misconception": {
+            "belief": "A modern recogniser only writes words that were spoken, so a fluent transcript can be trusted.",
+            "correction": "Encoder-decoder recognisers generate text, and over silence, music or crosstalk they can produce fluent words that were never said. Fluency is not evidence of correctness; check segments against voice activity and confidence signals, and sample transcripts against the audio."
+          },
+          "exercise": {
+            "prompt": "Write a Python function that takes a total sample count, a 30-second window and an overlap parameter and returns the list of (start, end) sample ranges. Test it with a 95-second clip at 16 kHz and 2 seconds of overlap. Then list in two sentences what could go wrong at each seam and how you would detect it.",
+            "guidance": "For 95 seconds with a 28-second step you should get four windows, the last one shorter. Verify the final window ends exactly at the final sample and that no sample is skipped. Think about duplicated words, cut words and timestamps that must be offset when windows are merged.",
+            "selfCheck": "Your ranges cover every sample with at least the stated overlap between neighbours. The last range ends at the final sample. Your notes mention both duplicate and split words and the need to offset timestamps."
+          },
+          "checkpoint": [
+            {
+              "question": "A recogniser outputs 'Thank you for watching' over thirty seconds of recorded silence. What is the most likely explanation?",
+              "choices": [
+                "An encoder-decoder model generated plausible text with no speech to anchor it",
+                "The audio file is corrupted",
+                "CTC blanks were mistakenly decoded as words",
+                "The sample rate was too high"
+              ],
+              "answer": 0,
+              "explanation": "Generative decoders continue from learned patterns, and stock phrases are common in training data. A voice-activity check before decoding prevents this. CTC tends to emit blanks over silence, not fluent sentences."
+            },
+            {
+              "question": "Which situation most clearly requires streaming recognition?",
+              "choices": [
+                "Transcribing a recorded lecture for later search",
+                "Showing live captions to attendees while a speaker talks",
+                "Producing minutes from yesterday's board meeting",
+                "Indexing a podcast archive overnight"
+              ],
+              "answer": 1,
+              "explanation": "Streaming exists for cases where waiting for the end of speech hurts. The other three have nobody waiting, so batch gives better accuracy with full context."
+            },
+            {
+              "question": "Why is overlap used when splitting long audio into fixed windows?",
+              "choices": [
+                "It makes the model run faster",
+                "It stops a word cut at a boundary from being lost or garbled",
+                "It reduces the sample rate",
+                "It removes background noise"
+              ],
+              "answer": 1,
+              "explanation": "A boundary can fall inside a word. Overlap ensures the word appears whole in at least one window, and the merge step removes the duplicate. It adds compute rather than saving it."
+            }
+          ],
+          "recap": "CTC models are fast and streamable but language-blind, while encoder-decoder models are fluent and may hallucinate over silence. Long audio needs overlapping windows and a careful merge. Use batch when nobody waits and streaming only when delay hurts, treating partial results as provisional."
+        },
+        {
+          "id": "measuring-transcript-quality",
+          "title": "Word error rate, normalisation and what accuracy really means",
+          "minutes": 45,
+          "objectives": [
+            "Compute word error rate from substitutions, deletions and insertions on a short reference and hypothesis",
+            "Apply text normalisation so that a comparison measures recognition errors rather than formatting differences",
+            "Slice errors by condition and critical term to decide whether a transcript meets a stated requirement"
+          ],
+          "explanation": "The standard measure of transcript quality is **word error rate**: WER = (S + D + I) / N, where S counts substituted words, D deleted words, I inserted words, and N is the number of words in the human reference. The counts come from the minimum edit distance between reference and hypothesis, a dynamic-programming problem:\n\n```python\ndef wer(ref: str, hyp: str) -> float:\n    r, h = ref.lower().split(), hyp.lower().split()\n    d = [[0] * (len(h) + 1) for _ in range(len(r) + 1)]\n    for i in range(len(r) + 1): d[i][0] = i\n    for j in range(len(h) + 1): d[0][j] = j\n    for i in range(1, len(r) + 1):\n        for j in range(1, len(h) + 1):\n            cost = 0 if r[i - 1] == h[j - 1] else 1\n            d[i][j] = min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + cost)\n    return d[-1][-1] / len(r)\n```\n\nBecause insertions count, WER can exceed 100 percent, and a single number hides a great deal. Three habits make it meaningful.\n\n**Normalise first.** \"Dr. Lee paid $1,250\" and \"doctor lee paid twelve hundred and fifty dollars\" are the same speech written two ways, and a naive comparison scores them as several errors. Agree on rules for casing, punctuation, numerals, abbreviations and spelling variants, apply them identically to reference and hypothesis, and report the rules with the score. Normalise too aggressively and you hide errors that matter, such as a wrong digit.\n\n**Use a representative test set.** Accuracy measured on clean read speech says little about overlapping speakers in a noisy kitchen. Build a set from audio resembling production, with a human-verified reference, and never tune on it and report on it.\n\n**Slice and weigh errors.** All words are not equally costly. In a pharmacy line, confusing \"fifteen\" and \"fifty\" is serious while dropping \"um\" is not. Compute WER per condition (accent, noise level, device) and a separate **entity error rate** over names, numbers and product terms. A system with 8 percent WER overall can still misrecognise a third of drug names.\n\nFinally, remember that WER does not measure usefulness. A summary built from a transcript may tolerate 10 percent WER if the errors are scattered fillers, and fail at 4 percent if they hit the key figures. State the requirement in terms of the task, then pick the metric that predicts it.",
+          "example": {
+            "title": "Scoring one utterance by hand",
+            "body": "Reference: \"turn the lights off in the kitchen\" (7 words). Hypothesis: \"turn the light off in kitchen\".\n\nAligning the two: \"lights\" became \"light\" (one substitution), \"the\" before \"kitchen\" is missing (one deletion), nothing was added (zero insertions). WER = (1 + 1 + 0) / 7 = 0.286, or 28.6 percent.\n\nA reviewer notices the substitution is only a plural and that a home-automation system would still act correctly, whereas an error such as \"off\" to \"on\" would be critical but cost exactly the same one substitution. This is the reason the team adds a second metric, command accuracy: did the recognised text trigger the right action? For this utterance the answer is yes, so command accuracy is 100 percent even though WER is 28.6 percent. Reporting both makes the system's real behaviour visible."
+          },
+          "workedExample": {
+            "title": "Building a fair comparison of two recognisers",
+            "steps": [
+              "Collect 40 short recordings that match production (phone microphone, household noise) and have a person write a verbatim reference for each.",
+              "Write normalisation rules down: lowercase, strip punctuation, expand numerals to digits consistently, map listed spelling variants, and keep a log of each rule.",
+              "Run both recognisers on every file and apply the same normalisation to references and hypotheses.",
+              "Compute total WER as total errors over total reference words, not as the average of per-file percentages, which overweights short files.",
+              "Slice by noise level and by entity (numbers, names), then read ten worst transcripts for each system to find systematic patterns rather than trusting the score alone."
+            ]
+          },
+          "misconception": {
+            "belief": "A recogniser with a lower WER is always the better choice for my application.",
+            "correction": "WER treats every word equally and depends on normalisation and test data. Two systems can swap rank when you slice by accents, noise or critical terms. Choose by measuring on production-like audio with a metric tied to the task, such as entity accuracy or successful commands."
+          },
+          "exercise": {
+            "prompt": "Use the wer function above on these pairs: reference 'book a table for four at seven thirty' against hypothesis 'book a table for forty at seven thirty'; and reference 'send it to Priya Natarajan' against 'send it to pre a natarajan'. Compute S, D, I and WER by hand first, then check with code. Then write one sentence per pair on whether the error would matter in a restaurant-booking assistant.",
+            "guidance": "Count words after splitting on spaces. For the second pair, notice how a single name becomes two tokens, which changes both substitution and insertion counts. Think about which words carry the booking's meaning.",
+            "selfCheck": "Pair one gives one substitution out of 8 words, WER 12.5 percent. Pair two shows a name error counted as multiple edits. You explained that the digit error in pair one is more damaging than its small WER suggests."
+          },
+          "checkpoint": [
+            {
+              "question": "A reference has 20 words. The hypothesis has 2 substitutions, 1 deletion and 3 insertions. What is the WER?",
+              "choices": [
+                "10 percent",
+                "15 percent",
+                "20 percent",
+                "30 percent"
+              ],
+              "answer": 3,
+              "explanation": "(2 + 1 + 3) / 20 = 0.30. Insertions count as errors, so ignoring them gives the lower figures that appear as distractors."
+            },
+            {
+              "question": "Why must the same normalisation be applied to both reference and hypothesis?",
+              "choices": [
+                "So formatting differences are not scored as recognition errors",
+                "It speeds up edit-distance computation",
+                "Because WER cannot be computed on punctuation",
+                "Because references are always lowercase"
+              ],
+              "answer": 0,
+              "explanation": "Without shared rules, 'Dr.' versus 'doctor' or '$5' versus 'five dollars' inflate the error count while the speech was recognised correctly. Normalise both sides identically and publish the rules."
+            },
+            {
+              "question": "A system scores 6 percent WER overall but mishandles many product codes. What should you do?",
+              "choices": [
+                "Accept it, since 6 percent is low",
+                "Lower the sample rate to reduce errors",
+                "Add an entity error rate over codes and evaluate on that slice",
+                "Report WER only on the clean subset"
+              ],
+              "answer": 2,
+              "explanation": "Overall WER can hide failures on the words that matter. A task-specific slice measures what the application depends on, and reporting only a clean subset would conceal the weakness."
+            }
+          ],
+          "recap": "WER equals substitutions plus deletions plus insertions over reference words, and it is only comparable after consistent normalisation on representative audio. Slice by condition and by critical entities, and tie the metric to the task, because an average can hide the errors that cause harm."
+        }
+      ]
+    },
+    {
+      "id": "speech-synthesis",
+      "title": "Speech synthesis",
+      "summary": "How text-to-speech systems prepare text, control delivery, stream audio, and how to test that synthesised speech is intelligible and says the right thing.",
+      "lessons": [
+        {
+          "id": "text-to-speech-pipeline",
+          "title": "The text-to-speech pipeline and controlling delivery",
+          "minutes": 40,
+          "objectives": [
+            "Describe the stages from raw text to audio in a modern text-to-speech system",
+            "Write SSML that fixes the reading of a number, a pause and an abbreviation",
+            "Predict which text inputs need normalisation before synthesis and rewrite them safely"
+          ],
+          "explanation": "Hand a text-to-speech system the string \"Dr. Lee paid $1,250 on 03/04\" and it must decide a surprising number of things before any sound appears. The pipeline has three broad stages, though modern end-to-end models blur the boundaries.\n\n**Text normalisation** converts written forms into speakable words: \"Dr.\" becomes \"Doctor\" (or \"Drive\", depending on context), \"$1,250\" becomes \"one thousand two hundred fifty dollars\", and \"03/04\" becomes either March fourth or the third of April. This is where many embarrassing errors occur, because the right reading depends on locale and context the system cannot see. **Prosody and acoustic modelling** then decide rhythm, stress, pitch contour and pauses, and generate an intermediate representation such as a mel spectrogram or codec tokens. A **vocoder or codec decoder** converts that representation into a waveform.\n\nYou control delivery in two ways. The first is rewriting the input, which works on every system: spell out numbers, write \"twenty twenty-six\" rather than a year digit string if the reading is wrong, add commas where a pause belongs, and put a phonetic respelling in for a name. The second is markup. **SSML**, the W3C Speech Synthesis Markup Language, is a standard XML vocabulary for this:\n\n```xml\n<speak>\n  Your confirmation code is\n  <say-as interpret-as=\"characters\">K7Q2</say-as>.\n  <break time=\"400ms\"/>\n  The appointment is with\n  <sub alias=\"Doctor\">Dr.</sub> Lee on\n  <say-as interpret-as=\"date\" format=\"dmy\">03/04/2026</say-as>.\n</speak>\n```\n\nBe careful about support. SSML is a standard, but vendors implement subsets, and attributes such as the formats accepted by say-as differ. Neural systems sometimes ignore tags that older engines honoured. Confirm exactly which elements your provider supports in its current documentation, and test the output by listening.\n\nFor long text, synthesise in sentence-sized chunks. Chunking lets playback start before the whole reply is generated, but each chunk is rendered with its own prosody, so a chunk boundary in the middle of a clause produces an audible reset. Split on sentence ends or clause punctuation, never mid-phrase. Pronunciation of brand names and technical words is best handled with a maintained lexicon rather than ad-hoc respelling in every message.",
+          "example": {
+            "title": "A bank reads a balance aloud",
+            "body": "A banking assistant produces the sentence \"Your balance is -$45.50 as of 2/3.\" Spoken naively, a system may say \"dash forty-five dollars\" and read the date as February third to a customer in a country that writes day first. A bank cannot afford that ambiguity.\n\nThe team adds a normalisation layer that runs before synthesis. It turns the amount into \"negative forty-five dollars and fifty cents\" and writes the date from a structured value rather than from a display string: the backend already holds the date as 2026-03-02, so the layer renders it as \"the second of March\" for the customer's locale. The final text sent to the synthesiser reads \"Your balance is negative forty-five dollars and fifty cents as of the second of March.\"\n\nThe lesson from the example is that ambiguity is fixed upstream, where the structured data still exists, not downstream in the synthesiser, which only sees characters. The team keeps the display string for the screen and the speakable string for the voice."
+          },
+          "workedExample": {
+            "title": "Making an address safe to speak",
+            "steps": [
+              "Take the written line: 'Meet at 221B Baker St., Fl. 2, 10:30 a.m.' and mark each item that can be read more than one way.",
+              "Expand abbreviations using context: 'St.' is Street here (not Saint), 'Fl.' is Floor, 'a.m.' is a morning time.",
+              "Rewrite the unit and number: '221B' is spoken as 'two twenty-one B', so write it that way if the engine mispronounces it.",
+              "Insert a punctuation pause after the address and before the time, giving 'Meet at two twenty-one B Baker Street, Floor two, at ten thirty in the morning.'",
+              "Synthesise, listen once, and add any mispronounced term to the lexicon so the fix persists for future messages."
+            ]
+          },
+          "misconception": {
+            "belief": "Neural text-to-speech reads text correctly because it has learned from huge amounts of speech, so normalisation is no longer my problem.",
+            "correction": "Neural models still guess at ambiguous written forms such as dates, currency and abbreviations, and they can guess differently each time. Where a wrong reading has consequences, supply unambiguous spoken-form text from structured data and test with real examples."
+          },
+          "exercise": {
+            "prompt": "Write three versions of the sentence 'Call 555-0142 before 9/10 to confirm Suite 4B at 12 Elm Rd.' The first is the raw text, the second a fully rewritten spoken form, and the third an SSML version using say-as, break and sub. If you have access to a synthesiser, listen to all three and note differences.",
+            "guidance": "Decide the locale for the date first. Phone numbers are usually read as digit groups, so use digits or say-as with the digits interpretation if your engine supports it. Keep a short list of every ambiguity you resolved and how.",
+            "selfCheck": "Your spoken form contains no digits or abbreviations left to guess. Your SSML is well-formed XML with every element closed. You recorded the locale assumption and one provider-specific uncertainty to verify."
+          },
+          "checkpoint": [
+            {
+              "question": "Which stage of a TTS system decides that '03/04' is spoken as March fourth?",
+              "choices": [
+                "The vocoder",
+                "The audio codec's quantiser",
+                "Text normalisation",
+                "The microphone preprocessor"
+              ],
+              "answer": 2,
+              "explanation": "Normalisation maps written forms to words, and it makes locale-dependent choices. The vocoder and codec only turn an acoustic representation into a waveform."
+            },
+            {
+              "question": "A provider's SSML say-as attribute silently has no effect on your voice. What is the best response?",
+              "choices": [
+                "Assume the standard guarantees it works",
+                "Rewrite the text into spoken form and verify support in current documentation",
+                "Increase the volume of the output",
+                "Switch the sample rate to 8 kHz"
+              ],
+              "answer": 1,
+              "explanation": "SSML is a standard but support is partial and varies by engine. Rewriting the input works everywhere, and the documentation says what the engine honours."
+            },
+            {
+              "question": "Why split long replies at sentence boundaries before synthesis?",
+              "choices": [
+                "Sentences are shorter than words",
+                "It removes the need for normalisation",
+                "It lowers the sample rate",
+                "Playback can start sooner and prosody resets fall at natural points"
+              ],
+              "answer": 3,
+              "explanation": "Chunking reduces time to first audio, and sentence boundaries hide the prosody restarts each chunk has. Mid-phrase splits produce audible glitches."
+            }
+          ],
+          "recap": "Text becomes speech through normalisation, prosody and acoustic modelling, then waveform generation. Ambiguity is best resolved upstream with structured data and spoken-form text, with SSML as a partial, vendor-dependent extra. Chunk at sentence boundaries to start playback early."
+        },
+        {
+          "id": "testing-synthetic-speech",
+          "title": "Testing whether synthesised speech is correct and usable",
+          "minutes": 40,
+          "objectives": [
+            "Run a round-trip check that transcribes synthesised audio and compares it with the intended text",
+            "Design a small listening test with a rating scale, controls and enough listeners to be informative",
+            "Maintain a regression suite of tricky sentences that detects pronunciation drift between voice versions"
+          ],
+          "explanation": "Nobody can listen to every sentence a production voice will ever say, so quality has to be tested in layers, from cheap and automatic to slow and human.\n\nStart with a **round-trip check**. Synthesise a sentence, run a recogniser over the result, normalise both texts and compute the word error rate against the intended text. The idea is simple: if a good recogniser cannot recover the words, a listener probably cannot either. It is excellent for catching dropped words, garbled numbers and mispronounced names, and it is fully automatic, so it can run on thousands of sentences in a build pipeline. Its limits are real. A recogniser is more forgiving than a distracted human, can guess a word from context, and says nothing about how pleasant, natural or well paced the voice sounds. Use a different recogniser from any one your own product uses, to avoid a shared blind spot.\n\nThe second layer is a **listening test**. Naturalness is conventionally rated on a five-point mean-opinion-score scale, and it is only meaningful with discipline: play samples in randomised order, include a known good and a known poor reference as anchors, ask listeners to wear headphones in a quiet room, and report the number of listeners and the spread, not just the average. Ten sentences rated by two friends tells you almost nothing. For choosing between two candidates, a blind preference test (which of A or B sounds better) is often easier for raters than absolute scores.\n\nThe third layer is a **regression suite**: a fixed list of sentences chosen because they have caused trouble, such as heteronyms (\"read\", \"lead\", \"wind\"), long digit strings, product names, acronyms, and sentences with unusual stress. Every time the voice, the model version or the normalisation rules change, regenerate the audio and compare. Store the round-trip transcripts rather than the audio, so differences show as text diffs, then listen only to those that changed.\n\nFinally, measure technical properties people overlook: sudden loudness differences between chunks, clipping, long leading silence that hurts latency, and breathing or click artefacts at chunk joins. A short script measuring peak level and loudness per chunk catches these before a listener does.",
+          "example": {
+            "title": "A round-trip check catches a name",
+            "body": "A clinic assistant speaks the sentence \"Your appointment is with Dr. Siobhan Ó Súilleabháin at 2:15.\" The team's round-trip test synthesises it, transcribes the audio, normalises, and finds the transcript reads \"your appointment is with doctor shivon o sool a bine at two fifteen\".\n\nComputing WER against the normalised target gives a high error on the name tokens, but the actual signal is the pattern: the voice mispronounces the surname, and the recogniser output shows it phonetically. Reviewing the audio confirms the reading is not right for the person.\n\nThe team adds a lexicon entry giving a phonetic spelling for the surname, regenerates, and the round trip now returns the correct tokens. They add the sentence to the regression suite with the expected transcript, so any future voice upgrade that breaks the name is caught by a text diff rather than by a patient hearing their name mangled."
+          },
+          "workedExample": {
+            "title": "Setting up a regression suite",
+            "steps": [
+              "Collect 30 sentences that have caused problems or carry risk: heteronyms, 10-digit numbers, dates, brand names, acronyms, and two long sentences with several clauses.",
+              "For each sentence write the target spoken-form text and save it with the sentence in a JSON file.",
+              "Write a script that synthesises each sentence, transcribes it with a separate recogniser, normalises, and stores the transcript and WER.",
+              "Run it on the current voice to create a baseline and have a person listen to every sentence once, marking any that sound wrong even if the transcript is right.",
+              "On every voice or normalisation change, rerun, diff transcripts against the baseline, and review only the sentences whose transcripts or WER changed."
+            ]
+          },
+          "misconception": {
+            "belief": "If a speech recogniser can transcribe my synthetic audio perfectly, the voice must sound good.",
+            "correction": "A recogniser measures intelligibility only, and it can use context to recover words a human would struggle to hear. It cannot judge naturalness, pacing, emotional fit or artefacts. Combine automatic round trips with human listening tests that use controls and enough listeners."
+          },
+          "exercise": {
+            "prompt": "Design a listening test to choose between two candidate voices for an automated appointment-reminder line. Specify the number of sentences, how many listeners, the rating scale, the anchors, the order randomisation and the environment. Then write five regression sentences that probe pronunciation risks specific to appointment reminders.",
+            "guidance": "Pick sentences that cover dates, times, names, phone numbers and a long instruction. State what result would make you choose one voice and what would make you collect more data. Mention how you avoid listeners knowing which voice is which.",
+            "selfCheck": "Your design randomises order and hides voice identity, includes at least two anchors, and uses enough listeners and sentences that one odd rating cannot decide the result. Your five sentences each name the specific risk they test."
+          },
+          "checkpoint": [
+            {
+              "question": "What does a round-trip WER test on synthesised speech primarily measure?",
+              "choices": [
+                "Whether the intended words can be recovered from the audio",
+                "How natural the voice sounds",
+                "The speaker's emotional range",
+                "The loudness of the output"
+              ],
+              "answer": 0,
+              "explanation": "It tests intelligibility: whether a recogniser recovers the intended text. Naturalness, emotion and loudness need human listening or separate signal measurements."
+            },
+            {
+              "question": "Two colleagues rate one voice 4.5 out of 5 on ten sentences. What is the best conclusion?",
+              "choices": [
+                "The voice is excellent",
+                "The voice is better than the alternative",
+                "The sample is too small and uncontrolled to rely on",
+                "The average proves natural prosody"
+              ],
+              "answer": 2,
+              "explanation": "Two raters, no anchors, no randomisation and no comparison cannot support a conclusion. A listening test needs more listeners, controls, and a spread alongside the mean."
+            },
+            {
+              "question": "Why store round-trip transcripts rather than audio in a regression baseline?",
+              "choices": [
+                "Text diffs show what changed and limit human listening to changed items",
+                "Audio cannot be saved",
+                "Transcripts sound more natural",
+                "Audio files cannot be compared in any way"
+              ],
+              "answer": 0,
+              "explanation": "Text is cheap to diff and review. When a transcript changes, a person listens to that item only. The audio itself can be saved, but comparing it by eye or by hand does not scale."
+            }
+          ],
+          "recap": "Test synthesised speech in layers: automatic round trips for intelligibility, controlled listening tests for naturalness, and a regression suite of risky sentences that you diff over time. Each layer catches faults the others miss."
+        }
+      ]
+    },
+    {
+      "id": "realtime-voice-systems",
+      "title": "Real-time voice systems",
+      "summary": "Building voice agents that feel conversational: the latency budget, the cascaded pipeline versus speech-to-speech models, and turn-taking, endpointing and interruption.",
+      "lessons": [
+        {
+          "id": "latency-budgets-and-architectures",
+          "title": "Latency budgets: cascaded pipelines versus speech-to-speech",
+          "minutes": 45,
+          "objectives": [
+            "Build a time-to-first-audio budget for a voice agent and identify its largest contributors",
+            "Compare a cascaded recogniser, language model and synthesiser pipeline with a native speech-to-speech model",
+            "Apply streaming at each stage to reduce perceived latency without changing the answer"
+          ],
+          "explanation": "In conversation, people leave gaps of only a few hundred milliseconds between turns, and a pause much longer than a second starts to feel like a broken connection. A voice agent's key number is therefore **time to first audio**: the interval from the moment the user stops speaking to the moment they hear the reply begin. Your job is to budget it.\n\nThe **cascaded** architecture chains three components: speech recognition, a language model, then speech synthesis. Its delays add up. Here is a hypothetical budget; measure your own, as real values vary widely by provider, model, region and load.\n\n| Stage | Hypothetical delay |\n|---|---|\n| Endpointing wait (silence before deciding the user finished) | 500 ms |\n| Final recognition result | 150 ms |\n| Language model time to first token | 400 ms |\n| Synthesis time to first audio chunk | 250 ms |\n| Network and playback buffering | 150 ms |\n| **Total** | **1,450 ms** |\n\nTwo points stand out. The largest single item is a waiting rule, not computation, and that is where design choices pay most. And the stages can overlap if each streams. Feed recogniser partial results forward, start the language model as soon as the endpoint fires, and send the first sentence of the reply to synthesis as soon as it is complete, rather than waiting for the whole reply. The user hears sentence one while sentence two is still being generated. Streaming changes when work happens, not what is said.\n\nA **speech-to-speech** model takes audio in and produces audio out, often in one streaming connection. It can skip transcription and synthesis stages and keeps information text discards, such as tone, hesitation and laughter, in both directions. In exchange you have less visibility: there is no intermediate transcript to log, filter or check unless the system also produces one, tool calling and guardrails work differently, and you tie the voice and behaviour to one model vendor. A cascade lets you swap any component, inspect the text between them, and apply text-based safety checks.\n\nNeither is better by default. Choose on requirements: strict auditing and component control favour a cascade, while naturalness of conversation and the lowest delay may favour a native model. Confirm the current capabilities in each provider's documentation.",
+          "example": {
+            "title": "Trimming a pharmacy line from 1.9 seconds to 1.1",
+            "body": "A pharmacy refill line measures a median of 1,900 ms from end of speech to first audio. The team prints a stage-by-stage trace for 200 calls and finds: endpoint wait 700 ms, recognition final 200 ms, model first token 650 ms, synthesis first chunk 300 ms, and 50 ms of other delay.\n\nThey make three changes. First, they shorten the endpoint wait from 700 ms to 450 ms but add a rule that waits longer when the last words end with a connective such as \"and\" or a digit sequence of fewer than ten digits, because refill numbers are long. Second, they switch the model to a smaller one for the refill-intent task, bringing first token to 350 ms. Third, they start synthesis on the first complete sentence instead of the whole reply.\n\nThe new median is 450 + 200 + 350 + 300 = 1,300 ms, minus about 200 ms from overlapping, around 1,100 ms. They re-run their accuracy test to confirm the smaller model and shorter endpoint did not raise the error rate on refill numbers."
+          },
+          "workedExample": {
+            "title": "Building and challenging a latency budget",
+            "steps": [
+              "Instrument the pipeline so each stage logs a timestamp: speech end detected, recognition final, model first token, first audio byte, first sample played.",
+              "Collect at least 100 real or realistic turns and report the median and the 95th percentile for every interval, because the slow tail is what users remember.",
+              "Rank the intervals and attack the largest first; in a cascade that is usually the endpointing rule or the language model's first token.",
+              "Apply one change at a time (shorter endpoint, smaller model, sentence-level streaming to synthesis) and re-measure so you know which change helped.",
+              "Re-run accuracy and interruption tests after each change, because trading accuracy or turn-taking quality for speed is a hidden cost."
+            ]
+          },
+          "misconception": {
+            "belief": "The slowest part of a voice agent is the language model, so speeding up the model fixes latency.",
+            "correction": "The model is often significant, but the endpointing wait is a fixed silence threshold added to every turn, and the stages can be overlapped by streaming. Measure each interval before optimising; the biggest gain is frequently outside the model."
+          },
+          "exercise": {
+            "prompt": "Sketch a time-to-first-audio budget for a voice agent that takes restaurant bookings, using your own assumed numbers for each stage (label them as assumptions). Then list three changes that would reduce perceived delay and, for each, name one risk it introduces.",
+            "guidance": "Include at least endpointing, recognition, model, synthesis and network. Show the total and the effect of overlapping stages by streaming. Consider risks such as cutting users off, lower model accuracy, or choppy prosody from small chunks.",
+            "selfCheck": "Your table sums correctly and labels numbers as assumptions. At least one change targets endpointing and one targets streaming. Every change has a stated risk and a way to test it."
+          },
+          "checkpoint": [
+            {
+              "question": "What is 'time to first audio' in a voice agent?",
+              "choices": [
+                "The time the recogniser takes to load",
+                "The total length of the call",
+                "The duration of the reply",
+                "The interval from the user finishing speaking to the reply beginning to play"
+              ],
+              "answer": 3,
+              "explanation": "It is the perceived response delay and is the number to budget. Model load time, reply length and call length are different quantities."
+            },
+            {
+              "question": "Which is a genuine advantage of a cascaded pipeline over a speech-to-speech model?",
+              "choices": [
+                "It always has lower latency",
+                "You can inspect and filter the text between stages and swap components",
+                "It keeps the user's tone and laughter",
+                "It needs no endpointing"
+              ],
+              "answer": 1,
+              "explanation": "The intermediate transcript allows logging, auditing and text-based safety checks, and each component can be replaced. Native models often win on delay and paralinguistic detail."
+            },
+            {
+              "question": "A reply is generated in three sentences. How does sentence-level streaming to synthesis help?",
+              "choices": [
+                "It makes the model smarter",
+                "It lowers the sample rate",
+                "It removes the need for a recogniser",
+                "It lets playback start after the first sentence while the rest is still being produced"
+              ],
+              "answer": 3,
+              "explanation": "The user hears sentence one while later sentences are generated and synthesised. The answer is unchanged; only the timing of work moves."
+            }
+          ],
+          "recap": "Time to first audio is the headline number, and in a cascade it is the sum of endpointing, recognition, model and synthesis delays minus whatever streaming overlaps. Speech-to-speech models trade inspectability and component choice for lower delay and richer audio information. Measure per stage before optimising."
+        },
+        {
+          "id": "turn-taking-and-interruption",
+          "title": "Endpointing, turn-taking and barge-in",
+          "minutes": 45,
+          "objectives": [
+            "Implement an energy-based voice activity detector with hangover that decides when a turn has ended",
+            "Explain how endpointing thresholds trade premature cut-offs against slow replies",
+            "Design barge-in handling that stops playback promptly and keeps conversation state consistent"
+          ],
+          "explanation": "A voice agent has to answer two questions continuously: is the user speaking, and have they finished? Getting them wrong has visible costs in both directions. Cut in too early and the agent interrupts someone who was pausing to think or to read out a digit string. Wait too long and every turn feels sluggish.\n\n**Voice activity detection** (VAD) classifies short frames as speech or non-speech. Production systems use trained models, but a simple energy-based version shows the mechanics:\n\n```python\nimport array, math\n\ndef frame_rms(pcm: bytes, rate=16000, ms=20):\n    n = rate * ms // 1000\n    s = array.array(\"h\"); s.frombytes(pcm)\n    for i in range(0, len(s) - n + 1, n):\n        yield math.sqrt(sum(x * x for x in s[i:i + n]) / n)\n\nclass Endpointer:\n    def __init__(self, thresh=500.0, hang_frames=25):  # 25 x 20 ms = 500 ms\n        self.thresh, self.hang = thresh, hang_frames\n        self.speaking, self.quiet = False, 0\n\n    def push(self, rms: float) -> str | None:\n        if rms >= self.thresh:\n            self.quiet = 0\n            if not self.speaking:\n                self.speaking = True\n                return \"start\"\n        elif self.speaking:\n            self.quiet += 1\n            if self.quiet >= self.hang:\n                self.speaking, self.quiet = False, 0\n                return \"end\"\n        return None\n```\n\nThe **hangover** of 25 frames means the user must be quiet for 500 ms before the turn ends, and that single parameter directly controls the endpoint wait from the previous lesson. A fixed threshold fails with noise, so real systems adapt to background level or use a model, and good endpointing also looks at content: a sentence ending mid-clause, or a half-spoken phone number, deserves a longer wait than \"yes\".\n\n**Barge-in** is the user speaking while the agent is talking. Handling it needs three things. Detect it quickly, ideally with echo cancellation so the agent does not hear itself through the speaker and interrupt itself. Stop playback within a few tens of milliseconds and cancel any queued synthesis and the in-progress model generation. Finally, repair state: the conversation history should record only what the user actually heard, truncating the agent's turn at the interruption point, or the next reply will refer to content the user never received.",
+          "example": {
+            "title": "A voice agent that talks over a digit string",
+            "body": "A support line asks a caller for a ten-digit account number. The caller says \"four two seven\" and pauses to look at their card. With a 500 ms hangover the agent decides the turn is over and replies \"Sorry, I did not catch that\", which then collides with the caller resuming \"nine one four\".\n\nThe team makes the wait depend on context. When the last recognised tokens are digits and fewer than ten have been heard, the hangover extends to 1,800 ms. When the agent's prompt was a yes or no question, the hangover drops to 350 ms. Median delay on yes and no turns improves, and digit-collection turns stop being cut off.\n\nThey also see the opposite problem during replies: callers say \"no, the other one\" while the agent is mid-sentence, but the agent finishes its sentence first. They add barge-in: when the VAD fires during playback, the client stops audio immediately, cancels queued chunks, and the history is truncated to the words that had actually played, estimated from the playback position."
+          },
+          "workedExample": {
+            "title": "Handling a barge-in correctly",
+            "steps": [
+              "While the agent is playing sentence two of a four-sentence reply, the VAD reports user speech for three consecutive frames after echo cancellation.",
+              "Immediately stop the audio output buffer and cancel the pending synthesis requests for sentences three and four.",
+              "Cancel the language model stream so no more tokens are generated or paid for.",
+              "Compute what the user heard from the playback position and rewrite the assistant turn in history to end there, marking it as interrupted.",
+              "Start recognising the new user turn and, once endpointed, generate the next reply using the truncated history."
+            ]
+          },
+          "misconception": {
+            "belief": "Barge-in only means muting the speaker when the user talks.",
+            "correction": "Muting the audio is the smallest part. Without cancelling queued synthesis and the model generation, wasted work continues and may play later; without truncating history, the model believes the user heard the full reply. Echo cancellation is also needed, or the agent interrupts itself."
+          },
+          "exercise": {
+            "prompt": "Using the Endpointer class above, write a short test that feeds it synthetic frame energies: 10 quiet frames, 30 loud frames, then 40 quiet frames. Record the frame index at which 'start' and 'end' fire. Then change hang_frames to 10 and to 50 and explain what changes for a speaker who pauses for 400 ms mid-sentence.",
+            "guidance": "Treat each push call as one 20 ms frame, so the index times 20 gives milliseconds. With a 400 ms pause and a 500 ms hangover the turn should not end; with a 200 ms hangover it should. Note what each setting would do to a caller reading digits.",
+            "selfCheck": "Start fires on the first loud frame and end fires exactly hang_frames quiet frames after the speech stops. You correctly predicted that a short hangover splits one utterance into two turns, and that a long one delays every reply."
+          },
+          "checkpoint": [
+            {
+              "question": "A caller pauses 700 ms while reading a card number and the agent replies over them. Which parameter most directly caused this?",
+              "choices": [
+                "The synthesiser voice",
+                "The recogniser's sample rate",
+                "The endpointing hangover being shorter than the pause",
+                "The model temperature"
+              ],
+              "answer": 2,
+              "explanation": "Endpointing declares the turn over after a fixed silence. A hangover shorter than a natural pause cuts the speaker off. Context-aware waits, longer after partial digit strings, address this."
+            },
+            {
+              "question": "Why is acoustic echo cancellation needed for barge-in?",
+              "choices": [
+                "It stops the agent's own playback being detected as user speech",
+                "It improves recognition of accents",
+                "It reduces the file size",
+                "It translates the audio"
+              ],
+              "answer": 0,
+              "explanation": "Without it the microphone picks up the speaker output and the VAD treats it as the user, so the agent interrupts itself."
+            },
+            {
+              "question": "After a barge-in, what should the conversation history record for the interrupted reply?",
+              "choices": [
+                "The full intended reply",
+                "Only the portion the user actually heard, marked as interrupted",
+                "Nothing at all",
+                "The user's next utterance replacing it"
+              ],
+              "answer": 1,
+              "explanation": "Later replies must be consistent with what the user knows. Recording the full reply makes the model refer to content never heard, and deleting it loses context about what was already said."
+            }
+          ],
+          "recap": "Endpointing combines voice activity detection with a hangover that trades cut-offs against delay, and works best when it considers context such as incomplete digit strings. Barge-in requires fast detection, echo cancellation, cancelling queued work and truncating history to what was heard."
+        }
+      ]
+    },
+    {
+      "id": "responsible-audio",
+      "title": "Consent, privacy and misuse",
+      "summary": "Voice is a biometric and a trust signal. This module covers cloning and impersonation risk, consent and disclosure, and how to handle recordings and transcripts as personal data.",
+      "lessons": [
+        {
+          "id": "cloning-consent-and-impersonation",
+          "title": "Voice cloning, consent and impersonation",
+          "minutes": 40,
+          "objectives": [
+            "Describe how voice cloning works at a conceptual level and what a short sample can and cannot do",
+            "Design a consent and verification flow for creating a custom voice",
+            "Evaluate a request involving a synthetic voice against consent, disclosure and fraud risks"
+          ],
+          "explanation": "Voice cloning produces speech that sounds like a specific person. Conceptually, a synthesis model is conditioned on a representation of the target voice, either an embedding computed from a reference recording (zero-shot or few-shot cloning) or a model fine-tuned on that speaker's recordings. Quality depends on the amount and cleanliness of the reference audio and on the system, and you should verify what a given product can currently do rather than assume. What matters for risk is that the barrier is low: a short public clip may be enough to produce a recognisable imitation.\n\nThat creates three distinct harms. **Impersonation fraud**: a cloned voice calls a relative or an employee to request money or credentials, exploiting the habit of trusting a familiar voice. **Non-consensual use**: a person's voice, which is part of their identity and in many places protected by privacy, publicity or biometric rules, is used for content they never agreed to. **Erosion of evidence**: real recordings can be dismissed as fake. Laws differ by jurisdiction and are changing, so do not rely on a summary here; consult counsel and current official sources for the places you operate.\n\nResponsible products put controls in front of the cloning step. **Consent** should be explicit, recorded and specific to purpose, from the person whose voice it is. A strong pattern is **live verification**: the speaker reads a randomly generated phrase in real time, which is compared with the uploaded sample, because a pre-existing recording cannot answer a random challenge. Restrict what a cloned voice may say, keep an audit log linking each voice to the verified owner, allow the owner to revoke it, and apply content policy to generated text.\n\n**Disclosure** is the second control. People should be told when they are speaking to a synthetic voice, and many jurisdictions and platforms require this for automated calls. Provenance measures such as inaudible watermarks and signed content metadata can help downstream detection, but treat them as one layer: watermarks can be degraded by recompression and detectors make errors in both directions.\n\nFor organisations, the defensive lesson is that a familiar voice is no longer proof of identity. Use out-of-band verification for sensitive requests, such as calling back on a known number or using a pre-agreed code word.",
+          "example": {
+            "title": "A cloning request from a marketing team",
+            "body": "A marketing manager asks the engineering team to produce voiceover ads in the voice of a well-known retired radio presenter, using clips from old public broadcasts. The broadcasts are publicly available, but that does not answer the real questions.\n\nThe engineer works through them. Has the presenter, or their estate, given consent for this specific commercial use? Nothing suggests so. Would listeners be misled into thinking the presenter endorses the product? Very likely. Would the ads disclose the voice is synthetic? Not in the brief. The risk is non-consensual use and false endorsement, regardless of whether the audio was easy to obtain.\n\nThe engineer replies with options: contact the presenter's representatives and seek a written licence with defined scope; or choose a clearly synthetic stock voice or a voice actor who consents to the use. The team also adds a rule to their cloning checklist: no voice is cloned without verified live consent from the speaker, and public availability of a recording is never treated as consent."
+          },
+          "workedExample": {
+            "title": "Designing a verified custom-voice flow",
+            "steps": [
+              "Require the account holder to state in writing which voice will be created, its purpose and its permitted uses, and record their acceptance with a timestamp.",
+              "Generate a random sentence on the server and ask the speaker to read it live into the microphone, so a replayed or synthetic recording cannot satisfy the check.",
+              "Compare the live reading with the uploaded reference samples using speaker verification, and send mismatches to manual review rather than approving automatically.",
+              "Create the voice with an owner identifier in the audit log, a list of allowed uses, and a revocation button that disables generation within a defined time.",
+              "Scan generated text against a policy for impersonating individuals, financial requests and sensitive topics, and disclose synthetic speech in the user interface."
+            ]
+          },
+          "misconception": {
+            "belief": "If someone's recording is public, I am free to clone their voice.",
+            "correction": "Availability is not consent. A voice is tied to identity and in many places to privacy and publicity rights, and cloning it for endorsement, deception or unrequested content can cause harm and legal exposure. Seek verified, purpose-specific consent and check the rules where you operate."
+          },
+          "exercise": {
+            "prompt": "A customer asks your company to create a voice assistant that sounds like their late father, using home videos. Write a one-page policy response that covers what consent exists and who can give it, what verification is feasible, disclosure and purpose limits, risks for the family, and what you would do if you decide to decline.",
+            "guidance": "This case is emotionally complex, so do not give a flat rule. Separate what you can responsibly verify from what you cannot, explain the reasoning, and propose alternatives. Mention that legal rules vary and need professional advice.",
+            "selfCheck": "Your answer addresses consent from the speaker or an authorised party, the limits of verification, disclosure and misuse risk, and offers an alternative or a defensible refusal. It avoids stating specific laws as fact."
+          },
+          "checkpoint": [
+            {
+              "question": "Why is a randomly generated phrase read live a stronger consent check than uploading a recording?",
+              "choices": [
+                "It improves the audio quality",
+                "A pre-existing or synthetic recording cannot respond to an unpredictable challenge",
+                "It makes cloning faster",
+                "It removes the need for any written consent"
+              ],
+              "answer": 1,
+              "explanation": "A random phrase forces real-time speech from the claimed owner. It supplements, but does not replace, written consent and an audit trail."
+            },
+            {
+              "question": "A recording of a public figure is freely available online. What follows for cloning their voice for an advertisement?",
+              "choices": [
+                "It is permitted because it is public",
+                "It is allowed if the ad is under 30 seconds",
+                "Only the sample rate matters",
+                "Consent and disclosure questions remain, and false endorsement is a risk"
+              ],
+              "answer": 3,
+              "explanation": "Public availability says nothing about permission for a new commercial use or about misleading listeners. Seek consent or use a clearly synthetic or licensed voice."
+            },
+            {
+              "question": "An employee receives an urgent call in the chief executive's voice asking for a transfer. What is the best control?",
+              "choices": [
+                "Verify out-of-band, for example by calling back on a known number",
+                "Trust it because the voice matches",
+                "Ask the caller to repeat themselves",
+                "Check the call's audio quality"
+              ],
+              "answer": 0,
+              "explanation": "A familiar voice is no longer proof of identity. A callback on a known number or a pre-agreed code defeats a cloned caller."
+            }
+          ],
+          "recap": "Cloning conditions a synthesiser on a target voice and a little audio may be enough, so the barrier to misuse is low. Responsible systems require verified, purpose-specific consent, restrict and log use, disclose synthetic speech and treat provenance as one imperfect layer. Organisations should stop treating a voice as proof of identity."
+        },
+        {
+          "id": "audio-privacy-and-data-handling",
+          "title": "Recordings, transcripts and voiceprints as personal data",
+          "minutes": 40,
+          "objectives": [
+            "Classify what personal information a voice recording and its transcript can contain",
+            "Design a retention, redaction and access policy for call audio used by an AI system",
+            "Explain the added sensitivity of voiceprints used for identification"
+          ],
+          "explanation": "A recording of a person talking carries far more than the words. It can contain their name, address and account details if spoken, the voices of bystanders who never agreed to be recorded, the sound of their environment, and traits such as accent, age range or signs of illness that a listener, or a model, may infer. Treat every recording as personal data until proven otherwise, and the transcript the same: converting speech to text does not remove identifiers, it makes them searchable.\n\nSeveral design decisions follow. **Lawful basis and notice.** Recording a call usually requires telling the participants, and rules on one-party versus all-party consent differ by place, so build the notice into the call flow and have your legal advisers confirm the rules for each region. **Data minimisation.** Decide whether you need the audio at all. Many applications need only the transcript or even only extracted fields, and discarding audio immediately after recognition removes most of the risk. If audio is kept for quality review, keep as little, for as short a time, as the purpose requires.\n\n**Redaction** is the next layer, but it is imperfect. Transcripts can be scanned for card numbers, national identifiers and similar patterns and masked, and the matching audio spans can be silenced using word timestamps. Recognition errors mean a spoken number may be mistranscribed and slip past a pattern, so redaction lowers risk without eliminating it, and sensitive fields are better prevented, for example by moving payment entry to keypad tones rather than speech.\n\n**Third parties and training.** When audio is sent to a cloud recogniser or synthesiser, you are sharing personal data with a processor. Read the provider's terms on retention and on use of data for model improvement, and obtain contractual terms that match your commitments. Using customer recordings to train or tune your own models is a separate purpose that needs its own basis and notice.\n\nFinally, a **voiceprint**, a numeric template used to recognise a speaker, is biometric data. Many legal regimes treat biometrics as a special category with stricter requirements, and a voiceprint cannot be reissued if leaked, unlike a password. Use it only with clear consent and a justified need, store it separately and encrypted, and do not rely on voice alone to authenticate high-value actions, since cloning can imitate it.",
+          "example": {
+            "title": "A retention policy for a clinic phone assistant",
+            "body": "A clinic deploys an assistant that books appointments by phone. Callers may say names, dates of birth, symptoms and sometimes details of other family members. The team writes a data map before launch.\n\nThe call begins with a notice: \"This call is handled by an automated assistant and may be recorded to improve service.\" Audio is streamed to a recogniser, and only the transcript is stored. The audio is deleted within seconds of the call unless the caller is routed to a human, in which case the recording is held for 30 days for dispute handling, a figure chosen by the clinic's compliance lead, not a universal rule.\n\nTranscripts pass through a redaction step that masks dates of birth and insurance numbers before they are written to the analytics store, while the booking system keeps the verified values in its own access-controlled record. Staff reviewing quality samples see redacted text only, and every access is logged. The team notes in the policy that the redaction misses some mistranscribed numbers, so analysts must still treat the analytics store as sensitive."
+          },
+          "workedExample": {
+            "title": "Redacting a spoken card number from a transcript and audio",
+            "steps": [
+              "Transcribe with word-level timestamps so each word has a start and end time in seconds.",
+              "Scan the transcript for runs of digits that could be card numbers, allowing for spoken forms such as 'four one one one' and for separators, and test candidates with a checksum such as Luhn to cut false positives.",
+              "Replace each matched run in the text with a placeholder like [CARD NUMBER] and record the covered time span from the first digit's start to the last digit's end.",
+              "Silence or tone over those spans in a copy of the audio, adding a small margin of a few hundred milliseconds either side to cover timestamp error.",
+              "Sample redacted output for review, measure misses against a human-checked set, and report the miss rate rather than claiming perfect redaction."
+            ]
+          },
+          "misconception": {
+            "belief": "Once audio is converted to a transcript and the recording deleted, there is no personal data left to worry about.",
+            "correction": "A transcript keeps names, numbers and sensitive statements and makes them easy to search and copy. It stays personal data and needs retention limits, access control and redaction, even after the audio is gone."
+          },
+          "exercise": {
+            "prompt": "Write a data map for a voice assistant that takes restaurant bookings. List every item of personal data that may appear in audio or transcript, where it flows (device, recogniser, language model, logs, analytics), who can access it and your proposed retention period for each, with a reason.",
+            "guidance": "Do not forget logs, error traces and model-provider retention, which are common leaks. Mark any period as an assumption to be confirmed against legal advice and provider terms. Say what you would avoid collecting entirely.",
+            "selfCheck": "Your map includes bystander speech, logs and third-party processors. Each retention period has a purpose-based reason and is labelled as needing confirmation. At least one data item is eliminated rather than protected."
+          },
+          "checkpoint": [
+            {
+              "question": "Which statement about call transcripts is most accurate?",
+              "choices": [
+                "They contain no personal data once names are spoken aloud only",
+                "They are safe to share publicly",
+                "They keep identifiers from the audio and make them searchable, so they need protection",
+                "They are anonymous because a model produced them"
+              ],
+              "answer": 2,
+              "explanation": "Transcription preserves what was said, including names and numbers, in a form that is easy to search and copy. It remains personal data."
+            },
+            {
+              "question": "A caller reads out a card number. What is the strongest control?",
+              "choices": [
+                "Redact the transcript afterwards and hope it is perfect",
+                "Ask the caller to speak slowly",
+                "Move payment entry to keypad tones so it is never spoken to the recogniser",
+                "Delete the transcript after a year"
+              ],
+              "answer": 2,
+              "explanation": "Preventing collection beats cleaning up afterwards, since redaction can miss mistranscribed numbers. Keypad entry avoids sending the digits through speech recognition at all."
+            },
+            {
+              "question": "Why is a voiceprint treated more cautiously than a password?",
+              "choices": [
+                "It is longer",
+                "It is biometric, cannot be reissued if leaked, and cloning can imitate it",
+                "It is easier to forget",
+                "It is always encrypted by default"
+              ],
+              "answer": 1,
+              "explanation": "Biometric templates are tied to the person and permanently compromised if leaked. Many regimes treat them as a special category, and voice alone is a weak authenticator against cloning."
+            }
+          ],
+          "recap": "Recordings and transcripts both hold personal data, including bystanders' and inferred traits. Minimise what you collect, redact knowing it is imperfect, control processors and training use, and treat voiceprints as sensitive biometrics that should never be the only gate to high-value actions."
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "pcm-size-rate",
+        "module": "sound-as-data",
+        "skill": "ai.multimodal-ai-concepts",
+        "prompt": "A product team stores 2 hours per day of 16 kHz, 16-bit mono speech as raw PCM. About how much storage does one day need?",
+        "choices": [
+          "About 230 MB",
+          "About 23 MB",
+          "About 460 MB",
+          "About 2.3 GB"
+        ],
+        "answer": 0,
+        "explanation": "16,000 x 2 bytes x 1 channel = 32,000 bytes per second. Two hours is 7,200 seconds, giving 230,400,000 bytes, about 230 MB. Doubling for stereo or forgetting the 2-byte width gives the other figures."
+      },
+      {
+        "id": "nyquist-phone",
+        "module": "sound-as-data",
+        "skill": "ai.multimodal-ai-concepts",
+        "prompt": "Customers complain that a recogniser confuses 'fifty' and 'fifteen' on phone calls but not on laptop recordings. Calls are sampled at 8 kHz. Which explanation fits best?",
+        "choices": [
+          "The recogniser cannot process 8 kHz files at all",
+          "Phone calls are always mono, which prevents recognition",
+          "Phone audio keeps nothing above 4 kHz, so the high-frequency detail that separates some consonants is gone",
+          "8 kHz audio is stored with fewer words per second"
+        ],
+        "answer": 2,
+        "explanation": "The Nyquist limit caps 8 kHz audio at 4 kHz. Consonant detail lives in high frequencies, so confusable words become harder. Upsampling to 16 kHz does not restore the missing band."
+      },
+      {
+        "id": "spectrogram-shape",
+        "module": "sound-as-data",
+        "skill": "ai.multimodal-ai-concepts",
+        "prompt": "A 20-second clip at 16 kHz is converted to an 80-band log-mel spectrogram with a 10 ms hop. Which shape is closest?",
+        "choices": [
+          "About 200 frames by 80 bands",
+          "About 320,000 frames by 80 bands",
+          "About 2,000 frames by 800 bands",
+          "About 2,000 frames by 80 bands"
+        ],
+        "answer": 3,
+        "explanation": "100 frames per second for 20 seconds is about 2,000 frames, each with 80 mel values. The raw sample count is 320,000, but frames are hops, not samples."
+      },
+      {
+        "id": "window-overlap-seam",
+        "module": "speech-recognition",
+        "skill": "ai.audio-and-voice-ai",
+        "prompt": "A 20-minute recording is split into back-to-back 30-second windows with no overlap. Transcripts show occasional missing or half-words at every 30-second mark. What is the best fix?",
+        "choices": [
+          "Raise the sample rate to 48 kHz",
+          "Use overlapping windows (or cut at detected pauses) and merge by timestamps",
+          "Switch to stereo recording",
+          "Remove punctuation from the output"
+        ],
+        "answer": 1,
+        "explanation": "Fixed cuts fall inside words. Overlap ensures each word appears whole in at least one window and the merge drops duplicates. Changing sample rate or channels does nothing to the cut points."
+      },
+      {
+        "id": "silence-hallucination",
+        "module": "speech-recognition",
+        "skill": "ai.audio-and-voice-ai",
+        "prompt": "A meeting transcript contains the sentence 'Please subscribe to our channel' during a five-minute break when the room was silent. What should you conclude and do?",
+        "choices": [
+          "Someone spoke very quietly, so keep the line",
+          "The sample rate was wrong, so resample the audio",
+          "The decoder generated text over silence; add a voice-activity gate and flag text over non-speech",
+          "The recogniser is a CTC model, so this is expected"
+        ],
+        "answer": 2,
+        "explanation": "Encoder-decoder recognisers can fabricate fluent text where there is no speech. Gating on voice activity and flagging text over silence prevents it. CTC models tend to emit blanks over silence instead."
+      },
+      {
+        "id": "wer-compute",
+        "module": "speech-recognition",
+        "skill": "ai.audio-and-voice-ai",
+        "prompt": "Reference: 'cancel my order today'. Hypothesis: 'cancel order to day'. What is the WER?",
+        "choices": [
+          "75 percent",
+          "50 percent",
+          "25 percent",
+          "100 percent"
+        ],
+        "answer": 0,
+        "explanation": "Aligning: 'my' deleted (1), 'today' becomes 'to day' (one substitution plus one insertion = 2). Total 3 errors over 4 reference words is 75 percent. Splitting a word counts as multiple edits."
+      },
+      {
+        "id": "tts-date-ambiguity",
+        "module": "speech-synthesis",
+        "skill": "ai.audio-and-voice-ai",
+        "prompt": "A reminder system says 'Your visit is on 04/05' and customers in two countries book the wrong month. Where is the best place to fix this?",
+        "choices": [
+          "Increase the voice's speaking rate",
+          "Add a longer silence before the sentence",
+          "Switch the audio codec",
+          "Render the date from structured data into unambiguous spoken words before synthesis"
+        ],
+        "answer": 3,
+        "explanation": "Ambiguity should be resolved upstream where the structured date still exists, producing text such as 'the fifth of April'. The synthesiser only sees characters and will guess."
+      },
+      {
+        "id": "round-trip-limits",
+        "module": "speech-synthesis",
+        "skill": "ai.audio-and-voice-ai",
+        "prompt": "A voice scores 1 percent WER on a round-trip test using a strong recogniser, yet listeners say it sounds robotic. How do you interpret this?",
+        "choices": [
+          "The recogniser must be broken",
+          "The test measures intelligibility only; add controlled listening tests for naturalness",
+          "The WER should be recomputed with insertions ignored",
+          "Robotic voices cannot be intelligible"
+        ],
+        "answer": 1,
+        "explanation": "Round trips show whether words can be recovered, and recognisers use context. They cannot rate naturalness or prosody, which need human ratings with controls."
+      },
+      {
+        "id": "ssml-support",
+        "module": "speech-synthesis",
+        "skill": "ai.audio-and-voice-ai",
+        "prompt": "You add a say-as tag to force digit-by-digit reading, and one provider reads it correctly while another ignores it. What is the most reliable approach across providers?",
+        "choices": [
+          "Write the digits as spoken words in the text and verify SSML support in each provider's docs",
+          "Assume the second provider is faulty and ignore it",
+          "Add the tag twice",
+          "Remove all punctuation"
+        ],
+        "answer": 0,
+        "explanation": "SSML is a standard but implementations are partial. Spoken-form text works everywhere, and documentation plus listening tests confirm what each engine honours."
+      },
+      {
+        "id": "budget-largest",
+        "module": "realtime-voice-systems",
+        "skill": "ai.audio-and-voice-ai",
+        "prompt": "A trace of 100 turns shows medians of: endpoint wait 700 ms, recognition 150 ms, model first token 300 ms, synthesis first chunk 200 ms. Which change is likely to give the biggest saving first?",
+        "choices": [
+          "Switch to a larger model",
+          "Increase the audio bit depth",
+          "Reduce the endpoint wait, using context to avoid cutting people off",
+          "Add a second recogniser in parallel"
+        ],
+        "answer": 2,
+        "explanation": "The endpoint wait is the largest item and it is a rule, not computation. Shortening it carefully, and retesting for cut-offs, saves the most. A larger model would add delay."
+      },
+      {
+        "id": "cascade-vs-s2s",
+        "module": "realtime-voice-systems",
+        "skill": "ai.audio-and-voice-ai",
+        "prompt": "A regulated bank must log every utterance as text, apply a profanity and fraud filter before replies, and be able to swap its language model next year. Which architecture suits best?",
+        "choices": [
+          "A single speech-to-speech model with no transcript",
+          "A cascaded recogniser, language model and synthesiser pipeline",
+          "A synthesiser only",
+          "A voice-activity detector only"
+        ],
+        "answer": 1,
+        "explanation": "A cascade exposes text between stages for logging and filtering and lets components be replaced. A native speech-to-speech model may offer lower delay but gives less inspectability, depending on the product."
+      },
+      {
+        "id": "barge-in-state",
+        "module": "realtime-voice-systems",
+        "skill": "ai.audio-and-voice-ai",
+        "prompt": "A user interrupts after the agent has spoken two of four sentences. The next reply refers to the fourth sentence as if the user heard it. What was missed?",
+        "choices": [
+          "The sample rate was too low",
+          "The recogniser was streaming",
+          "The voice was too quiet",
+          "History was not truncated to what the user actually heard"
+        ],
+        "answer": 3,
+        "explanation": "On barge-in the assistant turn should be cut at the playback position and marked interrupted. Otherwise the model assumes the whole reply was delivered."
+      },
+      {
+        "id": "clone-consent",
+        "module": "responsible-audio",
+        "skill": "ai.audio-and-voice-ai",
+        "prompt": "A customer uploads a 30-second clip claiming it is their own voice and asks for a custom voice. Which control best verifies they are the speaker?",
+        "choices": [
+          "Accepting the clip because it is long enough",
+          "Checking the file's sample rate",
+          "A live reading of a random server-generated phrase compared with the clip",
+          "Asking them to retype the clip's filename"
+        ],
+        "answer": 2,
+        "explanation": "A random phrase cannot be answered by a pre-recorded or previously synthesised clip. It should be combined with written, purpose-specific consent and an audit log."
+      },
+      {
+        "id": "ceo-voice-call",
+        "module": "responsible-audio",
+        "skill": "ai.audio-and-voice-ai",
+        "prompt": "Finance receives a voice message that sounds exactly like the chief executive asking for an urgent transfer to a new account. What is the right response?",
+        "choices": [
+          "Verify out-of-band, such as calling back on a known number, before acting",
+          "Act at once because the voice matches",
+          "Reply by voice message asking if it is really them",
+          "Forward it to the whole company"
+        ],
+        "answer": 0,
+        "explanation": "A convincing voice is not proof of identity because cloning is easy. A callback on a number you already hold, or a pre-agreed code, defeats an impersonator."
+      },
+      {
+        "id": "transcript-privacy",
+        "module": "responsible-audio",
+        "skill": "ai.audio-and-voice-ai",
+        "prompt": "Your team deletes call audio after transcription and then shares raw transcripts with an analytics vendor. A colleague says no personal data is involved. How do you respond?",
+        "choices": [
+          "Agree, since audio was deleted",
+          "Transcripts keep names and numbers, so apply redaction, access control and processor terms",
+          "Agree, because transcripts are generated by a model",
+          "Disagree only if the call lasted over ten minutes"
+        ],
+        "answer": 1,
+        "explanation": "Transcripts preserve what was spoken, including identifiers, and are searchable. They remain personal data, so redaction, retention limits and agreements with the vendor still apply."
+      }
+    ]
+  },
+  "project": {
+    "title": "Evaluate and design a voice booking assistant",
+    "brief": "You are advising a small dental clinic that wants an automated phone assistant for booking and rescheduling appointments. Build an evaluation and design pack for it. Record or synthesise at least 20 short utterances (names, dates, times, phone numbers, plus a few with background noise), transcribe them with one recogniser of your choice, write a reference transcript for each, define and apply your normalisation rules, and compute overall WER, WER by condition, and an entity error rate over names, dates and numbers. Then draft a time-to-first-audio budget with measured or clearly labelled assumed figures, a turn-taking design (endpointing rules and barge-in handling), and a consent, disclosure and data-retention policy. Use synthetic or self-recorded audio only, never real patient data. Keep the pack under ten pages plus code and data.",
+    "deliverables": [
+      "A dataset folder with 20 or more audio files, reference transcripts and a written list of normalisation rules",
+      "A script that computes overall WER, WER per condition and entity error rate, with its output table and the ten worst transcripts annotated",
+      "A one-page latency budget with a stage-by-stage table, the changes you would make and the risk each change adds",
+      "A two-page design note covering endpointing, barge-in, disclosure wording, retention periods (marked as needing legal confirmation) and a voice-cloning stance",
+      "A short recommendation stating whether the recogniser is good enough for booking and what you would test next"
+    ],
+    "rubric": [
+      {
+        "criterion": "Evaluation method and measurement",
+        "weight": 0.3,
+        "excellent": "Test set is representative with verified references, normalisation rules are explicit and applied identically to both sides, total WER is computed correctly, and results are sliced by condition and by entities with the worst cases analysed.",
+        "adequate": "WER is computed correctly on a reasonable set and normalisation is described, but slices or error analysis are thin or the set is not clearly representative.",
+        "insufficient": "WER is computed incorrectly, normalisation is missing or inconsistent, the set is tiny or unrepresentative, or only a single average is reported."
+      },
+      {
+        "criterion": "Latency and turn-taking design",
+        "weight": 0.25,
+        "excellent": "Budget lists every stage with sourced or labelled-assumption numbers, identifies the largest contributor, proposes streaming and endpointing changes with stated risks, and handles barge-in including cancellation and history truncation.",
+        "adequate": "Budget covers the main stages and proposes sensible changes, but risks, barge-in state handling or the endpointing context rules are incomplete.",
+        "insufficient": "Budget is missing stages or numbers are unexplained, optimisations ignore their costs, or barge-in is reduced to muting audio."
+      },
+      {
+        "criterion": "Responsible use, consent and privacy",
+        "weight": 0.25,
+        "excellent": "Disclosure wording, recording notice, minimisation, redaction limits, third-party processing and a clear voice-cloning stance are specified, with periods marked for legal confirmation and no real personal data used.",
+        "adequate": "Most elements are present but some are generic, such as retention without reasons or redaction presented as perfect.",
+        "insufficient": "Policy is absent or generic, claims redaction is complete, treats public audio as consent, or uses real personal data."
+      },
+      {
+        "criterion": "Judgement and communication",
+        "weight": 0.2,
+        "excellent": "Recommendation is clear, justified by the measurements, states uncertainties and next tests, and the pack is organised so a clinic manager could act on it.",
+        "adequate": "Recommendation is stated and loosely supported by evidence, with some gaps in organisation or caveats.",
+        "insufficient": "No clear recommendation, claims unsupported by the data, or the pack is disorganised or overstated."
+      }
+    ],
+    "skills": [
+      "ai.audio-and-voice-ai",
+      "ai.multimodal-ai-concepts"
+    ],
+    "estimatedHours": 6
+  },
+  "simulation": {
+    "title": "Launch-week voice line incident",
+    "scenario": "You are the engineer on call for a restaurant group's voice booking line, launched four days ago. The operations manager reports three problems: callers say the assistant talks over them while reading phone numbers; a booking was made for the wrong month after a caller said 'oh four oh five'; and a staff member found that call transcripts, including customers' phone numbers, are readable by the whole marketing team through the analytics dashboard. The manager wants a short plan today and a decision on whether to pause the line. All data in this scenario is synthetic.",
+    "tasks": [
+      "Diagnose each of the three problems, naming the likely technical cause and the evidence you would pull from logs or recordings to confirm it.",
+      "Propose a fix for each problem, with the endpointing rule, the date and number normalisation approach and the access and retention change, and state how you will test each before release.",
+      "Recommend whether to pause the line or keep it running with mitigations, justifying the decision in terms of customer harm and what you would tell the operations manager and affected customers.",
+      "Write a short follow-up plan covering monitoring metrics, a regression test set, and one process change to prevent a similar incident."
+    ],
+    "rubric": [
+      {
+        "criterion": "Diagnosis and evidence",
+        "weight": 0.35,
+        "excellent": "Identifies endpointing hangover, ambiguous date handling and over-broad data access as causes and names concrete evidence for each, such as stage timestamps, raw transcripts against audio and access logs.",
+        "adequate": "Identifies most causes but evidence is vague or one cause is only partly explained.",
+        "insufficient": "Misdiagnoses causes, blames the model generically or proposes no way to confirm."
+      },
+      {
+        "criterion": "Fixes and testing",
+        "weight": 0.35,
+        "excellent": "Each fix is specific and testable, including context-dependent endpointing, structured-data date rendering with confirmation read-back, and role-based access with redaction and retention limits, with named tests.",
+        "adequate": "Fixes are reasonable but lack tests or ignore a side effect such as slower replies.",
+        "insufficient": "Fixes are generic, untestable or create new risks without acknowledgement."
+      },
+      {
+        "criterion": "Decision and communication",
+        "weight": 0.3,
+        "excellent": "Gives a clear pause or continue recommendation weighed against harm, communicates honestly with the manager and affected customers, and sets follow-up monitoring and prevention.",
+        "adequate": "Recommendation is clear but justification or communication is thin.",
+        "insufficient": "No clear decision, minimises the privacy issue, or omits customer communication."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "Robust Speech Recognition via Large-Scale Weak Supervision (Whisper paper)",
+      "url": "https://arxiv.org/abs/2212.04356",
+      "note": "Describes an encoder-decoder recogniser trained on large weakly supervised data, including its 30-second windowing and the limitations to expect."
+    },
+    {
+      "title": "wav2vec 2.0: A Framework for Self-Supervised Learning of Speech Representations",
+      "url": "https://arxiv.org/abs/2006.11477",
+      "note": "The paper behind self-supervised speech encoders paired with CTC, useful for understanding recognisers fine-tuned on small labelled sets."
+    },
+    {
+      "title": "High Fidelity Neural Audio Compression (EnCodec)",
+      "url": "https://arxiv.org/abs/2210.13438",
+      "note": "Explains neural codecs with residual quantisation, the source of the discrete audio tokens used by generative audio models."
+    },
+    {
+      "title": "Speech Synthesis Markup Language (SSML) Version 1.1, W3C Recommendation",
+      "url": "https://www.w3.org/TR/speech-synthesis11/",
+      "note": "The standard definition of SSML elements such as break, say-as and sub. Compare it with your provider's documentation to see which parts are supported."
+    },
+    {
+      "title": "RFC 6716: Definition of the Opus Audio Codec",
+      "url": "https://www.rfc-editor.org/rfc/rfc6716",
+      "note": "The IETF specification of the codec widely used for real-time voice, helpful for understanding frame sizes, bitrates and their latency effects."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "building-multimodal-applications"
+  ],
+  "accessibilityNotes": "All lessons are text-first and every code sample is in plain fenced text blocks that screen readers can read line by line. No information is carried by colour, and tables have header rows. Because this course is about sound, no exercise requires hearing: listening tests can be replaced by spectrogram and transcript inspection, or by a sighted or hearing partner, and the project can be completed with synthetic audio and transcripts alone. All exercises and code can be run from a keyboard and terminal without a mouse.",
+  "reviewVolatility": "high",
+  "lastReviewed": "2026-10-25"
+}

@@ -51,8 +51,8 @@ const WHY: Record<Exclude<Outcome, "ok" | "aborted">, string> = {
   limit: "You’ve used today’s AI help. It resets at 1 am WAT.",
   busy: "AI help is busy right now. Try again in a minute.",
   "plus-only": "AI letter drafts are part of Plus.",
-  "free-limit": "You’ve used this month’s 3 free AI drafts. Plus has unlimited drafts.",
-  "free-letters": "You’ve used this month’s 5 free letters. Plus has unlimited letters.",
+  "free-limit": "You’ve used this month’s 3 free AI drafts. Plus has no monthly limit on drafts.",
+  "free-letters": "You’ve used this month’s 5 free letters. Plus has no monthly limit on letters.",
 };
 
 /** Runs the AI request; if it fails before any text arrived, tells the person why and uses the fallback. */

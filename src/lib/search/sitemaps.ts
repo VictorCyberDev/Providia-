@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { xmlEscape as escapeXml } from "@/lib/discovery/xml";
 import { GUIDES } from "@/content/guides";
 import { TOPICS } from "@/components/web/topics";
 import { countrySlug, hubCountries, hubIndexable } from "@/components/web/countries";
@@ -50,10 +51,10 @@ export function buildSitemapSegments(today = new Date().toISOString().slice(0, 1
     throw new Error(`M5 query ownership conflict: ${compiled.conflicts.map((conflict) => `${conflict.intentKey}:${[conflict.ownerPath, ...conflict.competingPaths].join(",")}`).join(";")}`);
   }
 
-  const corePaths = ["", "/scholarships", "/guides", "/install", "/check", "/pricing", "/about", "/editorial", "/privacy", "/terms", "/cookies"];
+  const corePaths = ["", "/scholarships", "/guides", "/install", "/check", "/pricing", "/about", "/editorial", "/methodology", "/privacy", "/terms", "/cookies"];
   const core: MetadataRoute.Sitemap = [
-    ...corePaths.map((path) => ({ url: url(path), lastModified: today, changeFrequency: "daily" as const, priority: path === "" || path === "/scholarships" ? 1 : 0.5 })),
-    ...GUIDES.map((guide) => ({ url: url(`/guides/${guide.slug}`), lastModified: guide.updated, changeFrequency: "monthly" as const, priority: 0.7 })),
+    ...corePaths.map((path) => ({ url: url(path), lastModified: today, priority: path === "" || path === "/scholarships" ? 1 : 0.5 })),
+    ...GUIDES.map((guide) => ({ url: url(`/guides/${guide.slug}`), lastModified: guide.updated, priority: 0.7 })),
   ];
 
   const discovery: MetadataRoute.Sitemap = compiled.surfaces
@@ -61,7 +62,6 @@ export function buildSitemapSegments(today = new Date().toISOString().slice(0, 1
     .map((surface) => ({
       url: url(surface.path),
       lastModified: today,
-      changeFrequency: "daily" as const,
       priority: surface.type === "topic" ? 0.9 : surface.type === "country" ? 0.8 : 0.75,
     }));
 
@@ -71,7 +71,6 @@ export function buildSitemapSegments(today = new Date().toISOString().slice(0, 1
     .map((opportunity) => ({
       url: url(programmeCanonicalPath(opportunity)),
       lastModified: opportunity.lastVerified,
-      changeFrequency: "weekly" as const,
       priority: 0.7,
     }));
 
@@ -97,7 +96,6 @@ export function sitemapEntriesForSegment(name: string, today?: string): Metadata
   return buildSitemapSegments(today).find((segment) => segment.name === name)?.entries ?? null;
 }
 
-const escapeXml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 
 export function renderSitemapXml(entries: MetadataRoute.Sitemap): string {
   const body = entries.map((entry) => {

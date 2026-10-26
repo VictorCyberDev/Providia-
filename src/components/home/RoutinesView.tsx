@@ -12,7 +12,6 @@ import { setState, uid, useStore, type Routine, type State } from "@/lib/store";
 import { LargeTitle } from "./LargeTitle";
 
 const selRoutines = (s: State) => s.routines;
-const selQuiet = (s: State) => s.notifications.quietHours;
 const BUILT_IN = new Set(["r1", "r2", "r3"]);
 
 const IFS = ["Deadline in 3 days", "Deadline in 7 days", "Deadline in 14 days", "New 90%+ match", "Missing document", "Draft not touched for 3 days"];
@@ -26,7 +25,6 @@ const THENS = [
 /** Routines (Dashboard 6.5): small IF → THEN automations. Per-type notification control lives here (n24). */
 export function RoutinesView() {
   const routines = useStore(selRoutines);
-  const quiet = useStore(selQuiet);
   const calm = useCalmMotion();
   const [open, setOpen] = useState(false);
 
@@ -89,7 +87,7 @@ export function RoutinesView() {
       </Button>
 
       <p className="mt-5 px-1 text-[13px] leading-[18px] text-ink-3">
-        Routines respect your quiet hours{quiet.on ? ` (${quiet.from}–${quiet.to})` : ""}. Nothing is ever sent by SMS or WhatsApp.
+        Nothing is ever sent by SMS or WhatsApp.
       </p>
 
       <NewRoutineSheet open={open} onClose={() => setOpen(false)} />

@@ -8,6 +8,7 @@ import { services } from "@/services";
 import type { AccountRecord } from "@/services/types";
 import type { SignupDraft } from "./signupDraft";
 import { track } from "@/lib/analytics";
+import { safeNextPath } from "@/lib/safe-next";
 
 const OWNER = "pv:auth:owner";
 
@@ -35,7 +36,7 @@ function freshFor(s: State): State {
 
 /** Where to go after logging in: a safe same-origin ?next= or the app. */
 export function safeNext(next: string | null | undefined, fallback = "/app"): string {
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : fallback;
+  return safeNextPath(next, fallback);
 }
 
 /** Log in to an existing account on this device. */
