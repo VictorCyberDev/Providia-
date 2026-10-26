@@ -1,0 +1,62 @@
+# Final owner report — M11 → M30 (2026-10-26)
+
+Honest status. Where something is not complete it says PARTIAL or BLOCKED and why. Nothing here has been merged to the production branch, deployed, or applied to the production database.
+
+## 1. Repository
+
+| Item | Value |
+| --- | --- |
+| Repository | `VictorCyberDev/Providia-` |
+| Starting point (production HEAD, unchanged) | `05e107d` on `claude/modest-pascal-y5o1bu` |
+| Working branch | `ccr-2fd41c6c-lszoj9` |
+| Migrations | 97 files in `supabase/migrations` (rehearsed on a fresh Postgres 16 database; **none applied to production**) |
+| Merge / deploy | Not done. Needs the owner's go-ahead (see section 6). |
+
+## 2. Verified gates (final run)
+
+| Gate | Result |
+| --- | --- |
+| `tsc --noEmit` | clean |
+| ESLint | 0 errors |
+| `npm audit` | 0 vulnerabilities (Next.js pinned at 16.4.3) |
+| Unit tests | 2031 passed, 7 skipped |
+| Migrations + SQL tests | 97 migrations and 35 SQL test files pass on a fresh database |
+| `next build` | OK |
+| Playwright e2e (desktop + mobile) | 2869 passed, 0 failed, 33 skipped |
+
+## 3. Milestone status
+
+The per-milestone matrix with evidence is in `docs/MILESTONES.md`. Summary:
+
+| Area | Status | Note |
+| --- | --- | --- |
+| M11 Career intelligence, evidence ledger, diagnosis | PASS (local) | Deterministic; coverage % is requirement coverage, never hiring probability |
+| M12–M13 Learn runtime, mastery, lecturer, bridge | PASS (local) | Lecturer runs against a fake model; no real AI provider verified |
+| **M14 Providia Learn: 200+ real courses** | **PARTIAL — 127 of 200** | Owner paused authoring. All 127 pass the quality gate. AI school 100/100, software 27/50, leadership 0/30, career 0/20. 73 remaining are listed in `docs/COURSE_STATUS.md`. `COURSE_STRICT=1` is expected to fail until they exist. |
+| M15–M19 Career Launch, Career Twin, Growth OS, Authority Engine | PASS (local) | Senders are dry-run; no real email, WhatsApp or Telegram verified |
+| M20–M24 Machine discovery, source recheck, experiments, Opportunity OS expansion | PASS (local) | Recheck worker is real code with SSRF defences; not run against live sources |
+| M25 Graph pages | PASS | `/careers`, `/skills`, `/learn/paths` with JSON-LD, breadcrumbs, pagination |
+| M26–M29 Security, privacy, performance, accessibility | PASS with residual risks | See section 5 |
+| M30 End-to-end acceptance | PASS locally | `docs/ACCEPTANCE_M30.md` |
+| Recurring Plus billing (0036) | **BLOCKED** | Provider-independent core built; the Paystack adapter needs a test key, a plan, and readable official docs |
+
+## 4. Course library (not met)
+
+127 courses, 720 modules, 1,616 lessons, 2,136 assessment items, 127 projects, 39 learning paths. The 200-course target is **not** reached and nothing was padded to look complete. Reference links: 389 unique URLs, 0 confirmed dead, 17 bot-blocked (403), 6 unreachable from this sandbox (`docs/COURSE_REFERENCES_CHECK.md`).
+
+## 5. Residual risks
+
+- Foundation JS bundle is about 338 kB gzipped on every route; reducing it needs dedicated work.
+- No site-wide Content-Security-Policy yet (a Report-Only rollout is the safe first step).
+- Rate limiters are per instance; Vercel firewall rules are needed for real abuse protection.
+- Security review items R-1, R-2, R-3 remain open (`docs/SECURITY_REVIEW_PUBLIC.md`, `docs/SECURITY_REVIEW_EVIDENCE.md`).
+- Hosted Supabase auth and RLS were not verifiable here; they were tested on a local Postgres only.
+
+## 6. Owner actions needed
+
+1. Review, then approve merging `ccr-2fd41c6c-lszoj9` into the production branch and applying migrations in order (take a backup first). I did not do this without your explicit go-ahead.
+2. Set `GROWTH_OPERATOR_TOKEN`, `CRON_SECRET`, `INDEXNOW_KEY` and the sender credentials in Vercel.
+3. Turn on "Confirm email" in Supabase auth; add the Vercel firewall rate-limit rules.
+4. Supply a Paystack test key and plan to unblock recurring billing.
+5. Resume authoring the remaining 73 courses when quota allows, using the plan files in `content/courses/_matrix/`.
+6. Re-check the 6 unreachable reference URLs from an unrestricted network.

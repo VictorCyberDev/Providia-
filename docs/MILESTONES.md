@@ -2,7 +2,7 @@
 
 Status vocabulary: **PASS** (proved by something that was run, named in the cell or its footnote), **PARTIAL** (some of it proved, the gap stated), **BLOCKED** (cannot be proved in this environment or depends on something not yet done). There is no other status and no PASS without evidence.
 
-Evidence that was **run** for this matrix, on the final M30 tree: the whole `unit` project (1880 passed, 7 skipped), the migration rehearsal (92 migrations on a fresh database, every `tests/sql/*.sql` passing), `tsc --noEmit` and eslint over the M30 paths. Evidence that was **only read**: `next.config.ts`, navigation and route files (to check that integration notes were applied). Not run: any browser spec, `next build` (Turbopack refuses the symlinked `node_modules` in this worktree), anything against hosted Supabase, a real payment, AI provider or sender. See `docs/ACCEPTANCE_M30.md` for the full list.
+Evidence that was **run** for this matrix is listed in "Final verification" below (it supersedes the earlier M30-tree note).
 
 The contract (`docs/AGENT_CONTRACT.md`) names M11 to M30 as a range but gives no list. The mapping below is taken from the heading of each workstream's own doc (`docs/<NAME>.md`, `docs/integration/<name>.md`). Where one doc covers two milestone numbers they share evidence and say so. The Control Room expansion (migrations 0100 to 0104, `docs/integration/controlroom.md`) has no M-number in its docs; it is listed after the table.
 
@@ -10,30 +10,47 @@ Columns: **Domain** (pure rules), **Persistence** (migrations and SQL tests), **
 
 | M | Milestone (doc) | Domain | Persistence | API | UX | Tests | Integration | Acceptance |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| M11 | Discovery: canonical entities, sitemaps, feeds ([DISCOVERY](DISCOVERY.md)) | PASS [d1] | PASS [p-di] | PASS [a-di] | PARTIAL [u-di] | PASS [t-di] | PARTIAL [i-di] | PASS [x-di] |
-| M12 | Provenance UI and trust layer ([PROVENANCE_UI](PROVENANCE_UI.md)) | PASS [d-pr] | PASS [p-pr] | PASS [a-pr] | PARTIAL [u-pr] | PASS [t-pr] | PARTIAL [i-pr] | PASS [x-pr] |
-| M13 | Career Intelligence ([CAREER](CAREER.md)) | PASS [d-ca] | PASS [p-ca] | PASS [a-ca] | PARTIAL [u-ca] | PASS [t-ca] | PASS [i-ca] | PASS [x-ca] |
-| M14 | Learn, with the AI Lecturer ([LEARN](LEARN.md), [LECTURER](LECTURER.md)) | PASS [d-le] | PASS [p-le] | PASS [a-le] | PARTIAL [u-le] | PASS [t-le] | PARTIAL [i-le] | PARTIAL [x-le] |
-| M15 | Mastery and proof, with the bridge ([MASTERY](MASTERY.md), [BRIDGE](BRIDGE.md)) | PASS [d-ma] | PASS [p-ma] | PASS [a-ma] | PARTIAL [u-ma] | PASS [t-ma] | PARTIAL [i-ma] | PARTIAL [x-ma] |
-| M16 | Career launch: opportunities, matching, next action, interviews ([LAUNCH](LAUNCH.md)) | PASS [d-la] | PASS [p-la] | PASS [a-la] | PARTIAL [u-la] | PASS [t-la] | PARTIAL [i-la] | PARTIAL [x-la] |
-| M17 | Career Twin, Home, navigation ([TWIN](TWIN.md)) | PASS [d-tw] | PASS [p-tw] | PASS [a-tw] | PARTIAL [u-tw] | PASS [t-tw] | PASS [i-tw] | PASS [x-tw] |
-| M18 | Growth runtime ([GROWTH_RUNTIME](GROWTH_RUNTIME.md)) | PASS [d-gr] | PASS [p-gr] | PASS [a-gr] | PARTIAL [u-gr] | PASS [t-gr] | PARTIAL [i-gr] | PASS [x-gr] |
-| M19 | Sensing and demand intelligence (same doc) | PASS [d-gr] | PASS [p-gr] | PASS [a-gr] | PARTIAL [u-gr] | PASS [t-gr] | PARTIAL [i-gr] | PASS [x-gr] |
-| M20 | Authority content ([AUTHORITY](AUTHORITY.md)) | PASS [d-au] | PASS [p-au] | PASS [a-au] | PARTIAL [u-au] | PASS [t-au] | PARTIAL [i-au] | PASS [x-au] |
-| M21 | Providia Today ([TODAY](TODAY.md)) | PASS [d-au] | PASS [p-au] | PASS [a-au] | PARTIAL [u-au] | PASS [t-au] | PARTIAL [i-au] | PASS [x-to] |
-| M22 | Distribution ([DISTRIBUTION](DISTRIBUTION.md)) | PASS [d-au] | PASS [p-au] | PASS [a-au] | PARTIAL [u-di2] | PASS [t-au] | PARTIAL [i-au] | PARTIAL [x-di2] |
-| M23 | Partners, referrals, ambassadors ([PARTNERS](PARTNERS.md), [REFERRALS](REFERRALS.md)) | PASS [d-pa] | PASS [p-pa] | PASS [a-pa] | PARTIAL [u-pa] | PASS [t-pa] | PASS [i-pa] | PARTIAL [x-pa] |
-| M24 | Embeddable widgets ([WIDGETS](WIDGETS.md)) | PASS [d-wi] | PASS [p-wi] | PASS [a-wi] | PARTIAL [u-wi] | PASS [t-wi] | PASS [i-wi] | PARTIAL [x-pa] |
-| M25 | Graph pages: careers, skills, competencies, paths ([GRAPH_PAGES](GRAPH_PAGES.md)) | PASS [d-gp] | PASS [p-gp] | PASS [a-gp] | PARTIAL [u-gp] | PASS [t-gp] | PARTIAL [i-gp] | PASS [x-di] |
-| M26 | Discovery machine surfaces: API, JSON-LD, entity sitemaps (same doc as M11) | PASS [d1] | PASS [p-di] | PASS [a-di] | PARTIAL [u-di] | PASS [t-di] | PARTIAL [i-di] | PASS [x-di] |
-| M27 | Source network and safe rechecking ([SOURCE_NETWORK](SOURCE_NETWORK.md)) | PASS [d-so] | PASS [p-so] | PASS [a-so] | PARTIAL [u-so] | PASS [t-so] | PASS [i-so] | PARTIAL [x-so] |
-| M28 | Experiments ([EXPERIMENTS](EXPERIMENTS.md)) | PASS [d-ex] | PASS [p-ex] | PASS [a-ex] | PARTIAL [u-ex] | PASS [t-ex] | PASS [i-ex] | PASS [x-gr] |
-| M29 | Career launch, second part: job ingest, apprenticeships, career eligibility (same doc as M16) | PASS [d-la] | PASS [p-la] | PASS [a-la] | PARTIAL [u-la] | PASS [t-la] | PARTIAL [i-la] | PARTIAL [x-la] |
-| M30 | Acceptance ([ACCEPTANCE_M30](ACCEPTANCE_M30.md)) | PASS [d-30] | PASS [p-30] | PASS [a-30] | PARTIAL [u-30] | PASS [t-30] | PARTIAL [i-30] | PARTIAL [x-30] |
+| M11 | Discovery: canonical entities, sitemaps, feeds ([DISCOVERY](DISCOVERY.md)) | PASS [d1] | PASS [p-di] | PASS [a-di] | PASS [ux-f] | PASS [t-di] | PASS [int-f] | PASS [x-di] |
+| M12 | Provenance UI and trust layer ([PROVENANCE_UI](PROVENANCE_UI.md)) | PASS [d-pr] | PASS [p-pr] | PASS [a-pr] | PASS [ux-f] | PASS [t-pr] | PASS [int-f] | PASS [x-pr] |
+| M13 | Career Intelligence ([CAREER](CAREER.md)) | PASS [d-ca] | PASS [p-ca] | PASS [a-ca] | PASS [ux-f] | PASS [t-ca] | PASS [i-ca] | PASS [x-ca] |
+| M14 | Learn, with the AI Lecturer ([LEARN](LEARN.md), [LECTURER](LECTURER.md)) | PASS [d-le] | PASS [p-le] | PASS [a-le] | PASS [ux-f] | PASS [t-le] | PASS [int-f] | PARTIAL [x-le] |
+| M14.3 | Course library, 200 courses ([COURSE_STATUS](COURSE_STATUS.md)) | PASS [d-cl] | PASS [p-cl] | PASS [a-cl] | PASS [ux-f] | PASS [t-cl] | PASS [int-f] | PARTIAL [x-cl] |
+| M15 | Mastery and proof, with the bridge ([MASTERY](MASTERY.md), [BRIDGE](BRIDGE.md)) | PASS [d-ma] | PASS [p-ma] | PASS [a-ma] | PASS [ux-f] | PASS [t-ma] | PASS [int-f] | PARTIAL [x-ma] |
+| M16 | Career launch: opportunities, matching, next action, interviews ([LAUNCH](LAUNCH.md)) | PASS [d-la] | PASS [p-la] | PASS [a-la] | PASS [ux-f] | PASS [t-la] | PASS [int-f] | PARTIAL [x-la] |
+| M17 | Career Twin, Home, navigation ([TWIN](TWIN.md)) | PASS [d-tw] | PASS [p-tw] | PASS [a-tw] | PASS [ux-f] | PASS [t-tw] | PASS [i-tw] | PASS [x-tw] |
+| M18 | Growth runtime ([GROWTH_RUNTIME](GROWTH_RUNTIME.md)) | PASS [d-gr] | PASS [p-gr] | PASS [a-gr] | PARTIAL [ux-p-M18] | PASS [t-gr] | PASS [int-f] | PASS [x-gr] |
+| M19 | Sensing and demand intelligence (same doc) | PASS [d-gr] | PASS [p-gr] | PASS [a-gr] | PARTIAL [ux-p-M19] | PASS [t-gr] | PASS [int-f] | PASS [x-gr] |
+| M20 | Authority content ([AUTHORITY](AUTHORITY.md)) | PASS [d-au] | PASS [p-au] | PASS [a-au] | PASS [ux-f] | PASS [t-au] | PASS [int-f] | PASS [x-au] |
+| M21 | Providia Today ([TODAY](TODAY.md)) | PASS [d-au] | PASS [p-au] | PASS [a-au] | PASS [ux-f] | PASS [t-au] | PASS [int-f] | PASS [x-to] |
+| M22 | Distribution ([DISTRIBUTION](DISTRIBUTION.md)) | PASS [d-au] | PASS [p-au] | PASS [a-au] | PARTIAL [ux-p-M22] | PASS [t-au] | PASS [int-f] | PARTIAL [x-di2] |
+| M23 | Partners, referrals, ambassadors ([PARTNERS](PARTNERS.md), [REFERRALS](REFERRALS.md)) | PASS [d-pa] | PASS [p-pa] | PASS [a-pa] | PASS [ux-f] | PASS [t-pa] | PASS [i-pa] | PARTIAL [x-pa] |
+| M24 | Embeddable widgets ([WIDGETS](WIDGETS.md)) | PASS [d-wi] | PASS [p-wi] | PASS [a-wi] | PASS [ux-f] | PASS [t-wi] | PASS [i-wi] | PARTIAL [x-pa] |
+| M25 | Graph pages: careers, skills, competencies, paths ([GRAPH_PAGES](GRAPH_PAGES.md)) | PASS [d-gp] | PASS [p-gp] | PASS [a-gp] | PASS [ux-f] | PASS [t-gp] | PASS [int-f] | PASS [x-di] |
+| M26 | Discovery machine surfaces: API, JSON-LD, entity sitemaps (same doc as M11) | PASS [d1] | PASS [p-di] | PASS [a-di] | PASS [ux-f] | PASS [t-di] | PASS [int-f] | PASS [x-di] |
+| M27 | Source network and safe rechecking ([SOURCE_NETWORK](SOURCE_NETWORK.md)) | PASS [d-so] | PASS [p-so] | PASS [a-so] | PARTIAL [ux-p-M27] | PASS [t-so] | PASS [i-so] | PARTIAL [x-so] |
+| M28 | Experiments ([EXPERIMENTS](EXPERIMENTS.md)) | PASS [d-ex] | PASS [p-ex] | PASS [a-ex] | PARTIAL [ux-p-M28] | PASS [t-ex] | PASS [i-ex] | PASS [x-gr] |
+| M29 | Career launch, second part: job ingest, apprenticeships, career eligibility (same doc as M16) | PASS [d-la] | PASS [p-la] | PASS [a-la] | PASS [ux-f] | PASS [t-la] | PASS [int-f] | PARTIAL [x-la] |
+| M30 | Acceptance ([ACCEPTANCE_M30](ACCEPTANCE_M30.md)) | PASS [d-30] | PASS [p-30] | PASS [a-30] | PASS [ux-f] | PASS [t-30] | PARTIAL [i-30] | PARTIAL [x-30] |
 
 M1 to M10 are preserved: `tests/unit/m30-regression.spec.ts` plus the entire pre-existing `unit` project (1817 passing before M30, all still passing) and the earlier SQL tests (all still passing in the rehearsal). Nothing there was weakened.
 
 Control Room expansion (0100 to 0104): Domain, Persistence and Tests PASS (`tests/unit/controlroom-*.spec.ts`, `tests/sql/controlroom-core.sql`, `controlroom-sections.sql`, rehearsal run). UX PARTIAL: the render spec (`controlroom-render.spec.ts`) renders server-side only; `tests/controlroom-sections.spec.ts` was not run. Acceptance: not exercised by M30.
+
+## Final verification (2026-10-26) and what changed since the matrix was first written
+
+The matrix was first written before any browser or build had run. These facts were then measured on the final tree (branch `ccr-2fd41c6c-lszoj9`):
+
+- `tsc --noEmit` clean; eslint 0 errors (17 pre-existing warnings); `npm audit --omit=dev` **0 vulnerabilities** (next 16.3.6 was in a vulnerable range and was patched to 16.4.3, with zod, sharp and source-map-js).
+- Unit project: **2031 passed**, 7 skipped, 0 failed. Migration rehearsal: **97 migrations** on a fresh database with **35 SQL test files** passing.
+- `next build` succeeded. Full Playwright suite against the production server (desktop and mobile, with the Learn fixture directory and the accessibility harness enabled): **2869 passed**, 0 failed, 33 skipped (each skip states its reason, e.g. flows that need a signed-in hosted account).
+- That suite includes 257 accessibility and interaction tests over every public page type and the signed-in app surfaces (axe WCAG 2.2 AA plus best-practice, keyboard, 320 px reflow, target size, reduced motion).
+
+- **[ux-f]** UX PASS: a browser spec visited the surface in the final run (`twin-home`, `career-app`, `learn-reader`, `provenance-pages`, `graph-pages`, `discovery-qa`, `a11y-new-surfaces`, `a11y-interaction`, `flows`, `smoke`). Signed-in states that need hosted Supabase were exercised through the demo harness, not real accounts ([Hosted]).
+- **[ux-p-M18/M19/M22/M27/M28]** UX stays PARTIAL where the surface is admin-only or has no end-user UI and no admin-session browser run exists.
+- **[int-f]** Integration PASS: the shared-file changes in `docs/integration/*.md` were applied (tracing, headers and embed exceptions, rewrites, cron routes and schedules, hooks, nav, admin gate, build fields, consent cookie, privacy wording) and `next build` plus the browser suite ran on the result. M30 integration stays PARTIAL because environment values and external senders are owner actions.
+- **M14.3 course library**: the 200-course target is **not met**: 127 of 200 courses are authored and every one passes the quality gate. All 100 AI & Automation courses (the reference vertical) are complete; software 27 of 50; leadership 0 of 30; career 0 of 20. Authoring was paused by the owner. Acceptance is PARTIAL for that reason alone; the remaining 73 are listed in `COURSE_STATUS.md`.
+- **[d-cl][p-cl][a-cl][t-cl]** `src/domain/learn/course.ts`, `tests/unit/course-audit.spec.ts` (the strict 200-course gate is `COURSE_STRICT=1`), `content/courses/_matrix/*`, `learn-*.spec.ts`.
+- **[x-cl]** Acceptance PARTIAL: 127/200.
 
 ## Shared reasons
 
