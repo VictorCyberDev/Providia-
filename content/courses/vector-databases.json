@@ -1,0 +1,1245 @@
+{
+  "slug": "vector-databases",
+  "version": "1.0.0",
+  "title": "Vector Databases",
+  "summary": "Learn how vector databases store, index and search embeddings in production. You will estimate the cost of exact search, build and tune HNSW and IVF-style indexes, measure ANN recall against exact ground truth, and choose settings that meet latency and memory budgets. You will handle filtered search failures, design payloads and tenant isolation, run updates and re-embedding migrations, size and shard a deployment, use pgvector in SQL, and select a store using a fair bake-off on your own data.",
+  "school": "ai",
+  "cluster": "RAG and Knowledge Systems",
+  "level": "intermediate",
+  "estimatedHours": 14,
+  "audience": "Developers and data practitioners who have computed embeddings and now need to store and search them reliably, such as engineers building retrieval-augmented generation, semantic search or recommendation features.",
+  "learnerOutcome": "You can set up, tune, measure and operate a vector index for a real collection, justify the settings and the choice of store with recall, latency and memory evidence, and recognise and fix filtered-search and migration failures.",
+  "prerequisites": [
+    "embeddings"
+  ],
+  "prerequisiteKnowledge": "The embeddings course: what an embedding is, cosine similarity versus dot product, basic recall@k, and enough Python (NumPy) and SQL to read short scripts and queries.",
+  "objectives": [
+    "Calculate the memory and arithmetic cost of exact search and explain why approximate indexes are needed",
+    "Match the index metric to the embedding model and verify normalisation",
+    "Explain how HNSW and IVF with product quantisation work and which parameters control recall, latency and memory",
+    "Measure ANN recall against exact ground truth on held-out queries and run a parameter sweep to select settings under constraints",
+    "Design payloads and server-side tenant filters, and diagnose and fix filtered searches that return too few results",
+    "Keep an index correct through updates, deletes and embedding-model migrations using deterministic ids and blue-green re-indexing",
+    "Size, shard and secure a deployment and use pgvector to create, query and inspect a vector index",
+    "Choose a vector store through a bake-off on your own data with operational drills and an exit plan"
+  ],
+  "skills": [
+    {
+      "skill": "ai.vector-search",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "ai.embeddings",
+      "upTo": "assessed"
+    }
+  ],
+  "roles": [
+    "rag-engineer"
+  ],
+  "modules": [
+    {
+      "id": "from-brute-force-to-index",
+      "title": "From brute force to an index",
+      "summary": "Why exact nearest-neighbour search stops scaling, what an approximate index trades away, and how the distance metric is fixed when an index is built.",
+      "lessons": [
+        {
+          "id": "the-nearest-neighbour-problem",
+          "title": "The nearest-neighbour problem and what a vector database adds",
+          "minutes": 40,
+          "objectives": [
+            "Calculate the memory and arithmetic cost of an exact scan for a given collection size and dimension",
+            "Explain why tree indexes lose their advantage in high dimensions and what approximate search gives up",
+            "List the capabilities a vector database provides beyond an index library"
+          ],
+          "explanation": "Suppose a support-search feature stores 2,000,000 chunk vectors of 768 dimensions and a user sends one query. The simplest correct answer is an **exact scan**: compare the query with every stored vector and keep the best k.\n\n```python\nimport numpy as np\n\ndef exact_top_k(query, matrix, k=10):\n    scores = matrix @ query                 # one dot product per stored vector\n    top = np.argpartition(-scores, k)[:k]   # unordered best k\n    return top[np.argsort(-scores[top])]    # order them\n```\n\nCount the work. Each comparison costs 768 multiply-adds, so one query costs 2,000,000 x 768 = 1,536,000,000 of them. In float32 the matrix occupies 2,000,000 x 768 x 4 bytes = 6.144 GB, and the scan has to stream most of it through the CPU for every query. One query on an idle machine may be tolerable; fifty concurrent queries per second are not. Cost grows linearly with collection size, so doubling the corpus doubles latency.\n\nThe classical fix for low dimensions is a spatial tree such as a k-d tree, which discards whole regions of space. In hundreds of dimensions it fails: distances between random points concentrate, so almost every region could still contain a near neighbour and the tree ends up visiting nearly everything. This is one face of the **curse of dimensionality**.\n\nModern indexes therefore accept **approximate nearest neighbour (ANN)** search. They return results that are *usually* the true top k and occasionally swap one for a slightly farther neighbour, and in exchange visit a tiny fraction of the data. The accuracy of that bargain is called **recall**, and later lessons teach you to measure and tune it.\n\nAn index is only one component. A **vector database** wraps one or more indexes with the things a production system needs:\n\n- stable ids and create, read, update and delete operations\n- a **payload** (metadata) stored beside each vector, with filtering on it\n- durability: write-ahead logs, snapshots, backups\n- concurrent reads and writes, replication and sharding\n- access control and operational tooling\n\nA library such as an in-memory ANN index gives you the first piece only; you build the rest yourself. Neither is better in general. Choose by whether you need those surrounding guarantees, a theme the final module returns to.",
+          "example": {
+            "title": "Sizing a scan before deciding",
+            "body": "A team has 500,000 policy-document chunks at 1024 dimensions and wants answers within 50 ms at about 20 queries per second. Their first estimate: memory is 500,000 x 1024 x 4 = 2.048 GB, and arithmetic per query is 512,000,000 multiply-adds. At 20 queries per second that is over ten billion multiply-adds per second, plus about 41 GB/s of memory traffic if every query streams the whole matrix. A single server could run this only by batching queries or using many cores. They decide that exact search is acceptable for the 5,000-chunk staging corpus and that production will use an ANN index, keeping the exact scan as the ground truth for testing."
+          },
+          "workedExample": {
+            "title": "Estimate the cost of an exact scan",
+            "steps": [
+              "Write down N (vector count), d (dimensions) and bytes per value (4 for float32).",
+              "Compute memory as N x d x bytes and arithmetic per query as N x d.",
+              "Multiply arithmetic per query by expected queries per second to get sustained load.",
+              "Compare against what one machine can do and what latency budget you have.",
+              "Decide whether exact search is acceptable, and if not, note that the exact scan is still your ground truth for tuning."
+            ]
+          },
+          "misconception": {
+            "belief": "A vector database is just a faster way to run cosine similarity.",
+            "correction": "Speed comes from approximation, and speed is only part of the product. The database also provides ids, payload filtering, durability, concurrency and replication. An index that returns slightly different neighbours than an exact scan is working as designed, so you must measure how different."
+          },
+          "exercise": {
+            "prompt": "A corpus has 3,000,000 vectors of 384 dimensions stored as float32. Calculate the raw vector memory and the multiply-adds for one exact query. Then repeat for 1536 dimensions and state in two sentences what changes about your design decision.",
+            "guidance": "Use bytes = N x d x 4 and operations = N x d. Express memory in GB (divide by 1,000,000,000) and note both numbers scale linearly with d and with N. Consider both the memory budget and latency.",
+            "selfCheck": "You should get 4.608 GB and 1,152,000,000 operations for 384 dimensions, and 18.432 GB and 4,608,000,000 for 1536. Your two sentences should mention that a fourfold dimension increase quadruples both costs, making ANN indexing or compression more pressing."
+          },
+          "checkpoint": [
+            {
+              "question": "An exact scan over 1,000,000 vectors of 512 dimensions costs how many multiply-adds per query?",
+              "choices": [
+                "512,000,000",
+                "51,200,000",
+                "512,000",
+                "1,000,000"
+              ],
+              "answer": 0,
+              "explanation": "Each of the 1,000,000 comparisons takes 512 multiply-adds, so 1,000,000 x 512 = 512,000,000. The count scales with both collection size and dimension."
+            },
+            {
+              "question": "Why do k-d trees and similar tree indexes help little for 768-dimensional embeddings?",
+              "choices": [
+                "They cannot store floating-point values",
+                "Distances concentrate, so few regions can be safely discarded and search visits most of the data",
+                "They require the vectors to be normalised first",
+                "They only support the Euclidean metric on integers"
+              ],
+              "answer": 1,
+              "explanation": "In high dimensions the nearest and farthest points are at similar distances, so pruning rules rarely eliminate a region. Search degrades towards a full scan."
+            },
+            {
+              "question": "Which item belongs to a vector database rather than to a bare ANN index library?",
+              "choices": [
+                "The graph structure used for navigation",
+                "The distance function",
+                "Replication, durability and payload filtering",
+                "Approximate results"
+              ],
+              "answer": 2,
+              "explanation": "Index libraries provide the search structure. Durability, replication, concurrent writes and metadata filtering are the surrounding database features."
+            }
+          ],
+          "recap": "Exact search costs N x d work and N x d x 4 bytes, which grows linearly and quickly becomes impractical. Approximate indexes cut work by accepting small errors measured as recall, and a vector database adds ids, payloads, filtering, durability and scaling around the index."
+        },
+        {
+          "id": "metrics-and-normalisation-at-index-time",
+          "title": "Metrics and normalisation at index time",
+          "minutes": 35,
+          "objectives": [
+            "Choose the index metric that matches how the embedding model was trained",
+            "Convert between cosine, inner-product and Euclidean rankings for unit-length vectors",
+            "Detect normalisation problems in stored vectors with a short script"
+          ],
+          "explanation": "Most indexes bake the distance metric in when they are created, because the structure itself (graph edges, cluster assignments) is built from those distances. You cannot change the metric on an existing index; you rebuild it. So the choice is a design decision, not a query option.\n\nYou already know cosine, dot product and Euclidean distance from the embeddings course. The operational question is which to declare. The rule: **use the metric the model's documentation says it was trained for**, and when that is cosine, either use cosine or normalise the vectors and use inner product.\n\nThe reason the two interchange is geometric. For unit-length vectors a and b, the squared Euclidean distance is |a-b|^2 = 2 - 2(a.b), and cosine similarity equals a.b. All three are monotonic in each other, so they rank neighbours identically. They do not rank identically when lengths vary. Inner product rewards long vectors, Euclidean punishes length differences, and cosine ignores length.\n\nMany databases return a *distance* where smaller is better, others a *score* where larger is better, and some invert inner product to fit the distance convention. In pgvector the operators are:\n\n| Operator | Meaning | Index operator class |\n|---|---|---|\n| `<->` | Euclidean (L2) distance | `vector_l2_ops` |\n| `<#>` | negative inner product | `vector_ip_ops` |\n| `<=>` | cosine distance (1 minus similarity) | `vector_cosine_ops` |\n\nNote the negative sign on `<#>`: an ascending ORDER BY then puts the highest inner product first. Confirm equivalent details in your own database's documentation.\n\nNormalisation bugs are quiet because search still returns plausible results. Typical causes: some documents embedded by a client that normalised and others by a client that did not, a model upgrade that changed output norms, or a truncated vector that was never re-normalised. A cheap guard is to check norms at ingestion:\n\n```python\nimport numpy as np\n\ndef check_norms(batch: np.ndarray, tol: float = 1e-3) -> None:\n    norms = np.linalg.norm(batch, axis=1)\n    bad = np.where(np.abs(norms - 1.0) > tol)[0]\n    if bad.size:\n        raise ValueError(f\"{bad.size} of {len(batch)} vectors are not unit length \"\n                         f\"(min {norms.min():.3f}, max {norms.max():.3f})\")\n```\n\nRun it only if your model is supposed to return unit vectors; otherwise record the norm distribution as a baseline and alert when it shifts.",
+          "example": {
+            "title": "A metric mismatch nobody noticed",
+            "body": "A team indexes 400,000 chunks using an L2 index. Their model was trained for cosine similarity but returns unnormalised vectors with norms between 0.7 and 1.9. Queries are embedded by the same model. Results look reasonable in a demo, but short, generic chunks with small norms keep appearing for unrelated questions, because under Euclidean distance a vector near the origin is moderately close to everything. A reviewer samples 30 queries, compares the index's top 10 against an exact cosine scan, and finds only 61% overlap. The fix is to normalise at ingestion and query time, rebuild the index with the cosine or inner-product operator class, and rerun the same 30-query comparison, which now agrees at the level expected of an approximate index."
+          },
+          "workedExample": {
+            "title": "Audit an index's metric against its model",
+            "steps": [
+              "Read the embedding model documentation and note the metric it was trained or recommended for, and whether outputs are unit length.",
+              "Sample a few hundred stored vectors and compute the minimum, mean and maximum norm.",
+              "Read the index definition and note the metric or operator class it was built with.",
+              "Compare the index top 10 with an exact scan under the correct metric for 30 or more real queries.",
+              "If agreement is low for reasons beyond approximation, fix normalisation or metric and rebuild."
+            ]
+          },
+          "misconception": {
+            "belief": "Cosine similarity and dot product are interchangeable, so the index metric does not matter.",
+            "correction": "They are interchangeable only for unit-length vectors. If norms vary, inner product favours long vectors and cosine ignores length, so rankings differ. Also, an index built for one metric cannot be queried correctly with another."
+          },
+          "exercise": {
+            "prompt": "Two vectors: a = (3, 4) and b = (6, 8) in 2 dimensions, and a query q = (0.6, 0.8). Compute the cosine similarity, dot product and Euclidean distance of q to each. State which of the three metrics ranks a and b the same and which separates them.",
+            "guidance": "Compute norms first (a has norm 5, b has norm 10, q has norm 1). Cosine = dot / (|x||q|). Euclidean distance = square root of the sum of squared differences.",
+            "selfCheck": "Cosine is 1.0 for both. Dot products are 5 for a and 10 for b. Euclidean distances are 4 for a and 9 for b. Cosine ties them because they point the same way; the other two separate them because lengths differ."
+          },
+          "checkpoint": [
+            {
+              "question": "You must normalise vectors to unit length and want cosine ranking from an inner-product index. What is true?",
+              "choices": [
+                "Normalising removes the need to store the vectors",
+                "Inner product will rank the longest original vectors first",
+                "You must also switch to Euclidean distance",
+                "Inner product ranking will equal cosine ranking"
+              ],
+              "answer": 3,
+              "explanation": "For unit vectors, inner product equals cosine similarity, so the rankings are identical. Normalise both stored and query vectors."
+            },
+            {
+              "question": "pgvector's `<#>` operator is used with ORDER BY ascending. Why does it return the negative inner product?",
+              "choices": [
+                "So that the smallest value corresponds to the most similar vector, matching the other distance operators",
+                "Because inner product can be negative for cosine",
+                "Because it is a different metric from inner product",
+                "To save storage space"
+              ],
+              "answer": 0,
+              "explanation": "The indexes sort ascending by distance, so inner product is negated to make the largest similarity the smallest value. Multiply by -1 if you want the score."
+            },
+            {
+              "question": "After a model upgrade your stored vector norms shift from about 1.0 to between 0.4 and 2.0. What is the most likely consequence for an inner-product index?",
+              "choices": [
+                "No effect",
+                "Rankings begin favouring long vectors for reasons unrelated to meaning",
+                "The index refuses queries",
+                "Recall improves"
+              ],
+              "answer": 1,
+              "explanation": "Inner product scales with length, so vectors with large norms win more often. This is a quiet quality regression that a norm check at ingestion would catch."
+            }
+          ],
+          "recap": "The index metric is fixed at build time, so choose the one the model was trained for. Unit-length vectors make cosine, inner product and Euclidean rankings agree, and norm checks at ingestion catch silent mismatches."
+        }
+      ]
+    },
+    {
+      "id": "how-ann-indexes-work",
+      "title": "How approximate indexes work",
+      "summary": "The two index families you will meet most, graph-based and cluster-based, their parameters, memory footprints and failure modes.",
+      "lessons": [
+        {
+          "id": "hnsw-graph-search",
+          "title": "HNSW: searching a layered graph",
+          "minutes": 45,
+          "objectives": [
+            "Describe how a query descends the layers of an HNSW graph and where the beam width applies",
+            "Explain the effect of M, efConstruction and efSearch on recall, latency, memory and build time",
+            "Build and query an HNSW index in code and set the search-time parameter"
+          ],
+          "explanation": "HNSW stands for Hierarchical Navigable Small World. Its core idea: connect each vector to some nearby vectors, then search by walking from neighbour to neighbour towards the query. A graph where every node links to a few close nodes plus occasional long links lets a greedy walk cross the dataset in few hops.\n\nThe hierarchy adds speed. Each vector is assigned a random top layer using a geometric-style distribution, so layer 0 holds every vector, layer 1 holds a small fraction, layer 2 a smaller fraction, and so on. A query enters at a single node on the top layer, greedily moves to whichever neighbour is closest to the query until no neighbour improves, then drops to the next layer from that spot. Upper layers act like a coarse map; layer 0 is the detailed map. At layer 0 the search keeps a **candidate list of size efSearch**, repeatedly expands the closest unexplored candidate, and finally returns the best k from the list.\n\nThree parameters matter:\n\n- **M**: how many links each node keeps. Larger M gives a better-connected graph and higher achievable recall, but more memory and slower builds and searches.\n- **efConstruction**: the candidate list size used while inserting. Larger values find better neighbours for each new node, giving a better graph at the cost of build time. It does not affect query cost directly.\n- **efSearch** (often `ef` or `hnsw.ef_search`): the candidate list size at query time. It is the main recall-versus-latency dial, and it must be at least k.\n\nMemory is dominated by the vectors themselves, with links on top. Layer 0 usually stores up to about 2M neighbour ids per node, so with M = 16 and 4-byte ids that is roughly 128 bytes per vector for links, small beside 3,072 bytes for a 768-dimension float32 vector, which is why the whole index is normally kept in RAM.\n\n```python\nimport hnswlib, numpy as np\n\ndim, n = 384, 100_000\ndata = np.random.default_rng(0).standard_normal((n, dim)).astype(\"float32\")  # synthetic\n\nindex = hnswlib.Index(space=\"cosine\", dim=dim)\nindex.init_index(max_elements=n, M=16, ef_construction=200)\nindex.add_items(data, np.arange(n))\n\nindex.set_ef(64)                         # efSearch: must be >= k\nlabels, dists = index.knn_query(data[:5], k=10)\n```\n\nParameter names and defaults differ between libraries and versions, so confirm them in the documentation of the one you use. Known weak points: graphs are expensive to build, deletions are usually soft (the node still guides traversal), and very selective metadata filters can leave search with too few matching candidates, which later lessons cover.",
+          "example": {
+            "title": "Reading an HNSW trace in words",
+            "body": "A query for \"refund after cancelling a subscription\" enters the top layer at a node about billing in general. It hops to a node about subscription terms, which is closer, then to one about cancellation, and finds no closer neighbour, so it drops to layer 1 at that node. After two more hops it reaches layer 0, where efSearch = 64 means it tracks the 64 best nodes seen so far, expanding them one by one. After about a few hundred distance computations out of 400,000 vectors it stops because none of the remaining candidates beats the 64th best, and returns the closest 10. If efSearch were 10, the stopping point would arrive earlier and a relevant chunk reachable only through a slightly worse neighbour could be missed."
+          },
+          "workedExample": {
+            "title": "Create and use an HNSW index",
+            "steps": [
+              "Choose M (16 is a common starting point) and a generous efConstruction such as 200 for a one-off build.",
+              "Insert all vectors with stable integer ids and record the build time.",
+              "Set efSearch to at least your k, then query a sample of vectors not stored in the index.",
+              "Compare against an exact scan to compute recall at that efSearch.",
+              "Raise efSearch until recall meets your target, noting latency at each step."
+            ]
+          },
+          "misconception": {
+            "belief": "Increasing efConstruction makes every query slower.",
+            "correction": "efConstruction only affects how carefully the graph is built, so it raises build time and sometimes memory use but not per-query work. efSearch is the dial that changes query cost. A better graph can even let you use a lower efSearch for the same recall."
+          },
+          "exercise": {
+            "prompt": "Using any ANN library you have, build an index of at least 20,000 synthetic or real vectors with two different M values (for example 8 and 32). For each, measure build time, estimated memory, and recall@10 at efSearch 32 against an exact scan.",
+            "guidance": "Use 200 or more query vectors that are not stored in the index. Keep efConstruction fixed. Record numbers in a small table with one row per M.",
+            "selfCheck": "Your table should show larger M giving higher recall at the same efSearch, with higher build time and memory. If it does not, check that queries are held out and that efSearch is at least 10."
+          },
+          "checkpoint": [
+            {
+              "question": "In HNSW, which parameter most directly trades recall against per-query latency at runtime?",
+              "choices": [
+                "efConstruction",
+                "The number of layers",
+                "efSearch",
+                "The dimension of the vectors"
+              ],
+              "answer": 2,
+              "explanation": "efSearch sets how many candidates are tracked during the layer-0 search, so raising it visits more nodes. efConstruction affects only building."
+            },
+            {
+              "question": "A teammate sets efSearch to 5 and asks for k = 10. What is the likely problem?",
+              "choices": [
+                "Nothing, k is independent",
+                "Latency will be too high",
+                "The index must be rebuilt",
+                "The search cannot return k results reliably, so efSearch should be at least k"
+              ],
+              "answer": 3,
+              "explanation": "The candidate list is the pool the final k are taken from, so it must be at least k. Values near k also give poor recall."
+            },
+            {
+              "question": "Why is an HNSW index usually kept entirely in RAM?",
+              "choices": [
+                "Search follows pointers between random nodes, so each hop would be a slow disk read",
+                "The algorithm cannot run on disk at all",
+                "Compression is impossible",
+                "Disks cannot store floats"
+              ],
+              "answer": 0,
+              "explanation": "Graph traversal makes data-dependent random accesses. RAM keeps hops fast; disk-oriented variants exist but are designed differently."
+            }
+          ],
+          "recap": "HNSW walks a layered neighbour graph, coarse layers first, then keeps efSearch candidates at the bottom. M and efConstruction shape the graph; efSearch is the runtime dial and must be at least k."
+        },
+        {
+          "id": "ivf-and-product-quantisation",
+          "title": "Clusters and compression: IVF and product quantisation",
+          "minutes": 45,
+          "objectives": [
+            "Explain how an inverted file index partitions vectors and how nprobe controls the search",
+            "Calculate the compressed size of vectors under product quantisation",
+            "Choose between HNSW and IVF-style indexes for a stated memory and update pattern"
+          ],
+          "explanation": "Where HNSW navigates a graph, an **inverted file (IVF)** index divides space into cells. Training runs k-means on a sample of vectors to produce **nlist** centroids. Each stored vector joins the list of its nearest centroid. At query time you find the **nprobe** centroids closest to the query and scan only the vectors in those lists. If lists are balanced, you examine about nprobe/nlist of the data. With 1,000,000 vectors, nlist = 1,000 and nprobe = 10, that is roughly 10,000 comparisons plus 1,000 centroid comparisons instead of a million. A common starting heuristic is nlist near the square root of N, but treat it as a starting point to tune.\n\nThe weakness is the **boundary problem**. A query near the edge between two cells may have true neighbours in a cell it never probes. Raising nprobe fixes this at linear cost, which is the IVF equivalent of efSearch. A second weakness: centroids are learned from data, so if your corpus shifts (new product lines, a new language) the cells go stale and recall drops until you retrain.\n\n**Product quantisation (PQ)** attacks memory rather than time. Split each d-dimensional vector into m equal sub-vectors. For each sub-space learn a codebook of 256 centroids using k-means, then replace every sub-vector with the one-byte id of its nearest centroid. A 768-dimension float32 vector (3,072 bytes) split into m = 96 sub-vectors becomes 96 bytes, a 32-fold reduction. Distances are computed approximately from precomputed lookup tables between the query's sub-vectors and the codebooks. The cost is lossy distances, so systems commonly fetch more candidates than needed and **re-score** the best ones against full-precision vectors.\n\nCombining the two gives IVF-PQ: cells to limit work, codes to limit memory. Simpler **scalar quantisation** stores each value as an 8-bit integer, saving a factor of 4 with less loss.\n\n| | HNSW | IVF (flat or PQ) |\n|---|---|---|\n| Needs training step | no | yes, on a representative sample |\n| Memory | vectors plus links | vectors or small codes plus centroids |\n| Adding new data | easy, incremental | easy, but quality drifts if data shifts |\n| Main query dial | efSearch | nprobe |\n| Typical fit | high recall and low latency while RAM allows | very large collections under memory limits |\n\nNo row of that table is a law. Libraries and databases implement variants, so benchmark on your own data.",
+          "example": {
+            "title": "Memory with and without PQ",
+            "body": "A knowledge base holds 50,000,000 vectors of 768 dimensions. Raw float32 storage is 50,000,000 x 3,072 bytes = 153.6 GB before any index overhead, which forces a large and expensive machine or several shards. With PQ at 96 bytes per vector, the codes occupy 4.8 GB, plus a small codebook (96 sub-spaces x 256 centroids x 8 dimensions x 4 bytes, about 786 KB). The team keeps the full vectors on cheaper disk storage, uses PQ for the first pass to fetch 200 candidates, then re-scores them with the full vectors from disk. They test recall against an exact scan on a sample before adopting this, because the compression error is real and data dependent."
+          },
+          "workedExample": {
+            "title": "Estimate IVF-PQ cost and probe fraction",
+            "steps": [
+              "State N, d and your memory budget.",
+              "Choose nlist near the square root of N, so for N = 4,000,000 start near 2,000.",
+              "Compute the scanned fraction for a candidate nprobe: nprobe divided by nlist, so 20 of 2,000 is 1%.",
+              "Choose m so that d is divisible by m, and compute bytes per vector as m (for 8-bit codes).",
+              "Plan a re-scoring stage and a recall test against an exact scan before committing."
+            ]
+          },
+          "misconception": {
+            "belief": "Quantising vectors to a few bytes is always safe because embeddings are 'approximate anyway'.",
+            "correction": "Quantisation error is an additional approximation on top of the index's. It can reorder close neighbours or lose rare items, and its impact varies by model and corpus. Measure recall against full-precision exact search, and use re-scoring to recover most of the loss."
+          },
+          "exercise": {
+            "prompt": "A corpus has 8,000,000 vectors of 1024 dimensions (float32). Calculate raw size, size with 8-bit scalar quantisation, and size with PQ using m = 128 one-byte codes. Then list one risk of each compressed option.",
+            "guidance": "Raw bytes = N x d x 4. Scalar 8-bit = N x d x 1. PQ = N x m. Convert to GB.",
+            "selfCheck": "Raw is 32.768 GB, scalar is 8.192 GB, PQ is 1.024 GB (codes only). Risks: scalar loses precision uniformly; PQ loses more and needs training and re-scoring."
+          },
+          "checkpoint": [
+            {
+              "question": "With nlist = 4,096 and nprobe = 32, roughly what fraction of vectors is scanned if lists are balanced?",
+              "choices": [
+                "32%",
+                "0.78%",
+                "3.2%",
+                "12.5%"
+              ],
+              "answer": 1,
+              "explanation": "32 divided by 4,096 is about 0.0078, or 0.78%. Unbalanced lists change the real figure, which is why you measure."
+            },
+            {
+              "question": "A query's true nearest neighbour sits just across a cell boundary and is missed. What is the usual remedy?",
+              "choices": [
+                "Delete the centroid",
+                "Reduce the vector dimension to 2",
+                "Increase nprobe",
+                "Switch metric to Euclidean"
+              ],
+              "answer": 2,
+              "explanation": "Probing more cells covers boundary neighbours at the price of scanning more vectors. This is the IVF recall dial."
+            },
+            {
+              "question": "A 1024-dimension float32 vector is stored as 128 one-byte PQ codes. What is the compression ratio of the stored representation?",
+              "choices": [
+                "4x",
+                "8x",
+                "16x",
+                "32x"
+              ],
+              "answer": 3,
+              "explanation": "The original is 4,096 bytes; the codes take 128 bytes, a 32-fold reduction. The price is lossy distance estimates."
+            }
+          ],
+          "recap": "IVF limits work by scanning only the nprobe nearest cells, while PQ limits memory by replacing sub-vectors with codebook ids. Both add approximation, so measure recall and re-score where it matters."
+        }
+      ]
+    },
+    {
+      "id": "measuring-and-tuning-recall",
+      "title": "Measuring and tuning recall",
+      "summary": "How to compute ANN recall against exact ground truth, sweep index parameters, and pick settings that meet a target within latency and memory limits.",
+      "lessons": [
+        {
+          "id": "measuring-ann-recall",
+          "title": "Measuring recall against exact ground truth",
+          "minutes": 40,
+          "objectives": [
+            "Compute recall@k for an ANN index by comparing with an exact scan",
+            "Build a query sample that avoids self-match and distribution mistakes",
+            "Distinguish ANN recall from retrieval relevance"
+          ],
+          "explanation": "**ANN recall@k** answers one narrow question: of the k vectors an exact scan would return, how many did the index also return? It measures how faithfully the index approximates exact search, not whether the results answer the user's question. A perfect-recall index over poor embeddings still returns poor results, and the embeddings course covers measuring that other quality.\n\nPer query, recall@k = |ANN results intersect exact results| / k. Average it over many queries.\n\n```python\nimport numpy as np\n\ndef exact_ids(queries, matrix, k):\n    sims = queries @ matrix.T                         # assumes unit vectors\n    return np.argsort(-sims, axis=1)[:, :k]\n\ndef recall_at_k(ann_ids, true_ids):\n    hits = [len(set(a) & set(t)) / len(t) for a, t in zip(ann_ids, true_ids)]\n    return float(np.mean(hits))\n```\n\nGetting a trustworthy number needs care.\n\n**Held-out queries.** If you query with vectors that are stored in the index, each query's nearest neighbour is itself, which any index finds. Use real queries (from logs, with privacy handling) or vectors from documents deliberately left out of the index.\n\n**Realistic distribution.** Random vectors have almost no cluster structure and behave unlike text embeddings, so they give misleading recall and speed. Use your own corpus for any decision. Synthetic data is fine for learning mechanics.\n\n**Enough queries.** A few hundred is a practical minimum, since recall varies a lot by query, and report the spread (for instance the 5th percentile) as well as the mean. The average can hide a cluster of queries where the index fails.\n\n**Ties and duplicates.** If many chunks are near-identical, exact order among them is arbitrary, so compare by distance threshold or deduplicate first.\n\n**Same metric and same vectors.** Ground truth must use the same metric, normalisation and precision as the index. Comparing an index on quantised vectors with ground truth on the same quantised vectors hides quantisation loss; compare with full-precision truth instead.\n\nGround truth is expensive, because exact search is the thing you are avoiding. Compute it once for the evaluation sample, save the ids, and reuse it for every parameter sweep. Recompute only when the corpus or model changes.",
+          "example": {
+            "title": "Reading a recall result",
+            "body": "A team evaluates an HNSW index on 400 held-out queries with k = 10. Mean recall@10 is 0.96, which looks fine. The per-query breakdown tells a different story: 388 queries score 0.9 or higher, but 12 queries about part numbers such as \"XR-5521-B\" score between 0.2 and 0.5. Those queries land in a sparse region where neighbours are far apart and the graph search stops early. The team raises efSearch and still sees the cluster underperform, so they note it as an input to the hybrid-search course, where exact-term matching handles identifiers better. The mean alone would have hidden this."
+          },
+          "workedExample": {
+            "title": "Compute recall for a small sample",
+            "steps": [
+              "Take 5 queries and k = 10; the exact search gives 10 ids per query.",
+              "For each query count how many of the index's 10 ids also appear in the exact 10, giving 10, 9, 10, 8 and 10.",
+              "Divide each by 10 to get 1.0, 0.9, 1.0, 0.8 and 1.0.",
+              "Average them: (1.0 + 0.9 + 1.0 + 0.8 + 1.0) / 5 = 0.94.",
+              "Report the minimum (0.8) alongside the mean, and identify which queries were worst."
+            ]
+          },
+          "misconception": {
+            "belief": "Recall of 0.95 means 5% of search results are wrong.",
+            "correction": "It means that, on average, about half of one result in the top 10 differs from the exact top 10. The substitute is typically a near neighbour only slightly less similar, so it is often equally useful. Whether it matters is decided by end-to-end answer quality, not the recall number alone."
+          },
+          "exercise": {
+            "prompt": "Write a script that computes exact top-10 ground truth for 200 held-out query vectors against a corpus of at least 10,000 vectors, saves it to disk, and reports mean and 5th-percentile recall@10 for an ANN index you build.",
+            "guidance": "Hold out queries by removing their source documents from the index. Use the same metric for truth and index. Save truth ids with the corpus version so you can reuse them.",
+            "selfCheck": "Your script should print both numbers. The 5th percentile should be lower than or equal to the mean. If recall is exactly 1.0 for everything, check that queries were not stored in the index."
+          },
+          "checkpoint": [
+            {
+              "question": "An engineer measures recall by querying the index with 1,000 vectors that are stored in it. Recall is 0.999. What is wrong?",
+              "choices": [
+                "Each query finds itself as the nearest neighbour, which inflates the score",
+                "The result is excellent and trustworthy",
+                "Recall cannot exceed 0.99",
+                "The exact scan should be skipped"
+              ],
+              "answer": 0,
+              "explanation": "A stored vector has distance zero to itself, so it is trivially found. Use held-out queries to measure behaviour on unseen inputs."
+            },
+            {
+              "question": "Mean recall@10 is 0.96 but the 5th percentile is 0.5. What does this suggest?",
+              "choices": [
+                "The mean is wrong",
+                "A group of queries is poorly served and needs investigation",
+                "The index is perfect",
+                "k is too large"
+              ],
+              "answer": 1,
+              "explanation": "Averages hide clusters of failure. A low tail points to query types, such as sparse regions or identifiers, where the index or embeddings behave differently."
+            },
+            {
+              "question": "Which statement describes what ANN recall measures?",
+              "choices": [
+                "How relevant results are to users",
+                "How fast queries run",
+                "How closely the index results match an exact scan under the same metric",
+                "How many vectors are stored"
+              ],
+              "answer": 2,
+              "explanation": "ANN recall compares an approximate index with exact search, so it measures approximation faithfulness. Relevance needs labelled judgements and is a separate measurement."
+            }
+          ],
+          "recap": "Recall@k compares index results with exact top-k from the same metric on held-out, realistic queries. Report the tail as well as the mean, and remember that it measures faithfulness to exact search, not relevance."
+        },
+        {
+          "id": "tuning-the-recall-latency-trade-off",
+          "title": "Tuning the recall, latency and memory trade-off",
+          "minutes": 45,
+          "objectives": [
+            "Run a parameter sweep that records recall, latency percentiles, memory and build time",
+            "Select the cheapest setting that meets a recall target under a latency budget",
+            "Judge whether additional recall changes end-to-end answer quality"
+          ],
+          "explanation": "Tuning is an optimisation with a constraint, not a hunt for the highest recall. Decide the constraint first: a **latency budget** (for example p95 under 30 ms for the retrieval step), a **memory budget**, and a **recall target** justified by downstream behaviour. Then find the cheapest configuration satisfying all three.\n\nA sweep varies one dial at a time over a ladder of values, usually doubling: efSearch 16, 32, 64, 128, 256, or nprobe 1, 2, 4, 8, 16, 32. For each setting record:\n\n- mean and 5th-percentile recall@k\n- p50 and p95 latency, not just the mean\n- memory, from the engine or process\n- build time, when changing build parameters like M\n\n```python\nimport time, numpy as np\n\ndef sweep(index, queries, truth, k, ef_values):\n    rows = []\n    for ef in ef_values:\n        index.set_ef(ef)\n        lat = []\n        got = []\n        for q in queries:\n            t = time.perf_counter()\n            labels, _ = index.knn_query(q, k=k)\n            lat.append((time.perf_counter() - t) * 1000)\n            got.append(labels[0])\n        rows.append(dict(ef=ef, recall=recall_at_k(got, truth),\n                         p50=np.percentile(lat, 50), p95=np.percentile(lat, 95)))\n    return rows\n```\n\nSeveral things distort measurement. A cold cache makes the first run slow, so warm up before timing. Single-threaded timing understates latency under concurrent load, so also test at the concurrency you expect in production. Network and serialisation add time in a client-server database, so report engine time and end-to-end time separately.\n\nCurves flatten. Typically each doubling of efSearch buys less recall than the one before while latency keeps rising roughly linearly, so the cheapest point meeting your target usually sits at the start of the plateau, not its end.\n\nThe final question is whether recall matters to users. Retrieval feeds a reranker or a language model that reads several chunks. If going from 0.95 to 0.99 recall does not change answer quality on your evaluation set, the extra latency and memory are wasted. If it does, you have a defensible reason to pay for it. Always record the chosen settings and the measured results together, so a later engineer can tell why they were chosen.",
+          "example": {
+            "title": "A synthetic sweep and a decision",
+            "body": "Synthetic results for k = 10 on a 1,000,000-vector HNSW index (M = 16), 400 held-out queries:\n\n| efSearch | recall@10 mean | recall@10 p5 | p95 latency |\n|---|---|---|---|\n| 20 | 0.88 | 0.70 | 4 ms |\n| 40 | 0.95 | 0.80 | 6 ms |\n| 80 | 0.985 | 0.90 | 10 ms |\n| 160 | 0.995 | 0.95 | 19 ms |\n\nThe budget is p95 under 15 ms. The team's end-to-end test shows answer accuracy on 150 questions is unchanged between efSearch 80 and 160, but drops noticeably at 40 for questions on rare topics. They choose efSearch 80: it meets the latency budget, protects the weak tail, and the extra 9 ms of efSearch 160 buys nothing measurable."
+          },
+          "workedExample": {
+            "title": "Choose a setting from a sweep",
+            "steps": [
+              "Write the constraints: recall target, latency budget at p95, memory budget.",
+              "Discard every row that breaks the latency or memory budget.",
+              "Among the remaining rows, discard those below the recall target, using the tail percentile if tail quality matters.",
+              "Pick the cheapest remaining row, then verify on end-to-end answer quality that moving up one step changes nothing.",
+              "Record the chosen settings, the data and date, and the evaluation set version."
+            ]
+          },
+          "misconception": {
+            "belief": "The best configuration is the one with the highest recall.",
+            "correction": "Recall can always be raised by spending latency and memory, up to exact search. The best configuration is the cheapest one that meets the requirements of the application, verified end to end. Beyond that point you are paying for accuracy nobody can observe."
+          },
+          "exercise": {
+            "prompt": "Sweep efSearch over 16, 32, 64, 128 and 256 on an index of at least 20,000 vectors with k = 10. Produce a table of mean recall, p5 recall, and p50 and p95 latency, then state which setting you would choose for a budget of p95 under 10 ms and recall of at least 0.95.",
+            "guidance": "Warm up the index first, use at least 200 held-out queries, and run timing in a single process while noting the machine.",
+            "selfCheck": "Your table should show recall rising and latency rising with efSearch. Your chosen setting must satisfy both limits in the table. If none does, say so and name which constraint to relax or which build parameter to change."
+          },
+          "checkpoint": [
+            {
+              "question": "A sweep shows recall 0.97 at p95 latency 12 ms and recall 0.98 at p95 latency 25 ms. The budget is 15 ms. Which should you deploy?",
+              "choices": [
+                "The second, because recall is higher",
+                "The second, because latency can be fixed later",
+                "Neither, build a new corpus",
+                "The first, because it meets the latency budget and the extra point of recall costs more than allowed"
+              ],
+              "answer": 3,
+              "explanation": "Constraints come first. The second setting breaks the budget; unless the application cannot function at 0.97, the first is correct."
+            },
+            {
+              "question": "Why report p95 latency rather than only the mean?",
+              "choices": [
+                "A few slow queries hurt users and are hidden by the mean",
+                "Means cannot be computed",
+                "p95 is always smaller",
+                "It is required by all databases"
+              ],
+              "answer": 0,
+              "explanation": "Users experience the slow tail, and downstream timeouts trigger on it. The mean can look healthy while many requests are slow."
+            },
+            {
+              "question": "Why warm up an index before timing a sweep?",
+              "choices": [
+                "To increase recall",
+                "Cold caches and lazy loading inflate the first measurements and distort comparisons",
+                "To delete stale vectors",
+                "To normalise vectors"
+              ],
+              "answer": 1,
+              "explanation": "The first queries load pages into cache and may trigger lazy initialisation. Timing them mixes startup cost with steady-state behaviour."
+            }
+          ],
+          "recap": "Tuning means setting constraints, sweeping one dial through a ladder, and picking the cheapest setting that passes them. Report tail recall and tail latency, test under realistic concurrency, and confirm extra recall changes answer quality."
+        }
+      ]
+    },
+    {
+      "id": "metadata-and-filtering",
+      "title": "Metadata and filtered search",
+      "summary": "Designing the payload stored with each vector, enforcing tenant and permission filters correctly, and handling the failure modes of filtered ANN search.",
+      "lessons": [
+        {
+          "id": "designing-payloads-and-isolation",
+          "title": "Designing payloads and enforcing isolation",
+          "minutes": 40,
+          "objectives": [
+            "Choose which metadata fields to store with each vector and which to index for filtering",
+            "Compare filter-based and partition-based tenant isolation",
+            "Explain why access filters must be applied server-side from authenticated identity"
+          ],
+          "explanation": "Every stored vector carries a **payload**: a record of metadata that travels with it. Good payload design makes retrieval cheaper, safer and easier to operate. Poor design forces re-embedding or full reindexing when a new need appears.\n\nStart from the questions the application must answer at query time, not from the data you happen to have.\n\n- **Provenance**: `doc_id`, `chunk_index`, source URL or file path, and a `content_hash`. Without these you cannot cite, update or delete precisely.\n- **Filter fields**: `tenant_id`, `language`, `doc_type`, `published_at`, `access_labels`. Only fields you filter on need an index; each indexed field costs memory and write time.\n- **Operational fields**: `embedding_model` and `embedding_version`, `ingested_at`, `schema_version`. These make migrations and audits possible.\n- **Display text**: the chunk text itself. Storing it in the payload is convenient; keeping it in a separate document store and fetching by id keeps the vector index small. Either is defensible, so decide on size and update patterns.\n\nUse typed values (integers or timestamps for dates, arrays for labels) so range and set filters work. Free-form strings that vary in case or format make filters miss silently.\n\n**Isolation.** Multi-tenant systems must ensure one customer's query never returns another's chunks. Two common designs:\n\n| Design | How | Strength | Cost |\n|---|---|---|---|\n| Filter | One collection; every query includes `tenant_id = X` | Simple, efficient for many small tenants | One missing filter leaks data; very selective filters can hurt ANN |\n| Partition or collection per tenant | Separate index per tenant or large tenant group | Isolation is structural; no filter needed | Many indexes to operate; small tenants waste overhead |\n\nThe decisive rule: the filter value must come from the server's **authenticated session**, never from a parameter the client can set.\n\n```typescript\n// Good: tenant comes from the verified session\nexport async function search(req: Request, queryVector: number[]) {\n  const session = await requireSession(req);         // throws if unauthenticated\n  return vectorStore.query({\n    vector: queryVector,\n    topK: 10,\n    filter: { tenant_id: session.tenantId,\n              access_labels: { any_of: session.labels } },\n  });\n}\n// Bad: filter: JSON.parse(req.query.filter)  // the caller chooses their own data\n```\n\nThe filter syntax above is generic; real products differ. Also test isolation directly with an automated check that queries as tenant A for tenant B's known text and expects zero results.",
+          "example": {
+            "title": "A payload for a policy-search index",
+            "body": "A company indexes HR and legal policies. Each chunk record holds `id` (a hash of doc_id, chunk_index and content_hash), `doc_id`, `chunk_index`, `title`, `section`, `language` (\"en\", \"de\"), `effective_from` (a date), `access_labels` ([\"all-staff\"] or [\"hr-only\"]), `embedding_model` (\"provider-model-v2\"), and `content_hash`. Indexed for filtering: `language`, `effective_from`, `access_labels`. Not indexed: `title` and `section`, which are only displayed. Chunk text lives in a document table keyed by id. When a policy is revised, the pipeline compares `content_hash` values, replaces only the changed chunks, and the `embedding_model` field lets them later find every vector produced by an older model."
+          },
+          "workedExample": {
+            "title": "Design a payload and tenant filter",
+            "steps": [
+              "List the queries the application must support, such as 'English policies effective after a date visible to this user'.",
+              "Derive the filter fields from those queries and the provenance fields needed for citation and deletion.",
+              "Add operational fields: model identifier, ingestion time, schema version.",
+              "Decide which fields to index and which to leave as unindexed display data.",
+              "Write the server-side code path that builds the filter from the authenticated session, then add a test that queries as the wrong tenant."
+            ]
+          },
+          "misconception": {
+            "belief": "It is safe to let the front end send the filter, because the user is logged in.",
+            "correction": "A logged-in user can edit any request their browser sends. If the filter is supplied by the caller, they can request another tenant's data. Build access filters on the server from the verified identity, and treat client-supplied filters as untrusted input at most narrowing results."
+          },
+          "exercise": {
+            "prompt": "Design the payload schema for a vector index of support tickets used by agents in three regions, with customers able to see only their own tickets. Write the field list with types, state which fields are indexed, and write a pseudocode function that builds the filter.",
+            "guidance": "Include provenance, filter, operational fields. Take the customer and region from session data. Consider what happens when a ticket is deleted.",
+            "selfCheck": "Your schema should include an id scheme, a tenant or customer field, a typed date field, model version, and a content hash. The function must read identity from the session and never from request parameters."
+          },
+          "checkpoint": [
+            {
+              "question": "Which design gives structural tenant isolation?",
+              "choices": [
+                "A tenant_id field with a filter",
+                "A client-side check on results",
+                "A separate collection per tenant",
+                "A shared index with hidden ids"
+              ],
+              "answer": 2,
+              "explanation": "Separate collections remove the possibility of cross-tenant results by omission of a filter. Filter-based isolation depends on every query remembering the filter."
+            },
+            {
+              "question": "Why store `embedding_model` in each payload?",
+              "choices": [
+                "The model name improves ranking",
+                "It is required by cosine similarity",
+                "It reduces memory",
+                "It lets you find, audit and migrate vectors produced by a particular model version"
+              ],
+              "answer": 3,
+              "explanation": "Vectors from different models are not comparable. A model field lets you detect mixing and plan re-embedding."
+            },
+            {
+              "question": "A date stored as the string '3 March 2025' in some records and '2025-03-03' in others breaks which feature?",
+              "choices": [
+                "Range filters on date, which silently miss or misorder records",
+                "Nothing, strings always compare correctly",
+                "Cosine distance",
+                "Index building"
+              ],
+              "answer": 0,
+              "explanation": "Inconsistent string formats do not sort or compare as dates. Use a real date or ISO 8601 timestamp type so range filters behave."
+            }
+          ],
+          "recap": "A payload should carry provenance, filter and operational fields, with only filtered fields indexed. Tenant and permission filters must be built server-side from authenticated identity, and isolation should be tested directly."
+        },
+        {
+          "id": "filtered-search-failure-modes",
+          "title": "Filtered search: when ANN returns too little",
+          "minutes": 45,
+          "objectives": [
+            "Explain why post-filtering can return fewer than k results",
+            "Calculate the expected number of matches from filter selectivity and candidate list size",
+            "Choose a strategy for selective filters such as partitioning, iterative search or exact scan on the subset"
+          ],
+          "explanation": "Combining a metadata filter with an ANN index sounds trivial and is a classic source of bugs. There are two basic orders.\n\n**Post-filtering** runs the vector search first, then discards candidates that fail the filter. It is easy to implement, but the filter can wipe out the result list.\n\n**Pre-filtering** restricts the search to matching vectors first. Done by brute force over the matches it is exact and fine for small subsets. Done inside a graph or cluster index it is harder, because removing non-matching nodes can break the paths the search relies on.\n\nLook at post-filtering numerically. Suppose a filter matches 2% of the collection (selectivity 0.02) and the index examines a candidate list of 40. Expected matches among those candidates is 40 x 0.02 = 0.8, so most queries return fewer than one result even though thousands of matching vectors exist. The query asked for 10 and got 0 or 1, and nothing raised an error. The same applies to `LIMIT 10` after an index scan in a database that applies the filter afterwards.\n\nStrategies, roughly in order of preference as selectivity gets tighter:\n\n1. **Raise the candidate list** (efSearch, nprobe) to oversample, roughly k divided by selectivity. At selectivity 0.02 and k = 10 that suggests around 500. Latency grows with it.\n2. **Iterative or incremental scanning**, where the engine keeps pulling candidates until k matches are found or a limit is hit. Some engines have this; check yours and its caps.\n3. **Filter-aware traversal**, where the index checks the filter while walking the graph. Works well for moderate selectivity but can fail when matching nodes are scattered and poorly connected.\n4. **Partition on high-cardinality, always-used filters** such as tenant, so each partition has its own index.\n5. **Exact scan on the filtered subset** when the subset is small. If a filter matches 5,000 vectors of 768 dimensions, an exact scan is 5,000 x 768 = 3,840,000 multiply-adds, trivial.\n\n```python\ndef search(filter, qvec, k, store, selectivity_est):\n    matches = store.count(filter)                     # cheap with a b-tree index\n    if matches <= 20_000:\n        return store.exact_scan(qvec, filter, k)      # exact on the subset\n    ef = min(4096, max(64, int(k / max(selectivity_est, 1e-4))))\n    return store.ann_search(qvec, filter, k, ef=ef)\n```\n\nAlways test with the most selective real filter, count returned results, and alert on queries that return fewer than k when more matches exist.",
+          "example": {
+            "title": "The missing documents",
+            "body": "An e-learning company stores 3,000,000 lesson chunks and adds a filter `course_id = 'C-482'`, which matches 1,500 chunks (selectivity 0.0005). With post-filtering and efSearch 64, a query returns an average of 0.03 results, so the course search page is usually empty. Support tickets say \"search is broken for small courses\", while large courses work. The team measures returned counts per course and sees the pattern follow course size. They first raise efSearch to 4,000 which fixes correctness but makes queries slow. They then make course_id a partition key for courses under 50,000 chunks, using exact scan per partition, and keep the shared HNSW index for the largest courses."
+          },
+          "workedExample": {
+            "title": "Diagnose and fix an empty filtered search",
+            "steps": [
+              "Reproduce with the failing filter and count how many results come back compared with k.",
+              "Count how many vectors match the filter on its own to get the selectivity.",
+              "Compute expected matches in the candidate list: efSearch x selectivity. If it is below k, post-filtering is starving.",
+              "Choose a fix by selectivity: oversample, iterative scan, partition, or exact scan on the subset.",
+              "Add a regression test using the rarest real filter and alert when returned count is below k with more matches available."
+            ]
+          },
+          "misconception": {
+            "belief": "If the filter matches thousands of vectors, the ANN search will find ten of them.",
+            "correction": "The ANN search finds the nearest candidates among all vectors. Under post-filtering only those candidates that also match survive, which at low selectivity may be none. Matching vectors existing in the collection says nothing about whether they appear in the candidate list."
+          },
+          "exercise": {
+            "prompt": "Using any ANN library, index 50,000 vectors that each carry a random category among 100 values (about 1% each). Query with post-filtering at efSearch 40 and k = 10 and count returned results over 100 queries. Then raise efSearch until you average at least 9, and compare with an exact scan on the filtered subset.",
+            "guidance": "Count mean results returned, not only recall. Expected matches in the candidate list are efSearch x 0.01. Time each approach.",
+            "selfCheck": "At efSearch 40 you should see under one result on average, matching the 0.4 estimate. Required efSearch should be near 1,000. The exact scan on the 500-vector subset should be fastest and exact."
+          },
+          "checkpoint": [
+            {
+              "question": "A filter matches 1% of vectors. An index returns 100 candidates which are then post-filtered. How many matches do you expect?",
+              "choices": [
+                "100",
+                "1",
+                "10",
+                "0.01"
+              ],
+              "answer": 1,
+              "explanation": "100 x 0.01 = 1 on average. Asking for 10 results will often return fewer, with no error."
+            },
+            {
+              "question": "A filter matches only 3,000 of 5,000,000 vectors. Which approach is typically best?",
+              "choices": [
+                "Increase vector dimensions",
+                "Post-filter a 40-candidate HNSW search",
+                "Exact scan over the 3,000 matching vectors",
+                "Remove the filter"
+              ],
+              "answer": 2,
+              "explanation": "A subset that small is cheap to scan exactly, which also guarantees k results if they exist. It avoids the ANN index's weakness at low selectivity."
+            },
+            {
+              "question": "Why can filtering during graph traversal fail for very selective filters?",
+              "choices": [
+                "Graphs cannot store payloads",
+                "It always raises memory use",
+                "Filters change the metric",
+                "Matching nodes can be scattered with few links between them, so traversal can get stuck before finding k"
+              ],
+              "answer": 3,
+              "explanation": "If most nodes are excluded, the path to matching regions may pass through excluded nodes or not exist. Engines handle it differently, so test your engine."
+            }
+          ],
+          "recap": "Post-filtering starves at low selectivity because expected matches equal candidates times selectivity. Oversample, iterate, partition, or scan the subset exactly, and test with your most selective real filter."
+        }
+      ]
+    },
+    {
+      "id": "running-it-in-production",
+      "title": "Running a vector store in production",
+      "summary": "Keeping an index correct as documents change, migrating to new embedding models safely, and sizing, sharding and securing the system.",
+      "lessons": [
+        {
+          "id": "updates-deletes-and-reembedding",
+          "title": "Updates, deletes and re-embedding without downtime",
+          "minutes": 45,
+          "objectives": [
+            "Design deterministic chunk ids and an upsert flow that avoids duplicates",
+            "Explain why deletes and updates degrade some indexes and how compaction or rebuilds restore them",
+            "Plan a blue-green re-embedding migration with shadow evaluation and rollback"
+          ],
+          "explanation": "Documents change, and a vector index that cannot follow them returns stale or contradictory answers. Three mechanisms keep it correct.\n\n**Deterministic ids.** Give every chunk an id derived from its content and position, for example a hash of `doc_id`, `chunk_index` and `content_hash`. Re-ingesting an unchanged document then produces the same ids, and an **upsert** (insert or replace by id) is idempotent. Random ids cause duplicates every time the pipeline reruns.\n\n```python\nimport hashlib\n\ndef chunk_id(doc_id: str, idx: int, text: str) -> str:\n    h = hashlib.sha256(text.encode(\"utf-8\")).hexdigest()[:16]\n    return f\"{doc_id}:{idx}:{h}\"\n\ndef sync_document(store, doc_id, chunks, embed):\n    new = {chunk_id(doc_id, i, c): c for i, c in enumerate(chunks)}\n    old = set(store.ids_for_doc(doc_id))\n    store.delete(list(old - new.keys()))                 # removed or changed chunks\n    to_add = [i for i in new if i not in old]\n    store.upsert([(i, embed(new[i]), {\"doc_id\": doc_id}) for i in to_add])\n```\n\n**Deletes and updates.** An update is a delete plus an insert. Many indexes delete lazily: HNSW often marks a node deleted but leaves it in the graph so paths stay connected, and databases use tombstones until a vacuum or compaction runs. Heavy churn therefore bloats memory and slows search until maintenance runs, and rebuilding may eventually beat patching. Deletion also carries obligations: if a document must be erased, confirm removal from the index, from backups according to your retention policy, and from any caches or logs holding the text.\n\n**Re-embedding.** Vectors from different models, or even different versions of one model, live in incompatible spaces, so never mix them in one index. To upgrade without downtime:\n\n1. Create a new collection (green) with the new model's dimension and metric.\n2. Backfill by re-embedding all source documents; keep writing new documents to both collections (dual-write).\n3. Run shadow queries against both and compare retrieval results using your evaluation set.\n4. Switch the serving alias to green when it meets the bar.\n5. Keep blue for a rollback window, then delete it.\n\nEmbedding cost and time for the whole corpus must be estimated up front, and the original text (not only vectors) must be retained, since you cannot recover text from a vector.",
+          "example": {
+            "title": "Idempotent ingestion in practice",
+            "body": "A nightly job re-crawls a documentation site of 1,200 pages. Originally it assigned each chunk a random UUID, so after 30 nights the index held about 30 near-identical copies of unchanged pages, and every answer cited the same paragraph repeatedly. The fix derives the id from doc id, chunk position and content hash. After the change, a night where 14 pages changed adds only the new chunks and deletes the old chunks of those 14 pages, which the job logs as \"added 212, removed 198, unchanged 11,940\". Two weeks later the team compacts the index during a quiet window because deleted-node overhead had grown."
+          },
+          "workedExample": {
+            "title": "Plan a blue-green re-embedding",
+            "steps": [
+              "Record the current model, dimension, metric and chunking in the existing collection's metadata, and confirm original text is stored.",
+              "Estimate re-embedding cost and duration: chunks to embed, request rate limits and storage for a second index.",
+              "Create the new collection with the new settings and begin backfill, enabling dual-write for incoming changes.",
+              "Run the evaluation set and a sample of live queries against both, comparing recall, relevance judgements and latency.",
+              "Switch the alias with a rollback plan, monitor, then decommission the old collection after the agreed window."
+            ]
+          },
+          "misconception": {
+            "belief": "When we upgrade the embedding model, we can embed new documents with it and keep the old vectors.",
+            "correction": "Different models produce vectors in different spaces, even when dimensions match, so distances between old and new vectors are meaningless. The whole collection must be re-embedded, usually into a fresh index, and the old one kept for rollback."
+          },
+          "exercise": {
+            "prompt": "Write the ingestion function for a document sync like the one in this lesson using a store interface of your choice (it can be a stub). Then run it twice with the same document and once with one chunk changed and log the counts of added, removed and unchanged chunks.",
+            "guidance": "Compute deterministic ids from doc id, position and content hash. Compare with existing ids for that doc. Count each category.",
+            "selfCheck": "Second run should add 0 and remove 0. Third run should add 1 and remove 1 (or 2 and 2 if later chunk positions shift; explain which and why your chunking behaves that way)."
+          },
+          "checkpoint": [
+            {
+              "question": "Why are random UUIDs for chunk ids a problem in a re-run ingestion job?",
+              "choices": [
+                "Each run creates new ids for the same content, producing duplicates",
+                "UUIDs are too long",
+                "UUIDs break cosine",
+                "They prevent deletion"
+              ],
+              "answer": 0,
+              "explanation": "Idempotent upserts need ids that depend on the content or position. Random ids make every run look like new data."
+            },
+            {
+              "question": "An index has had heavy deletes and updates for months and queries have slowed. What is the likely cause?",
+              "choices": [
+                "Cosine got slower",
+                "Deleted entries still occupy the structure until compaction or rebuild",
+                "Vectors lose precision when unused",
+                "The model drifted"
+              ],
+              "answer": 1,
+              "explanation": "Lazy deletion leaves tombstones or marked nodes, so size and traversal cost accumulate. Scheduled compaction or rebuilds restore performance."
+            },
+            {
+              "question": "During a re-embedding migration, why dual-write incoming documents to both collections?",
+              "choices": [
+                "To double ranking weight",
+                "To compare costs",
+                "So the new collection does not miss documents added during the backfill",
+                "Because aliases require it"
+              ],
+              "answer": 2,
+              "explanation": "The backfill takes time, and documents arriving in that window would otherwise be absent from the green collection at switch time."
+            }
+          ],
+          "recap": "Deterministic ids make ingestion idempotent, deletes are often lazy so indexes need maintenance, and a model change requires a new index built in parallel, evaluated in shadow, and switched with a rollback path."
+        },
+        {
+          "id": "sizing-sharding-and-securing",
+          "title": "Sizing, sharding and securing the store",
+          "minutes": 45,
+          "objectives": [
+            "Estimate RAM for a collection from vector count, dimension, precision and index overhead",
+            "Distinguish scaling for capacity (sharding) from scaling for throughput (replicas)",
+            "Explain how scatter-gather merging of top-k results works and list security controls for the store"
+          ],
+          "explanation": "Capacity planning starts with arithmetic you can do on paper. RAM needed is roughly vectors x bytes per vector (N x d x bytes per value, or N x m for PQ codes), plus index overhead (graph links, centroids), plus payload indexes, plus headroom for growth, rebuilds and query working memory. Work out each term separately and keep a spreadsheet; vendor sizing guides vary and you should check current figures rather than trust round-number folklore.\n\nTwo different pressures call for two different remedies.\n\n- **Capacity pressure** (data no longer fits in memory): split the data into **shards**, each holding a subset on a different node, or compress with quantisation, or move to a disk-oriented index.\n- **Throughput pressure** (too many queries per second): add **replicas**, each holding a full copy of a shard, and spread queries across them. Replicas also add availability.\n\nSharding forces a **scatter-gather** query. The coordinator sends the query to every shard; each returns its local top k with scores; the coordinator merges them and keeps the global top k. Each shard must return k, not k divided by the number of shards, because all of the global top 10 could live on one shard. Query latency becomes that of the slowest shard, so uneven shard sizes and hot shards hurt the tail. With ANN, each shard's recall is approximate and the merged result inherits it.\n\n```python\nimport heapq\n\ndef merge_top_k(shard_results, k):\n    # shard_results: list of lists of (score, id), higher score is better\n    merged = heapq.nlargest(k, (r for shard in shard_results for r in shard))\n    return merged\n```\n\nSecurity controls belong to the design, not the end of the project:\n\n- authentication and authorisation on the database API; no public endpoints\n- tenant and access filters built server-side (previous module)\n- encryption in transit and at rest; managed secrets for keys\n- audit logs of queries and administrative actions\n- backups with tested restore, and a retention policy that matches deletion obligations\n- awareness that vectors can leak information about their source text, so treat them as sensitive as the text\n\nCost depends on memory, compute, storage and traffic. Get current prices from the provider's pricing page and build the model yourself.",
+          "example": {
+            "title": "A sizing worksheet",
+            "body": "Plan: 20,000,000 chunks, 1024 dimensions, float32. Raw vectors: 20,000,000 x 4,096 bytes = 81.92 GB. HNSW links with M = 16 at roughly 128 bytes per vector add about 2.56 GB. Together about 84.5 GB before payload indexes and headroom, so a node with at least 128 GB RAM, or sharding across two nodes of 64 GB with each holding 10,000,000 chunks (roughly 42 GB each, leaving space to grow). Alternatively with 8-bit scalar quantisation the vectors need 20.48 GB plus the links, and the team keeps full vectors on disk for re-scoring the top 100. Peak queries are 60 per second; one replica set handles 25 per second per node in their benchmark (measured, not assumed), so they run three replicas per shard."
+          },
+          "workedExample": {
+            "title": "Size a deployment",
+            "steps": [
+              "Compute raw vector bytes as N x d x bytes per value.",
+              "Add index overhead using your index's documented or measured figure per vector.",
+              "Add payload index memory and 30 to 50 percent headroom for growth and maintenance.",
+              "Decide shards from the per-node memory limit, and replicas from measured queries per second per node versus peak load.",
+              "Write down assumptions and re-measure after loading a realistic sample."
+            ]
+          },
+          "misconception": {
+            "belief": "Adding more shards makes each query faster.",
+            "correction": "Shards help capacity, because each holds less data, but every query must contact all of them and wait for the slowest. Throughput scales with replicas. More shards can even add coordination latency and tail risk, so shard only as far as capacity requires."
+          },
+          "exercise": {
+            "prompt": "Size a collection of 12,000,000 vectors at 768 dimensions with float32 and M = 16. Then size it again using 8-bit scalar quantisation. Pick a node memory size, state the number of shards you need, and explain how many replicas you need for 90 peak queries per second given a hypothetical benchmark of 30 per second per node.",
+            "guidance": "Show each term separately. Include 40 percent headroom. Replicas = ceiling of peak QPS divided by per-node QPS, per shard.",
+            "selfCheck": "Raw is 36.864 GB; with link overhead near 1.5 GB and headroom you land around 54 GB. Quantised vectors are 9.216 GB. Replicas for 90 QPS at 30 per node is 3. Your assumptions must be written down."
+          },
+          "checkpoint": [
+            {
+              "question": "A coordinator merges results from 4 shards for k = 10. How many results should each shard return?",
+              "choices": [
+                "3",
+                "2",
+                "40",
+                "10"
+              ],
+              "answer": 3,
+              "explanation": "Each shard must return its own top 10, since the whole global top 10 might sit on one shard. The coordinator then keeps the best 10 overall."
+            },
+            {
+              "question": "Query throughput is saturated but data fits easily in memory. What helps most?",
+              "choices": [
+                "More replicas",
+                "More shards",
+                "Higher dimensions",
+                "Smaller k only"
+              ],
+              "answer": 0,
+              "explanation": "Replicas hold full copies and share query load. Sharding addresses data volume, not request rate."
+            },
+            {
+              "question": "Which statement about stored vectors is the safest assumption?",
+              "choices": [
+                "They are anonymous and need no protection",
+                "They can reveal information about the source text, so protect them like the text",
+                "They cannot be reversed in any way",
+                "Encryption is unnecessary if the text is stored elsewhere"
+              ],
+              "answer": 1,
+              "explanation": "Research shows embeddings can leak information about the source text to some degree, so the conservative practice is to protect them as sensitive data."
+            }
+          ],
+          "recap": "Size by arithmetic, shard for capacity and replicate for throughput, merge top-k from every shard, and treat the store as sensitive infrastructure with authentication, encryption, audit logs and tested backups."
+        }
+      ]
+    },
+    {
+      "id": "choosing-and-using-a-store",
+      "title": "Working with a store and choosing one",
+      "summary": "Hands-on SQL with an in-database vector extension, then a method for choosing between libraries, extensions and dedicated systems on evidence from your own data.",
+      "lessons": [
+        {
+          "id": "hands-on-pgvector",
+          "title": "Hands-on: vector search in PostgreSQL with pgvector",
+          "minutes": 50,
+          "objectives": [
+            "Create a table, a vector index and a filtered nearest-neighbour query in SQL",
+            "Set the search-time parameter for a single transaction and check the plan with EXPLAIN",
+            "Explain what the query planner needs in order to use the vector index"
+          ],
+          "explanation": "Plain PostgreSQL with the **pgvector** extension is a practical way to learn vector storage, because you keep SQL, transactions and joins. Confirm current syntax in the extension's documentation, since options and limits change between versions.\n\n```sql\nCREATE EXTENSION IF NOT EXISTS vector;\n\nCREATE TABLE chunks (\n  id             bigserial PRIMARY KEY,\n  doc_id         text        NOT NULL,\n  tenant_id      text        NOT NULL,\n  embedding_model text       NOT NULL,\n  body           text        NOT NULL,\n  embedding      vector(768) NOT NULL\n);\n\nCREATE INDEX chunks_tenant_idx ON chunks (tenant_id);\n\nCREATE INDEX chunks_embedding_hnsw\n  ON chunks USING hnsw (embedding vector_cosine_ops)\n  WITH (m = 16, ef_construction = 64);\n```\n\nThe operator class (`vector_cosine_ops`) must match the operator in your query (`<=>`). A query using a different operator ignores the index. The query must also sort by the distance expression and have a LIMIT, since the index serves \"nearest k\" requests:\n\n```sql\nBEGIN;\nSET LOCAL hnsw.ef_search = 100;      -- affects this transaction only\n\nSELECT id, doc_id, embedding <=> $1 AS distance\nFROM chunks\nWHERE tenant_id = $2\nORDER BY embedding <=> $1\nLIMIT 10;\nCOMMIT;\n```\n\nHere `$1` is the query vector passed as a parameter, for instance a Python list formatted as `[0.1, 0.2, ...]` or via a driver adapter, and `$2` comes from the authenticated session.\n\nCheck the plan:\n\n```sql\nEXPLAIN (ANALYZE, BUFFERS)\nSELECT id FROM chunks WHERE tenant_id = 't1' ORDER BY embedding <=> '[...]' LIMIT 10;\n```\n\nLook for an index scan on `chunks_embedding_hnsw`. If you see a sequential scan with a sort, the planner thinks that is cheaper, perhaps because the table is tiny, statistics are stale (`ANALYZE chunks`), or the operator or LIMIT does not match.\n\nFiltering here is the post-filter situation from the last module: the index returns candidates and the WHERE clause removes some, so a selective `tenant_id` can return fewer than 10 rows. Recent pgvector versions add settings to scan further in that case, and partitioning by tenant is another route; read the current documentation for the exact options. An IVF index (`ivfflat`) with `lists` and `ivfflat.probes` is also available and needs data in the table before building.",
+          "example": {
+            "title": "Debugging a query that ignores the index",
+            "body": "A developer creates the HNSW index, then runs `SELECT ... ORDER BY embedding <-> $1 LIMIT 10` and the plan shows a sequential scan. The index was built with `vector_cosine_ops`, but the query uses `<->`, the Euclidean operator, so the index cannot serve it. Changing the query to `<=>` produces an index scan. A second query with `WHERE tenant_id = 't7'` returns only 3 rows although tenant t7 has thousands of chunks, because the HNSW search returned 40 candidates and the filter removed most. The developer raises `hnsw.ef_search` for that query path, checks the count again, and records that tenants under a certain size will be served from an exact scan using the b-tree on tenant_id instead."
+          },
+          "workedExample": {
+            "title": "Set up and verify a pgvector search",
+            "steps": [
+              "Create the extension, table and b-tree index on tenant_id, then load at least a few thousand sample rows.",
+              "Create the HNSW index with an operator class that matches your metric.",
+              "Run a nearest-neighbour query using the matching operator and a LIMIT, inside a transaction that sets the search parameter.",
+              "Run EXPLAIN (ANALYZE) and confirm the vector index is used.",
+              "Add a selective WHERE clause, count returned rows, and fix any shortfall."
+            ]
+          },
+          "misconception": {
+            "belief": "Once I create a vector index, any ORDER BY on the vector column will use it.",
+            "correction": "The planner only uses the index when the operator in ORDER BY matches the index's operator class, the query has a LIMIT, and the plan looks cheaper than alternatives. Mismatched operators, tiny tables or stale statistics lead to sequential scans, so always check EXPLAIN."
+          },
+          "exercise": {
+            "prompt": "In a local PostgreSQL with pgvector, load at least 5,000 rows of 384-dimension vectors (synthetic is acceptable for this exercise), build an HNSW cosine index, and demonstrate three things with EXPLAIN and counts: an index scan, a sequential scan caused by a mismatched operator, and a filtered query that returns fewer than 10 rows.",
+            "guidance": "Keep the SQL in a file. Use a rare tenant_id (about 0.5 percent of rows) for the filtered case. Record EXPLAIN output as text.",
+            "selfCheck": "You should have three SQL statements with their plan summaries. Your filtered query should return fewer than 10 rows at default settings, and your notes should state the cause and one fix."
+          },
+          "checkpoint": [
+            {
+              "question": "You build an index with `vector_cosine_ops`. Which query can use it?",
+              "choices": [
+                "ORDER BY embedding <-> $1 LIMIT 10",
+                "ORDER BY embedding <#> $1 LIMIT 10",
+                "ORDER BY embedding <=> $1 LIMIT 10",
+                "ORDER BY id LIMIT 10"
+              ],
+              "answer": 2,
+              "explanation": "The cosine operator class serves the cosine distance operator `<=>`. The others use different metrics, so the index cannot be used."
+            },
+            {
+              "question": "What does `SET LOCAL hnsw.ef_search = 100` inside a transaction do?",
+              "choices": [
+                "Changes the stored index permanently",
+                "Sets k to 100",
+                "Rebuilds the index",
+                "Changes the search-time candidate list for that transaction only"
+              ],
+              "answer": 3,
+              "explanation": "SET LOCAL applies until the transaction ends, so you can tune one query path without changing the setting for others."
+            },
+            {
+              "question": "A query with a selective WHERE clause returns 3 rows instead of 10 though more rows match. Which explanation fits?",
+              "choices": [
+                "The filter is applied after the index returns a limited candidate list",
+                "pgvector cannot filter",
+                "Cosine distance does not support WHERE",
+                "The table is too large"
+              ],
+              "answer": 0,
+              "explanation": "The vector index yields a limited candidate set which the WHERE clause then thins. Oversample, use iterative scans if available, partition, or scan the subset."
+            }
+          ],
+          "recap": "pgvector gives vector search inside SQL: match the operator class and the ORDER BY operator, include LIMIT, set ef_search per transaction, verify with EXPLAIN, and expect post-filter shortfalls on selective filters."
+        },
+        {
+          "id": "choosing-a-store-on-evidence",
+          "title": "Choosing a store on evidence from your own data",
+          "minutes": 40,
+          "objectives": [
+            "Compare library, database-extension, dedicated and search-engine options against stated requirements",
+            "Run a bake-off using the same corpus, queries, ground truth and constraints for every candidate",
+            "Write an exit plan that keeps the system portable"
+          ],
+          "explanation": "Product comparisons age within months, so learn a method rather than a ranking. Start with the **categories**.\n\n- **ANN library** embedded in your service: lowest overhead and total control, but you build persistence, filtering, replication and operations.\n- **Extension to a database you already run** (such as pgvector): one system to back up and secure, SQL joins and transactions; capacity and some advanced features are bounded by the host database.\n- **Dedicated vector database**: built-in sharding, filtering, quantisation options and managed operation; another system to learn, pay for and keep consistent with your source of truth.\n- **Search engine with vector support**: attractive when you already need keyword search, since hybrid queries live in one place.\n\nWrite the requirements before looking at products: collection size now and in two years, vectors per document, dimension, update rate, filter patterns and their selectivity, latency budget, recall target, availability needs, data residency, team skills, budget. Rank them. A system of 300,000 chunks with modest traffic is rarely an infrastructure problem, so the simplest option that meets the requirements wins.\n\nThen run a **bake-off**, using the harness you built in earlier lessons:\n\n1. Same corpus, same embedding model, same normalisation for every candidate.\n2. Same held-out queries and exact ground truth, including your most selective filters.\n3. For each candidate record recall at its tuned setting, p50 and p95 latency at production-like concurrency, memory, build time, behaviour under writes, and operational effort (hours to set up, to back up and restore, to upgrade).\n4. Test failure and maintenance: kill a node, restore from backup, delete documents, run a re-embedding migration.\n\nVendors publish benchmark claims measured on their own data and hardware. Treat them as hypotheses to check, never as your result.\n\nFinally write an **exit plan**: keep original text and the source documents outside the vector store, keep raw embeddings and model version in object storage or your primary database, and hide the store behind a small interface (upsert, delete, query with filter). With those in place, switching stores is a re-load, not a crisis.\n\n```typescript\ninterface VectorStore {\n  upsert(items: { id: string; vector: number[]; payload: Record<string, unknown> }[]): Promise<void>;\n  delete(ids: string[]): Promise<void>;\n  query(q: { vector: number[]; topK: number; filter?: Record<string, unknown> }):\n    Promise<{ id: string; score: number; payload: Record<string, unknown> }[]>;\n}\n```",
+          "example": {
+            "title": "A decision memo in outline",
+            "body": "Requirements: 2.5 million chunks growing to 8 million in two years, 768 dimensions, tenant filter on every query (largest tenant is 6% of data, the median tenant 0.01%), p95 retrieval under 40 ms, three engineers, existing PostgreSQL on a managed service. Candidates: pgvector in the existing database, and a dedicated managed vector database. Bake-off results (all measured on the team's 400 held-out queries): both reach recall@10 above 0.95; the extension needs partitioning or exact scan for small tenants to meet the count-returned check, the dedicated system handles tenant filters natively; the extension needs no new vendor and passes the backup-restore drill the team already runs. Decision: start with pgvector plus the store interface, with a written trigger (p95 over budget or data above a stated size) to re-run the bake-off."
+          },
+          "workedExample": {
+            "title": "Run a bake-off",
+            "steps": [
+              "List requirements and rank them, including filter selectivity and operational capacity of the team.",
+              "Freeze the corpus, embedding model, held-out queries and exact ground truth for all candidates.",
+              "Tune each candidate to the same recall target and record latency, memory, build time and returned-count checks on selective filters.",
+              "Run operational drills: backup and restore, node loss, bulk delete and a re-embedding trial.",
+              "Write the decision with its evidence and a trigger condition for revisiting it."
+            ]
+          },
+          "misconception": {
+            "belief": "The best vector database is whichever tops a published benchmark.",
+            "correction": "Published benchmarks use particular data, hardware, parameters and filters that probably differ from yours, and they rarely test operations or selective filters. Use them to shortlist and then measure candidates on your own corpus and constraints."
+          },
+          "exercise": {
+            "prompt": "Write a one-page requirements list and a bake-off plan for a hypothetical product-support assistant with 1.2 million chunks, per-customer filters, and a team of two engineers. Name two candidate categories, the exact measurements you will record, and the condition under which you would change your choice.",
+            "guidance": "Include numeric requirements. Make filter selectivity explicit. Add at least two operational drills.",
+            "selfCheck": "Your plan should name requirements with numbers, list measurements for each candidate under the same data, include a selective-filter check and an operational drill, and state a revisit trigger with a number."
+          },
+          "checkpoint": [
+            {
+              "question": "What is the most important property of a fair bake-off?",
+              "choices": [
+                "Using the vendor's sample dataset",
+                "Giving every candidate the same corpus, model, queries, ground truth and constraints",
+                "Choosing the largest instance for each",
+                "Measuring only average latency"
+              ],
+              "answer": 1,
+              "explanation": "Comparisons are only meaningful when everything except the store is held constant, and when tuning aims at the same recall target."
+            },
+            {
+              "question": "Why keep source documents and raw embeddings outside the vector store?",
+              "choices": [
+                "To avoid normalising",
+                "So you can migrate or rebuild without depending on the store as the only copy",
+                "To increase search speed",
+                "Because stores cannot persist data"
+              ],
+              "answer": 2,
+              "explanation": "A portable system can be reloaded into another store or re-embedded from the source text. The store becomes a rebuildable index rather than the system of record."
+            },
+            {
+              "question": "A team with 200,000 chunks and light traffic is choosing infrastructure. Which reasoning is sound?",
+              "choices": [
+                "Pick the most scalable system regardless of cost",
+                "Choose by logo familiarity",
+                "Delay until the corpus is 100 million",
+                "Pick the simplest option that meets the stated requirements and revisit if requirements grow"
+              ],
+              "answer": 3,
+              "explanation": "At that scale many options work. Operational simplicity usually dominates, with a written trigger for revisiting the decision."
+            }
+          ],
+          "recap": "Choose by writing requirements, then measuring candidates on identical data, including selective filters and operational drills. Keep text and raw embeddings outside the store behind a small interface so migration stays possible."
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "exact-scan-memory",
+        "module": "from-brute-force-to-index",
+        "skill": "ai.vector-search",
+        "prompt": "A team stores 4,000,000 vectors of 1024 dimensions as float32 and asks whether exact search is feasible. What do the raw vector memory and the per-query arithmetic come to?",
+        "choices": [
+          "4.096 GB and 4,000,000 multiply-adds per query",
+          "16.384 MB and 1,024 multiply-adds per query",
+          "16.384 GB and 4,096,000,000 multiply-adds per query",
+          "1.024 GB and 1,024,000,000 multiply-adds per query"
+        ],
+        "answer": 2,
+        "explanation": "Memory is N x d x 4 bytes = 4,000,000 x 1024 x 4 = 16.384 GB, and each query does N x d = 4,096,000,000 multiply-adds. Both grow linearly, which is why larger collections move to approximate indexes."
+      },
+      {
+        "id": "metric-mismatch-symptom",
+        "module": "from-brute-force-to-index",
+        "skill": "ai.embeddings",
+        "prompt": "An index uses Euclidean distance, but the cosine-trained model returns vectors with norms between 0.5 and 2.0. Users report that short generic chunks appear for unrelated queries. What is the best first action?",
+        "choices": [
+          "Normalise stored and query vectors and rebuild the index with a cosine or inner-product metric, then compare with an exact cosine scan",
+          "Increase the number of results returned from 10 to 100",
+          "Delete the shortest chunks from the corpus",
+          "Lower the embedding dimension"
+        ],
+        "answer": 0,
+        "explanation": "Under Euclidean distance on unnormalised vectors, small-norm vectors sit near the origin and are moderately close to many queries. Matching the metric to the model, and verifying against exact search, addresses the cause rather than hiding symptoms."
+      },
+      {
+        "id": "why-approximate",
+        "module": "from-brute-force-to-index",
+        "skill": "ai.vector-search",
+        "prompt": "Which statement best explains why vector databases use approximate nearest neighbour indexes rather than tree indexes for 768-dimensional embeddings?",
+        "choices": [
+          "Trees cannot store float values",
+          "Approximate indexes always return exactly the same results as an exact scan",
+          "Tree indexes only work for text data",
+          "Distances concentrate in high dimensions, so trees cannot prune much and degrade towards a full scan"
+        ],
+        "answer": 3,
+        "explanation": "Pruning relies on some regions being clearly far from the query. In high dimensions most points are at similar distances, so pruning fails. ANN structures accept occasional small errors to visit far less data."
+      },
+      {
+        "id": "hnsw-low-recall-fix",
+        "module": "how-ann-indexes-work",
+        "skill": "ai.vector-search",
+        "prompt": "An HNSW index meets its latency budget with plenty of headroom but recall@10 is 0.90 against a target of 0.97. You cannot rebuild the index this week. What is the best change?",
+        "choices": [
+          "Lower efSearch to 10 to match k",
+          "Raise the query-time efSearch step by step and re-measure recall and p95 latency",
+          "Increase efConstruction, which changes per-query work immediately",
+          "Switch the metric to Euclidean"
+        ],
+        "answer": 1,
+        "explanation": "efSearch is the runtime dial, so it can be raised without rebuilding while latency headroom exists. efConstruction only matters at build time, so changing it requires a rebuild."
+      },
+      {
+        "id": "ivf-cell-drift",
+        "module": "how-ann-indexes-work",
+        "skill": "ai.vector-search",
+        "prompt": "An IVF index was trained on English documents. Six months later a large batch of German documents is added and recall on German queries drops, even though nprobe is unchanged. What is the likely cause and remedy?",
+        "choices": [
+          "The vectors have too many dimensions, so reduce nprobe",
+          "German text cannot be embedded",
+          "The centroids no longer represent the data, so retrain on a representative sample and rebuild",
+          "HNSW parameters were set too low"
+        ],
+        "answer": 2,
+        "explanation": "IVF cells come from k-means on the training sample, so a shifted corpus is badly partitioned and queries probe the wrong cells. Retraining on representative data restores the partitioning."
+      },
+      {
+        "id": "recall-self-match",
+        "module": "measuring-and-tuning-recall",
+        "skill": "ai.vector-search",
+        "prompt": "An engineer reports recall@10 of 0.998 by querying with 500 vectors sampled from the indexed collection. What should you tell them?",
+        "choices": [
+          "Each query finds itself, which inflates recall, so measure with held-out queries",
+          "Recall above 0.99 is impossible, so the data is corrupted",
+          "Use fewer queries so the number drops",
+          "The exact ground truth is not needed if recall is this high"
+        ],
+        "answer": 0,
+        "explanation": "A stored vector is at distance zero from itself, so it always appears. Held-out queries that mirror real traffic give a number that predicts production behaviour."
+      },
+      {
+        "id": "choose-setting-from-sweep",
+        "module": "measuring-and-tuning-recall",
+        "skill": "ai.vector-search",
+        "prompt": "Synthetic sweep results: efSearch 32 gives recall 0.93 at p95 8 ms, efSearch 64 gives 0.97 at 12 ms, efSearch 128 gives 0.99 at 24 ms. Requirements: recall at least 0.96 and p95 under 15 ms. Which setting do you choose?",
+        "choices": [
+          "efSearch 128, because it has the highest recall",
+          "Increase k instead and keep any setting",
+          "efSearch 64, since it is the cheapest setting that meets both limits",
+          "efSearch 32, because it is the fastest"
+        ],
+        "answer": 3,
+        "explanation": "Discard settings that break the latency budget (128), then those below the recall target (32). The remaining one, 64, is the cheapest that satisfies both constraints."
+      },
+      {
+        "id": "filter-starvation",
+        "module": "metadata-and-filtering",
+        "skill": "ai.vector-search",
+        "prompt": "A search with filter course_id = 'C-9' (matching 0.1% of vectors) uses post-filtering over a 100-candidate ANN search and usually returns 0 or 1 results for k = 10. Which explanation and fix is best?",
+        "choices": [
+          "The index is corrupted and must be rebuilt with a higher M",
+          "Expected matches among candidates are about 0.1, so oversample, scan iteratively, or partition or exactly scan the small subset",
+          "Cosine similarity is incompatible with filters",
+          "The query vector has too many dimensions"
+        ],
+        "answer": 1,
+        "explanation": "Candidates times selectivity (100 x 0.001) gives 0.1 expected matches. The ANN search is behaving as designed; the strategy must change for highly selective filters."
+      },
+      {
+        "id": "client-supplied-filter",
+        "module": "metadata-and-filtering",
+        "skill": "ai.vector-search",
+        "prompt": "A web app sends tenant_id from the browser in the search request body and the API passes it straight into the vector query filter. What is the problem and the fix?",
+        "choices": [
+          "Browsers cannot send JSON, so move the filter to the URL",
+          "Any user can change the value to read other tenants' chunks, so take tenant_id from the authenticated session on the server",
+          "The filter is cosmetic and can be dropped whenever the index is large",
+          "Filters should be applied after results are returned to the client"
+        ],
+        "answer": 2,
+        "explanation": "Request data is attacker-controlled. Access filters must come from verified identity on the server, backed by an automated cross-tenant test."
+      },
+      {
+        "id": "duplicate-chunks-after-reruns",
+        "module": "running-it-in-production",
+        "skill": "ai.vector-search",
+        "prompt": "A nightly ingestion job assigns random UUIDs to chunks, and after a month searches return the same paragraph many times. What change fixes the root cause?",
+        "choices": [
+          "Derive chunk ids from doc id, chunk position and content hash, and upsert while deleting chunks that disappeared",
+          "Increase efSearch so duplicates are ranked lower",
+          "Run the job only monthly",
+          "Normalise vectors again after each run"
+        ],
+        "answer": 0,
+        "explanation": "Random ids make every run look like new data. Deterministic ids make ingestion idempotent and let the job compute what to add, keep and delete."
+      },
+      {
+        "id": "new-model-same-dimension",
+        "module": "running-it-in-production",
+        "skill": "ai.embeddings",
+        "prompt": "A new embedding model has the same dimension as the old one. A teammate proposes embedding new documents with it and leaving old vectors in place. What is wrong?",
+        "choices": [
+          "It will only affect memory",
+          "Normalisation will fix the difference automatically",
+          "Distances between vectors from different models are meaningless, so re-embed everything into a new index and switch after shadow evaluation",
+          "Nothing, because dimension equality guarantees compatibility"
+        ],
+        "answer": 3,
+        "explanation": "Each model defines its own vector space, so matching dimensions are a coincidence. A blue-green migration with dual-writes and evaluation avoids downtime and gives a rollback path."
+      },
+      {
+        "id": "shard-merge-k",
+        "module": "running-it-in-production",
+        "skill": "ai.vector-search",
+        "prompt": "A collection is split across 5 shards and queries need the global top 10. The coordinator asks each shard for its top 2 to save bandwidth. What is the flaw?",
+        "choices": [
+          "The global top 10 may be concentrated on one shard, so each shard must return its top 10 and the coordinator merges",
+          "None, 5 x 2 equals 10",
+          "Shards cannot return scores",
+          "Sharding requires k to be 1"
+        ],
+        "answer": 1,
+        "explanation": "Results are not evenly distributed across shards. Taking only k divided by shards from each can omit true top results; each shard returns k and the coordinator keeps the best overall."
+      },
+      {
+        "id": "pgvector-seq-scan",
+        "module": "choosing-and-using-a-store",
+        "skill": "ai.vector-search",
+        "prompt": "You built a pgvector HNSW index with vector_cosine_ops, but EXPLAIN shows a sequential scan for ORDER BY embedding <-> $1 LIMIT 10. What is the most likely reason?",
+        "choices": [
+          "pgvector ignores LIMIT",
+          "The query uses the Euclidean operator while the index was built for cosine, so the index cannot serve it",
+          "The table has too many columns",
+          "HNSW cannot index 768 dimensions at all"
+        ],
+        "answer": 2,
+        "explanation": "The operator in ORDER BY must match the index's operator class. Using `<=>` for a cosine index lets the planner consider the index scan."
+      },
+      {
+        "id": "benchmark-claims",
+        "module": "choosing-and-using-a-store",
+        "skill": "ai.vector-search",
+        "prompt": "Which approach to choosing a vector store is most defensible?",
+        "choices": [
+          "Write ranked requirements, run all candidates on the same corpus, queries and ground truth including selective filters, and add operational drills",
+          "Pick the one with the best published benchmark",
+          "Pick the one with the most features",
+          "Pick whichever supports the largest dimension"
+        ],
+        "answer": 0,
+        "explanation": "Published benchmarks use someone else's data and settings. A controlled bake-off with your own constraints, filters and operations drills yields evidence that applies to you."
+      }
+    ]
+  },
+  "project": {
+    "title": "Index tuning and migration study for a retrieval corpus",
+    "brief": "Take a corpus of at least 20,000 text chunks (a public documentation dump, a dataset you are licensed to use, or your own non-confidential material) with a tenant or category field, embed it with one embedding model, and produce an evidence-based study of how to index it. Build an exact-search ground truth on at least 200 held-out queries (written by you or drawn from logs without personal data), build an HNSW index and one alternative (IVF, quantised, or pgvector), and sweep their search-time parameters. Measure recall@10 (mean and 5th percentile), p50 and p95 latency, memory and build time. Test a selective filter (about 1 percent or less selectivity) for returned-result shortfalls and fix it. Finish with a blue-green re-embedding plan for a hypothetical model change. Constraints: use the same metric and normalisation throughout, keep source text outside the index, and state every assumption.",
+    "deliverables": [
+      "Reproducible benchmark code and a results table with recall (mean and 5th percentile), p50 and p95 latency, memory and build time for each index setting",
+      "A tuning recommendation of one to two pages that picks settings against stated recall, latency and memory constraints and explains the trade-offs",
+      "A filtered-search report showing result counts before and after your fix for a selective filter, with the selectivity calculation",
+      "A migration runbook for re-embedding with dual-write, shadow evaluation, switch and rollback steps, with cost and duration estimates"
+    ],
+    "rubric": [
+      {
+        "criterion": "Measurement validity",
+        "weight": 0.3,
+        "excellent": "Uses held-out queries, same-metric exact ground truth, enough queries, warmed timing and reports tail recall and p95; all numbers reproducible from the code.",
+        "adequate": "Uses exact ground truth and reports mean recall and latency, with minor weaknesses such as few queries or no tail percentile.",
+        "insufficient": "Queries stored vectors, lacks exact ground truth, mixes metrics, or reports numbers that cannot be reproduced."
+      },
+      {
+        "criterion": "Tuning decision quality",
+        "weight": 0.3,
+        "excellent": "States constraints first, uses a parameter sweep across at least two index types, selects the cheapest setting meeting all constraints and explains what was given up.",
+        "adequate": "Selects a reasonable setting from a sweep but with thin justification or only one dial varied.",
+        "insufficient": "Chooses highest recall by default, ignores latency or memory limits, or gives no evidence for the choice."
+      },
+      {
+        "criterion": "Filtered search handling",
+        "weight": 0.2,
+        "excellent": "Computes selectivity and expected candidate matches, demonstrates the shortfall, applies an appropriate fix and verifies returned counts and recall afterwards.",
+        "adequate": "Detects the shortfall and applies a fix that works, with limited analysis of why or of the cost.",
+        "insufficient": "Does not test a selective filter, or treats fewer than k results as acceptable without investigation."
+      },
+      {
+        "criterion": "Operational planning",
+        "weight": 0.2,
+        "excellent": "Runbook covers deterministic ids, dual-write, shadow evaluation criteria, alias switch, rollback window and cost and time estimates with stated assumptions.",
+        "adequate": "Runbook covers the main steps but omits evaluation criteria, rollback or estimates.",
+        "insufficient": "Plans to mix old and new vectors in one index or has no rollback or evaluation step."
+      }
+    ],
+    "skills": [
+      "ai.vector-search",
+      "ai.embeddings"
+    ],
+    "estimatedHours": 8
+  },
+  "simulation": {
+    "title": "The slow and incomplete search incident",
+    "scenario": "You are the retrieval engineer for a support-knowledge product. The index holds 6,000,000 chunks of 1024 dimensions in a single HNSW index (M = 16, efSearch = 40) on one 64 GB node. Since the last customer onboarding, three things have been reported: p95 retrieval latency has risen from 20 ms to 70 ms, small customers (under 10,000 chunks) report that search returns only one or two results, and the product owner wants to adopt a new embedding model next quarter. Memory use is at 91 percent, although raw vectors should fill only about 40 percent of the node. You have a held-out query set of 300 queries with exact ground truth for the old model, and you can run experiments on a copy. Write your findings and a plan for the engineering lead.",
+    "tasks": [
+      "Calculate the memory used by raw vectors and links, explain why memory use is far above the raw vector size (consider links, payload indexes, deleted entries, duplicates and headroom) and propose two ways to reduce or spread it, with their risks to recall",
+      "Diagnose the small-customer result shortfall using selectivity and expected candidate matches, and recommend a fix with the verification you would run",
+      "Design the efSearch sweep you would run to address the latency regression, including the metrics, the held-out queries and the decision rule",
+      "Outline the migration plan to the new embedding model with dual-write, shadow evaluation, switch and rollback, including what you would measure before switching"
+    ],
+    "rubric": [
+      {
+        "criterion": "Technical diagnosis",
+        "weight": 0.4,
+        "excellent": "Correct memory arithmetic (about 24.6 GB vectors plus link overhead) with plausible reasons for the larger observed use, links the shortfall to selectivity times candidates, and ties latency to a testable cause.",
+        "adequate": "Identifies the main causes but with arithmetic slips or without testable hypotheses.",
+        "insufficient": "Gives generic advice such as 'add more servers' without calculation or identifying the filter and memory causes."
+      },
+      {
+        "criterion": "Experiment and decision design",
+        "weight": 0.35,
+        "excellent": "Specifies sweep values, recall and tail latency measures, a constraint-first decision rule, held-out queries and an end-to-end check.",
+        "adequate": "Specifies a sweep and measures but the decision rule or the checks are incomplete.",
+        "insufficient": "Proposes changes with no measurement or chooses by highest recall."
+      },
+      {
+        "criterion": "Migration and communication",
+        "weight": 0.25,
+        "excellent": "Plan is safe and staged with rollback, clear for a lead to approve, states assumptions and risks, and separates facts from estimates.",
+        "adequate": "Plan is workable but vague on evaluation criteria or rollback, or mixes facts and guesses.",
+        "insufficient": "Plan mixes old and new vectors, lacks rollback, or is unclear to a non-specialist reader."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "pgvector README and documentation",
+      "url": "https://github.com/pgvector/pgvector",
+      "note": "Authoritative syntax for the vector type, distance operators, HNSW and IVFFlat indexes and search-time settings; check it for current options on filtering and index limits."
+    },
+    {
+      "title": "Efficient and robust approximate nearest neighbor search using Hierarchical Navigable Small World graphs (Malkov and Yashunin)",
+      "url": "https://arxiv.org/abs/1603.09320",
+      "note": "The original HNSW paper; read it for the layered graph construction and the roles of M and the candidate list sizes."
+    },
+    {
+      "title": "Product quantization for nearest neighbor search (Jegou, Douze, Schmid)",
+      "url": "https://doi.org/10.1109/TPAMI.2010.57",
+      "note": "The paper that introduced product quantisation and IVF-style search with compact codes, relevant to the compression and recall trade-off lesson."
+    },
+    {
+      "title": "Billion-scale similarity search with GPUs (Johnson, Douze, Jegou)",
+      "url": "https://arxiv.org/abs/1702.08734",
+      "note": "Describes the Faiss library design, including IVF and PQ indexes, useful background on large-scale index engineering."
+    },
+    {
+      "title": "ANN-Benchmarks: A Benchmarking Tool for Approximate Nearest Neighbor Algorithms",
+      "url": "https://arxiv.org/abs/1807.05614",
+      "note": "Explains how to benchmark ANN indexes with recall-versus-throughput curves and the pitfalls of doing so; supports the measurement lessons."
+    },
+    {
+      "title": "Faiss wiki",
+      "url": "https://github.com/facebookresearch/faiss/wiki",
+      "note": "Practical guidance on index types, choosing an index and tuning, from the library's maintainers; confirm against the current version."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "hybrid-search"
+  ],
+  "accessibilityNotes": "All teaching content is text-first: code, SQL and tables are in plain text blocks that screen readers can read, and every table is simple with header rows and no merged cells. No information is carried by colour alone, and no lesson depends on images or video. Exercises can be completed with a keyboard and terminal or notebook only, with no mouse-driven tools, and results are recorded as text tables. Learners using speech input can write the scripts in short functions, and every numeric example shows its arithmetic in words and symbols so it can be followed without visual charts.",
+  "reviewVolatility": "high",
+  "lastReviewed": "2026-10-25"
+}

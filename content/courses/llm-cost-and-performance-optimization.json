@@ -1,0 +1,1546 @@
+{
+  "slug": "llm-cost-and-performance-optimization",
+  "version": "1.0.0",
+  "title": "LLM Cost and Performance Optimization",
+  "summary": "Learn to make a production LLM feature cheaper and faster without quietly making it worse. You will decompose a bill into input, cached, output and reasoning tokens, attribute spend to features and outcomes, and judge every change with a frozen evaluation set and a paired test. You will trim prompts by ablation, control output length, design prompts for provider prefix caching, build scoped semantic caches, coalesce duplicate calls, price cascades and routers, shorten the latency critical path, hedge safely, run bulk work in batches, and protect users with admission control, budgets, regression gates and kill switches. All prices are synthetic; you verify real provider details yourself.",
+  "school": "ai",
+  "cluster": "LLM Application Engineering",
+  "level": "advanced",
+  "estimatedHours": 12,
+  "audience": "Software engineers who already call hosted language-model APIs in an application and now own its spend, response time or reliability, including engineers preparing for an LLM application engineer role.",
+  "learnerOutcome": "Take a working LLM feature, measure where its tokens, money and seconds go, choose and test a set of optimisations against a quality bar, and ship them with budgets, alerts and rollback so that cost and latency improve without an unnoticed quality loss.",
+  "prerequisites": [
+    "llm-apis"
+  ],
+  "prerequisiteKnowledge": "You can call a hosted model API from Python or TypeScript, read token usage fields, handle errors, retries and rate limits, and write and run small tests, as taught in the LLM APIs course.",
+  "objectives": [
+    "Decompose the cost of an LLM request or agent run into its token categories and identify the dominant term from measured usage",
+    "Attribute spend to feature, prompt version, model and outcome, and compute cost per successful outcome with percentiles",
+    "Evaluate any optimisation against a frozen evaluation set using paired comparison, subgroup checks and guardrail metrics",
+    "Reduce input and output tokens by ablation, format design and output controls while handling truncation correctly",
+    "Order and serialise prompts for prefix caching and calculate caching break-even from price multipliers and request spacing",
+    "Design scoped semantic caches, single-flight coalescing and deterministic pre-checks that avoid model calls safely",
+    "Price and validate cascades and routers, including expected cost, tail latency and acceptance-test error rates",
+    "Restructure pipelines along the critical path and apply hedging, speculation and deadlines with their costs stated",
+    "Build batch jobs, token-based admission control, per-request budgets, CI cost-regression gates and kill-switch procedures"
+  ],
+  "skills": [
+    {
+      "skill": "ai.llm-cost-and-latency",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "ai.llm-app-architecture",
+      "upTo": "practised"
+    }
+  ],
+  "roles": [
+    "llm-application-engineer"
+  ],
+  "modules": [
+    {
+      "id": "cost-model-and-measurement",
+      "title": "The cost model and how to measure it",
+      "summary": "Break a model bill into its real components, attribute spend to features and outcomes, and set up a quality-aware way to judge whether any optimisation is actually an improvement.",
+      "lessons": [
+        {
+          "id": "anatomy-of-a-bill",
+          "title": "Where the money actually goes",
+          "minutes": 30,
+          "objectives": [
+            "Decompose the cost of one request into fresh input, cached input, visible output and hidden reasoning tokens",
+            "Calculate the input-token growth of a multi-turn tool loop and explain why it is not linear in turns",
+            "Identify which cost term dominates a given workload before choosing a lever"
+          ],
+          "explanation": "Most teams meet the bill as a single monthly number, which hides the structure that tells you what to change. A request's cost is a sum of terms, and each term responds to different levers.\n\n**Fresh input** is every prompt token the provider must process from scratch: system text, tool definitions, history, retrieved passages, the new user turn. **Cached input**, where a provider offers prompt caching, is prefix material that was processed recently and is billed at a different rate (usually lower for reads, sometimes with a premium to write; confirm in the current pricing page). **Visible output** is the text you receive. **Hidden reasoning** is generated \"thinking\" that some models produce before answering; it is commonly billed like output tokens even though you may not see it, so verify how your provider reports and bills it. Add **retries and failed calls**: a call that times out after generating most of its answer can still cost money, and a retry pays again.\n\nThe structure matters most in loops. A tool-using agent calls the model repeatedly, and each call resends the whole conversation so far. Input tokens therefore grow with every turn, and total input across the run grows roughly with the *square* of the number of turns, not linearly. A run that \"only\" makes six calls can cost far more than six times the first call.\n\nUse clearly synthetic prices of 2.00 per million input tokens and 8.00 per million output tokens. Suppose the fixed part (instructions plus tool definitions plus task) is 2,300 tokens and each turn appends 500 tokens of tool call and result. Call k sends 2,300 + 500 x (k - 1) tokens:\n\n```\ncalls:        1     2     3     4     5     6\ninput:     2300  2800  3300  3800  4300  4800   total = 21,300\n```\n\nThat is 21,300 input tokens, against the 13,800 that a naive \"6 x first call\" estimate gives, so the true figure is 54 percent higher. Add 6 x 150 output tokens = 900 and the run costs 21,300 x 2.00 / 1,000,000 + 900 x 8.00 / 1,000,000 = 0.0426 + 0.0072 = 0.0498 units. Input is 86 percent of it, so output-length tuning would barely matter here while shortening the tool results or caching the fixed prefix would.\n\nThe habit to build: before optimising anything, write the formula for your workload, plug in measured token counts from the provider's usage fields, and find the dominant term. Provider pricing, caching rules and reasoning-token accounting change often, so keep rates in configuration you can update, and treat any rate in this course as illustrative only.",
+          "example": {
+            "title": "Pricing a support agent run",
+            "body": "A help-desk agent resolves a refund request. Synthetic measurements from usage fields: the system prompt and five tool definitions total 2,300 tokens; the customer message is 120 tokens; the agent makes five tool calls (order lookup, policy lookup, refund eligibility, refund execution, confirmation draft). Each tool exchange adds about 450 tokens to the history. Each model response is about 120 tokens, except the final one at 260.\n\nInput per call: 2,420, 2,870, 3,320, 3,770, 4,220, 4,670 (six calls in total, the sixth writes the final message). Sum = 21,270 input tokens. Output = 5 x 120 + 260 = 860 tokens. At the synthetic 2.00 / 8.00 per million rates: input 0.04254, output 0.00688, total 0.04942 per ticket. At 30,000 tickets a month that is about 1,483 units, of which 86 percent is input. The team's first idea, \"ask the model to be more concise\", targets the 14 percent term; the better first move is to cut the 2,300-token fixed block and the growth in tool results."
+          },
+          "workedExample": {
+            "title": "Find the dominant term for a workload",
+            "steps": [
+              "Pull one hundred recent requests for a single feature and record input, cached input, output and reasoning tokens from the usage fields, not from estimates.",
+              "Take the median and the 95th percentile of each token category, because a long tail of huge requests can dominate spend even when the median is small.",
+              "Convert each category to cost with the current rate card held in configuration, using the per-million conversion carefully.",
+              "Rank the cost terms and compute each as a share of the total; the largest share is where the first lever belongs.",
+              "Write down what each candidate lever would change (trim input, cache prefix, cap output, route to a cheaper model) and estimate its saving from your own numbers before building anything."
+            ]
+          },
+          "misconception": {
+            "belief": "An agent that makes six model calls costs about six times as much as one call.",
+            "correction": "Every call resends the accumulated history, so input tokens grow turn by turn and total input grows roughly quadratically with the number of turns. Hidden reasoning tokens and retries add further cost that a simple call count never shows."
+          },
+          "exercise": {
+            "prompt": "A synthetic agent has a fixed prefix of 3,000 tokens, appends 600 tokens per turn, produces 200 output tokens per call, and runs 8 calls per task. Using rates of 2.00 per million input and 8.00 per million output tokens, compute total input tokens, total cost per task, and the share of cost that is input. Then state which single change (halving the per-turn growth, or halving output length) saves more.",
+            "guidance": "Write call k's input as 3,000 + 600 x (k - 1) and sum the eight terms, or use the arithmetic-series shortcut. Convert tokens to cost separately for input and output. Compare the two proposed changes by recomputing the affected term only.",
+            "selfCheck": "You should get total input of 8 x 3,000 + 600 x 28 = 40,800 tokens, input cost 0.0816, output cost 1,600 x 8.00 / 1,000,000 = 0.0128, total 0.0944, input share about 86 percent. Halving growth saves 0.0168 x 2.00... halving growth removes 600 x 28 / 2 = 8,400 input tokens, worth 0.0168, which beats halving output (800 tokens, worth 0.0064)."
+          },
+          "checkpoint": [
+            {
+              "question": "An agent run makes eight model calls and appends similar content each turn. Why is its total input cost more than eight times the cost of the first call?",
+              "choices": [
+                "Providers charge a higher rate for every call after the first",
+                "Each call resends the accumulated conversation, so later calls carry more input tokens than the first",
+                "The model re-reads its own output at a surcharge",
+                "Tool calls are always billed as output tokens"
+              ],
+              "answer": 1,
+              "explanation": "History is stateless on the wire: every call includes the earlier turns. Input therefore grows each turn and the sum grows faster than linearly. There is no per-call surcharge; the growth is in the tokens you send."
+            },
+            {
+              "question": "In a workload where input is 86 percent of cost, which lever should you evaluate first?",
+              "choices": [
+                "Reducing or caching the input tokens, such as the fixed prefix and tool results",
+                "Lowering the temperature",
+                "Asking the model for shorter answers",
+                "Switching the API from JSON to plain text responses"
+              ],
+              "answer": 0,
+              "explanation": "Levers should target the dominant term. Shorter answers address the minority output share, and temperature or response format do not change token volume much. Trimming or caching input addresses most of the bill."
+            },
+            {
+              "question": "Why should you record token counts from the provider's usage fields rather than estimating from character counts?",
+              "choices": [
+                "Usage fields are free while estimates cost extra",
+                "Estimates cannot be done in Python",
+                "Character counts are always exactly four per token",
+                "Tokenisers differ by model and language, and usage fields also include hidden or cached categories"
+              ],
+              "answer": 3,
+              "explanation": "Different models tokenise the same text differently, and non-English text and code often differ from rules of thumb. Usage fields reflect what was actually billed, including categories you cannot see in the text."
+            }
+          ],
+          "recap": "A bill is a sum of terms: fresh input, cached input, visible output, hidden reasoning and wasted retries. In loops, input compounds because history is resent. Measure each term from usage fields, find the dominant one, and aim the first optimisation there."
+        },
+        {
+          "id": "attribution-and-unit-economics",
+          "title": "Attributing spend and pricing outcomes, not calls",
+          "minutes": 30,
+          "objectives": [
+            "Design a call record that lets spend be grouped by feature, prompt version, model and tenant",
+            "Compute cost per successful outcome including retries and rejected results",
+            "Explain why percentiles and the share of spend from the largest requests matter more than averages"
+          ],
+          "explanation": "Suppose finance says spend doubled. Without attribution you can only guess. Attribution means every model call carries labels that let you slice the bill after the fact, and the labels must be attached at the moment of the call because you cannot reconstruct them later.\n\nA useful record holds: a request id, the **feature** that caused the call, the **prompt version**, the model identifier, token counts per category, latency, finish reason, number of attempts, and an **outcome** that your product can judge (accepted by the user, passed validation, escalated to a human, abandoned). Add a tenant or plan tier where privacy rules allow. Avoid storing message content in the cost table; content belongs in a separate, access-controlled trace store.\n\n```python\nfrom dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass LlmCall:\n    request_id: str\n    feature: str\n    prompt_version: str\n    model: str\n    input_tokens: int\n    cached_tokens: int\n    output_tokens: int\n    latency_ms: int\n    attempts: int\n    finish_reason: str\n    outcome: str       # accepted | rejected | escalated | error\n    cost: float        # computed from the rate card at write time\n```\n\nCompute and store `cost` when you write the row, together with the rate-card version, so a later price change does not rewrite history.\n\nThe unit that matters is **cost per successful outcome**, not cost per call. A cheaper model that is accepted 70 percent of the time and forces a retry or a human review on the rest may cost more per resolved task than a dearer model accepted 95 percent of the time. Include the failed attempts in the numerator and only the successes in the denominator.\n\n```sql\nSELECT feature, prompt_version,\n       SUM(cost)                                   AS spend,\n       COUNT(*)                                    AS calls,\n       SUM(cost) / NULLIF(SUM((outcome = 'accepted')::int), 0) AS cost_per_accepted\nFROM llm_calls\nWHERE ts >= now() - interval '7 days'\nGROUP BY feature, prompt_version\nORDER BY spend DESC;\n```\n\nReport **percentiles**, not just means. Latency and token usage are heavily skewed: a few requests with enormous inputs (a user pasting a book, a runaway loop) can account for a surprising share of spend. Compute the share of total cost from the top 1 percent of requests; if it is large, a per-request cap is a bigger win than any tuning of typical traffic. Averages hide exactly the cases that hurt.",
+          "example": {
+            "title": "Cheaper model, dearer outcome",
+            "body": "Synthetic weekly data for a ticket-summary feature, 10,000 tickets. Model S costs 0.004 per call; 72 percent of summaries are accepted by agents, and each rejected one is regenerated once with Model L at 0.018 per call (and accepted). Model L alone costs 0.018 per call with 96 percent accepted; the 4 percent rejected are written by hand and not billed here.\n\nModel S then L: calls cost 10,000 x 0.004 = 40, plus 2,800 regenerations x 0.018 = 50.4, total 90.4 for 10,000 accepted-eventually summaries: 0.00904 per outcome.\nModel L alone: 10,000 x 0.018 = 180 for 9,600 accepted: 0.01875 per outcome.\n\nThe cascade is about half the cost per outcome, but only because the fallback exists. Without the L fallback, S alone gives 40 for 7,200 accepted, 0.00556 per accepted summary, with 28 percent of tickets unserved. The metric that decides is cost per outcome together with the share of outcomes you still failed to deliver."
+          },
+          "workedExample": {
+            "title": "Build the weekly attribution view",
+            "steps": [
+              "List every place in the code that calls a model and give each a stable feature name; reject calls without one at the gateway so unlabelled spend cannot exist.",
+              "Add prompt version and model to the call record and compute cost at write time from a versioned rate card.",
+              "Define an outcome value for each feature from a signal the product already has, such as accepted, edited heavily, regenerated, or abandoned.",
+              "Run the grouped query by feature and prompt version, then separately compute the cost share of the top 1 percent of requests by total tokens.",
+              "Review the top three rows with the owning team, and record a hypothesis and an expected saving for each before changing anything."
+            ]
+          },
+          "misconception": {
+            "belief": "Average cost per request is a good enough health metric for an LLM feature.",
+            "correction": "Token usage has a long tail, so the mean is dragged by rare huge requests, and per-call cost ignores whether the call achieved anything. Track percentiles, the top-1-percent share of spend, and cost per successful outcome."
+          },
+          "exercise": {
+            "prompt": "Using this synthetic data for 5,000 requests of a classification feature, compute cost per accepted outcome for both options. Option A: model S at 0.003 per call, 80 percent accepted, rejected ones are dropped. Option B: model S first, then model M at 0.012 for the rejected ones, with M accepted 90 percent of the time. Report cost per accepted outcome and the fraction of requests left unserved for each option.",
+            "guidance": "For B, count 5,000 calls to S and 1,000 calls to M, then count accepted outcomes as 4,000 plus 90 percent of 1,000. Divide total spend by accepted outcomes in each case and compute unserved as one minus accepted divided by 5,000.",
+            "selfCheck": "A spends 15.0 for 4,000 accepted: 0.00375 each, 20 percent unserved. B spends 15.0 + 12.0 = 27.0 for 4,900 accepted: about 0.00551 each, 2 percent unserved. Check you can explain whether the extra 0.0018 per outcome is worth 18 more points of coverage."
+          },
+          "checkpoint": [
+            {
+              "question": "A feature switches to a cheaper model and cost per call falls 60 percent, but total spend on the feature rises. Which explanation fits best?",
+              "choices": [
+                "The usage fields double count input tokens",
+                "Cheaper models are billed at a higher rate after the first million tokens",
+                "More requests are rejected and regenerated or retried, so spend per accepted outcome went up",
+                "Percentiles always rise after a model change"
+              ],
+              "answer": 2,
+              "explanation": "Cost per call is not cost per outcome. If rejections and retries rise, the extra calls can outweigh the lower price. Only outcome-based accounting reveals this."
+            },
+            {
+              "question": "Why should cost be computed and stored when a call is logged rather than recomputed at report time?",
+              "choices": [
+                "Stored costs are required by the provider's terms",
+                "Prices change, and stored cost with a rate-card version keeps history accurate",
+                "Recomputing would require another model call",
+                "Cost columns make queries faster than token columns"
+              ],
+              "answer": 1,
+              "explanation": "If you recompute with today's prices, last month's figures silently change. Storing the cost and the rate-card version preserves the record. The other options are not real constraints."
+            },
+            {
+              "question": "The top 1 percent of requests by token count account for 35 percent of spend. What is the most targeted response?",
+              "choices": [
+                "Add input caps, truncation policies or routing for oversized requests",
+                "Switch every request to a smaller model",
+                "Shorten the system prompt by a few lines",
+                "Lower the temperature for all traffic"
+              ],
+              "answer": 0,
+              "explanation": "A heavy tail calls for controls aimed at the tail, such as hard input limits or special handling of huge requests. Small global tweaks like a slightly shorter system prompt touch every request but barely move this concentrated cost."
+            }
+          ],
+          "recap": "Attach feature, prompt version, model, tokens, attempts and outcome to every call and store computed cost with a rate-card version. Judge features by cost per successful outcome and by percentiles and tail share, never by the mean cost of a call."
+        },
+        {
+          "id": "quality-cost-frontier",
+          "title": "Optimising without losing quality",
+          "minutes": 30,
+          "objectives": [
+            "Define a task-level evaluation set and pass criterion before changing any cost lever",
+            "Compare a baseline and a candidate with a paired test and state whether the evidence is conclusive",
+            "Choose between candidates using a quality-cost frontier and guardrail metrics"
+          ],
+          "explanation": "Every cost lever in this course trades something: shorter prompts risk lost information, smaller models risk worse answers, caches risk staleness. Without measurement, optimisation is indistinguishable from silent degradation, and the failure is usually discovered by customers. So the first deliverable of any optimisation project is an **evaluation set** and a **pass rule**.\n\nAn evaluation set is a collection of real or realistic inputs with a way to judge outputs: exact-match labels for classification, rubric checks or schema validation for extraction, human or model-assisted grading for free text (and spot-check any automated grader by hand). Two hundred well-chosen items is a workable start for a single feature; include the hard cases and the tails, not just typical inputs. Fix the set before you look at results so you cannot tune the target to the answer.\n\nRun baseline and candidate on the **same items**. Because the items are paired, the informative cases are the **discordant** ones: items where exactly one version is correct. Let b be the number where baseline is right and candidate wrong, and c the reverse. If the candidate were no different, b and c would be like coin flips, so a sign test applies.\n\n```python\nfrom math import comb\n\ndef sign_test_p(b: int, c: int) -> float:\n    n = b + c\n    if n == 0:\n        return 1.0\n    k = max(b, c)\n    tail = sum(comb(n, i) for i in range(k, n + 1)) / 2 ** n\n    return min(1.0, 2 * tail)\n\nprint(sign_test_p(14, 6))   # about 0.115\n```\n\nWith b = 14 and c = 6 the two-sided p-value is about 0.115: the candidate looks worse, but twenty discordant items is not enough to be confident. The honest options are to gather more items, or to decide using the cost of being wrong. Which one depends on stakes, not on statistics alone.\n\nPlot candidates as points of quality against cost per outcome. The **frontier** is the set of candidates no other candidate beats on both axes. Anything off the frontier is dominated and can be dropped; choosing among frontier points is a business decision about how much quality a dollar buys.\n\nAdd **guardrail metrics** that must not regress even if the headline metric holds: refusal rate, harmful-output checks, latency percentiles, format validity, and performance on important subgroups such as non-English inputs. Wire the evaluation into CI so a prompt, model or routing change cannot merge without a run.",
+          "example": {
+            "title": "Is the trimmed prompt safe to ship?",
+            "body": "A team removes six few-shot examples from an extraction prompt, cutting input from 3,400 to 1,900 tokens. They run 240 synthetic evaluation invoices through both versions. Baseline correct on 219 (91.3 percent), candidate on 214 (89.2 percent). Discordant items: baseline right and candidate wrong on 11, candidate right and baseline wrong on 6. Sign test with n = 17 discordant items and k = 11: the one-sided tail is the sum of C(17, i) for i = 11 to 17, which is 12,376 + 6,188 + 2,380 + 680 + 136 + 17 + 1 = 21,778 out of 2^17 = 131,072, about 0.166, so the two-sided p-value is about 0.33.\n\nThe headline difference is within noise, but the team also checks a subgroup. Seven of the candidate's 11 losses are non-English invoices, which make up only 10 percent of the set, so a guardrail on non-English accuracy fails, so they keep the examples for those inputs by routing non-English invoices to the long prompt. Headline accuracy alone would have shipped the regression."
+          },
+          "workedExample": {
+            "title": "Run a cost change through the quality gate",
+            "steps": [
+              "Freeze an evaluation set of at least 200 items that includes edge cases and subgroups, and record the baseline's per-item correctness.",
+              "Implement the candidate behind a flag without touching any other variable, so a difference can be attributed to one change.",
+              "Run both on identical items and record per-item results, tokens, latency and cost.",
+              "Count discordant pairs, run the sign test, and inspect every item where the candidate lost, reading the actual outputs rather than only the score.",
+              "Check guardrails and subgroups, then decide: ship, ship for a subset, collect more data, or reject, and write the decision and the numbers in the change record."
+            ]
+          },
+          "misconception": {
+            "belief": "If the candidate scores a little lower on a small test set, the difference is noise and it is safe to ship.",
+            "correction": "A small drop can be real or noise, and with few discordant items you cannot tell which. Absence of evidence of harm is not evidence of safety: gather more items, inspect failures and subgroups, and weigh the stakes before shipping."
+          },
+          "exercise": {
+            "prompt": "Synthetic results on 150 paired items: baseline correct 126, candidate correct 121, with 12 items where only the baseline is right and 7 where only the candidate is right. Compute the sign-test p-value using the code from the lesson (or by hand), then write three sentences: what the data shows, what you would do next, and which guardrail metrics you would check before deciding.",
+            "guidance": "Use b = 12 and c = 7, so n = 19 and k = 12. Remember the test is two-sided. Think about what extra data or inspection would distinguish noise from a real regression, and name guardrails relevant to the feature, such as latency or non-English accuracy.",
+            "selfCheck": "The p-value should be well above 0.05 (about 0.36). Your write-up should avoid claiming either equivalence or a proven regression, propose collecting more items or reading the 12 losses, and name at least two concrete guardrails."
+          },
+          "checkpoint": [
+            {
+              "question": "Baseline and candidate are run on the same 200 items. Which items carry the information about which version is better?",
+              "choices": [
+                "Those where both versions are correct",
+                "Those where both versions fail",
+                "The first 20 items in the file",
+                "Those where exactly one version is correct"
+              ],
+              "answer": 3,
+              "explanation": "When both versions agree, they tell you nothing about the difference. Paired comparison therefore counts only discordant items. The order of items in a file is irrelevant."
+            },
+            {
+              "question": "A cheaper candidate is 1 point worse on a headline metric but cuts cost 40 percent. What is the right way to decide?",
+              "choices": [
+                "Always ship because 40 percent savings outweighs any quality loss",
+                "Always reject because quality must never decrease",
+                "Check whether the gap is within noise, inspect failures and guardrails, then weigh quality loss against saving for this use case",
+                "Ship it and wait for user complaints to reveal problems"
+              ],
+              "answer": 2,
+              "explanation": "Neither extreme is principled. You need evidence about the size and nature of the loss and a judgement about stakes. Learning from complaints makes customers your test set."
+            },
+            {
+              "question": "What is a guardrail metric in this context?",
+              "choices": [
+                "A metric that limits the number of API keys",
+                "A metric that must not regress even when the headline metric is stable, such as format validity or non-English accuracy",
+                "The provider's rate limit",
+                "A rule that blocks all prompt changes"
+              ],
+              "answer": 1,
+              "explanation": "Optimisations often hurt a subgroup or a secondary property while headline numbers hold. Guardrails make those regressions visible and can block a release."
+            }
+          ],
+          "recap": "Freeze an evaluation set and pass rule before optimising. Compare versions on identical items using discordant pairs, inspect the losses, and check guardrails and subgroups. Choose along the quality-cost frontier and put the evaluation in CI."
+        }
+      ]
+    },
+    {
+      "id": "prompt-and-context-economy",
+      "title": "Prompt and context economy",
+      "summary": "Spend fewer tokens on input and output without losing what the model needs, and design prompts so that provider-side prefix caching can actually work.",
+      "lessons": [
+        {
+          "id": "trimming-the-input",
+          "title": "Trimming input with ablation, not instinct",
+          "minutes": 30,
+          "objectives": [
+            "Produce a per-section token report for an assembled prompt",
+            "Run an ablation study that tests whether each section earns its tokens",
+            "Choose a history policy (window, summary or retrieval) with its failure modes stated"
+          ],
+          "explanation": "Input trimming is the lever people reach for first and misuse most often, because it is easy to delete text and hard to know what the deletion cost. The remedy is to treat each section of the prompt as a hypothesis (\"this section improves answers\") and test it.\n\nStart by measuring. Assemble the prompt from named sections and report each one's token count and share of the total. Teams are usually surprised: tool definitions, old conversation turns and boilerplate policy text often outweigh the actual task.\n\n```python\ndef section_report(sections: dict[str, str], count_tokens) -> list[tuple[str, int, float]]:\n    counts = {name: count_tokens(text) for name, text in sections.items()}\n    total = sum(counts.values()) or 1\n    rows = [(name, n, round(100 * n / total, 1)) for name, n in counts.items()]\n    return sorted(rows, key=lambda r: r[1], reverse=True)\n```\n\nUse the provider's own counting facility or the usage field for `count_tokens`; character-based guesses drift between models.\n\nNext, **ablate**: for each large section, build a variant of the prompt without it, run your evaluation set, and compare with the paired method from the previous module. A section whose removal changes nothing is a candidate for deletion; one whose removal hurts a particular subgroup may need to stay for that subgroup only. Ablate one section at a time so effects are attributable.\n\nBeyond deleting, there are structural options. **Tool definitions** can be filtered per request so the model only sees the tools plausibly relevant, at the risk of hiding a tool it needed. **Retrieved passages** can be limited by lowering the number of chunks, shrinking chunk size or reranking, which trades recall for tokens; tune it against answer quality, not against the retrieval score alone. **Conversation history** needs a policy:\n\n| Policy | Saves tokens by | Main failure mode |\n|---|---|---|\n| Sliding window | Dropping old turns | Forgets early constraints or names |\n| Rolling summary | Replacing old turns with a model-written summary | Summary drops or distorts details; adds a call |\n| Retrieval over history | Fetching only relevant earlier turns | Misses implicit context; needs an index |\n| Pinned facts plus window | Keeping a short structured memory of key facts | Stale or wrong facts persist |\n\nEach policy needs a test with a late question that depends on an early detail. If you trim and the evaluation set does not contain such questions, you will not find out until a user does.",
+          "example": {
+            "title": "Ablating a 5,100-token prompt",
+            "body": "A synthetic contract-clause assistant sends 5,100 tokens: system rules 600, tool definitions (eight tools) 1,500, glossary 900, six retrieved clauses 1,800, user question 300. The section report shows tools are 29 percent of input. The team ablates, running 180 evaluation questions per variant.\n\nVariant A, only the tools relevant to the detected intent (average three tools, about 560 tokens): accuracy unchanged on 178 versus 179 correct, tokens drop by 940.\nVariant B, glossary removed: accuracy falls from 179 to 160, almost entirely on questions with defined terms. Keep the glossary.\nVariant C, retrieved clauses cut from six to four (1,200 tokens): 2 fewer correct answers, both on multi-clause questions. Keep six for questions flagged multi-clause, four otherwise.\n\nAssuming about 60 percent of questions are not multi-clause, the result is an evidence-backed trim of roughly 1,300 tokens per request on average, with each decision tied to a measured effect rather than a guess."
+          },
+          "workedExample": {
+            "title": "Ablation study for one prompt",
+            "steps": [
+              "Split the assembled prompt into named sections in code and print the per-section token report on 50 real requests, noting the median and the largest values.",
+              "Choose the three largest sections and write one variant for each that removes or shrinks only that section.",
+              "Run baseline and all variants on the frozen evaluation set, recording accuracy, tokens and latency per item.",
+              "For each variant, count discordant items, read every item it lost, and identify the type of input that needed the removed text.",
+              "Adopt the trims that show no loss, make conditional the ones that hurt a subgroup, and record the token savings and the evidence for each."
+            ]
+          },
+          "misconception": {
+            "belief": "Long prompts are always wasteful, so shorter prompts are always better.",
+            "correction": "Tokens that carry necessary rules, definitions or examples earn their cost, and removing them can quietly cut quality. Some sections are dead weight and others are load-bearing; only an ablation against your own evaluation set tells you which is which."
+          },
+          "exercise": {
+            "prompt": "You have a synthetic customer-chat prompt: system text 450 tokens, a 1,200-token FAQ block always included, 12 tool definitions at 150 tokens each, 10 prior turns averaging 130 tokens, and a 40-token user message. Compute the per-section shares of the total. Then propose an ablation plan with at least three variants, state for each what failure you expect if the section was needed, and name one test question that would expose a bad history policy.",
+            "guidance": "Total the sections first (450 + 1,200 + 1,800 + 1,300 + 40) and compute each share. Variants might filter tools by intent, drop the FAQ for questions classified as unrelated, or window the history to the last four turns. A history test question refers back to something stated in turn 2.",
+            "selfCheck": "Your total should be 4,790 tokens, with tools about 38 percent and FAQ about 25 percent. Each variant should have a single changed section, a stated expected failure, and a measurable acceptance rule. The history test question must require a detail that falls outside the proposed window."
+          },
+          "checkpoint": [
+            {
+              "question": "Why ablate one prompt section at a time?",
+              "choices": [
+                "So any change in quality can be attributed to that specific section",
+                "Because the provider limits prompts to one change per request",
+                "Because removing several sections together always raises accuracy",
+                "Because token counts are only exact for single sections"
+              ],
+              "answer": 0,
+              "explanation": "If you remove three sections together and quality falls, you cannot tell which one mattered. One change per variant keeps cause and effect clear."
+            },
+            {
+              "question": "A rolling summary replaces 30 old turns with a short model-written paragraph. What is its characteristic risk?",
+              "choices": [
+                "It always increases the number of input tokens",
+                "It makes caching impossible on every provider",
+                "It prevents the model from answering in the user's language",
+                "The summary may drop or distort details that later questions depend on"
+              ],
+              "answer": 3,
+              "explanation": "Summaries are lossy. Details such as an order number or a stated constraint can be omitted or altered, and the model will confidently use the summary. A late-question test finds this."
+            },
+            {
+              "question": "Filtering tool definitions by detected intent saves tokens. What is the main risk to test for?",
+              "choices": [
+                "The tools stop being valid JSON",
+                "The provider rejects requests with fewer tools",
+                "The model never sees a tool it needed because the intent detector was wrong",
+                "The number of output tokens doubles"
+              ],
+              "answer": 2,
+              "explanation": "Filtering is only as good as the filter. Misclassified intents hide the right tool, so evaluate on cases where the intent is ambiguous or changes mid-conversation."
+            }
+          ],
+          "recap": "Report tokens per prompt section, then ablate the big ones one at a time against a fixed evaluation set. Treat history policies, tool filtering and retrieval limits as quality trade-offs with named failure modes."
+        },
+        {
+          "id": "controlling-output-tokens",
+          "title": "Controlling what the model writes",
+          "minutes": 25,
+          "objectives": [
+            "Explain why output length drives both cost and latency more than an equal number of input tokens",
+            "Apply output caps, stop sequences and compact formats while handling truncation correctly",
+            "Decide when explanation or reasoning text is worth its tokens"
+          ],
+          "explanation": "Generated tokens are produced one after another, each conditioned on the ones before. That sequential process is why output has a dual price. It usually costs more per token than input on hosted APIs (verify on the current rate card), and it dominates the wait: a prompt can be processed largely in parallel, but a 400-token answer needs 400 sequential steps. Cutting 150 tokens of output often saves more time than cutting 1,500 tokens of input.\n\nSeveral controls act directly on output.\n\n**Match the format to the consumer.** If code reads the result, return a compact structured object, not a paragraph. Classifying a ticket needs `{\"category\":\"billing\",\"urgency\":2}`, not \"I have reviewed the message and believe the best category is...\". Short field names and enumerations help, but keep them readable enough that the model uses them correctly.\n\n**Set a maximum output length** sized to the largest legitimate answer, not to the provider's ceiling. A cap bounds worst-case spend and latency and stops runaway generation. Its hazard is truncation: when the cap is hit the reply stops mid-structure, and a half JSON object is worse than none. Always read the finish or stop reason, and treat a length stop as a failure to be handled (retry with a higher cap, or fail visibly), never as a normal result.\n\n**Use stop sequences** where a delimiter marks the end of what you need, so the model does not continue into commentary. Confirm exact semantics in the provider documentation.\n\n**Ask for brevity explicitly and demonstrate it** with a short example in the prompt; models follow demonstrated length better than adjectives like \"concise\".\n\n**Be deliberate about reasoning.** Step-by-step reasoning can raise accuracy on hard problems and costs tokens, and some models do hidden reasoning that is billed even when not displayed. For simple routing and extraction tasks, test whether the short-answer variant is as accurate; use reasoning only where your evaluation shows it pays for itself. Where a provider offers a setting to bound reasoning effort or budget, treat it as a tunable parameter and confirm its current semantics in the docs.\n\n```python\nresp = client.generate(\n    model=MODEL,\n    max_output_tokens=60,\n    stop=[\"\\n\\n\"],\n    messages=[{\"role\": \"user\", \"content\": triage_prompt(ticket)}],\n)\nif resp.finish_reason == \"length\":\n    raise TruncatedOutput(resp.request_id)   # handle, never parse\n```",
+          "example": {
+            "title": "Triage output cut from 180 to 28 tokens",
+            "body": "A synthetic triage service handles 1,000,000 tickets a month. The original prompt lets the model write a short justification before the label; replies average 180 tokens. The new prompt asks for one line of compact JSON with category, urgency and a confidence word, averaging 28 tokens, with max_output_tokens set to 60.\n\nSavings per ticket: 152 output tokens. At the synthetic rate of 8.00 per million output tokens: 152 x 8.00 / 1,000,000 = 0.001216 per ticket, or 1,216 units a month. At an assumed decode speed of 60 tokens per second, 152 tokens is about 2.5 seconds less waiting.\n\nThe team's evaluation set shows category accuracy unchanged (both 94 percent) but urgency accuracy drops from 88 to 83 percent on ambiguous tickets, where the written justification seemed to help. They keep the compact format and add a second short field, \"key_phrase\", that preserves much of the grounding at 10 extra tokens, and recover urgency accuracy to 87 percent."
+          },
+          "workedExample": {
+            "title": "Shrink an output safely",
+            "steps": [
+              "Collect 200 real outputs and measure the distribution of output tokens, noting the 99th percentile and what the longest ones contain.",
+              "Redesign the output as the smallest structure the consuming code needs, replacing prose fields with enumerations or short strings.",
+              "Set the cap slightly above the 99th percentile of legitimate lengths and add a handler for the length finish reason that retries once with a larger cap.",
+              "Run the evaluation set on old and new formats and compare every quality metric, with extra attention to ambiguous inputs.",
+              "Recompute cost and latency from usage fields and record the saving alongside the quality result."
+            ]
+          },
+          "misconception": {
+            "belief": "Setting a low maximum output length makes the model write shorter, more focused answers.",
+            "correction": "The cap does not change what the model plans to write; it simply cuts the output off when the limit is reached. Brevity comes from the prompt and format, while the cap is a safety bound, and a truncated reply must be detected through the finish reason."
+          },
+          "exercise": {
+            "prompt": "A synthetic extraction feature returns invoice data as a markdown table with commentary, averaging 310 output tokens, and a downstream parser sometimes fails. Redesign the output contract: write the JSON shape you would request (at most six fields), choose a max output length with a justification based on a stated assumption about field sizes, write the code branch that handles a length stop, and estimate the monthly output-token saving for 400,000 invoices if the new average is 70 tokens.",
+            "guidance": "Estimate worst-case size field by field (for example a 20-token vendor name, a 10-token date). Make the length branch retry or fail visibly, not parse. For the saving, multiply 240 tokens by 400,000 invoices and then convert using a synthetic 8.00 per million.",
+            "selfCheck": "Your saving should be 96 million tokens, worth 768 units at the synthetic rate. Your cap should clearly exceed the worst legitimate answer but not the provider maximum, and your length branch must never pass partial output to the parser."
+          },
+          "checkpoint": [
+            {
+              "question": "Why can trimming 150 output tokens improve latency more than trimming 150 input tokens?",
+              "choices": [
+                "Output tokens are always shorter than input tokens",
+                "Output tokens are generated sequentially, while input is processed largely in parallel",
+                "Input tokens are never billed",
+                "The network sends output faster than input"
+              ],
+              "answer": 1,
+              "explanation": "Decoding is step by step, so each additional output token adds time. Input processing parallelises well, so the same number of input tokens costs less waiting."
+            },
+            {
+              "question": "Your reply hit the maximum output length and the finish reason says length. What should the application do?",
+              "choices": [
+                "Treat it as a failure: retry with a higher cap or fail visibly, and do not parse the partial output",
+                "Increase temperature and retry the identical request",
+                "Log nothing because length stops are normal",
+                "Parse whatever JSON is present and continue"
+              ],
+              "answer": 0,
+              "explanation": "A truncated structure may be syntactically broken or silently missing fields. The finish reason exists so you can detect this and avoid acting on partial data."
+            },
+            {
+              "question": "When is it reasonable to keep step-by-step reasoning in a prompt?",
+              "choices": [
+                "Always, because reasoning is free on hosted APIs",
+                "Only when the user's message is longer than 100 words",
+                "Never, because reasoning cannot improve accuracy",
+                "When your own evaluation shows its accuracy gain justifies the extra tokens and latency"
+              ],
+              "answer": 3,
+              "explanation": "Reasoning can help on hard tasks and costs both tokens and time. The decision should come from measured results on your task, not from a general rule."
+            }
+          ],
+          "recap": "Output tokens cost more waiting and usually more money per token. Shape output to its consumer, size caps to the largest legitimate answer, read the finish reason, and keep reasoning only where evaluation proves it pays."
+        },
+        {
+          "id": "prompt-caching-by-design",
+          "title": "Designing prompts so the cache can hit",
+          "minutes": 30,
+          "objectives": [
+            "Order prompt sections so the longest stable prefix is identical across requests",
+            "Calculate the break-even of caching from write and read price multipliers and request spacing",
+            "Diagnose a low cache hit rate from the prompt assembly and usage data"
+          ],
+          "explanation": "Provider-side **prompt caching** is different from the response caching you may already know. The provider does not store your answer; it stores the already-processed state of a prompt *prefix*, so a later request that begins with exactly the same tokens can skip recomputing them. The saving shows up as lower price and often lower time to first token for the cached part. Details vary: some providers cache automatically above a minimum prefix length, others need you to mark where the cacheable prefix ends; lifetimes are short (minutes, possibly extendable on use); and price differs for writing and reading the cache. Confirm all of this in the current documentation.\n\nThe invariant is **exact prefix match**. A single changed token early in the prompt invalidates everything after it. So the design rule is: stable content first, volatile content last.\n\n```python\ndef build_messages(static_rules, tools_json, doc_text, user_turn, now_iso):\n    # order: most stable -> most volatile\n    return [\n        {\"role\": \"system\", \"content\": static_rules},          # never changes per deploy\n        {\"role\": \"system\", \"content\": tools_json},            # sorted, deterministic\n        {\"role\": \"user\",   \"content\": \"DOCUMENT:\\n\" + doc_text},  # per-document, reused\n        {\"role\": \"user\",   \"content\": f\"[{now_iso}] \" + user_turn},  # changes every call\n    ]\n```\n\nTypical prefix-breakers: a timestamp or request id at the top of the system text; tool definitions serialised in a different key order or list order between processes; per-user personalisation placed before the shared document; rewritten history (a summariser that edits earlier turns every time). Serialise JSON with `sort_keys=True` and a fixed order for lists.\n\n**Break-even** needs the price multipliers. Using synthetic numbers: base input 2.00 per million, cache write 1.25 x (2.50), cache read 0.10 x (0.20), output 8.00. A call has an 8,000-token stable prefix, 500 variable tokens, 200 output tokens. Uncached: 8,500 x 2.00/1e6 + 200 x 8.00/1e6 = 0.0186. A cache-read call: 8,000 x 0.20/1e6 + 500 x 2.00/1e6 + 0.0016 = 0.0042. A cache-write call: 8,000 x 2.50/1e6 + 0.001 + 0.0016 = 0.0226. The write costs 0.0040 extra and each later read saves 0.0144, so a single hit within the lifetime pays back. But if requests arrive further apart than the cache lifetime, every call is a write and cost rises about 21 percent. Spacing matters as much as design.\n\nMonitor it: log cached input tokens and compute hit ratio as cached over total input per feature. A drop after a deploy usually means someone reordered or edited the prefix.",
+          "example": {
+            "title": "The timestamp at the top",
+            "body": "A synthetic contract-review feature sends a 6,000-token instruction and policy block followed by the contract text. Cache hit ratio from usage fields is 0 percent despite many reviews per contract. Inspecting the assembled prompt, the system text begins with \"Current time: 2026-10-25T09:14:03Z.\" and the tools list comes from a Python set, so its order varies between worker processes.\n\nFix: move the time to the final user message (or drop it if the model does not need it), serialise tools sorted by name, and place the contract before the individual question. After the change the hit ratio per feature rises to 78 percent in a week of logs, since the first question about a contract writes the cache and the next ones read it, and the remaining misses are first questions and requests after quiet periods longer than the cache lifetime."
+          },
+          "workedExample": {
+            "title": "Make a prompt cache-friendly and verify it",
+            "steps": [
+              "Print the fully assembled prompt for two different requests and diff them token by token to find where they first diverge.",
+              "Move everything that changes per request below the stable content, and remove or relocate timestamps, ids and random ordering.",
+              "Serialise structured pieces such as tool definitions deterministically with sorted keys and a fixed list order.",
+              "Mark or arrange the cacheable prefix as the provider documents, and send ten sequential requests within one cache lifetime.",
+              "Read the cached-token field from each response, compute the hit ratio, and compute the break-even for your expected request spacing before keeping the change."
+            ]
+          },
+          "misconception": {
+            "belief": "Prompt caching stores the model's previous answers, so it only helps when users ask identical questions.",
+            "correction": "Prompt caching stores the processed prefix of the input, not the answer. Different questions can share a long identical prefix, such as instructions or a document, and each will still produce a freshly generated reply."
+          },
+          "exercise": {
+            "prompt": "A synthetic assistant prompt is assembled in this order: current timestamp, user's display name, 3,000-token policy text, 10 tool definitions from a dict built per request, retrieved passages, user question. Rewrite the order, specify what you change in each section so the prefix is deterministic, and compute break-even using synthetic multipliers: write 1.25 x, read 0.10 x of a 2.00 per million base rate, for a 4,000-token stable prefix. State how many requests per cache lifetime are needed for caching to beat no caching.",
+            "guidance": "Policy text and tools go first, retrieved passages and user question last; decide what to do with name and timestamp. For break-even, compute extra cost of the write (4,000 x 0.50 / 1e6) and saving per read (4,000 x 1.80 / 1e6).",
+            "selfCheck": "Write premium is 0.002, saving per read is 0.0072, so one read pays back; two or more requests per lifetime is clearly beneficial and a single request is a loss. Your final order should have no per-request content before the end of the shared prefix."
+          },
+          "checkpoint": [
+            {
+              "question": "A deploy lowers your cache hit ratio from 80 percent to near zero without any change in traffic. What is the most likely cause?",
+              "choices": [
+                "The user messages became longer",
+                "The provider stopped supporting prompt caching on all models",
+                "Something early in the prompt prefix changed, such as an edit, reordering or a new per-request value",
+                "The output length cap was lowered"
+              ],
+              "answer": 2,
+              "explanation": "Caching needs an exact prefix match, so a change near the start invalidates everything after it. Message length or output caps do not affect the prefix."
+            },
+            {
+              "question": "Requests for one feature arrive about once every 20 minutes and the cache lifetime is about 5 minutes. What should you expect?",
+              "choices": [
+                "Nearly every call will be a cheap cache read",
+                "Nearly every call pays the cache-write price and cost can rise versus no caching",
+                "Caching will lower latency only for output tokens",
+                "The provider will automatically extend the lifetime to 20 minutes"
+              ],
+              "answer": 1,
+              "explanation": "If the cache expires between requests, you keep writing it and never read it. With a write premium, that costs more than not caching. Check lifetime and spacing before enabling."
+            },
+            {
+              "question": "Where should the current date in a prompt go if the model needs it?",
+              "choices": [
+                "Near the end, in the volatile part of the prompt",
+                "In the middle of the tool definitions",
+                "At the very top so the model sees it first",
+                "Inside every cached document"
+              ],
+              "answer": 0,
+              "explanation": "Anything that changes per request belongs after the stable prefix so it does not break the match. Placing it first would invalidate the whole prefix on every call."
+            }
+          ],
+          "recap": "Provider prompt caching reuses processed prefixes, so order stable content first and keep it byte-identical. Check price multipliers and request spacing for break-even, and monitor cached tokens to catch regressions after deploys."
+        }
+      ]
+    },
+    {
+      "id": "reuse-and-avoidance",
+      "title": "Reusing and avoiding model calls",
+      "summary": "The cheapest call is the one you do not make: design semantic caches with safe scoping, collapse duplicate work, and push deterministic work out of the model.",
+      "lessons": [
+        {
+          "id": "semantic-caching-and-scope",
+          "title": "Semantic caches and the cost of a false hit",
+          "minutes": 30,
+          "objectives": [
+            "Implement a scoped semantic-cache lookup with a similarity threshold",
+            "Choose a threshold from labelled pairs by weighing false hits against misses",
+            "Define cache scope and invalidation rules that prevent cross-tenant and stale answers"
+          ],
+          "explanation": "An exact-match cache only helps when the request is byte-for-byte repeated. Real users phrase the same need many ways, so teams try a **semantic cache**: embed the incoming question, look for a stored question whose embedding is close, and if the similarity passes a threshold return the stored answer without calling the generator. The embedding call is far cheaper than a generation, but it is not free, and the technique has a sharp failure mode.\n\nThe failure is the **false hit**: two questions that are near in embedding space but need different answers. \"How do I cancel my subscription?\" and \"How do I cancel my order?\" are close in wording and different in meaning. A miss costs you one model call; a false hit gives a user a confident, wrong answer and you never know, because nothing was generated to check. The two errors are not symmetric, so the threshold is a risk decision.\n\n```python\nimport numpy as np\n\ndef lookup(store, scope, query_vec, threshold):\n    # store: list of dicts {scope, vec (unit length), answer, created_at, prompt_version}\n    best, best_sim = None, -1.0\n    for row in store:\n        if row[\"scope\"] != scope:        # scope filter first, never after\n            continue\n        sim = float(np.dot(row[\"vec\"], query_vec))\n        if sim > best_sim:\n            best, best_sim = row, sim\n    return (best[\"answer\"], best_sim) if best and best_sim >= threshold else (None, best_sim)\n```\n\nVectors must be normalised for the dot product to equal cosine similarity. A production system would use a vector index rather than a scan, but the logic is the same.\n\n**Scope** is a hard boundary and the most important design element. The scope key should include whatever makes answers differ: tenant or organisation, locale, product version, prompt version, and the model, plus the permission level of the asker. If answers can contain personal data or tenant-specific facts, either do not cache them or scope them to the single user. A cache that crosses a tenant boundary is a data leak, not an optimisation.\n\n**Choosing the threshold.** Build labelled pairs from real traffic: question A, question B, and a human judgement of whether A's stored answer is acceptable for B. Compute similarity for each pair, sweep thresholds, and for each threshold count false hits and the hit rate. Pick the threshold by the false-hit rate you can tolerate, not by the hit rate you want. Re-run this when you change embedding model, because similarity scales differ.\n\n**Invalidation.** Give entries a time-to-live, delete them when the underlying content changes (a policy update), and do not cache refusals, errors or truncated replies. Log hits with their similarity score and sample them for review.",
+          "example": {
+            "title": "Choosing 0.92 for a help-centre bot",
+            "body": "Synthetic labelled pairs from a help-centre bot (S = cosine similarity; OK = the stored answer is acceptable for the new question):\n\n```\nS      OK\n0.98   yes\n0.96   yes\n0.95   yes\n0.93   yes\n0.91   no    (cancel order vs cancel subscription)\n0.90   yes\n0.88   no    (change email vs change password)\n0.84   no\n```\n\nAt threshold 0.90 the hits are the first six pairs, of which 5 are OK and 1 is a false hit: false-hit rate 1 in 6, about 17 percent of hits. At 0.92 the hits are the first four pairs, all OK: no false hits, and 4 of the 5 acceptable pairs are captured (80 percent recall). The team picks 0.92, and adds a rule that any question containing a different product noun than the cached one is a miss. Eight pairs is far too small for a real decision, so they plan to label several hundred."
+          },
+          "workedExample": {
+            "title": "Calibrate and ship a semantic cache",
+            "steps": [
+              "Sample real question pairs, including near-duplicates that differ in a key noun, number or intent, and have a person label whether the stored answer fits.",
+              "Compute cosine similarity for every pair with the embedding model you will use in production, with vectors normalised.",
+              "Sweep thresholds and tabulate hit rate and false-hit rate; pick the lowest threshold whose false-hit rate meets the stated tolerance.",
+              "Define the scope key (tenant, locale, prompt version, model, permission level) and enforce it before similarity is computed.",
+              "Launch in shadow mode: compute would-have-hit decisions, compare the cached answer with the fresh answer on a sample, and only then serve from the cache."
+            ]
+          },
+          "misconception": {
+            "belief": "If two questions have very high embedding similarity, they can safely share an answer.",
+            "correction": "Similarity measures closeness in an embedding space, not equivalence of intent or of the correct answer. A single changed word, number or entity can flip the answer while similarity stays high, so thresholds must be calibrated on labelled data and scope rules applied."
+          },
+          "exercise": {
+            "prompt": "Using these synthetic pairs, similarity then acceptable (yes/no): 0.97 yes, 0.95 yes, 0.94 no, 0.93 yes, 0.92 yes, 0.90 no, 0.89 yes, 0.85 no. For thresholds 0.96, 0.94, 0.92 and 0.90 compute the number of hits, false hits and false-hit rate among hits. Recommend a threshold for a billing-support bot where wrong answers are costly, and list three fields you would put in the scope key.",
+            "guidance": "A hit is any pair at or above the threshold. A false hit is a hit labelled no. Divide false hits by hits. For the scope key think about who is asking, what version of the product or policy they are on, and which model and prompt generated the stored answer.",
+            "selfCheck": "You should find 0.96: 1 hit, 0 false; 0.94: 3 hits, 1 false (33 percent); 0.92: 5 hits, 1 false (20 percent); 0.90: 6 hits, 2 false (33 percent). Your recommendation should pick the strictest practical threshold, justify it by the cost of a wrong billing answer, and include tenant, locale or product version, and prompt version in the key."
+          },
+          "checkpoint": [
+            {
+              "question": "Why is a false hit in a semantic cache usually worse than a miss?",
+              "choices": [
+                "It resets the cache for every other user",
+                "It costs more tokens than a normal call",
+                "It always crashes the embedding service",
+                "It returns a confident wrong answer and nothing is generated that could reveal the error"
+              ],
+              "answer": 3,
+              "explanation": "A miss just costs a normal call. A false hit silently serves a wrong answer. That asymmetry should drive the threshold."
+            },
+            {
+              "question": "Where should the tenant check happen in a semantic-cache lookup?",
+              "choices": [
+                "After the best match is found, by comparing names",
+                "Only when the similarity score is below the threshold",
+                "Before similarity search, as a hard filter on candidate entries",
+                "Nowhere, since embeddings already encode the tenant"
+              ],
+              "answer": 2,
+              "explanation": "Filtering after retrieval risks returning another tenant's entry or leaking via timing and logs. Scope is a boundary, not a preference. Embeddings do not enforce access control."
+            },
+            {
+              "question": "You switch to a new embedding model. What must you redo?",
+              "choices": [
+                "Nothing, since thresholds are universal",
+                "Re-calibrate the similarity threshold on labelled pairs and rebuild stored vectors",
+                "Only increase max output tokens",
+                "Delete the labelled pairs"
+              ],
+              "answer": 1,
+              "explanation": "Different embedding models have different similarity distributions, so an old threshold can be far too loose or tight. Stored vectors from the old model are also not comparable to new ones."
+            }
+          ],
+          "recap": "A semantic cache trades a cheap embedding lookup for a generation, at the risk of false hits. Calibrate the threshold on labelled pairs, enforce scope as a hard filter, set time-to-live and invalidation, and start in shadow mode."
+        },
+        {
+          "id": "dedupe-precompute-and-skip",
+          "title": "Dedupe, precompute and skip the call entirely",
+          "minutes": 30,
+          "objectives": [
+            "Collapse identical concurrent requests with a single-flight pattern",
+            "Identify work that can be precomputed, memoised or handled by deterministic code",
+            "Place a cheap pre-check ahead of an expensive call without hiding failures"
+          ],
+          "explanation": "Optimisation discussions drift toward making calls cheaper. A more profitable question is which calls should not happen. Four patterns remove calls rather than shrink them.\n\n**Single-flight (request coalescing).** When a popular item is requested by many users at once, say the summary of today's top article during a traffic spike, an ordinary cache does nothing until the first call finishes, so every concurrent request misses and all of them call the model. Single-flight lets the first request start the work and makes later identical requests wait for its result.\n\n```python\nimport asyncio\n\n_inflight: dict[str, asyncio.Task] = {}\n\nasync def single_flight(key: str, factory):\n    task = _inflight.get(key)\n    if task is None:\n        task = asyncio.create_task(factory())\n        _inflight[key] = task\n        task.add_done_callback(lambda _t: _inflight.pop(key, None))\n    return await asyncio.shield(task)\n```\n\n`shield` stops one waiter's cancellation from cancelling the shared work. The key must capture everything that changes the answer, as in exact-match caching, and per-user data must never share a key.\n\n**Precompute.** If inputs are known ahead of time, such as summaries of newly ingested documents, generate them in a background job when load is low, store them, and serve from storage. This moves cost off the interactive path (and into cheaper batch capacity where available) and removes the wait entirely.\n\n**Memoise intermediate results.** A pipeline that extracts entities from a document, then answers questions, should store the extraction keyed by document hash, so the tenth question does not repeat it.\n\n**Deterministic first.** Many requests do not need a model. A rule or a regular expression can recognise an order number, a date, a clear greeting or a command like \"stop\". Run the cheap check first and call the model only on what remains.\n\nThe danger in every one of these is **hiding errors**. A pre-check that is wrong silently denies users a correct answer, so log every skip with the reason and sample skipped items for review. Memoised results go stale when the extraction prompt changes, so include prompt version in the key. And a precomputed answer is only valid until its source changes, so store a source hash and check it.\n\nMeasure what you avoided. Count calls skipped by each mechanism, and estimate saved cost from the average cost of the call it replaced, so you can tell which pattern earns its complexity.",
+          "example": {
+            "title": "The Monday-morning spike",
+            "body": "A synthetic news app shows an AI summary under each article. At 08:00 a push notification sends 6,000 users to the same article within 90 seconds. The cache is empty for that article. With plain caching, the first 40 or so requests arrive before the first summary completes (about 3 seconds), and each triggers its own model call: 40 calls, the other 5,960 hit the cache. With single-flight keyed by (article_id, article_hash, prompt_version, model), one call runs and the other 39 wait for it, so 1 call is made.\n\nThe team also notices that 12 percent of summary requests are for articles under 80 words, where the headline plus text is already a summary. A word-count check skips the model for these, and a counter records skips by reason (\"short_article\"). Combined with nightly precomputation for the 200 most-read articles, the interactive path now makes calls only for a few long-tail articles per hour."
+          },
+          "workedExample": {
+            "title": "Add single-flight to a summary endpoint",
+            "steps": [
+              "Define the cache key from every input that changes the output: item id, content hash, prompt version, model and parameters.",
+              "Wrap the model call in a function and route it through single_flight so concurrent identical keys share one task.",
+              "Store the finished result in the normal cache with a time-to-live so later requests skip the in-flight table entirely.",
+              "Write a test that launches 50 concurrent requests with the same key against a fake model and asserts the fake was called once.",
+              "Add a second test where one waiter is cancelled and assert the others still receive the result, then log a coalesced-requests counter."
+            ]
+          },
+          "misconception": {
+            "belief": "A normal response cache already prevents duplicate calls during a traffic spike.",
+            "correction": "A cache is filled only after the first call completes, so requests arriving during that window all miss and all call the model. Single-flight closes that gap by sharing the one in-progress call."
+          },
+          "exercise": {
+            "prompt": "A synthetic product-description generator is called when a seller opens a listing page. Name three ways to avoid or share model calls for this feature, one using single-flight, one using precomputation, and one using a deterministic pre-check. For each give the key or condition, one risk of hiding errors, and a counter you would log. Then write a pytest-style test outline for the single-flight behaviour with a fake model.",
+            "guidance": "Think about what identifies an identical request (listing id, content hash, template version). A deterministic check might skip listings that already have a seller-written description over a length threshold. Risks include stale precomputed text after the listing is edited.",
+            "selfCheck": "You should have three distinct mechanisms, each with a key or rule, a named staleness or wrong-skip risk, and a counter such as coalesced, precomputed_served and skipped_by_rule. Your test outline should assert one fake-model call for concurrent identical requests and correct behaviour on cancellation."
+          },
+          "checkpoint": [
+            {
+              "question": "What problem does single-flight solve that a response cache does not?",
+              "choices": [
+                "Concurrent identical requests arriving before the first result is stored",
+                "Responses that are too long to store",
+                "Requests that differ by a single character",
+                "Expired entries in the cache"
+              ],
+              "answer": 0,
+              "explanation": "Until the first call finishes there is nothing in the cache, so a burst of identical requests all miss. Single-flight lets them share the one in-progress call."
+            },
+            {
+              "question": "Why include prompt version in the key of a memoised extraction?",
+              "choices": [
+                "Because the provider requires version strings",
+                "To make keys shorter",
+                "Because it speeds up hashing",
+                "Because a changed prompt can yield different output and the old stored result would be stale"
+              ],
+              "answer": 3,
+              "explanation": "If the extraction prompt changes, results stored under the old prompt may be wrong for the new behaviour. Including the version invalidates them automatically."
+            },
+            {
+              "question": "A rule skips the model for messages matching a greeting pattern. What practice reduces the risk of silently denying real questions?",
+              "choices": [
+                "Make the pattern as broad as possible",
+                "Skip logging to save storage",
+                "Log each skip with its reason and review a sample of skipped messages",
+                "Apply the rule only on weekends"
+              ],
+              "answer": 2,
+              "explanation": "Deterministic skips can misfire, such as 'hi, my card was charged twice'. Logging the reason and sampling skips reveals false skips before users complain."
+            }
+          ],
+          "recap": "Avoiding calls beats cheapening them. Use single-flight for bursts, precompute and memoise with keys that include versions and source hashes, and use deterministic checks first, logging every skip so errors are visible."
+        }
+      ]
+    },
+    {
+      "id": "routing-and-model-selection",
+      "title": "Routing and model selection",
+      "summary": "Match each task to the cheapest model that passes its quality bar, build cascades and routers with honest expected-cost arithmetic, and keep them from drifting or failing silently.",
+      "lessons": [
+        {
+          "id": "cascades-and-expected-cost",
+          "title": "Cascades: try cheap first and price the escalations",
+          "minutes": 30,
+          "objectives": [
+            "Calculate expected cost and latency of a two-model cascade including its escalation rate",
+            "Design a validator that decides when to accept the cheap model's answer",
+            "Evaluate a cascade on accepted-answer error rate, not on average accuracy alone"
+          ],
+          "explanation": "A **cascade** sends each request to a small, cheap model first and escalates to a larger one only when the small model's answer is not good enough. It exploits a fact you can verify on your own data: many requests are easy. The challenge is deciding, per request, whether the cheap answer can be trusted. That decision is the **acceptance test**, and its quality determines whether the cascade is a saving or a hazard.\n\nAcceptance tests come in several forms. **Programmatic validators** are the strongest: the output parses against a schema, a referenced order id exists in the database, the extracted total equals the sum of line items. **Self-reported confidence** (asking the model to say how sure it is) is weak, since models are often poorly calibrated, and should be validated on your own labelled data before use. **Agreement checks** run the small model twice, or two small models, and accept only if they agree, which costs extra calls. **A grader model** judges the answer, which adds cost and its own errors.\n\nThe expected cost of a two-stage cascade is:\n\n```\nE[cost] = c_small + p_escalate x c_large\n```\n\nWith synthetic costs of 0.002 for the small model and 0.020 for the large one and 30 percent of requests escalated, E[cost] = 0.002 + 0.3 x 0.020 = 0.008, which is 60 percent less than always using the large model. Note that every request pays the small call, so a high escalation rate can make the cascade worse than going straight to the large model: at p = 0.95 the cost is 0.002 + 0.019 = 0.021, above 0.020.\n\nLatency has a similar trap. An escalated request pays both calls in sequence. If 30 percent of requests escalate, the 95th percentile request is an escalated one and its latency is roughly small plus large, so the cascade can lower the average yet raise the tail. Report percentiles, not just means.\n\n```python\ndef answer(req):\n    r = small_model(req)\n    if validates(r, req):            # schema, db lookup, arithmetic check\n        return r, \"small\"\n    return large_model(req), \"large\"\n```\n\nEvaluate with two numbers. First, the **error rate among accepted small answers**: the cascade is only safe if wrong answers rarely pass the acceptance test. Second, the escalation rate, since that drives cost. Compare the cascade's overall quality and cost per outcome with the large model alone on the same evaluation set. Re-run after any model update, because both the small model's accuracy and the validator's pass rate can shift without notice.",
+          "example": {
+            "title": "Invoice extraction cascade",
+            "body": "A synthetic invoice-extraction service processes 100,000 invoices a month. Small model: 0.003 per call. Large model: 0.024 per call. Acceptance test: the output must match the JSON schema and the line items must sum to the stated total within 0.01. On a 400-invoice evaluation set, 71 percent of small answers pass the test; of those passing, 2.5 percent are wrong (7 of 284). The large model alone is wrong on 1.5 percent of all invoices.\n\nExpected cost per invoice: 0.003 + 0.29 x 0.024 = 0.00996, versus 0.024 for large alone, a 58 percent reduction (about 996 versus 2,400 units a month for 100,000 invoices).\nQuality: wrong answers in the cascade = 71 percent x 2.5 percent + 29 percent x (large error, 1.5 percent) = 1.78 + 0.44 = about 2.2 percent against 1.5 percent for large alone.\n\nThe team decides 0.7 more points of error is not acceptable for payments. They tighten the validator (add a vendor-id lookup), which lowers the pass rate to 64 percent but the error among passing answers to 1.1 percent, and re-measure. The decision is made from both numbers, not from the saving alone."
+          },
+          "workedExample": {
+            "title": "Evaluate a cascade end to end",
+            "steps": [
+              "Run the small and large models on the full evaluation set, recording output, cost, latency and correctness for each.",
+              "Apply the acceptance test to every small output to mark it accepted or escalated, and compute the escalation rate.",
+              "Compute the error rate among accepted small answers and the overall error rate with escalations answered by the large model.",
+              "Compute expected cost per request and the 50th and 95th percentile latency, counting escalated requests as small plus large.",
+              "Compare against the large model alone on cost per outcome and overall error, then tighten or loosen the acceptance test and repeat."
+            ]
+          },
+          "misconception": {
+            "belief": "A cascade can only save money, because the cheap model handles most traffic and the expensive one is a safety net.",
+            "correction": "Every request pays for the small call, so a high escalation rate can cost more than the large model alone, escalated requests are slower because the calls are sequential, and a weak acceptance test lets wrong cheap answers through. A cascade must be priced and tested end to end."
+          },
+          "exercise": {
+            "prompt": "Synthetic numbers: small model 0.004 per call, large 0.030. On 500 evaluation items the acceptance test passes 320 small answers, of which 12 are wrong; the large model is wrong on 8 of the 180 escalated items. Compute escalation rate, expected cost per request, overall error rate, error rate among accepted answers, and the escalation rate at which the cascade stops being cheaper than the large model alone. Then say whether you would ship it for a feature where an error costs a refund.",
+            "guidance": "Escalation rate is 180 divided by 500. Expected cost is 0.004 plus that rate times 0.030. Overall errors are 12 plus 8 over 500. Break-even solves 0.004 + p x 0.030 = 0.030 for p. For the decision, use the stated stakes.",
+            "selfCheck": "Escalation 36 percent; cost 0.0148; overall error 4 percent; accepted error 3.75 percent; break-even p about 0.867. Your decision must reference the error numbers and the refund stakes and propose a validator improvement or a larger evaluation set."
+          },
+          "checkpoint": [
+            {
+              "question": "In a two-model cascade with small cost 0.002 and large cost 0.020, what is the expected cost per request when 95 percent of requests escalate?",
+              "choices": [
+                "0.001, because the small model handles most traffic",
+                "0.021, which is more than the large model alone",
+                "0.019, because only escalated requests are billed",
+                "0.011, the average of the two prices"
+              ],
+              "answer": 1,
+              "explanation": "Every request pays 0.002 for the small call, and 95 percent also pay 0.020: 0.002 + 0.019 = 0.021, higher than 0.020. Cascades only help when escalation is low enough."
+            },
+            {
+              "question": "Why can a cascade raise 95th percentile latency even when average latency falls?",
+              "choices": [
+                "Escalated requests wait for the small call and then the large call in sequence",
+                "Small models are always slower than large models",
+                "Escalations are run in parallel and compete for capacity",
+                "Validators add no time but remove caching"
+              ],
+              "answer": 0,
+              "explanation": "If escalations exceed 5 percent of requests, the 95th percentile request is an escalated one, which pays both latencies. Averages hide this."
+            },
+            {
+              "question": "Which acceptance test is generally the most trustworthy for an extraction task?",
+              "choices": [
+                "Asking the model to rate its own confidence",
+                "Accepting any answer under 100 tokens",
+                "Accepting every answer that arrives within one second",
+                "A programmatic check such as schema validity and totals matching line items"
+              ],
+              "answer": 3,
+              "explanation": "Programmatic checks verify properties of the output against ground truth you control. Self-reported confidence is often poorly calibrated, and length or speed say nothing about correctness."
+            }
+          ],
+          "recap": "A cascade's cost is the small call plus the escalation rate times the large call, and its tail latency includes both calls. Trust it only through a strong acceptance test, measured by error among accepted answers and cost per outcome."
+        },
+        {
+          "id": "router-design-and-drift",
+          "title": "Routers: design, shadow testing and drift",
+          "minutes": 30,
+          "objectives": [
+            "Choose between rule-based, classifier-based and learned routing for a given task mix",
+            "Introduce a router through shadow mode and compare its decisions with a reference",
+            "Plan monitoring that detects routing drift and model deprecation before users do"
+          ],
+          "explanation": "Where a cascade decides after seeing the cheap answer, a **router** decides before any model call which model or path should handle the request. Routing saves the small-then-large double payment, at the price of needing to predict difficulty up front.\n\nThree designs are common. **Rules** route on cheap, observable features: input length, language, presence of attachments, a known intent matched by keywords, the customer plan. Rules are transparent, testable and fast, and they break when the traffic mix changes. A **classifier** (a small model or a call to a cheap model with a short prompt) labels the request, for example as \"simple lookup\", \"multi-step reasoning\" or \"needs tools\". It handles variety better and costs a call. **Learned routers** trained on your own outcome data can capture subtler patterns, but they need substantial labelled data, and the research literature on model cascades and routing, such as FrugalGPT, is a good starting point for the ideas while you should validate on your own traffic.\n\nRouter errors are asymmetric. Sending a hard request to the small model risks a bad answer; sending an easy request to the large model wastes money. Choose the bias deliberately by the cost of each. A routing table in configuration keeps the decision auditable.\n\n```json\n{\n  \"version\": \"2026-10-r3\",\n  \"routes\": [\n    {\"match\": {\"intent\": \"order_status\"}, \"model\": \"small-a\", \"max_output_tokens\": 120},\n    {\"match\": {\"intent\": \"refund_dispute\"}, \"model\": \"large-a\", \"max_output_tokens\": 600},\n    {\"match\": {\"language_not_in\": [\"en\", \"fr\"]}, \"model\": \"large-a\"}\n  ],\n  \"default\": {\"model\": \"mid-a\"},\n  \"fallback_on_error\": {\"small-a\": \"mid-a\", \"mid-a\": \"large-a\"}\n}\n```\n\nThe model names are placeholders. Version the table and log the route and table version on every call so cost and quality can be attributed to routing decisions.\n\n**Introduce routers in shadow mode.** Continue to serve from the existing path, compute the router's decision in parallel, and log it. Then take a sample, run both the router's choice and the reference model, and compare quality and cost. Only when the sampled quality holds should you serve from the router, and then ramp gradually.\n\n**Drift.** Routers decay. Traffic changes (a product launch brings a new kind of question), models are updated or deprecated, and a classifier's accuracy falls. Monitor the route distribution, the escalation or complaint rate by route, and quality on a continuously refreshed sample. Plan for provider outages and model retirement with fallbacks in the table, and re-run your evaluation whenever a model identifier changes.",
+          "example": {
+            "title": "A shadow week for the refund route",
+            "body": "A synthetic retailer's assistant uses rule-based routing: messages with the word \"refund\" go to the large model. A proposed classifier router would send only \"refund_dispute\" intents to the large model and everything else to the small one. Shadow week: 20,000 requests are served as before while the classifier labels each request.\n\nFindings: the classifier would have routed 31 percent of the \"refund\" keyword traffic to the small model. A sample of 150 of those, answered by both models and graded blind by two reviewers, shows the small model's answers acceptable on 138 (92 percent) against 146 (97.3 percent) for the large one. The 5-point gap is concentrated in messages mentioning a missing delivery. The team adds a rule that \"delivery\" plus \"refund\" always goes large, re-samples, and finds the gap closes to 2 points, then ramps the new router to 10 percent of traffic and watches complaint rate by route for two weeks."
+          },
+          "workedExample": {
+            "title": "Roll out a router safely",
+            "steps": [
+              "Write the routing table as versioned configuration with a default route and error fallbacks, and log route and table version on every call.",
+              "Run the router in shadow mode on live traffic, serving the reference path, and record what the router would have chosen.",
+              "Sample requests where the router disagrees with the reference, answer them with both models, and grade blind against the quality bar.",
+              "Add rules or adjust the classifier for the failing request types and repeat the sample until the gap meets the pass rule.",
+              "Ramp traffic in steps with an automatic rollback condition on quality and complaint metrics, and schedule a recurring evaluation for drift."
+            ]
+          },
+          "misconception": {
+            "belief": "A router, once tuned, keeps working because the models and users stay the same.",
+            "correction": "Traffic mix shifts, providers update or retire models, and classifier accuracy decays. Routing needs ongoing measurement of route distribution and per-route quality, plus fallbacks for deprecated or unavailable models."
+          },
+          "exercise": {
+            "prompt": "Design a routing table for a synthetic travel-booking assistant with intents flight_status, change_booking, complaint, general_question and a language field. Write it as JSON with a version, at least four routes, a default, and error fallbacks using placeholder model names. Then write a shadow-mode plan with the sample size you would grade, who grades, and the pass rule that decides whether to ramp up.",
+            "guidance": "Put costly or risky intents (change_booking, complaint) on stronger models, simple status lookups on the smallest, and decide how to handle languages you cannot evaluate. A sample of a few hundred graded items split by route is a sensible scale; state the acceptable quality gap.",
+            "selfCheck": "Your JSON should parse, have unique matches, a default, and fallbacks for each model. The plan should include blind grading, per-route results, a numeric pass rule, a ramp schedule and a rollback condition."
+          },
+          "checkpoint": [
+            {
+              "question": "What is the purpose of running a new router in shadow mode?",
+              "choices": [
+                "To train the models used for answering",
+                "To reduce the number of models the provider offers",
+                "To see what it would decide on live traffic and compare quality before it affects users",
+                "To bypass the evaluation set"
+              ],
+              "answer": 2,
+              "explanation": "Shadow mode logs the router's decisions without acting on them, so you can sample and grade disagreements safely before ramping."
+            },
+            {
+              "question": "A rule routes any message under 15 words to the small model. A new campaign produces many short but complex legal questions. What is the likely result?",
+              "choices": [
+                "Costs rise because short messages need the large model",
+                "Quality drops on those questions because the length feature no longer predicts difficulty",
+                "The rule continues to work since length is objective",
+                "The provider blocks the traffic"
+              ],
+              "answer": 1,
+              "explanation": "Features predict difficulty only while the traffic mix stays similar. A change in what users ask can break the correlation, which is why monitoring by route matters."
+            },
+            {
+              "question": "Why log the routing table version on each request?",
+              "choices": [
+                "So cost and quality changes can be attributed to specific routing changes",
+                "To make requests cacheable",
+                "Because the provider requires table versions in requests",
+                "To prevent fallbacks"
+              ],
+              "answer": 0,
+              "explanation": "Without the version, you cannot tell whether a quality change came from a model, a prompt or a routing edit. Logging it makes attribution possible."
+            }
+          ],
+          "recap": "Routers choose a path before calling a model, using rules, classifiers or learned predictors. Keep the table versioned, introduce it in shadow mode against a graded sample, monitor route distribution and per-route quality, and plan fallbacks."
+        }
+      ]
+    },
+    {
+      "id": "latency-engineering",
+      "title": "Latency engineering",
+      "summary": "Treat response time as a budget spent along a critical path, then shorten the path through parallelism, deadlines, hedging and speculation, while counting what each trick costs.",
+      "lessons": [
+        {
+          "id": "latency-budget-critical-path",
+          "title": "Budgeting latency along the critical path",
+          "minutes": 30,
+          "objectives": [
+            "Decompose an end-to-end latency into queueing, prefill, decoding and non-model stages",
+            "Identify the critical path of a multi-step pipeline and restructure it for parallel execution",
+            "Set per-stage timeouts from a total budget and a percentile target"
+          ],
+          "explanation": "Users experience one number, but the system spends it in parts. For a single model call, total time is roughly: network and queueing, plus **prefill** (processing the input, growing with input length), plus **decoding** (generating output, growing with output length). A useful approximation is\n\n```\ntotal = ttft + output_tokens / decode_rate\n```\n\nwhere time to first token (ttft) covers network, queueing and prefill, and decode rate is tokens per second after the first. Both vary with model and load, so measure your own. The approximation explains the levers: cut output tokens, shrink or cache the input, or use a faster model for the stage that sits on the critical path.\n\nReal features are rarely one call. A pipeline might classify, retrieve, draft, check and format. Its latency is not the sum of everything but the length of the **critical path**: the longest chain of steps where each must wait for the previous. Steps with no data dependency can run concurrently.\n\n```python\nimport asyncio\n\nasync def handle(query):\n    intent, docs = await asyncio.gather(classify(query), retrieve(query))\n    draft_task = asyncio.create_task(draft(query, docs))\n    safety_task = asyncio.create_task(check_input_safety(query))\n    safety = await safety_task\n    if not safety.ok:\n        draft_task.cancel()\n        return refusal(safety)\n    return await draft_task\n```\n\nParallel work has a cost: you may pay for a step whose result you then discard (the draft above when the safety check fails). Whether that is acceptable depends on how often it happens and whether cancelled calls are still billed, which you should confirm with your provider.\n\nA tempting trap is optimising averages. Users remember slow cases, so set targets on percentiles, for instance \"95th percentile under 4 seconds\", and measure each stage's percentiles, not just the sum. Stage percentiles do not add: the 95th percentile of a sum is not the sum of the 95th percentiles, so measure end to end.\n\nFinally, give every request a **deadline** and derive stage **timeouts** from the remaining budget. If the total allowed is 6 seconds and 2 have been used, the next stage should not wait 10. Propagate the deadline through calls so that work whose result can no longer be used is cancelled rather than finished and thrown away.",
+          "example": {
+            "title": "A five-step pipeline cut from 5.3 to 3.6 seconds",
+            "body": "A synthetic support assistant runs five sequential stages with median times: classify intent 0.6 s, retrieve documents 0.3 s, draft the answer 3.0 s, input-safety check 0.9 s, and format the answer with a model call 0.5 s. Total 5.3 s.\n\nAnalysis of dependencies: retrieval does not need the intent (it searches on the raw question), so it can run alongside classification. The input-safety check depends only on the user message, so it can run alongside drafting. Formatting is a fixed template that code can do.\n\nNew critical path: max(0.6, 0.3) = 0.6, then max(3.0, 0.9) = 3.0, formatting in code about 0 s: total 3.6 s, a reduction of 1.7 s (32 percent). The price: when the safety check fails (about 1 percent of requests in the synthetic logs), a draft was started and cancelled, so roughly 1 percent of drafts are wasted. The team accepts that cost and sets stage timeouts from a 6-second total budget."
+          },
+          "workedExample": {
+            "title": "Find and shorten the critical path",
+            "steps": [
+              "List every stage with its inputs and outputs and draw the dependency graph as text, with arrows from each stage to those that need its output.",
+              "Measure the median and 95th percentile of each stage from traces, and the end-to-end percentile separately.",
+              "Compute the critical path as the longest chain by time, and mark stages off the path as candidates for concurrency.",
+              "Restructure so independent stages start together, replace trivial model steps with code, and decide what happens to wasted work when an early check fails.",
+              "Set a total deadline from the 95th percentile target, derive per-stage timeouts from the remaining budget, and re-measure end to end."
+            ]
+          },
+          "misconception": {
+            "belief": "End-to-end 95th percentile latency equals the sum of each stage's 95th percentile.",
+            "correction": "Percentiles do not add. Slow cases in different stages rarely coincide, so the sum overstates the true tail for sequential stages and says nothing for parallel ones. Always measure the end-to-end distribution."
+          },
+          "exercise": {
+            "prompt": "A synthetic document-Q&A pipeline has these stages with median times: embed question 0.15 s, vector search 0.25 s (needs the embedding), keyword search 0.30 s (needs only the question), rerank 0.40 s (needs both search results), draft answer 2.8 s (needs rerank), citation check 0.7 s (needs the draft). Draw the dependency graph in text, compute the sequential total and the critical-path total after parallelising, and propose one further change that would remove or overlap a stage, with its cost or risk.",
+            "guidance": "Vector search and keyword search can run in parallel once the embedding is available, and keyword search can start immediately. The citation check needs the draft, so overlapping means streaming or checking in chunks, or checking citations by code.",
+            "selfCheck": "Sequential total is 4.60 s. Critical path: embed 0.15 then vector 0.25 = 0.40 (keyword 0.30 runs alongside), rerank 0.40, draft 2.8, check 0.7, total 4.30 s. Your further change should name a mechanism and a risk, such as wasted work or weaker checking."
+          },
+          "checkpoint": [
+            {
+              "question": "Which expression best approximates the time for one streamed model call?",
+              "choices": [
+                "A constant that does not depend on token counts",
+                "Input tokens divided by output tokens",
+                "The provider's rate limit divided by the number of tokens",
+                "Time to first token plus output tokens divided by the decode rate"
+              ],
+              "answer": 3,
+              "explanation": "Total time has a start-up part (network, queueing, prefill) and a part that grows with the number of generated tokens. The second term is why output length matters for waiting."
+            },
+            {
+              "question": "Two independent stages take 0.6 s and 0.3 s. Run concurrently, how long do they take together on the critical path?",
+              "choices": [
+                "About 0.9 s, the sum",
+                "About 0.3 s, the shorter",
+                "About 0.6 s, the longer of the two",
+                "About 0.45 s, the average"
+              ],
+              "answer": 2,
+              "explanation": "Concurrent steps finish when the slowest finishes, so the critical path takes the maximum. Sequential execution would take the sum."
+            },
+            {
+              "question": "Why derive stage timeouts from the remaining deadline instead of using one fixed timeout everywhere?",
+              "choices": [
+                "Because fixed timeouts are not supported by HTTP clients",
+                "So late stages do not keep working after the total budget has been spent",
+                "Because providers charge for unused timeout time",
+                "To make responses longer on average"
+              ],
+              "answer": 1,
+              "explanation": "If earlier stages used most of the budget, a later stage with a generous fixed timeout can finish after the user has already given up. Deadline propagation cancels useless work."
+            }
+          ],
+          "recap": "Latency is spent along a critical path. Use ttft plus tokens over decode rate for single calls, run independent stages concurrently and replace trivial model steps with code, measure end-to-end percentiles, and propagate deadlines."
+        },
+        {
+          "id": "hedging-speculation-and-deadlines",
+          "title": "Hedging, speculation and cancellation",
+          "minutes": 30,
+          "objectives": [
+            "Implement a hedged request with a delay derived from a latency percentile and state its extra-load cost",
+            "Decide when speculative execution of a likely next step is worth wasted calls",
+            "Evaluate whether cancellation actually saves cost with your provider before relying on it"
+          ],
+          "explanation": "Even a well-built pipeline has a tail: a few requests land on a slow replica, wait in a queue or hit a transient stall. Two techniques trade extra calls for lower tail latency, and both need arithmetic, not enthusiasm.\n\n**Hedged requests.** Send the request; if no response has arrived by a chosen delay, send a duplicate to another route (a different replica, region or an equivalent model), use whichever answers first, and cancel the other. If the delay equals the 95th percentile of normal latency, by definition about 5 percent of requests exceed it, so roughly 5 percent of requests produce a second call: a small cost for cutting the slowest tail. The technique was popularised in the systems literature, for example in \"The Tail at Scale\".\n\n```python\nimport asyncio\n\nasync def hedged(call, delay_s: float):\n    first = asyncio.create_task(call())\n    try:\n        return await asyncio.wait_for(asyncio.shield(first), timeout=delay_s)\n    except asyncio.TimeoutError:\n        second = asyncio.create_task(call())\n        done, pending = await asyncio.wait({first, second}, return_when=asyncio.FIRST_COMPLETED)\n        for t in pending:\n            t.cancel()\n        return next(iter(done)).result()\n```\n\n(Production code should also handle the case where the first task to finish raised an error while the other would have succeeded.) Hedging needs idempotent calls, since two copies run; it adds load exactly when a system may be congested, so cap the hedge rate and make sure it cannot trigger rate-limit errors; and it is only worth it where the tail is caused by variance, not by a systematically slow request, which a duplicate would also hit.\n\n**Speculative execution.** If you can predict the next step, start it before you are sure. A chat product might begin retrieval for the likely follow-up while the user reads, or start drafting while a slow safety check runs. The expected value is: probability the guess is right times time saved, minus probability it is wrong times cost of the wasted work. If a speculative step costs 0.01 and saves 1.2 s when right, and the guess is right 60 percent of the time, you pay for 40 percent wasted calls; that may be fine for an interactive feature and ruinous at scale for a batch one.\n\n**Cancellation.** Cancelling a client-side task closes your side of the connection; whether the provider stops generating, and whether you are billed for tokens generated before the cancel, depends on the provider and endpoint. Test this and read the documentation before assuming cancelled work is free.\n\nFinally, **degrade on deadline**: when the budget is nearly spent, return a cheaper partial result (a cached answer, a shorter draft) rather than nothing, and say clearly to the user that it is partial.",
+          "example": {
+            "title": "Hedge at p95 for a classification call",
+            "body": "A synthetic fraud-triage service calls a classification endpoint 2,000,000 times a month. Observed latency: median 0.8 s, 95th percentile 1.9 s, 99th percentile 6.5 s, caused by occasional slow replicas. The team hedges with a 1.9 s delay to an equivalent endpoint.\n\nCost: about 5 percent of calls (100,000) trigger a second call. At a synthetic 0.002 per call that is 200 units a month, 5 percent more spend. Effect measured in a two-week trial: 99th percentile falls from 6.5 s to 2.7 s, since a request must now be slow on two independent routes. The 95th percentile barely moves, as expected. The team caps hedging at 8 percent of traffic so that a provider-wide slowdown cannot double load, and checks that the provider's rate limits have headroom for the extra requests."
+          },
+          "workedExample": {
+            "title": "Introduce hedging responsibly",
+            "steps": [
+              "Confirm the call is idempotent, so running two copies cannot produce a duplicate side effect such as a duplicate charge or message.",
+              "Measure the latency distribution of the call for at least a week and choose the hedge delay at the percentile where a second attempt is cheap, such as the 95th.",
+              "Implement the hedge with a global cap on the fraction of requests that may be hedged and a metric counting hedges fired and hedges that won.",
+              "Run a controlled trial on part of the traffic and compare 95th and 99th percentile latency, cost and error rate with a control group.",
+              "Check rate-limit headroom and provider cancellation and billing behaviour, then decide whether to keep, tune the delay or remove the hedge."
+            ]
+          },
+          "misconception": {
+            "belief": "Cancelling a request in the client means the provider stops work and you are not charged for it.",
+            "correction": "Closing your side of a connection does not guarantee that generation stops or that tokens already generated are free. Billing and cancellation behaviour differ by provider and endpoint, so test it and read the documentation before counting on savings."
+          },
+          "exercise": {
+            "prompt": "A synthetic summarisation endpoint has latency percentiles p50 1.1 s, p95 3.4 s, p99 9.0 s over 1,500,000 calls a month at 0.006 per call. Propose a hedge delay and compute the expected extra calls and monthly cost. State two conditions that must hold for hedging to be safe, and one situation in which it would not help. Then describe a speculative step for this feature and compute its break-even success probability if it costs 0.004 and saves 1.0 s of user wait.",
+            "guidance": "Use the 95th percentile as the delay so about 5 percent of calls hedge. Safe conditions include idempotence and rate-limit headroom. For break-even, think about how you value one second of user wait; state an assumption such as a value per second saved and compute the probability at which expected benefit equals cost.",
+            "selfCheck": "Expected extra calls about 75,000, cost about 450 units a month. Conditions should include idempotence and capacity headroom; the non-helpful case is a systematically slow request. The break-even must state your assumed value of a second and show the algebra."
+          },
+          "checkpoint": [
+            {
+              "question": "If you hedge a request after the 95th percentile of normal latency, roughly what share of requests triggers a second call?",
+              "choices": [
+                "About 5 percent",
+                "About 95 percent",
+                "Exactly 50 percent",
+                "None, since hedging replaces the first call"
+              ],
+              "answer": 0,
+              "explanation": "By definition roughly 5 percent of requests exceed the 95th percentile, so about that many fire the hedge."
+            },
+            {
+              "question": "Which call is a poor candidate for hedging?",
+              "choices": [
+                "A read-only classification of a support ticket",
+                "A summary of a public article",
+                "An embedding lookup for a search query",
+                "Sending a customer email through a model-generated tool call that has no idempotency key"
+              ],
+              "answer": 3,
+              "explanation": "Two copies of a side-effecting action can send two emails. Hedging requires idempotent calls or safeguards such as idempotency keys."
+            },
+            {
+              "question": "A speculative prefetch costs 0.01 and is right 60 percent of the time. What fraction of those calls is wasted?",
+              "choices": [
+                "60 percent, because correct guesses are wasted",
+                "None, since speculative calls are free",
+                "40 percent, which you pay for without benefit",
+                "100 percent, because the user never sees them"
+              ],
+              "answer": 2,
+              "explanation": "Wasted work is the share of wrong guesses. Decide whether the saved time when right is worth paying for those misses."
+            }
+          ],
+          "recap": "Hedging and speculation buy lower tail latency with extra calls: hedge only idempotent calls at a chosen percentile with a cap, price speculation by its hit rate, verify what cancellation really saves, and degrade gracefully at the deadline."
+        }
+      ]
+    },
+    {
+      "id": "throughput-and-guardrails",
+      "title": "Throughput, batching and guardrails",
+      "summary": "Run bulk work through batch paths, protect interactive traffic with admission control, and put budgets and regression gates around spend so a mistake cannot become an invoice.",
+      "lessons": [
+        {
+          "id": "batch-and-offline-workloads",
+          "title": "Batch workloads that do not need an answer now",
+          "minutes": 30,
+          "objectives": [
+            "Decide which workloads belong on an asynchronous batch path and which do not",
+            "Design a batch job with stable ids, chunking, partial-failure handling and result matching",
+            "Separate interactive and batch capacity so bulk jobs cannot starve users"
+          ],
+          "explanation": "Not every model call needs a reply in two seconds. Re-summarising a back catalogue, labelling last month's tickets, generating embeddings for new documents or running nightly evaluations can wait minutes or hours. Several providers offer **batch interfaces** that accept many requests together and return results asynchronously, often at a lower price and with separate capacity; whether and on what terms is provider-specific, so confirm current availability, discount, completion window and limits in the official documentation.\n\nA workload belongs on a batch path when no user is waiting, results are consumed later, and total completion within a window is enough. It does not belong there when a human is blocked, when the next step depends on the answer, or when the data changes faster than the batch window.\n\nBatch changes the engineering problem. A job of 200,000 requests will have failures, so design for them.\n\n```python\nimport json\n\ndef write_batch(items, path):\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        for item in items:\n            line = {\n                \"custom_id\": f\"summ-{item.id}-{item.content_hash[:12]}\",\n                \"body\": {\"model\": MODEL, \"max_output_tokens\": 200,\n                         \"messages\": build_messages(item)},\n            }\n            f.write(json.dumps(line, ensure_ascii=False) + \"\\n\")\n\ndef merge_results(result_path, expected_ids):\n    done, failed = {}, {}\n    with open(result_path, encoding=\"utf-8\") as f:\n        for line in f:\n            r = json.loads(line)\n            (done if r.get(\"ok\") else failed)[r[\"custom_id\"]] = r\n    missing = set(expected_ids) - set(done) - set(failed)\n    return done, failed, missing\n```\n\n(The line format is a provider-neutral sketch; real batch formats differ.)\n\nKey design points. Give every request a **stable custom id** that includes a content hash, so results are matched by id rather than by position, re-submission is idempotent, and stale results for changed content can be detected. **Chunk** large jobs into several batches of bounded size so one malformed request or one expired batch does not lose everything. Treat **partial failure** as normal: store successes immediately, collect failed and missing ids, and resubmit only those, with a retry limit. Validate each result with the same checks as interactive output, because a cheaper path does not excuse malformed data.\n\nFinally, keep the lanes separate. Interactive and batch traffic that share a key and a rate limit compete: a bulk job can consume the tokens-per-minute allowance and cause user-facing 429 errors. Use separate keys or projects where the provider supports it, cap batch concurrency, and run bulk work off-peak.",
+          "example": {
+            "title": "Re-summarising 120,000 archived tickets",
+            "body": "A synthetic help-desk product must regenerate summaries for 120,000 archived tickets after a prompt improvement. Interactive traffic peaks at 09:00 to 17:00. The team splits the work into 24 batches of 5,000, each request carrying custom_id \"summ-<ticket>-<content hash prefix>\". Batches are submitted overnight to a separate project from the live feature.\n\nAfter the first batch, 4,871 results validate, 96 fail schema validation, and 33 ids are missing from the results. The merge script stores the 4,871 immediately, queues the 129 for one resubmission, and logs the failures for review. Two tickets were edited after submission; their stored content hashes no longer match the id suffix, so their results are discarded rather than overwritten. The nightly job finishes in 31 hours of wall-clock time spread over several nights, and live traffic sees no rate-limit errors."
+          },
+          "workedExample": {
+            "title": "Design a resumable batch job",
+            "steps": [
+              "Select the items, compute a content hash for each, and build a stable custom id from the item id and hash prefix.",
+              "Split the items into batches of bounded size and write each as a request file, recording batch ids and submission times in a job table.",
+              "Poll batch status on a schedule, and as each completes, download results and validate each one against the same schema and checks used for live traffic.",
+              "Store valid results immediately, keyed by custom id, and compute failed and missing ids by comparing with the expected set.",
+              "Resubmit failed and missing items with a retry limit, discard results whose hash no longer matches the current content, and report counts at the end."
+            ]
+          },
+          "misconception": {
+            "belief": "Batch processing is just the normal API with a lower price, so no extra engineering is needed.",
+            "correction": "Batch jobs are asynchronous, partial and long-running. You need stable ids, chunking, validation, handling of missing and failed results, resubmission, and separation from interactive capacity, none of which a simple loop provides."
+          },
+          "exercise": {
+            "prompt": "A synthetic marketing team wants product descriptions regenerated for 60,000 catalogue items with a new brand-voice prompt, results needed within three days. Write the Python for building request lines with stable ids (include a content hash), and for merging a results file into done, failed and missing sets. Then list the checks you would run on each result, the retry policy, and how you keep this job from affecting the live product's rate limits.",
+            "guidance": "Reuse the id pattern from the lesson but adapt fields to the catalogue. Checks might include length bounds, banned-claim patterns and schema validity. Separate keys or projects and capped concurrency address rate limits.",
+            "selfCheck": "Your code should write valid JSONL lines, produce ids that are unique per item and content, and compute missing as expected minus returned. The retry policy needs a maximum and a destination for permanent failures; the isolation plan should name a mechanism, not just good intentions."
+          },
+          "checkpoint": [
+            {
+              "question": "Which workload is best suited to a batch path?",
+              "choices": [
+                "Answering a customer who is waiting in a live chat",
+                "Regenerating summaries for last year's archived tickets overnight",
+                "Autocompleting a search box as the user types",
+                "A tool call whose result the agent needs for its next step"
+              ],
+              "answer": 1,
+              "explanation": "Batch fits work where nobody is waiting and results are consumed later. The other options block a user or a next step on the answer."
+            },
+            {
+              "question": "Why match batch results by a stable custom id instead of by position in the file?",
+              "choices": [
+                "Results may arrive in a different order, and ids make resubmission and staleness checks reliable",
+                "To reduce the number of tokens",
+                "Because positions are not allowed in JSON Lines",
+                "Because ids are required to be numeric"
+              ],
+              "answer": 0,
+              "explanation": "Providers may return results in any order and some will be missing. Stable ids, especially with a content hash, let you match, retry and detect changed content."
+            },
+            {
+              "question": "A bulk job and your live feature share an API key and rate limit. What is the likely problem?",
+              "choices": [
+                "The live feature will become cheaper",
+                "Rate limits do not apply to bulk jobs",
+                "The batch job will complete faster than expected",
+                "The bulk job can consume allowance and cause 429 errors for live users"
+              ],
+              "answer": 3,
+              "explanation": "Shared limits mean shared consumption. Separate keys or projects, capped batch concurrency and off-peak scheduling protect interactive traffic."
+            }
+          ],
+          "recap": "Put non-urgent work on batch paths, with stable content-hashed ids, chunking, validation, partial-failure handling and resubmission. Keep batch and interactive capacity separate and confirm current provider terms."
+        },
+        {
+          "id": "admission-control-and-backpressure",
+          "title": "Admission control when capacity is finite",
+          "minutes": 30,
+          "objectives": [
+            "Implement a token-bucket limiter that budgets model tokens, not just request counts",
+            "Design priority queues and load shedding so that interactive traffic survives overload",
+            "Plan a degraded mode that reduces cost per request when capacity or budget is short"
+          ],
+          "explanation": "The retry-and-backoff techniques from the LLM APIs course protect a single client from a 429. At fleet scale the question changes: many workers, several features and different priorities share one allowance, and someone must decide who gets served when demand exceeds it. That decision is **admission control**.\n\nProvider limits are usually expressed in requests per minute and tokens per minute, sometimes also concurrent requests. Because tokens are the scarcer unit for LLM workloads, limit on tokens. A subtle point: the tokens counted against a limit may include a reservation based on the maximum output you allow, not only what is eventually generated, so an oversized output cap can reduce your usable throughput. Check how your provider counts; this is another reason to size output caps realistically.\n\nA **token bucket** is a simple and well-understood limiter: a bucket refills at a steady rate up to a capacity, and each request withdraws what it needs.\n\n```python\nimport time\n\nclass TokenBucket:\n    def __init__(self, capacity: float, refill_per_s: float):\n        self.capacity = capacity\n        self.refill = refill_per_s\n        self.level = capacity\n        self.t = time.monotonic()\n\n    def try_acquire(self, tokens: float) -> bool:\n        now = time.monotonic()\n        self.level = min(self.capacity, self.level + (now - self.t) * self.refill)\n        self.t = now\n        if tokens <= self.level:\n            self.level -= tokens\n            return True\n        return False\n```\n\nSet the refill rate a little below the provider's limit to leave headroom, and withdraw an estimate (input tokens plus the output cap) before the call, then refund the difference when the real usage is known. In a multi-process deployment, share the state in a store or run the limiter in one gateway.\n\nWhen the bucket is empty you can queue, reject or degrade. Queues need bounds and priorities: an unbounded queue turns overload into minutes of latency and then a pile of requests whose users have left. Use **separate lanes** with reserved capacity (for example 70 percent for interactive, 30 for batch), drop expired work using each request's deadline, and **shed load** from the lowest priority first, with a clear 429 or 503 and a Retry-After value for clients.\n\n**Degraded modes** keep the product alive: route to a cheaper model, shorten answers, serve cached or precomputed results, or disable an optional feature such as suggestions, rather than failing everything. Define these in advance, test them, and surface them in dashboards, because a degraded mode that nobody notices becomes the permanent quality level.",
+          "example": {
+            "title": "A launch-day overload",
+            "body": "A synthetic assistant has an allowance of 400,000 tokens per minute. Interactive chat averages 3,000 tokens per request (2,600 input plus an output cap of 400). At 90 requests per minute chat uses 270,000 tokens per minute. A marketing launch adds a bulk job of 40 workers each sending 5,000-token requests every 10 seconds: 40 x 6 x 5,000 = 1,200,000 tokens per minute demanded, three times the allowance.\n\nWithout admission control the shared allowance is exhausted within seconds and chat users get 429 errors. With lanes (interactive reserved 300,000 per minute, batch capped to 100,000), the bulk job is limited to 100,000 and is queued, with its deadline allowing hours. Chat is unaffected. When chat demand briefly rises to 120 requests per minute (360,000 tokens), the gateway allows chat to borrow unused batch capacity, and when the allowance is still exceeded it routes new conversations to a cheaper model in degraded mode and records the switch."
+          },
+          "workedExample": {
+            "title": "Add token-based admission control",
+            "steps": [
+              "Find the provider's limits for your tier and how tokens are counted, including whether the maximum output setting is reserved against the limit.",
+              "Create one token bucket per lane with capacity and refill rate set slightly under the limit, and a reserved share for interactive traffic.",
+              "Before each call, estimate tokens as input plus output cap and call try_acquire; after the response, refund the difference using the usage fields.",
+              "When acquisition fails, apply the lane's policy: bounded queue with deadline for batch, degraded path or fast rejection for interactive.",
+              "Load-test with a synthetic burst three times the allowance and verify interactive latency and error rate stay within target while batch slows."
+            ]
+          },
+          "misconception": {
+            "belief": "Retrying 429 errors with exponential backoff is enough to handle limits on a busy system.",
+            "correction": "Backoff protects one client but lets all callers compete equally and wait unpredictably, so bulk work can starve users. You also need token-based budgets, priority lanes, bounded queues, deadlines and a plan for degraded service."
+          },
+          "exercise": {
+            "prompt": "A synthetic service has a 200,000 tokens-per-minute allowance. Interactive requests average 2,200 input tokens with an output cap of 300 and arrive at 60 per minute at peak. A nightly job sends 4,000-token requests. Compute interactive demand in tokens per minute, choose lane reservations, compute the maximum batch requests per minute under your reservation, and write the policy for what happens when interactive demand exceeds its reservation. Include one degraded-mode action and how you would notice it was active.",
+            "guidance": "Interactive tokens per request are 2,500, so demand is 150,000 per minute at peak. Leave headroom under the limit and give batch what remains. Policies can include borrowing, cheaper models or shorter outputs. Noticing requires a metric or alert.",
+            "selfCheck": "Interactive demand is 150,000 per minute. A reasonable reservation is about 160,000 interactive with batch capped near 25,000 (about 6 requests per minute), leaving headroom under the 200,000 limit. Your policy must be explicit, a degraded mode must be named, and an alert or dashboard metric must make it visible."
+          },
+          "checkpoint": [
+            {
+              "question": "Why might an oversized maximum output setting reduce your usable throughput?",
+              "choices": [
+                "Because it changes the tokeniser",
+                "Because larger caps make the model slower per token",
+                "Some providers count a reservation based on the maximum against the token limit before the reply is generated",
+                "Because the limit counts only output tokens"
+              ],
+              "answer": 2,
+              "explanation": "If the allowance counts an estimate that includes the maximum, a generous cap uses allowance you never actually consume. Check your provider's counting rules and size caps realistically."
+            },
+            {
+              "question": "A bulk job sends three times your allowance. Which design keeps interactive users working?",
+              "choices": [
+                "One shared bucket and retries with backoff on both",
+                "Reserved lanes with a capped batch share and a bounded queue for batch work",
+                "An unbounded queue shared by all traffic",
+                "Raising the output cap for interactive requests"
+              ],
+              "answer": 1,
+              "explanation": "Lanes with reserved capacity guarantee the interactive share, while a bounded queue prevents batch overload from growing without limit."
+            },
+            {
+              "question": "What is the main risk of an unbounded request queue under overload?",
+              "choices": [
+                "Latency grows without limit and the system serves requests whose users have already gone",
+                "It lowers the cost per token",
+                "It prevents all caching",
+                "It makes the provider's limits higher"
+              ],
+              "answer": 0,
+              "explanation": "A queue converts overload into waiting. Without bounds and deadlines, you spend capacity answering requests nobody is waiting for."
+            }
+          ],
+          "recap": "At fleet scale, enforce token budgets with limiters, separate lanes for interactive and batch work, bounded queues with deadlines, and load shedding. Predefine and monitor degraded modes so overload does not become an outage."
+        },
+        {
+          "id": "budgets-and-cost-regression",
+          "title": "Budgets, kill switches and cost regression gates",
+          "minutes": 30,
+          "objectives": [
+            "Implement per-request, per-tenant and per-day budgets with an explicit failure behaviour",
+            "Write a CI check that fails a change when token usage or cost per outcome regresses beyond a tolerance",
+            "Define alert thresholds and a kill-switch procedure for runaway spend"
+          ],
+          "explanation": "Optimisation is wasted if a single bug can undo it overnight. The last layer of this course is guardrails: limits that fail safe, tests that stop regressions before release, and alerts that catch the rest.\n\n**Budgets at three scales.** A **per-request budget** limits one task's total calls and tokens, which stops agent loops. A **per-tenant budget** limits what one customer or key can spend, protecting you from abuse and from one tenant's misconfiguration. A **per-day (or per-month) budget** caps the whole feature. For each, decide in advance what happens at the limit: stop with a clear error, degrade to a cheaper path, queue for later, or alert a human and continue for critical flows. \"Do nothing and hope\" is the default that produces surprises.\n\n```python\nclass BudgetExceeded(Exception):\n    pass\n\nclass RequestBudget:\n    def __init__(self, max_calls: int, max_tokens: int):\n        self.max_calls, self.max_tokens = max_calls, max_tokens\n        self.calls = 0\n        self.tokens = 0\n\n    def charge(self, input_tokens: int, output_tokens: int) -> None:\n        self.calls += 1\n        self.tokens += input_tokens + output_tokens\n        if self.calls > self.max_calls or self.tokens > self.max_tokens:\n            raise BudgetExceeded(f\"calls={self.calls} tokens={self.tokens}\")\n```\n\nCall `charge` after every model call in an agent loop, and catch `BudgetExceeded` at the boundary to return a controlled failure with the partial result and a logged reason.\n\n**Cost regression gates.** Treat tokens and cost per outcome like test results. Your evaluation run already records usage; compare it with a stored baseline and fail the build if it regresses.\n\n```python\nimport json, sys\n\nbase = json.load(open(\"baseline_metrics.json\"))\ncand = json.load(open(\"candidate_metrics.json\"))\nTOL = {\"mean_input_tokens\": 0.10, \"cost_per_accepted\": 0.10}\nfailed = [k for k, t in TOL.items() if cand[k] > base[k] * (1 + t)]\nif cand[\"accuracy\"] < base[\"accuracy\"] - 0.01:\n    failed.append(\"accuracy\")\nif failed:\n    print(\"regression in:\", \", \".join(failed))\n    sys.exit(1)\n```\n\nChoose tolerances from the noise you observe between identical runs, not from hope. Update the baseline deliberately, in the same change that explains why.\n\n**Alerts and kill switches.** Alert on rate of change, not only totals: spend per hour against the same hour last week, tokens per request percentile, retry rate, and the share of calls with a length finish reason. Provide a **kill switch**: a configuration flag, changeable without a deploy, that disables a feature, forces the cheap path or lowers caps. Write the runbook (who may flip it, what users see) and rehearse it, since the first use should not be during an incident. Finally, forecast: multiply expected traffic by measured cost per request before launching a feature, and compare with the budget.",
+          "example": {
+            "title": "The loop that did not stop",
+            "body": "A synthetic research agent has a tool that sometimes returns \"no results\". A prompt tweak shipped on Friday makes the model retry the search with slightly different wording instead of finishing. On Saturday a tenant's scheduled job triggers 600 runs; each loops until the context limit, about 40 calls at a growing 30,000 tokens, so roughly 600 x 40 x 20,000 average input = 480 million input tokens, far above the daily norm of 35 million.\n\nProtections that would have limited it: a per-request budget of 12 calls would have stopped each run after 12 calls (about 600 x 12 x 8,000 = 57.6 million tokens in this synthetic estimate); an hourly spend alert comparing with the same hour last week would have fired within the first hour; and a cost-regression check in CI comparing mean calls per task (2.8 before versus about 15 with the tweak) would have blocked the merge. The kill switch for the scheduled-job tenant was the actual remedy on Saturday, and the postmortem adds the per-request budget and the CI metric."
+          },
+          "workedExample": {
+            "title": "Add guardrails to an agent feature",
+            "steps": [
+              "Measure the 99th percentile of calls and tokens per task on real traffic, and set the per-request budget somewhat above it.",
+              "Wrap the agent loop so every call is charged against the budget and the budget exception returns a controlled failure with a logged reason.",
+              "Set per-tenant and daily budgets from forecast traffic times measured cost per task, with a defined action at 80 percent and at 100 percent.",
+              "Add the cost-regression script to CI using stored baseline metrics, and choose tolerances from the run-to-run variation of identical runs.",
+              "Create the kill-switch flag and a short runbook, rehearse flipping it in a staging environment, and add alerts on hourly spend change and retry rate."
+            ]
+          },
+          "misconception": {
+            "belief": "A monthly spending cap at the provider is enough protection against runaway cost.",
+            "correction": "A monthly cap acts late and bluntly: it can be exhausted in hours by one bug and then takes every feature offline. You need per-request limits, per-tenant budgets, rate-of-change alerts, regression gates in CI and a kill switch."
+          },
+          "exercise": {
+            "prompt": "A synthetic assistant has measured, per task: mean 3.1 calls, 99th percentile 9 calls, mean input 9,000 tokens, accuracy 93 percent. Write a RequestBudget configuration with a justified max_calls and max_tokens, a tolerance table for a CI cost-regression check including at least one quality guard, and three alert rules (metric, window, threshold) that would catch a loop bug within an hour. Then write the three-line runbook for the kill switch.",
+            "guidance": "Set max_calls slightly above the 99th percentile (for instance 12) and tokens from calls times a realistic growing input. Tolerances should be tighter than the changes you care about but wider than run-to-run noise. Alerts should use rates or ratios against a baseline.",
+            "selfCheck": "The budget should be above normal usage but far below runaway levels, with reasoning shown. The CI table needs cost and quality entries. Alerts need explicit numbers and windows. The runbook must say who can flip the switch, what the switch does and what users see."
+          },
+          "checkpoint": [
+            {
+              "question": "Why is a per-request budget important for agent loops?",
+              "choices": [
+                "It guarantees the agent gives correct answers",
+                "It makes each call cheaper",
+                "It replaces the need for logging",
+                "It stops a task that keeps calling the model from spending without limit"
+              ],
+              "answer": 3,
+              "explanation": "Loops multiply calls, and input grows each turn. A hard per-request limit bounds the damage of a looping bug."
+            },
+            {
+              "question": "A CI cost check fails whenever mean input tokens rise by more than 0.5 percent, but two identical runs differ by about 3 percent. What is wrong?",
+              "choices": [
+                "The tolerance is too high to catch anything",
+                "Cost checks cannot be automated",
+                "The tolerance is below the run-to-run noise, so it will fail randomly",
+                "Baselines should never be stored"
+              ],
+              "answer": 2,
+              "explanation": "Tolerances must exceed natural variation or the gate produces false alarms and is ignored. Measure identical-run variation first."
+            },
+            {
+              "question": "Which alert is most likely to catch a looping bug quickly?",
+              "choices": [
+                "A monthly total compared with the invoice",
+                "Spend per hour compared with the same hour in the previous week",
+                "The number of users registered this week",
+                "The size of the codebase"
+              ],
+              "answer": 1,
+              "explanation": "Rate-of-change alerts react within hours, while monthly totals reveal the problem only after the damage is done."
+            }
+          ],
+          "recap": "Bound spend at request, tenant and day level with explicit behaviour at the limit, gate releases on token and cost-per-outcome regressions with noise-aware tolerances, alert on rates of change, and keep a rehearsed kill switch."
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "tool-loop-input-growth",
+        "module": "cost-model-and-measurement",
+        "skill": "ai.llm-cost-and-latency",
+        "prompt": "A team estimates the cost of a ten-call agent run as ten times its first call. The first call sends 3,000 input tokens and each later call adds 600 tokens of history. Roughly how many input tokens does the whole run actually send?",
+        "choices": [
+          "About 30,000, ten calls of 3,000 tokens each",
+          "About 33,000, since only the output grows each turn",
+          "About 57,000, because every call resends the growing history",
+          "About 60,000, since each call doubles the previous input"
+        ],
+        "answer": 2,
+        "explanation": "Call k sends 3,000 + 600 x (k - 1) tokens, so the total is 10 x 3,000 + 600 x 45 = 57,000. The naive estimate ignores resent history; input does not double each call, it grows by a fixed amount."
+      },
+      {
+        "id": "cost-per-outcome-metric",
+        "module": "cost-model-and-measurement",
+        "skill": "ai.llm-cost-and-latency",
+        "prompt": "Two models can both complete a task, but the cheaper one is rejected more often and rejected items are redone by a person. Which metric best compares them?",
+        "choices": [
+          "Total spend including retries and rework divided by the number of accepted outcomes",
+          "Average price per call of each model",
+          "Average output tokens per reply",
+          "The number of API requests per minute"
+        ],
+        "answer": 0,
+        "explanation": "Price per call ignores the rework and retries the cheaper model causes. Cost per accepted outcome puts every failed attempt in the numerator and only successes in the denominator."
+      },
+      {
+        "id": "tail-share-of-spend",
+        "module": "cost-model-and-measurement",
+        "skill": "ai.llm-cost-and-latency",
+        "prompt": "Logs show the top 1 percent of requests by token count account for 40 percent of a feature's spend, mostly users pasting very long documents. Which response is the most targeted?",
+        "choices": [
+          "Lower the temperature for all requests",
+          "Shorten the system prompt by two sentences",
+          "Switch the entire feature to a smaller model without testing",
+          "Add input length limits or special handling for oversized requests"
+        ],
+        "answer": 3,
+        "explanation": "A concentrated tail needs a control aimed at the tail, such as an input cap, truncation policy or a separate route. Global tweaks barely touch the cost that matters."
+      },
+      {
+        "id": "paired-comparison-evidence",
+        "module": "cost-model-and-measurement",
+        "skill": "ai.llm-cost-and-latency",
+        "prompt": "A candidate prompt is evaluated against the baseline on 300 paired items. Only 17 items differ in correctness: the baseline is right on 9 of them and the candidate on 8. What does this show?",
+        "choices": [
+          "The baseline is clearly better because it has more correct discordant items",
+          "There is essentially no evidence of a quality difference between the two versions",
+          "The candidate is clearly better because it was newer",
+          "Nothing can be learned because the sets were identical"
+        ],
+        "answer": 1,
+        "explanation": "With 9 versus 8 discordant items, a sign test gives a p-value near 1, so the difference is indistinguishable from coin flips. Concordant items carry no information about the difference."
+      },
+      {
+        "id": "cache-ratio-collapse",
+        "module": "prompt-and-context-economy",
+        "skill": "ai.llm-cost-and-latency",
+        "prompt": "After a deploy, the cached-token share of input for a feature falls from about 80 percent to nearly zero while traffic and prompts look unchanged. Inspecting the assembled prompt shows a new request id at the top of the system text. What should you do?",
+        "choices": [
+          "Increase the maximum output tokens",
+          "Move the request id to the end or remove it, so the stable prefix is identical across requests",
+          "Lower the temperature to make outputs repeat",
+          "Disable logging so the prefix is shorter"
+        ],
+        "answer": 1,
+        "explanation": "Prefix caching needs an exact match from the start, so a per-request value at the top invalidates everything after it. Output settings do not affect the prefix."
+      },
+      {
+        "id": "ablate-one-at-a-time",
+        "module": "prompt-and-context-economy",
+        "skill": "ai.llm-cost-and-latency",
+        "prompt": "When testing which sections of a 5,000-token prompt can be removed, why should each variant remove only one section?",
+        "choices": [
+          "Because providers reject prompts with several removed sections",
+          "Because removing two sections always doubles the effect",
+          "Because token counts are only exact per section",
+          "So any change in quality can be attributed to that section"
+        ],
+        "answer": 3,
+        "explanation": "Several simultaneous removals confound causes. One change per variant keeps attribution clear, and the paired comparison against the baseline shows what that section was worth."
+      },
+      {
+        "id": "truncated-output-handling",
+        "module": "prompt-and-context-economy",
+        "skill": "ai.llm-cost-and-latency",
+        "prompt": "About 3 percent of JSON replies fail to parse. Logs show every failure has the finish reason 'length' and the output cap is 80 tokens while 99th percentile legitimate answers need about 110. What is the best fix?",
+        "choices": [
+          "Raise the cap above the legitimate maximum and treat any length stop as an error to retry or surface",
+          "Parse the partial JSON and fill in missing fields with defaults",
+          "Remove the finish reason from the logs",
+          "Lower the cap further so replies become shorter"
+        ],
+        "answer": 0,
+        "explanation": "The cap is below legitimate need, and a cap truncates rather than shortens. Raise it to cover real answers and never pass partial output on as if it were complete."
+      },
+      {
+        "id": "cache-write-break-even",
+        "module": "prompt-and-context-economy",
+        "skill": "ai.llm-cost-and-latency",
+        "prompt": "A 10,000-token stable prefix is billed at 2.00 per million normally, 2.50 per million to write to the cache and 0.20 per million to read (synthetic rates). How many cache reads within its lifetime are needed to recover the extra cost of the write?",
+        "choices": [
+          "Ten reads, one per thousand tokens",
+          "Exactly 100 reads",
+          "One read, since the write premium is 0.005 and each read saves 0.018",
+          "None, since caching always costs more"
+        ],
+        "answer": 2,
+        "explanation": "The write costs 10,000 x 0.50 / 1,000,000 = 0.005 extra. Each read saves 10,000 x 1.80 / 1,000,000 = 0.018. A single read pays back the premium, provided it happens before expiry."
+      },
+      {
+        "id": "semantic-false-hit",
+        "module": "reuse-and-avoidance",
+        "skill": "ai.llm-cost-and-latency",
+        "prompt": "A help bot's semantic cache answers 'How do I cancel my order?' with the stored answer for 'How do I cancel my subscription?', similarity 0.93. What is the best remedy?",
+        "choices": [
+          "Lower the threshold so more questions hit the cache",
+          "Remove the time-to-live so entries never expire",
+          "Cache refusals as well",
+          "Calibrate the threshold on labelled pairs and add rules or scope that treat different key entities as misses"
+        ],
+        "answer": 3,
+        "explanation": "Near-identical wording can hide different intent. A threshold chosen from labelled pairs and entity-aware checks lower false hits; loosening the threshold would increase them."
+      },
+      {
+        "id": "single-flight-spike",
+        "module": "reuse-and-avoidance",
+        "skill": "ai.llm-app-architecture",
+        "prompt": "A push notification sends 5,000 users to the same new article within seconds, and the summary cache is empty. Dozens of model calls for the same summary start at once. What pattern removes the duplicates?",
+        "choices": [
+          "Single-flight: the first request runs the call and identical concurrent requests wait for its result",
+          "Increase the cache time-to-live",
+          "Lower the maximum output tokens",
+          "Add a second model call to verify each summary"
+        ],
+        "answer": 0,
+        "explanation": "A cache is only filled after the first call completes, so a burst all misses. Coalescing identical in-flight requests ensures one call serves everyone who asked."
+      },
+      {
+        "id": "scope-before-similarity",
+        "module": "reuse-and-avoidance",
+        "skill": "ai.llm-app-architecture",
+        "prompt": "Where in a semantic-cache lookup should the tenant or permission scope be enforced?",
+        "choices": [
+          "After choosing the nearest entry, by checking its owner",
+          "As a hard filter on candidate entries before similarity is computed",
+          "Only if the best similarity is below the threshold",
+          "It is unnecessary because embeddings capture tenant identity"
+        ],
+        "answer": 1,
+        "explanation": "Scope is a security boundary. Filtering first guarantees another tenant's entry can never be returned; embeddings carry no access control."
+      },
+      {
+        "id": "cascade-expected-cost",
+        "module": "routing-and-model-selection",
+        "skill": "ai.llm-cost-and-latency",
+        "prompt": "A cascade uses a small model at 0.005 per call and a large one at 0.040 per call, and 40 percent of requests escalate. What is the expected cost per request, and how does it compare with always using the large model?",
+        "choices": [
+          "0.016, about 60 percent cheaper than 0.040",
+          "0.045, more expensive than always using the large model",
+          "0.0225, the average of the two prices",
+          "0.021, about 48 percent cheaper than 0.040"
+        ],
+        "answer": 3,
+        "explanation": "Every request pays 0.005 and 40 percent also pay 0.040: 0.005 + 0.016 = 0.021, about 47.5 percent below 0.040. Only the escalated share pays the large price, but all requests pay the small one."
+      },
+      {
+        "id": "router-shadow-mode",
+        "module": "routing-and-model-selection",
+        "skill": "ai.llm-app-architecture",
+        "prompt": "A team has a new classifier router that would send a third of 'refund' messages to a cheaper model. How should it be introduced?",
+        "choices": [
+          "Switch all traffic at once and watch the invoice",
+          "Run it in shadow mode, grade a sample of disagreements with both models, and ramp up only if quality holds",
+          "Trust the classifier's own confidence score without sampling",
+          "Replace the evaluation set with the router's output"
+        ],
+        "answer": 1,
+        "explanation": "Shadow mode reveals what the router would do without affecting users, and graded samples of disagreements show the quality cost before any ramp-up."
+      },
+      {
+        "id": "self-confidence-acceptance",
+        "module": "routing-and-model-selection",
+        "skill": "ai.llm-cost-and-latency",
+        "prompt": "A cascade accepts the small model's answer when it states a confidence of at least 9 out of 10. Errors among accepted answers are higher than expected. What is the most reliable improvement?",
+        "choices": [
+          "Ask for confidence out of 100 instead of out of 10",
+          "Accept answers only when they are short",
+          "Add a programmatic validator against ground truth, such as schema and database checks, and calibrate on labelled data",
+          "Escalate only on weekdays"
+        ],
+        "answer": 2,
+        "explanation": "Self-reported confidence is often poorly calibrated. Checks against facts you control are more trustworthy, and any threshold should be validated on labelled data."
+      },
+      {
+        "id": "critical-path-length",
+        "module": "latency-engineering",
+        "skill": "ai.llm-cost-and-latency",
+        "prompt": "A pipeline has stage A (0.5 s), then B (0.4 s) and C (0.7 s) which depend only on A, then D (1.0 s) which needs both B and C. Run in the best way, what is its critical path?",
+        "choices": [
+          "2.2 s, since B and C overlap after A",
+          "2.6 s, the sum of all stages",
+          "1.7 s, since D can start with A",
+          "1.5 s, the sum of A, B and D"
+        ],
+        "answer": 0,
+        "explanation": "A takes 0.5, then B and C run together and take the longer, 0.7, then D takes 1.0: 0.5 + 0.7 + 1.0 = 2.2 s. Sequential execution would take 2.6 s."
+      },
+      {
+        "id": "hedge-side-effects",
+        "module": "latency-engineering",
+        "skill": "ai.llm-app-architecture",
+        "prompt": "A team wants to hedge a model-driven tool call that sends a customer email, firing a second identical request if the first is slow. What is the main problem?",
+        "choices": [
+          "Hedging always increases the model's temperature",
+          "Duplicate requests are rejected by every provider",
+          "Hedged calls cannot be cancelled in any system",
+          "Both copies may run, so the customer could receive two emails unless the action is idempotent"
+        ],
+        "answer": 3,
+        "explanation": "Hedging assumes safe duplicates. A side-effecting action needs idempotency keys or should not be hedged. The other options are not general facts."
+      },
+      {
+        "id": "deadline-propagation",
+        "module": "latency-engineering",
+        "skill": "ai.llm-app-architecture",
+        "prompt": "A request has a 6-second budget and 4.5 seconds have passed when it reaches a stage whose client timeout is 20 seconds. What goes wrong without deadline propagation?",
+        "choices": [
+          "The stage will finish instantly",
+          "The provider will extend the user's patience",
+          "The stage may keep working long after the user has given up, wasting cost and capacity",
+          "The earlier stages will be recomputed for free"
+        ],
+        "answer": 2,
+        "explanation": "Without a remaining-budget timeout, work whose result can no longer be used continues. Propagating the deadline lets later stages stop early or take a cheaper path."
+      },
+      {
+        "id": "batch-starves-interactive",
+        "module": "throughput-and-guardrails",
+        "skill": "ai.llm-app-architecture",
+        "prompt": "A nightly bulk job shares an API key and rate limit with a live chat feature, and chat users start receiving 429 errors during the job. What is the best structural fix?",
+        "choices": [
+          "Retry chat requests more times with the same backoff",
+          "Separate the lanes with their own keys or projects, cap batch concurrency and reserve capacity for interactive traffic",
+          "Raise the output cap for chat requests",
+          "Run the bulk job at the same time as the chat peak"
+        ],
+        "answer": 1,
+        "explanation": "The two workloads compete for one allowance. Lanes and reservations guarantee users their share; more retries just add more competing requests."
+      },
+      {
+        "id": "estimate-then-refund",
+        "module": "throughput-and-guardrails",
+        "skill": "ai.llm-app-architecture",
+        "prompt": "In a token-bucket limiter for model calls, what should a worker withdraw before sending the request, and what should it do after the response?",
+        "choices": [
+          "Withdraw one token per request and never adjust",
+          "Withdraw nothing and rely on 429 responses",
+          "Withdraw input tokens plus the output cap, then refund the difference using the actual usage",
+          "Withdraw only output tokens after the response arrives"
+        ],
+        "answer": 2,
+        "explanation": "The estimate must be taken up front so the limiter protects the allowance, and the refund keeps it accurate once real usage is known."
+      },
+      {
+        "id": "regression-gate-calls",
+        "module": "throughput-and-guardrails",
+        "skill": "ai.llm-cost-and-latency",
+        "prompt": "A prompt tweak quietly raised mean model calls per task from 3 to 14, and the problem was found only on the invoice. Which control would most directly have blocked the release?",
+        "choices": [
+          "A monthly spending cap at the provider",
+          "A higher rate limit for the account",
+          "Lowering the temperature in production",
+          "A CI cost-regression check comparing calls and tokens per task with a stored baseline"
+        ],
+        "answer": 3,
+        "explanation": "A regression gate measures the very quantity that moved before shipping. A monthly cap acts late, and rate limits or temperature are unrelated to the cause."
+      }
+    ]
+  },
+  "project": {
+    "title": "Cost and latency optimisation case file for a synthetic triage service",
+    "brief": "Produce an optimisation case file for a synthetic customer-support service that triages each incoming ticket (category and urgency) and drafts a reply. Assumed workload: 50,000 tickets a day, a prompt of 4,500 input tokens (instructions, six tool definitions, retrieved articles, ticket), a 320-token reply, and a 6-second 95th percentile latency target. You may use a real provider with a small spend limit or a deterministic fake client that returns canned responses and reports token counts; state which. Build a cost model from measured or simulated token counts, assemble an evaluation set of at least 100 synthetic tickets with an acceptance rule, test at least three levers from the course (for example prompt trimming, output control, prompt-prefix ordering for caching, a cascade or router, batching of non-urgent work) against that set with a paired comparison, and add two guardrails (for example a per-request budget and a CI cost-regression check). Use only synthetic data and synthetic prices that you label as such; confirm real pricing and API behaviour from the provider's current documentation before applying any conclusion to a real system.",
+    "deliverables": [
+      "A cost and latency baseline: per-section token report, a formula with synthetic prices, the dominant cost term, and cost per accepted outcome with attribution fields defined",
+      "An evaluation set (at least 100 synthetic items) with an acceptance rule, and a results table for at least three levers showing quality, discordant counts, sign-test result, cost per outcome and p50/p95 latency against the baseline",
+      "Working code for two guardrails with tests: for example a request budget that raises on overrun and a CI script that fails on token or cost regression with a stated tolerance",
+      "A recommendation memo of one to two pages: what to ship, what to reject, expected monthly saving with the arithmetic shown, rollout in shadow or ramped steps, rollback condition and open risks"
+    ],
+    "rubric": [
+      {
+        "criterion": "Measurement and cost model",
+        "weight": 0.25,
+        "excellent": "Baseline uses measured or clearly simulated usage fields, decomposes cost into input, cached, output and retry terms, identifies the dominant term correctly, reports percentiles, and defines outcome-based attribution fields.",
+        "adequate": "Baseline gives a correct total cost and token counts per request but omits percentiles, the retry term or outcome-based attribution.",
+        "insufficient": "Costs are estimated from character counts or one average, arithmetic is wrong, or prices are presented as real without a source."
+      },
+      {
+        "criterion": "Evaluation rigour",
+        "weight": 0.3,
+        "excellent": "Evaluation set includes edge cases and subgroups, acceptance rule fixed in advance, paired comparison with discordant counts and a correct sign test, failures read and described, guardrail metrics checked.",
+        "adequate": "Evaluation set and pass rule exist and results are compared to a baseline, but statistics are shallow, subgroups are missing or failures are not inspected.",
+        "insufficient": "No fixed evaluation set, quality is judged by impression, or claimed savings ignore quality entirely."
+      },
+      {
+        "criterion": "Lever choice and engineering quality",
+        "weight": 0.25,
+        "excellent": "At least three levers are implemented correctly with one change at a time, trade-offs and failure modes are stated for each, guardrail code runs with passing tests and sensible tolerances based on observed noise.",
+        "adequate": "Levers work and are tested, but trade-offs are partly stated, changes are bundled, or tolerances are arbitrary.",
+        "insufficient": "Fewer than three levers, code does not run, or guardrails have no tests or fail open silently."
+      },
+      {
+        "criterion": "Recommendation and risk communication",
+        "weight": 0.2,
+        "excellent": "Memo gives a clear ship or reject decision for each lever with arithmetic, a ramped rollout, a rollback condition, drift monitoring and honest statements of what was not verified.",
+        "adequate": "Memo gives recommendations and savings but has a vague rollout, missing rollback condition or limited risk discussion.",
+        "insufficient": "Memo overstates certainty, omits quality impact or gives no plan for rollout or rollback."
+      }
+    ],
+    "skills": [
+      "ai.llm-cost-and-latency"
+    ],
+    "estimatedHours": 5
+  },
+  "simulation": {
+    "title": "Spend alarm in launch week",
+    "scenario": "You are the LLM application engineer for a synthetic document-assistant product (all numbers are synthetic). It launched on Monday. By Wednesday 10:00 the finance dashboard shows model spend at 3.4 times the forecast, p95 latency has risen from 4 s to 9 s, and the support channel reports occasional 429 errors in the chat feature. Facts you can retrieve: the call log has request id, feature, prompt version, model, input/cached/output tokens, attempts, finish reason and outcome; a new agent feature 'deep research' was enabled for all tenants on Tuesday; a nightly re-index job calls the model from the same API key as chat; cached-token share fell from 70 percent on Monday to 15 percent on Wednesday after a Tuesday prompt release; the largest tenant runs a scheduled script that creates 400 research tasks every hour. There is no budget guard in the agent loop, the daily provider cap is far above current spend, and you have authority to change configuration but a code release takes four hours.",
+    "tasks": [
+      "Triage: list the three queries or dashboards you would open first (for example spend by feature and prompt version, calls and tokens per task for deep research, cached-token share by version) and what result would confirm or refute each hypothesis about the cost spike, the latency rise and the 429 errors.",
+      "Stabilise within the first hour using only configuration: name the kill switch, cap or routing changes you would make (for example throttling the scheduled script's tenant, disabling deep research for scheduled jobs, separating the re-index job's key or concurrency), the user-visible effect of each, who you notify and what you say.",
+      "Diagnose and fix: explain how the Tuesday prompt release can have reduced cache hits, how you would verify it from the assembled prompt, and describe the permanent changes you would make to prefix ordering, loop budgets, lane separation and the CI regression gate.",
+      "Write the follow-up: a short postmortem outline with timeline, cost impact estimate method using stored per-call cost, the guardrails added, the alert rules with thresholds, and how you will verify that the savings did not reduce answer quality."
+    ],
+    "rubric": [
+      {
+        "criterion": "Triage reasoning",
+        "weight": 0.3,
+        "excellent": "Names specific queries that separate the competing causes, states expected outcomes for each hypothesis, and orders checks by speed and information gained.",
+        "adequate": "Identifies plausible causes and some checks but does not say what result would confirm or refute each.",
+        "insufficient": "Guesses a single cause, proposes nothing measurable, or starts with changes before looking at data."
+      },
+      {
+        "criterion": "Stabilisation judgement",
+        "weight": 0.3,
+        "excellent": "Chooses reversible configuration actions that protect interactive users, states user impact and communication, and avoids unsafe shortcuts such as raising limits or retries first.",
+        "adequate": "Takes reasonable containment steps but with unclear user impact, missing communication or an irreversible choice.",
+        "insufficient": "Raises limits, adds retries or waits for a release, leaving spend and errors unchecked."
+      },
+      {
+        "criterion": "Permanent fixes and guardrails",
+        "weight": 0.25,
+        "excellent": "Connects each cause to a durable control: stable-first prefix ordering, per-request and per-tenant budgets, separate lanes and a CI regression gate with noise-aware tolerance.",
+        "adequate": "Lists sensible fixes but some are not tied to a specific cause or lack thresholds.",
+        "insufficient": "Fixes are generic advice such as 'monitor more' with no mechanism."
+      },
+      {
+        "criterion": "Honesty and verification",
+        "weight": 0.15,
+        "excellent": "Separates observed facts from hypotheses, estimates impact from stored data, and plans a quality check so cost cuts do not hide degradation.",
+        "adequate": "Mostly separates facts from guesses but gives no quality verification.",
+        "insufficient": "States causes as certain without evidence or ignores quality impact."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "Anthropic API documentation",
+      "url": "https://docs.anthropic.com",
+      "note": "Official provider documentation; use it to confirm current prompt-caching behaviour, batch interfaces, token counting, usage fields and pricing before applying any figure from this course."
+    },
+    {
+      "title": "OpenAI API documentation",
+      "url": "https://platform.openai.com/docs",
+      "note": "A second provider's official documentation for comparing caching, batch, rate-limit and reasoning-token accounting behaviour between vendors."
+    },
+    {
+      "title": "FrugalGPT: How to Use Large Language Models While Reducing Cost and Improving Performance (arXiv 2305.05176)",
+      "url": "https://arxiv.org/abs/2305.05176",
+      "note": "A research paper on prompt adaptation, approximation and model cascades, useful background for the routing and cascade lessons; validate ideas on your own data."
+    },
+    {
+      "title": "The Tail at Scale (Dean and Barroso, Communications of the ACM, 2013)",
+      "url": "https://doi.org/10.1145/2408776.2408794",
+      "note": "The classic explanation of tail latency and hedged requests in large systems, which underpins the hedging and deadline lessons."
+    },
+    {
+      "title": "Efficient Memory Management for Large Language Model Serving with PagedAttention (arXiv 2309.06180)",
+      "url": "https://arxiv.org/abs/2309.06180",
+      "note": "Describes how a serving system manages attention key-value memory, helping explain why shared prefixes and batching affect throughput and cost on the provider side."
+    },
+    {
+      "title": "Fast Inference from Transformers via Speculative Decoding (arXiv 2211.17192)",
+      "url": "https://arxiv.org/abs/2211.17192",
+      "note": "Explains a provider-side technique for lowering decoding latency, useful for understanding which latency levers are yours and which belong to the serving stack."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "production-llm-architecture"
+  ],
+  "accessibilityNotes": "All content is text-first: code, JSON, SQL and tables are in fenced text blocks that a screen reader can read line by line, and every table fact is also stated in prose. No information is carried by colour alone, and pipelines and dependency graphs are described as text or lists rather than images. Exercises need only a keyboard, a terminal or editor and a spreadsheet or plain text file for arithmetic, with no drawing or mouse use. All arithmetic is shown step by step with synthetic numbers labelled as such, so it can be followed with dictation or magnification without charts.",
+  "reviewVolatility": "high",
+  "lastReviewed": "2026-10-25"
+}

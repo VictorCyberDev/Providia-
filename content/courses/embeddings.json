@@ -1,0 +1,1257 @@
+{
+  "slug": "embeddings",
+  "version": "1.0.0",
+  "title": "Embeddings",
+  "summary": "Learn how text becomes a vector and how to use that vector responsibly in search and classification. You will compute and compare similarity metrics, explain pooling and contrastive training, size and compress vector collections, build a robust embedding pipeline with batching, caching and versioning, and evaluate candidate models on your own probe set with Recall@k, MRR and uncertainty estimates. You finish by diagnosing the characteristic failures of dense retrieval and tuning exact and approximate search, and you produce a defended model recommendation with a migration plan.",
+  "school": "ai",
+  "cluster": "RAG and Knowledge Systems",
+  "level": "intermediate",
+  "estimatedHours": 12,
+  "audience": "Developers, data practitioners and technical product people who understand how language models represent text and write basic Python, and who need to choose, run and evaluate embeddings for search, retrieval-augmented generation or classification.",
+  "learnerOutcome": "You can explain what an embedding is and how it is trained, choose similarity metrics and storage formats deliberately, build a safe embedding pipeline, compare candidate models on your own queries with honest statistics, and diagnose and mitigate the typical failures of dense retrieval.",
+  "prerequisites": [
+    "how-large-language-models-work",
+    "python-fundamentals"
+  ],
+  "prerequisiteKnowledge": "You know what tokens and context windows are, have seen how embeddings relate to attention in a language model, and can read and write short Python functions using lists, dictionaries and numpy arrays.",
+  "objectives": [
+    "Explain how an embedding model turns text into a dense vector and why vectors from different models cannot be mixed",
+    "Compute cosine similarity, dot product and Euclidean distance and choose the metric and normalisation the model requires",
+    "Describe pooling and contrastive training well enough to predict effects of negatives, temperature and input-type conventions",
+    "Calculate storage for float, int8 and binary vector collections and decide on truncation or quantisation by measurement",
+    "Build an embedding ingestion loop with batching, retries, validation, content-hash caching and version metadata",
+    "Construct a probe set and compute Recall@k, MRR and nDCG@k, then compare models with paired results and uncertainty",
+    "Apply embeddings to deduplication, clustering, classification, multilingual and long-text problems with sliced evaluation",
+    "Diagnose negation, identifier, hubness and privacy problems and tune exact versus approximate search against ground truth"
+  ],
+  "skills": [
+    {
+      "skill": "ai.embeddings",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "ai.vector-search",
+      "upTo": "learning"
+    }
+  ],
+  "roles": [
+    "rag-engineer"
+  ],
+  "modules": [
+    {
+      "id": "meaning-as-geometry",
+      "title": "Meaning as geometry",
+      "summary": "Why word counts fail, what a dense vector is, and how similarity metrics behave before and after normalisation.",
+      "lessons": [
+        {
+          "id": "from-word-counts-to-learned-vectors",
+          "title": "From word counts to learned vectors",
+          "minutes": 40,
+          "objectives": [
+            "Explain why sparse word-count vectors fail to connect texts that share meaning but not words",
+            "Describe how a dual-encoder embedding model turns a text into a dense vector independently of any other text",
+            "Compute a bag-of-words cosine score by hand and contrast it with what a learned embedding should return"
+          ],
+          "explanation": "Search by word overlap has a blind spot you can measure. Represent each text as a **bag of words**: one dimension per vocabulary word, each holding a count. The vectors are huge (one slot per word in the language), almost entirely zeros, and any two texts with no word in common are exactly orthogonal. \"Card declined\" and \"payment refused\" have zero similarity, however obvious the connection is to a person.\n\nAn **embedding** replaces that with a **dense vector**: a list of a few hundred to a few thousand real numbers, produced by a trained neural network, where texts with related meaning land close together. Three properties matter for everything later in this course.\n\n- **Individual dimensions mean nothing on their own.** There is no \"finance\" axis you can read off. Only relative positions, meaning distances and angles between vectors, carry information.\n- **Each model defines its own space.** Vector `v` from model A cannot be compared with vector `w` from model B, even if both have 768 numbers. Mixing them produces scores that look plausible and are meaningless.\n- **Closeness is whatever the training objective rewarded.** A model trained to match questions with answer passages is good at that. It may rank \"similar topic\" above \"same fact\", and it has no built-in notion of truth.\n\nMost retrieval embedders are **dual encoders** (also called bi-encoders): the same network encodes the query and each document separately, and the only interaction is a distance between the two outputs. That design is why you can embed a million documents once, store the vectors, and answer a query by embedding just the query. The price is that the model never sees query and document together, so subtle matches that need joint reading are weaker than with a cross-encoder, which scores a pair jointly and is far slower. Reranking (a later course) uses that trade.\n\nHere is the lexical baseline in code, so you can see exactly what embeddings improve on:\n\n```python\nfrom collections import Counter\nfrom math import sqrt\n\ndef bow(text):\n    return Counter(text.lower().split())\n\ndef cosine(a, b):\n    dot = sum(a[w] * b[w] for w in a if w in b)\n    na = sqrt(sum(v * v for v in a.values()))\n    nb = sqrt(sum(v * v for v in b.values()))\n    return dot / (na * nb) if na and nb else 0.0\n\nprint(cosine(bow(\"my card was declined\"), bow(\"payment refused by bank\")))  # 0.0\n```\n\nWhen you later call an embedding model on the same pair, the expectation is a clearly higher score than for an unrelated pair. Verify it rather than assume it: that habit is the core skill of the course.",
+          "example": {
+            "title": "Three synthetic support tickets under word overlap",
+            "body": "Synthetic tickets: A = \"my card was declined\", B = \"payment refused by bank\", C = \"card holder name typo\".\n\nBag-of-words vectors have one dimension per distinct word, with count 1 where the word appears.\n\n- A has 4 words, so its length is sqrt(4) = 2. C has 4 words, length 2. B has 4 words, length 2.\n- A and B share no word, so dot(A, B) = 0 and cosine(A, B) = 0 / (2 x 2) = 0.\n- A and C share only \"card\", so dot(A, C) = 1 and cosine(A, C) = 1 / (2 x 2) = 0.25.\n\nLexical search therefore says ticket A is closer to C (a typo question) than to B (the same payment failure in other words). A support agent would say the opposite. A working embedding model should reverse this ordering, with A and B clearly closer than A and C. That reversal is the first sanity test you run on any model you consider."
+          },
+          "misconception": {
+            "belief": "An embedding is a compressed list of keywords or topics extracted from the text, so each dimension corresponds to a concept like 'finance' or 'sports'.",
+            "correction": "Dimensions are learned jointly and are not individually interpretable. Meaning lives in the geometry: which vectors are near which. Treating a dimension as a labelled feature leads to wrong debugging, such as trying to 'switch off' a topic by zeroing a coordinate."
+          },
+          "exercise": {
+            "prompt": "Take the three synthetic tickets A, B and C from the example and add a fourth, D = 'bank blocked my payment'. Compute the bag-of-words cosine between every pair of the four tickets (six pairs). Then write down, before running any model, which pair ordering you expect an embedding model to produce.",
+            "guidance": "Build each count vector over the combined vocabulary, write the dot products out, and keep lengths as square roots of the sum of squared counts. Note which pairs a person would call related and which pairs lexical scoring ranks highest. If you have Python, run the cosine function from the lesson to check your hand results.",
+            "selfCheck": "You have six scores with the arithmetic shown. At least one pair the lexical method scores at zero is one you judge as semantically related, and you wrote your predicted embedding ordering in a sentence naming the pairs. You can say why the zero scores are exact zeros rather than small numbers."
+          },
+          "checkpoint": [
+            {
+              "question": "Two texts, 'refund policy' and 'money back rules', share no words. What is their bag-of-words cosine similarity?",
+              "choices": [
+                "Exactly 0, because the vectors have no shared nonzero dimension",
+                "A small positive value reflecting synonym overlap",
+                "About 0.5, since both mention money",
+                "Undefined, because the texts are different lengths"
+              ],
+              "answer": 0,
+              "explanation": "With no word in common, every dimension is zero in at least one of the two vectors, so the dot product is 0. Bag-of-words has no notion of synonyms; that gap is what learned embeddings address."
+            },
+            {
+              "question": "Why can you embed a corpus once and reuse the vectors for later queries?",
+              "choices": [
+                "Embedding models memorise the corpus after the first pass",
+                "A dual encoder embeds each text independently, so document vectors do not depend on the query",
+                "Queries and documents are concatenated before encoding, then cached",
+                "Cosine similarity only needs the query vector, not document vectors"
+              ],
+              "answer": 1,
+              "explanation": "In a dual encoder the only query-document interaction is the distance between two separately computed vectors. That independence is what makes precomputed document vectors possible, at the cost of weaker joint reading than a cross-encoder."
+            },
+            {
+              "question": "You store 768-number vectors from model A and later embed new queries with model B, also 768 numbers. What happens?",
+              "choices": [
+                "Search works, as long as both vectors have the same length",
+                "Search fails with an error because the models differ",
+                "Scores are produced but are not meaningful, because each model defines its own space",
+                "Scores are valid after dividing each vector by its length"
+              ],
+              "answer": 2,
+              "explanation": "Matching dimension count only makes the arithmetic possible. The coordinates of different models mean unrelated things, so the resulting similarities are noise that happens to look like numbers. Normalising does not align two spaces."
+            }
+          ],
+          "recap": "Word-count vectors are sparse and give zero similarity to texts without shared words. Embeddings are dense, learned vectors whose distances reflect the training objective, produced by a dual encoder so that documents can be embedded once. Their dimensions are not interpretable and each model's space is private to it.",
+          "workedExample": {
+            "title": "Computing lexical cosine by hand",
+            "steps": [
+              "List the distinct words across the two texts to define the dimensions.",
+              "Write each text as a count vector over those dimensions.",
+              "Compute the dot product by multiplying matching dimensions and summing.",
+              "Divide by the product of the two vector lengths, each the square root of its sum of squared counts, and read the result as an angle-based score between 0 and 1."
+            ]
+          }
+        },
+        {
+          "id": "cosine-dot-product-and-euclidean",
+          "title": "Cosine, dot product and Euclidean distance",
+          "minutes": 45,
+          "objectives": [
+            "Compute cosine similarity, dot product and Euclidean distance for two small vectors by hand",
+            "Show that for unit-length vectors all three metrics give the same ranking",
+            "Choose the metric and normalisation step that match what the model documentation specifies"
+          ],
+          "explanation": "Ranking by similarity needs a number, and three are in common use. For vectors `a` and `b`:\n\n| Metric | Definition | Higher means |\n|---|---|---|\n| Dot product | sum of a_i x b_i | more similar |\n| Cosine similarity | dot(a, b) / (length(a) x length(b)) | more similar |\n| Euclidean (L2) distance | square root of the sum of (a_i - b_i) squared | *less* similar |\n\nCosine measures only the **angle** between vectors and ignores how long they are. Dot product mixes angle and length, so a long vector can beat a better-aligned short one. Euclidean distance measures straight-line separation and is also sensitive to length.\n\nThe useful fact is what happens after **normalisation**, scaling every vector to length 1. Then the denominator of cosine is 1, so cosine equals dot product, and squared Euclidean distance becomes 2 - 2 x cosine, a decreasing function of it. All three metrics produce an identical ranking. Many embedding services return vectors already normalised, and many indexes are fastest on dot product, so a common pipeline is: normalise once at ingestion, then use dot product everywhere.\n\nTwo traps follow. First, if vectors are **not** normalised and the index uses dot product, retrieval quietly favours long vectors. Check the model documentation for whether output is normalised and which metric it was trained with, then configure the index to match. Second, the scores are not probabilities. A cosine of 0.80 from one model can indicate a strong match, while another model's typical unrelated pairs already sit near 0.75. Any threshold such as \"answer only if score > 0.8\" must be calibrated per model on your data.\n\n```python\nimport numpy as np\n\ndef normalise(m):\n    m = np.asarray(m, dtype=np.float32)\n    norms = np.linalg.norm(m, axis=-1, keepdims=True)\n    return m / np.clip(norms, 1e-12, None)\n\ndocs = normalise([[10.0, 0.0], [1.0, 1.2]])\nq = normalise([1.0, 1.0])\nprint(docs @ q)   # cosine scores, best first by argmax\n```\n\nThe clip protects against dividing by zero for an all-zero vector, which some APIs return for empty input. Detecting that case at ingestion is better than letting it poison an index.",
+          "example": {
+            "title": "Dot product picks the wrong document",
+            "body": "Synthetic 2-dimensional vectors, unnormalised: query q = (1, 1); document d1 = (10, 0); document d2 = (1, 1.2).\n\nDot products: q.d1 = 1x10 + 1x0 = 10. q.d2 = 1x1 + 1x1.2 = 2.2. Dot product ranks d1 first.\n\nCosine: length(q) = sqrt(2) = 1.414. length(d1) = 10. length(d2) = sqrt(1 + 1.44) = sqrt(2.44) = 1.562.\ncos(q, d1) = 10 / (1.414 x 10) = 0.707.\ncos(q, d2) = 2.2 / (1.414 x 1.562) = 2.2 / 2.209 = 0.996.\nCosine ranks d2 first, and d2 points almost exactly where the query points.\n\nCheck the identity on unit vectors: a = (0.6, 0.8), b = (0.8, 0.6). dot = 0.48 + 0.48 = 0.96. Squared L2 = (0.6-0.8)^2 + (0.8-0.6)^2 = 0.04 + 0.04 = 0.08, and 2 - 2 x 0.96 = 0.08. Same ranking from all three."
+          },
+          "misconception": {
+            "belief": "Cosine similarity and dot product are different measures, so I should try both and keep whichever scores higher on my queries.",
+            "correction": "They are different only when vectors have different lengths. Choose the metric the model was trained for and normalise accordingly; switching metrics to inflate scores changes nothing about retrieval quality on normalised vectors and can hurt it on unnormalised ones. Compare options on ranking quality over a probe set, never on raw score size."
+          },
+          "exercise": {
+            "prompt": "Given q = (3, 4), a = (4, 3) and b = (30, 0), compute dot product, cosine and Euclidean distance for each document, then state which document each metric ranks first. Next normalise all three vectors and recompute. Finish with two sentences explaining why the first-ranked document changed for one metric and not another.",
+            "guidance": "Work with exact arithmetic: lengths are 5, 5 and 30. Keep a three-row table with one column per metric before and after normalisation. For Euclidean distance, smaller is better, so rank ascending.",
+            "selfCheck": "Before normalisation the dot product favours b because of its length, while cosine favours a. After normalisation all three metrics agree. Your table shows the numbers, a = 24/25 = 0.96 appears for cosine, and your explanation mentions vector length as the cause."
+          },
+          "checkpoint": [
+            {
+              "question": "Vectors are normalised to length 1. How does ranking by cosine compare with ranking by dot product?",
+              "choices": [
+                "Cosine ranks by angle and dot product by length, so they differ",
+                "Dot product ranks in the opposite order",
+                "They give the same ranking",
+                "They differ unless the vectors have the same number of dimensions"
+              ],
+              "answer": 2,
+              "explanation": "For unit vectors cosine = dot / (1 x 1), so the two are the same number. Squared Euclidean distance equals 2 - 2 x cosine and ranks consistently too."
+            },
+            {
+              "question": "A team sets a rule 'answer if cosine > 0.8' from a blog post using a different model. What is the main risk?",
+              "choices": [
+                "Score distributions differ per model, so the threshold may admit weak matches or reject good ones",
+                "Cosine cannot exceed 0.8 for any real embedding model",
+                "Thresholds are only valid for Euclidean distance",
+                "The rule is safe because cosine is a probability"
+              ],
+              "answer": 0,
+              "explanation": "Cosine is a geometric measure, not a calibrated probability. Where related and unrelated pairs fall depends on the model, so thresholds must be calibrated on your own labelled examples."
+            },
+            {
+              "question": "An index uses dot product, but your vectors were not normalised. What do you expect?",
+              "choices": [
+                "Results are identical to cosine ranking",
+                "Documents with long vectors get ranked high regardless of direction",
+                "The index refuses to build",
+                "Short vectors always rank first"
+              ],
+              "answer": 1,
+              "explanation": "Dot product grows with length, so a long vector can outrank a better-aligned short one. Either normalise at ingestion or configure the index for cosine as the model documentation advises."
+            }
+          ],
+          "recap": "Cosine measures angle, dot product mixes angle and length, and Euclidean distance measures separation. After scaling vectors to unit length the three agree on ranking. Match the metric to the model's documentation, normalise once at ingestion, and never reuse a score threshold from a different model.",
+          "workedExample": {
+            "title": "Checking that metrics agree after normalisation",
+            "steps": [
+              "Take two vectors and compute their lengths.",
+              "Divide each vector by its length to get unit vectors.",
+              "Compute the dot product of the unit vectors; this is the cosine similarity.",
+              "Compute the squared Euclidean distance of the unit vectors and confirm it equals 2 minus twice the cosine."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "how-embedding-models-are-built",
+      "title": "How embedding models are built",
+      "summary": "Pooling, contrastive training with negatives and temperature, and the size, precision and truncation choices that follow.",
+      "lessons": [
+        {
+          "id": "pooling-and-contrastive-training",
+          "title": "Pooling and contrastive training",
+          "minutes": 45,
+          "objectives": [
+            "Explain how token-level outputs of a transformer are pooled into one text vector, including the role of the attention mask",
+            "Describe how in-batch negatives and a temperature define a contrastive training loss",
+            "Predict how hard negatives, false negatives and query-versus-document input types change model behaviour"
+          ],
+          "explanation": "A transformer encoder produces one vector per token, but retrieval needs one vector per text. **Pooling** closes that gap. Three schemes are common: **mean pooling** averages the token vectors, **CLS pooling** takes the output at a special first token, and **last-token pooling** takes the final position, typical of embedders built on decoder-style models. Mean pooling must ignore padding positions, otherwise a short text padded to a long batch gets diluted by meaningless vectors. That is why code multiplies by the attention mask.\n\nPooling alone yields nothing useful; the useful geometry comes from **contrastive training**. The model sees a batch of N pairs (query, relevant passage). Every other passage in the batch serves as a **negative** for that query, called an in-batch negative. The loss treats the N similarity scores for one query as logits: the true passage should win a softmax over the batch. A **temperature** divides the scores first; a small value sharpens the softmax, so the model is punished hard for near-misses. This loss family is often called InfoNCE.\n\n```python\nimport torch\nimport torch.nn.functional as F\n\ndef mean_pool(hidden, attention_mask):\n    # hidden: (batch, seq, dim); attention_mask: (batch, seq) of 0/1\n    mask = attention_mask.unsqueeze(-1).to(hidden.dtype)\n    summed = (hidden * mask).sum(dim=1)\n    counts = mask.sum(dim=1).clamp(min=1)\n    return summed / counts\n\ndef info_nce(q, d, temperature=0.05):\n    q = F.normalize(q, dim=-1)\n    d = F.normalize(d, dim=-1)\n    scores = q @ d.T / temperature        # (N, N); diagonal holds true pairs\n    labels = torch.arange(q.size(0), device=q.device)\n    return F.cross_entropy(scores, labels)\n```\n\nTraining data quality shapes behaviour more than the loss formula. **Hard negatives**, passages that look relevant but are not, teach fine distinctions, yet they raise the risk of **false negatives**: a passage labelled irrelevant that actually answers the question, which pushes the model away from correct matches. Larger batches supply more negatives per step, which is one reason training uses big batches.\n\nFinally, many retrieval models are **asymmetric**: queries are short questions and documents are long statements, so the documentation may require an input type or text prefix for each side. Skipping it does not raise an error. It silently degrades quality, so check the model card, and use the same convention at ingestion and at query time.",
+          "example": {
+            "title": "Two rows of a contrastive batch",
+            "body": "Synthetic batch of 3 pairs. After normalising and dividing by temperature, the score row for query 1 is [4.0, 1.0, 0.0] and the true passage is column 0.\n\nSoftmax denominator: e^4 + e^1 + e^0 = 54.60 + 2.72 + 1.00 = 58.32.\nProbability of the true passage: 54.60 / 58.32 = 0.936.\nLoss for this row: -ln(0.936) = 0.066. The model is already right and barely penalised.\n\nRow for query 2 is [1.0, 3.0, 0.0] and the true passage is column 0 (a wrong passage scored higher).\nDenominator: e^1 + e^3 + e^0 = 2.72 + 20.09 + 1.00 = 23.81.\nProbability of the true passage: 2.72 / 23.81 = 0.114.\nLoss: -ln(0.114) = 2.17. The gradient pushes query 2 toward its passage and away from the wrongly preferred one.\n\nLowering the temperature multiplies every score gap, so the first row becomes even more confident and the second even more heavily penalised."
+          },
+          "misconception": {
+            "belief": "Embedding models understand a text as a whole in a single step, so how I wrap or prefix the text should not matter.",
+            "correction": "The vector is produced by pooling a fixed procedure over token outputs, trained with specific input conventions. Missing prefixes, different casing, or boilerplate wrappers shift the vector and can cost retrieval quality without any error message. Follow the model card and keep ingestion and query formatting identical."
+          },
+          "exercise": {
+            "prompt": "A batch contains 4 query-passage pairs. The score matrix (after temperature) for query 3 is [0.5, 1.5, 3.5, 0.0] and its true passage is column 2. Compute its softmax probability and its loss. Then explain what changes if passages 1 and 3 in the batch are near-copies of each other and what that means for the loss.",
+            "guidance": "Compute e^x for each score with a calculator, sum them, and divide. Use the natural logarithm for the loss. For the second part think about which row's label tells the model that a correct passage is wrong.",
+            "selfCheck": "You get e^0.5 = 1.65, e^1.5 = 4.48, e^3.5 = 33.12, e^0 = 1.00 for a sum of 40.25, a probability near 0.823 and a loss near 0.195. Your explanation names the false negative problem: a near-copy treated as a negative penalises a correct match."
+          },
+          "checkpoint": [
+            {
+              "question": "Why does mean pooling multiply token vectors by the attention mask?",
+              "choices": [
+                "To make the vector length equal to 1",
+                "So padding positions do not dilute the average of a text shorter than the batch's longest",
+                "To increase the weight of the first token",
+                "To remove stop words before averaging"
+              ],
+              "answer": 1,
+              "explanation": "Batches are padded to equal length. Padded positions carry no information and would drag the average toward noise unless masked out, and the count divisor must also use only real tokens."
+            },
+            {
+              "question": "In in-batch negative training, what plays the role of a negative for query i?",
+              "choices": [
+                "The passages paired with the other queries in the same batch",
+                "A random string generated each step",
+                "Only passages written by a human annotator as wrong",
+                "The query vector itself with noise added"
+              ],
+              "answer": 0,
+              "explanation": "Each other passage in the batch is assumed irrelevant to query i. This is cheap but can mislabel near-duplicates as negatives, which is the false negative problem."
+            },
+            {
+              "question": "A model card says queries need a prefix different from documents. You embed both without prefixes. What is the likely outcome?",
+              "choices": [
+                "The API raises an error on the first call",
+                "Quality improves because the inputs are unbiased",
+                "No error, but retrieval quality may degrade silently",
+                "Only the document vectors become invalid, queries are fine"
+              ],
+              "answer": 2,
+              "explanation": "Nothing validates prefix usage, so the failure is quiet. The model was trained on specific formats; departing from them shifts vectors away from where training placed them."
+            },
+            {
+              "question": "What does lowering the temperature in the contrastive loss do?",
+              "choices": [
+                "Makes all similarity scores negative",
+                "Reduces the dimension of the output vector",
+                "Turns off the use of negatives",
+                "Sharpens the softmax so near-misses are penalised more strongly"
+              ],
+              "answer": 3,
+              "explanation": "Dividing by a smaller value spreads the scores apart, so the true pair must beat the others by a wider margin to avoid loss. It is a training hyperparameter, not an inference setting."
+            }
+          ],
+          "recap": "Pooling turns per-token outputs into one vector, with masks protecting short texts. Contrastive training with in-batch and hard negatives, scaled by a temperature, shapes the geometry; false negatives and missing input-type conventions are the quiet ways it goes wrong.",
+          "workedExample": {
+            "title": "Reading the contrastive loss for one query",
+            "steps": [
+              "Take the row of scores for the query against every passage in the batch, already divided by temperature.",
+              "Exponentiate each score and add them to get the softmax denominator.",
+              "Divide the exponent of the true passage's score by that denominator to get its probability.",
+              "Take the negative natural logarithm of that probability; the lower it is the better the model already ranked the true passage."
+            ]
+          }
+        },
+        {
+          "id": "dimensions-truncation-and-quantisation",
+          "title": "Dimensions, truncation and quantisation",
+          "minutes": 45,
+          "objectives": [
+            "Calculate the storage a vector collection needs under float32, float16, int8 and binary representations",
+            "Explain when truncating an embedding is legitimate and what must follow it",
+            "Design a measurement that shows whether a cheaper representation costs retrieval quality on your data"
+          ],
+          "explanation": "Vector storage is arithmetic, and it is worth doing before choosing a model. A float32 number takes 4 bytes, so a vector of `d` dimensions takes 4d bytes. For 1,000,000 vectors of 1024 dimensions that is 4,096,000,000 bytes, about 4.1 GB, before any index structure on top. Memory, cost and query latency all scale with that figure, so shrinking vectors is attractive. Three levers exist.\n\n**Lower precision.** float16 halves the size. **Scalar quantisation** maps each number to an 8-bit integer using a per-dimension or global range, so an int8 vector uses one quarter of float32. **Binary quantisation** keeps just the sign of each dimension, 1 bit each, a 32-fold reduction, and compares vectors by counting differing bits, which is very fast. Each step discards information, and retrieval quality drops by an amount that depends on the model and data. Common practice is to search with the compact vectors for a shortlist and **rescore** that shortlist with the original float vectors kept on cheaper storage.\n\n**Fewer dimensions.** You cannot simply chop the tail from any embedding. Some models are trained with **Matryoshka representation learning**, a loss applied at several prefix lengths so that the first 256 numbers are already a usable embedding. For those models the documentation says truncation is supported, and after truncating you must **re-normalise**, because cutting changes the vector length. For models not trained this way, truncation can destroy structure and must be measured before trusting.\n\n```python\nimport numpy as np\n\ndef truncate(m, dims):\n    m = np.asarray(m, dtype=np.float32)[:, :dims]\n    return m / np.clip(np.linalg.norm(m, axis=1, keepdims=True), 1e-12, None)\n\ndef to_int8(m):\n    scale = np.abs(m).max()                    # one global scale; per-dimension scales are also common\n    return np.round(m / scale * 127).astype(np.int8), scale\n\ndef to_binary(m):\n    return np.packbits(m > 0, axis=1)          # 1 bit per dimension, packed into bytes\n```\n\nThe rule that makes this safe is empirical, not theoretical: run the same probe set against the full and the reduced representation and compare Recall@k. The reduction is acceptable only if the loss is smaller than what the saved memory is worth to you.",
+          "example": {
+            "title": "Sizing 2.5 million 768-dimension chunks",
+            "body": "Synthetic corpus: 2,500,000 chunks, 768 dimensions.\n\nfloat32: 2,500,000 x 768 x 4 bytes = 7,680,000,000 bytes = 7.68 GB.\nint8: 2,500,000 x 768 x 1 byte = 1,920,000,000 bytes = 1.92 GB.\nTruncated to 256 dimensions (model supports it), float32: 2,500,000 x 256 x 4 = 2,560,000,000 bytes = 2.56 GB.\nTruncated to 256 dimensions and int8: 2,500,000 x 256 x 1 = 640,000,000 bytes = 640 MB.\nBinary at 768 dimensions: 768 / 8 = 96 bytes per vector, so 240,000,000 bytes = 240 MB.\n\nThe last two options use under a tenth of the original memory. The decision depends on a probe-set run: if Recall@10 falls from, say, 0.92 to 0.90 with 256-dimension int8 and rescoring recovers it, the saving is easy to justify. If it falls to 0.80, it is not."
+          },
+          "misconception": {
+            "belief": "I can reduce embedding size by deleting the last half of the numbers, because later dimensions are less important.",
+            "correction": "Dimension order carries no importance in an ordinary model, so truncating arbitrary embeddings can remove essential information. Only models trained for it (Matryoshka-style) concentrate information in the leading dimensions. Even then you must re-normalise and confirm with a measurement on your own data."
+          },
+          "exercise": {
+            "prompt": "A collection has 4,000,000 vectors of 1536 dimensions in float32. Compute its size in gigabytes, then in int8, then at 384 dimensions in int8. Write the probe-set experiment you would run before committing to the smallest option, naming the metric, the baseline and the decision rule.",
+            "guidance": "Use bytes = vectors x dimensions x bytes per number, with decimal gigabytes. Your experiment should hold queries, gold labels and k fixed, change only the representation, and state in advance the maximum quality drop you accept.",
+            "selfCheck": "You computed 24.576 GB for float32, 6.144 GB for int8 and 1.536 GB for 384-dimension int8. Your experiment compares Recall@k against the float32 baseline on identical queries and includes a pre-declared acceptable drop and a rescoring variant."
+          },
+          "checkpoint": [
+            {
+              "question": "Which operation must follow truncating a Matryoshka-style embedding to its first 256 dimensions?",
+              "choices": [
+                "Re-normalising the shortened vector to unit length",
+                "Multiplying all numbers by 256",
+                "Sorting dimensions by magnitude",
+                "Re-training the full model"
+              ],
+              "answer": 0,
+              "explanation": "Truncation removes part of the vector, so its length changes. Re-normalising restores the unit length that cosine and dot-product ranking assume."
+            },
+            {
+              "question": "How much memory does 10,000,000 vectors of 1024 dimensions use in int8, ignoring index overhead?",
+              "choices": [
+                "About 40.96 GB",
+                "About 10.24 GB",
+                "About 1.28 GB",
+                "About 5.12 GB"
+              ],
+              "answer": 1,
+              "explanation": "10,000,000 x 1024 x 1 byte = 10,240,000,000 bytes. The float32 figure would be four times larger, and the binary figure would be 1.28 GB."
+            },
+            {
+              "question": "A team truncates vectors from a general embedding model to 128 dimensions without checking documentation. Search quality falls. What is the most likely cause?",
+              "choices": [
+                "128 is an invalid dimension count",
+                "int8 conversion is automatic after truncation",
+                "The model was not trained so that prefix dimensions form a usable embedding",
+                "Cosine similarity requires 768 dimensions"
+              ],
+              "answer": 2,
+              "explanation": "Without a prefix-aware training objective, information is spread across all dimensions, and cutting the tail removes some of it. Only the documentation and a probe-set run can establish safety."
+            }
+          ],
+          "recap": "Storage is vectors times dimensions times bytes per number. Precision reduction and dimension reduction both trade quality for size; truncation is only valid for models trained for it and needs re-normalising, and every reduction should be accepted or rejected by a probe-set comparison against the full-size baseline.",
+          "workedExample": {
+            "title": "Sizing and choosing a vector representation",
+            "steps": [
+              "Multiply vector count by dimensions by bytes per number for each candidate representation.",
+              "Mark which options the model documentation supports, including truncation.",
+              "Run the same probe set on each supported option and record Recall@k.",
+              "Pick the smallest option whose quality drop is within the limit you set in advance, optionally adding rescoring."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "embedding-calls-in-practice",
+      "title": "Embedding calls in practice",
+      "summary": "Batching, limits, silent truncation, caching and retries, plus the metadata and process needed to change models safely.",
+      "lessons": [
+        {
+          "id": "batching-limits-and-caching",
+          "title": "Batching, limits and caching",
+          "minutes": 45,
+          "objectives": [
+            "Write an embedding ingestion loop that batches requests, retries transient failures and preserves input order",
+            "Identify the silent failure modes of embedding calls: truncation, empty input, count mismatch and rate limits",
+            "Implement a content-hash cache so unchanged text is never embedded twice"
+          ],
+          "explanation": "Embedding a corpus is a data pipeline, and the failures are the ordinary pipeline kind. Treat the provider's documentation as the source of truth for the limits that govern your loop: the **maximum number of inputs per request**, the **maximum tokens per input**, the **rate limits**, and whether an over-long input is **truncated silently or rejected**. Truncation is the dangerous variant. A chunk that exceeds the limit may be cut at the end with no warning, so the vector describes only the first part of the text and the lost part can never be retrieved.\n\nThree habits protect you.\n\n1. **Count tokens before sending**, using the tokenizer the model documents, and fail loudly or re-chunk when an input exceeds the limit.\n2. **Validate responses.** Check that the number of vectors equals the number of inputs, that each has the expected dimension, and that none is all zeros. Never assume order: confirm in the docs how results map to inputs, and keep the mapping explicit.\n3. **Cache by content.** Key the cache on a hash of the model identifier plus the exact text, so a re-run after editing a few documents only embeds what changed, and a model change invalidates everything automatically.\n\nRetries need care: retry transient errors (timeouts, rate limiting) with exponential backoff, but do not retry validation errors such as oversized input, which will fail identically every time.\n\n```python\nimport hashlib, time\n\nMODEL_ID = \"example-embed-v1\"   # placeholder: use the real identifier from your provider\nBATCH = 64                      # placeholder: confirm the real per-request limit in the docs\n\ndef cache_key(text):\n    return hashlib.sha256(f\"{MODEL_ID}\\n{text}\".encode(\"utf-8\")).hexdigest()\n\ndef call_with_retry(client, batch, attempts=5):\n    for n in range(attempts):\n        try:\n            return client.embed(batch)            # your SDK call\n        except TransientError:                    # stands for your SDK's rate-limit or timeout error\n            time.sleep(min(2 ** n, 30))\n    raise RuntimeError(\"embedding call kept failing\")\n\ndef embed_all(texts, client, cache):\n    keys = [cache_key(t) for t in texts]\n    pending = list({k: t for k, t in zip(keys, texts) if k not in cache}.items())\n    for i in range(0, len(pending), BATCH):\n        chunk = pending[i:i + BATCH]\n        vectors = call_with_retry(client, [t for _, t in chunk])\n        if len(vectors) != len(chunk):\n            raise RuntimeError(\"provider returned a different number of vectors\")\n        for (k, _), v in zip(chunk, vectors):\n            cache[k] = v\n    return [cache[k] for k in keys]\n```\n\nAlso decide data handling early. Sending text to a hosted API sends your documents to that provider, so confirm that its data-retention and residency terms fit what the documents contain before the first call, not after.",
+          "example": {
+            "title": "Re-ingesting a 10,000-chunk help centre",
+            "body": "Synthetic setup: a help centre has 10,000 chunks and the per-request limit is 64 inputs.\n\nFirst full run: 10,000 / 64 = 156.25, so 157 requests. The last request carries 16 inputs (10,000 - 156 x 64 = 16).\n\nThe writers then edit 120 articles, changing 120 chunks. With the content-hash cache, only the 120 changed texts miss. 120 / 64 = 1.875, so 2 requests (64 + 56 inputs) instead of 157.\n\nTwo chunks turn out to be byte-identical boilerplate footers. The dictionary built from `{key: text}` removes the duplicate before sending, saving one more input.\n\nA subtle bug the validation catches: during an incident the provider returns 63 vectors for a batch of 64. Without the length check, `zip` would silently pair the wrong vectors with chunks from that point and every later row would be shifted. With the check, the run stops and nothing is written to the cache."
+          },
+          "misconception": {
+            "belief": "If an embedding API call succeeds, every input was embedded in full, so I only need error handling for failed calls.",
+            "correction": "Success status says the request was processed, not that every input was embedded in full. Inputs over the token limit may be truncated without an error, empty strings may produce unusable vectors, and response counts can mismatch. Validate token counts before sending and check vector counts, dimensions and zeros after."
+          },
+          "exercise": {
+            "prompt": "Write pseudocode or Python for an ingestion function that takes a list of (id, text) pairs and returns id-to-vector results. It must (a) skip texts already cached by content hash, (b) split work into batches of a given size, (c) refuse any text over a token limit you pass in, and (d) verify the response length. Then describe three test inputs that would each trigger a different guard.",
+            "guidance": "Use the lesson's loop as a starting point but keep ids rather than relying on positions only. Your test inputs should include an oversized text, a duplicate text, and a simulated short response from a stub client you write yourself.",
+            "selfCheck": "Your function never sends an over-limit text, never sends the same text twice, fails when the stub returns the wrong number of vectors, and leaves no partial entries for a failed batch. Your three test cases each map to exactly one guard."
+          },
+          "checkpoint": [
+            {
+              "question": "A text slightly exceeds the model's input limit and the provider truncates it silently. What is the consequence for retrieval?",
+              "choices": [
+                "The vector is the same as for the full text",
+                "The call fails and nothing is stored",
+                "The vector represents only the retained part, so the cut-off content cannot be found by meaning",
+                "The model summarises the missing part automatically"
+              ],
+              "answer": 2,
+              "explanation": "Truncation drops the tail before encoding. Nothing in the vector reflects what was cut, so queries about that content will not match. Counting tokens before sending prevents it."
+            },
+            {
+              "question": "Which cache key makes re-runs both efficient and safe after a model change?",
+              "choices": [
+                "A hash of the model identifier plus the exact text",
+                "The document's database id alone",
+                "The text's first 50 characters",
+                "The current date plus the batch number"
+              ],
+              "answer": 0,
+              "explanation": "Including the model id means a different model never reuses stale vectors, and hashing the exact text means any edit forces a re-embed. An id-only key would serve outdated vectors after edits."
+            },
+            {
+              "question": "A request returns HTTP 429 (too many requests). What is the best response?",
+              "choices": [
+                "Drop the batch and continue",
+                "Retry the same batch after an increasing delay",
+                "Split every text into smaller words",
+                "Switch to a different embedding model for the retry"
+              ],
+              "answer": 1,
+              "explanation": "Rate limiting is transient, so backoff with growth is the standard approach. Dropping the batch loses data, and switching models would mix incompatible vector spaces in one index."
+            }
+          ],
+          "recap": "A robust embedding job counts tokens before sending, batches within documented limits, retries only transient errors, validates counts and dimensions in the response, and caches by model plus text hash. Silent truncation and count mismatches are the failures that corrupt an index without raising an error.",
+          "workedExample": {
+            "title": "Hardening an embedding loop",
+            "steps": [
+              "Read the provider limits for inputs per request, tokens per input and rate limits.",
+              "Add a token count check that rejects or re-chunks oversized text before any request.",
+              "Wrap each request with retry on transient errors only, using exponential backoff.",
+              "After each response verify vector count and dimension, then write the results to a cache keyed by model id and text hash."
+            ]
+          }
+        },
+        {
+          "id": "versioning-and-reindexing",
+          "title": "Versioning vectors and reindexing safely",
+          "minutes": 40,
+          "objectives": [
+            "List the metadata that must travel with every stored vector so a collection can be interpreted later",
+            "Plan a side-by-side reindex that lets you verify a new embedding model before cutting over",
+            "Estimate the token volume and cost-driver of re-embedding a corpus, and state what you must check against current pricing"
+          ],
+          "explanation": "An embedding model is a dependency, and unlike a library it cannot be swapped in place. Every vector in an index was produced by one specific model version, text-preparation recipe and dimension setting. Change any of those for new documents or for queries and similarity scores degrade without any visible error, because the arithmetic still works. Hosted models also get retired or superseded on the provider's schedule, so a migration will eventually happen to you, planned or not.\n\nThe defence is metadata and process. Record, at the collection level and ideally per record:\n\n```json\n{\n  \"collection\": \"help-centre-v3\",\n  \"embedding_model\": \"example-embed-v1\",\n  \"model_revision\": \"2026-03\",\n  \"dimensions\": 768,\n  \"normalised\": true,\n  \"metric\": \"dot\",\n  \"input_type_doc\": \"document\",\n  \"input_type_query\": \"query\",\n  \"prep_version\": \"chunker-2.1+clean-1.4\",\n  \"created_at\": \"2026-10-01T09:30:00Z\"\n}\n```\n\nAt query time, assert that the query embedder's configuration matches the collection's record and refuse to search otherwise. A two-line guard turns a silent quality bug into a loud, fixable startup error.\n\nTo change models, use a **side-by-side reindex** rather than overwriting:\n\n- Build a new collection with the new model while the old one keeps serving.\n- Run your probe set against both and compare, including shadow traffic from real queries when you have it.\n- Switch an alias or configuration pointer to the new collection, keeping the old one for a defined rollback window.\n- Delete the old collection only after the window passes without regressions.\n\nCost has two parts: the one-time re-embedding bill and the ongoing storage and latency of the new dimension count. Estimate tokens first (chunks multiplied by average tokens per chunk), then apply the provider's current price, which you must read from the live pricing page because it changes. The same preparation recipe matters as much as the model: a new chunker with an old model also forces a full reindex, because the text being embedded differs.",
+          "example": {
+            "title": "A migration plan for a fictional 400,000-chunk library",
+            "body": "Synthetic scenario: a library catalogue search holds 400,000 chunks averaging 300 tokens, embedded with model X. The provider announces model X will be retired. The team evaluates model Y.\n\nToken volume for re-embedding: 400,000 x 300 = 120,000,000 tokens. At a purely hypothetical price of 0.10 per million tokens that would be 12 currency units. The real figure must come from the provider's current pricing, and storage at the new dimension count is a separate, recurring item.\n\nPlan:\n1. Create `catalogue-y` with metadata recording model Y, its dimension, normalisation and the unchanged preparation version.\n2. Embed all chunks into it in batches with the content-hash cache keyed on model Y, taking care of rate limits.\n3. Run the 120-query probe set on both collections and compare Recall@10 and MRR with per-query differences, not only averages.\n4. Route 5 percent of live queries to the new collection in shadow mode, logging results without showing them.\n5. Point the alias `catalogue-live` at `catalogue-y`, keep `catalogue-x` for 30 days, then delete it."
+          },
+          "misconception": {
+            "belief": "If the new embedding model has the same dimension count as the old one, I can embed new documents with it and leave the old vectors in place.",
+            "correction": "Equal dimension counts only make the arithmetic run. The two models place meaning in unrelated coordinates, so similarities between old and new vectors are meaningless, and retrieval quality drops without any error. A change of model, revision or text-preparation recipe means re-embedding everything into a new collection."
+          },
+          "exercise": {
+            "prompt": "Design the metadata record and a runbook for migrating a fictional 150,000-chunk product-documentation index from model A (1024 dimensions) to model B (768 dimensions). Include the query-time guard, the verification step, the rollback condition, and the token volume at an average of 250 tokens per chunk.",
+            "guidance": "Compute tokens as chunks times average tokens. State a rollback trigger as a measurable condition tied to the probe set, not a feeling. Note that the storage per vector changes with the dimension count, so recompute the capacity estimate.",
+            "selfCheck": "Your volume is 37,500,000 tokens. The record contains model, revision, dimensions, normalisation, metric, input types and preparation version. The runbook uses a parallel collection and an alias switch, defines a numeric rollback condition and says to confirm pricing from the provider's current source."
+          },
+          "checkpoint": [
+            {
+              "question": "Which change forces a full re-embedding even if the embedding model stays the same?",
+              "choices": [
+                "Renaming the collection",
+                "Changing the chunking recipe so the embedded text differs",
+                "Adding a new metadata field to the database",
+                "Restarting the vector database"
+              ],
+              "answer": 1,
+              "explanation": "Vectors represent the text that was embedded. A different chunk boundary or cleaning step means different text, so old and new vectors are not like for like. Renaming or restarting changes nothing about the vectors."
+            },
+            {
+              "question": "What is the safest way to introduce a new embedding model into a live search system?",
+              "choices": [
+                "Build a new collection in parallel, verify it on a probe set, then switch an alias with a rollback window",
+                "Overwrite vectors in place one document per night",
+                "Embed only new queries with the new model",
+                "Delete the old index first to avoid confusion"
+              ],
+              "answer": 0,
+              "explanation": "A parallel collection keeps the system working while you verify. In-place overwriting mixes spaces during the transition, and deleting first removes the rollback path."
+            },
+            {
+              "question": "A startup check compares the query embedder's model id with the collection's recorded model id and aborts on mismatch. What problem does this prevent?",
+              "choices": [
+                "Slow queries from large dimension counts",
+                "Duplicate documents in the index",
+                "Exceeding the provider's rate limit",
+                "Silently degraded search from comparing vectors of incompatible models"
+              ],
+              "answer": 3,
+              "explanation": "Mismatched models return plausible-looking numbers and no error. An explicit guard converts that silent quality loss into an obvious configuration error you can fix before users see bad results."
+            }
+          ],
+          "recap": "Vectors are only meaningful relative to the exact model, revision, dimension and preparation recipe that made them, so record those with the collection. Change models by building a parallel index, verifying against a probe set, switching an alias, and keeping a rollback window; verify prices at the source rather than from memory.",
+          "workedExample": {
+            "title": "Side-by-side migration runbook",
+            "steps": [
+              "Record the old collection's configuration and create the new collection with its own configuration record.",
+              "Re-embed every chunk into the new collection using the cache keyed by the new model.",
+              "Compare old and new on the probe set per query, and optionally on shadow traffic.",
+              "Switch the live alias to the new collection and retain the old one until a pre-agreed rollback window passes."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "measuring-retrieval-quality",
+      "title": "Measuring retrieval quality",
+      "summary": "Probe sets, Recall@k, MRR and nDCG, and a disciplined way to compare candidates with paired results, slices and a decision table.",
+      "lessons": [
+        {
+          "id": "building-a-probe-set-and-metrics",
+          "title": "Building a probe set and retrieval metrics",
+          "minutes": 50,
+          "objectives": [
+            "Construct a probe set of questions with gold passage ids that resembles real user phrasing",
+            "Compute Recall@k, mean reciprocal rank and nDCG@k from ranked results and gold labels",
+            "Explain what each metric rewards and which question it answers about a retrieval system"
+          ],
+          "explanation": "You cannot judge an embedding model by reading its outputs; you judge it by measuring retrieval on questions your users would ask. That needs a **probe set**: a list of queries, each with the set of passage ids that correctly answer it (the **gold labels**).\n\nBuild it from real material. Mine support tickets, search logs or interview notes for 40 to 100 genuine questions. Label gold passages by reading the corpus, not by running a retriever, otherwise the labels inherit its biases. Avoid writing queries by lifting phrases from the answer passage: real users paraphrase, and a probe that shares words with its answer flatters every model, including a plain keyword search. Include some hard cases: abbreviations, typos, questions needing a numeric detail, and a few queries with **no** answer in the corpus, to study what the system returns when it should abstain. Keep a small held-out portion untouched until final comparison so you do not tune to your own test.\n\nThree metrics cover most needs. **Recall@k** is the share of queries where at least one gold passage appears in the top k results. It tells you whether a downstream generator could possibly succeed. **Mean reciprocal rank (MRR)** averages 1 over the rank of the first gold passage (0 when absent) and rewards putting the answer first. **nDCG@k** handles several relevant passages by discounting each hit by the logarithm of its rank and normalising by the best possible ordering.\n\n```python\nimport math\n\ndef recall_at_k(ranked, gold, k):\n    return 1.0 if gold & set(ranked[:k]) else 0.0\n\ndef reciprocal_rank(ranked, gold, k=10):\n    for i, doc in enumerate(ranked[:k], start=1):\n        if doc in gold:\n            return 1.0 / i\n    return 0.0\n\ndef ndcg_at_k(ranked, gold, k):\n    dcg = sum(1.0 / math.log2(i + 1) for i, d in enumerate(ranked[:k], start=1) if d in gold)\n    ideal = sum(1.0 / math.log2(i + 1) for i in range(1, min(len(gold), k) + 1))\n    return dcg / ideal if ideal else 0.0\n```\n\nReport the per-query values as well as the mean, because the queries where a model fails are your most useful debugging data. If the gold label is stored per passage, remember that a corpus change (re-chunking) invalidates it, so store gold as a stable document id plus a quoted answer snippet from which you can re-derive the passage.",
+          "example": {
+            "title": "Five queries, ranks of the first gold passage",
+            "body": "Synthetic results for 5 probe queries with top-5 retrieval. The rank of the first gold passage is: Q1 rank 1, Q2 rank 3, Q3 not in the top 5, Q4 rank 2, Q5 rank 1.\n\nRecall@3: queries with a gold passage in the top 3 are Q1, Q2, Q4 and Q5, so 4 / 5 = 0.80.\nRecall@5 is also 0.80, since Q3 is outside the top 5.\n\nReciprocal ranks: Q1 = 1, Q2 = 1/3 = 0.333, Q3 = 0, Q4 = 1/2 = 0.5, Q5 = 1.\nMRR = (1 + 0.333 + 0 + 0.5 + 1) / 5 = 2.833 / 5 = 0.567.\n\nReading it: the system finds an answer for 4 of 5 queries, but only 2 of those are at rank 1, which is why MRR is much lower than recall. A generator given 5 passages could answer 4 questions; a generator given only the top 1 passage could answer 2. This is why Recall@k and MRR answer different questions.\n\nnDCG for Q2 with a single gold passage at rank 3: DCG = 1 / log2(4) = 0.5; ideal DCG = 1 / log2(2) = 1; nDCG = 0.5."
+          },
+          "misconception": {
+            "belief": "If I write the test questions myself from the documents, I get a clean, trustworthy evaluation, since I know the answers are in there.",
+            "correction": "Questions written by lifting wording from the passage share vocabulary with their answers, so even a keyword matcher scores well and models look indistinguishable. Real users paraphrase, misspell, abbreviate and ask things the corpus cannot answer. Source questions from real logs or interviews, and add deliberately hard and no-answer cases."
+          },
+          "exercise": {
+            "prompt": "Take a small corpus of 12 short passages that you write (about a fictional bike-hire service: pricing, helmets, lost bikes, docking, student discounts and so on, each 2 to 3 sentences). Write 12 probe questions that do not reuse the passages' key words, label gold ids, and add 2 queries with no answer. Then, given the ranked lists you invent for 4 of those queries, compute Recall@3, MRR and nDCG@3 by hand.",
+            "guidance": "Paraphrase deliberately: if the passage says 'helmet', the question might say 'head protection'. Keep the gold labels in a table of query id to passage ids. For hand computation, use the formulas from the lesson with 1/log2(rank + 1).",
+            "selfCheck": "At least 8 of your 12 questions contain no key noun phrase from their gold passage. Your two no-answer queries have an empty gold set and you stated what outcome you want for them. Your hand-computed metrics match the code in the lesson if you run it."
+          },
+          "checkpoint": [
+            {
+              "question": "A system returns the first gold passage at rank 2 for one query. Within a mean, what reciprocal rank does that query contribute?",
+              "choices": [
+                "0.5",
+                "2",
+                "0.2",
+                "1"
+              ],
+              "answer": 0,
+              "explanation": "Reciprocal rank is 1 divided by the rank of the first gold passage, so rank 2 gives 0.5. Rank 1 gives 1, and absence from the list gives 0."
+            },
+            {
+              "question": "Recall@5 is 0.90 but MRR is 0.45. What does the gap tell you?",
+              "choices": [
+                "The metrics disagree, so one of them is computed incorrectly",
+                "Answers are usually present but rarely at the top, so a small k would hurt",
+                "The model fails to find answers for most queries",
+                "Increasing the number of dimensions will fix it"
+              ],
+              "answer": 1,
+              "explanation": "Recall@k only requires a gold passage somewhere in the top k, while MRR rewards position. A big gap means ranking quality within the shortlist is weak, which a reranker or better model could improve."
+            },
+            {
+              "question": "Why include queries that have no answer in the corpus?",
+              "choices": [
+                "They raise the average Recall@k",
+                "They are required by the metric definitions",
+                "To see what the system returns when it should abstain, and to calibrate score thresholds",
+                "They stop the model from overfitting the corpus"
+              ],
+              "answer": 2,
+              "explanation": "Real users ask unanswerable questions. Without such cases you cannot study how confidently the system returns irrelevant passages, nor choose a threshold or abstention rule."
+            }
+          ],
+          "recap": "A probe set is a list of realistic questions with gold passage ids, built from real phrasing and including hard and no-answer cases. Recall@k tells you whether the answer is in the shortlist, MRR whether it is near the top, and nDCG handles several relevant passages; always keep per-query results.",
+          "workedExample": {
+            "title": "Computing metrics from ranked lists",
+            "steps": [
+              "Write each query's ranked list of passage ids and its gold set.",
+              "For each query find the rank of the first gold passage, or mark it absent.",
+              "Compute reciprocal rank and whether a gold passage is within the top k.",
+              "Average across queries and keep the per-query table to inspect failures."
+            ]
+          }
+        },
+        {
+          "id": "comparing-candidate-models-honestly",
+          "title": "Comparing candidate models honestly",
+          "minutes": 45,
+          "objectives": [
+            "Use public leaderboards only to shortlist, and state what they cannot tell you about your data",
+            "Judge a small difference between two models using paired per-query results and a bootstrap interval",
+            "Produce a decision table that combines quality, slice results, cost, latency, operations and data-handling constraints"
+          ],
+          "explanation": "Public benchmark collections rank embedding models across many datasets. They are useful for **shortlisting**, since a model near the bottom of a broad ranking is unlikely to be your best option. They cannot pick the winner for you. The benchmark's corpora, languages and query styles are not yours, models can be tuned toward well-known test sets, and an average hides the slices that matter. Treat a leaderboard position as a prior, then test two or three candidates on your probe set.\n\nOnce you have numbers, resist reading small gaps as truth. With 40 queries, one query is 2.5 points of Recall@k. If model B finds the gold passage on 5 queries where model A fails and A wins on 3 where B fails, B is ahead by 2 queries, but a 5-3 split is an ordinary outcome even for two equally good models. Compare **paired per-query results** (same queries, same labels) and estimate the uncertainty with a **bootstrap**: resample the queries with replacement many times and look at the spread of the difference.\n\n```python\nimport random\n\ndef paired_bootstrap(a, b, n=2000, seed=7):\n    # a, b: per-query scores (for example 0/1 hits) for two models, same query order\n    rng = random.Random(seed)\n    diffs = [x - y for x, y in zip(a, b)]\n    means = []\n    for _ in range(n):\n        sample = [diffs[rng.randrange(len(diffs))] for _ in diffs]\n        means.append(sum(sample) / len(sample))\n    means.sort()\n    return means[int(0.025 * n)], means[int(0.975 * n) - 1]\n```\n\nIf the interval comfortably includes zero, the data does not separate the models, and the decision should rest on other factors. Next break results into **slices**: by language, query length, topic area, or whether the query contains identifiers and numbers. A model that wins on average can lose badly on the slice your most valuable users belong to.\n\nQuality is one column in the decision. The others are **cost** (embedding price and storage), **latency** at query time, **maximum input length**, **hosting** (hosted API versus self-hosted, which affects data handling and outage exposure), **licence terms** for open models, and **change risk**, meaning how the provider announces deprecations. Write the table, state the weights before you look at the totals, and record the date, because this field moves quickly and your decision will need revisiting.",
+          "example": {
+            "title": "Two models, 40 queries, one close call",
+            "body": "Synthetic results on a 40-query probe set, Recall@5 as a 0/1 hit per query.\n\nModel A hits on 31 queries: Recall@5 = 31 / 40 = 0.775.\nModel B hits on 33 queries: Recall@5 = 33 / 40 = 0.825.\n\nPer-query comparison: both hit on 28 queries, both miss on 4, B alone hits on 5, A alone hits on 3. Check: A = 28 + 3 = 31, B = 28 + 5 = 33.\n\nOnly the 8 discordant queries carry information about the difference. A 5-3 split between 8 coin flips is unremarkable, so the bootstrap interval for the mean difference (0.05) would be expected to include zero. The honest report is 'no reliable quality difference on 40 queries'.\n\nThe tie-breaking decision then uses the other columns: if B is hosted with a data-retention policy the company cannot accept and A can be self-hosted at lower storage cost, A is the sound choice despite B's 2-query lead. The probe set could also be extended to 100 queries from more logs to try to separate them."
+          },
+          "misconception": {
+            "belief": "The model at the top of the public leaderboard will be the best choice for my application.",
+            "correction": "A leaderboard average is computed over datasets and languages that are not yours and can hide large differences on your slices. It is a way to shortlist two or three candidates. Choose by measuring them on a probe set drawn from your own queries, then weigh cost, latency, hosting and licence."
+          },
+          "exercise": {
+            "prompt": "Given two models' hit lists on 20 queries that you invent (include at least 4 discordant queries), build the paired comparison table and compute the difference in Recall@5. Add a slice column marking queries as 'short' or 'long'. Then write a five-row decision table for the models covering quality, slice results, cost, data handling and change risk, and make a recommendation with the date.",
+            "guidance": "Use 0/1 hits per query. Count both-hit, both-miss, A-only and B-only. If you can run Python, use the bootstrap function from the lesson to get an interval and state whether it includes zero.",
+            "selfCheck": "Your discordant counts add up with the totals. Your recommendation does not rest on a sub-noise difference alone, uses at least one non-quality factor, and states what extra evidence would change it. The date is on the table."
+          },
+          "checkpoint": [
+            {
+              "question": "Two models differ by 2 queries out of 40 on Recall@5. What is the most defensible conclusion?",
+              "choices": [
+                "The difference is within noise unless a paired analysis shows otherwise; decide on other factors or gather more queries",
+                "The higher model is better and should be chosen",
+                "Neither model works",
+                "Recall@5 is the wrong metric"
+              ],
+              "answer": 0,
+              "explanation": "Two queries is a small, noisy margin. A paired bootstrap would likely include zero. Collecting more probe queries or weighing cost, hosting and slices is more honest than declaring a winner."
+            },
+            {
+              "question": "Why compute results per slice (language, query length, identifier-heavy queries) as well as overall?",
+              "choices": [
+                "Slices make the overall average larger",
+                "A model can win on average and still fail on the slice that matters most to your users",
+                "Public leaderboards require slice reporting",
+                "Slices remove the need for a probe set"
+              ],
+              "answer": 1,
+              "explanation": "Averages mix easy and hard cases. A weak slice, such as queries with part numbers, can be invisible in the mean yet be the main source of user complaints."
+            },
+            {
+              "question": "A team picks the leaderboard leader without testing and later finds it fails on their Spanish queries. What step was skipped?",
+              "choices": [
+                "Increasing the embedding dimension",
+                "Lowering the cosine threshold",
+                "Evaluating shortlisted candidates on their own probe set, including a Spanish slice",
+                "Embedding the corpus twice"
+              ],
+              "answer": 2,
+              "explanation": "Leaderboards shortlist; they do not substitute for testing on your own queries and languages. A per-language slice would have exposed the weakness before deployment."
+            }
+          ],
+          "recap": "Use public rankings to shortlist, then compare candidates on your own probe set with paired per-query results and an uncertainty estimate. Check slices, and weigh quality against cost, latency, hosting, licensing and change risk in a dated decision table.",
+          "workedExample": {
+            "title": "Choosing between two candidate models",
+            "steps": [
+              "Run both models over the same probe set and store per-query hits.",
+              "Build the paired table and bootstrap the difference to see whether it is separable from zero.",
+              "Break results down by the slices that matter to your users.",
+              "Fill the decision table with quality, cost, latency, hosting and change risk, and record the date and the evidence that would change the choice."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "beyond-search-and-beyond-english",
+      "title": "Beyond search and beyond English",
+      "summary": "Deduplication, clustering and classification, then multilingual, multimodal and long-text embeddings evaluated by slice.",
+      "lessons": [
+        {
+          "id": "deduplication-clustering-and-classification",
+          "title": "Deduplication, clustering and classification",
+          "minutes": 45,
+          "objectives": [
+            "Detect near-duplicate texts with a cosine threshold that you calibrate on labelled pairs",
+            "Group texts with k-means on embeddings and judge clusters by reading samples rather than trusting a score alone",
+            "Classify new text by comparing it with labelled examples or class centroids and state when that is enough"
+          ],
+          "explanation": "Retrieval is the headline use, but the same vectors support three everyday tasks, all of which reduce to comparing distances.\n\n**Near-duplicate detection.** Exact hashing finds identical text; embeddings find paraphrases and lightly edited copies. Compare each text with its neighbours and flag pairs above a similarity threshold. The threshold is not universal. Calibrate it by labelling a few dozen pairs as duplicate or not, then choose the value that meets your precision and recall needs, because a wrongly merged pair loses information while a missed duplicate only wastes space. For large collections the all-pairs comparison grows with the square of the count, so compare within blocks or use an approximate neighbour index.\n\n**Clustering.** K-means assigns each vector to the nearest of k centres and updates the centres repeatedly. On normalised embeddings it behaves like clustering by angle. You choose k, the algorithm finds groups whether or not natural groups exist, and a cluster score such as silhouette is only a rough guide. The reliable check is to read 10 random members of each cluster and write a one-line label. If you cannot, the cluster is not useful.\n\n**Classification.** With a handful of labelled examples per class you can classify new text by the label of its nearest examples, or by the nearest **class centroid**, the mean of the normalised vectors of that class. With more labelled data, train a small linear classifier on the vectors. This is quick to build and easy to retrain, but it will not out-do a task-tuned model on subtle distinctions, and it inherits the embedding model's blind spots, such as negation.\n\n```python\nimport numpy as np\nfrom sklearn.cluster import KMeans   # confirm current scikit-learn API in its documentation\n\ndef near_duplicates(vectors, threshold):\n    # vectors: unit-length rows. Fine for a few thousand rows; use blocks or ANN beyond that.\n    sims = vectors @ vectors.T\n    i, j = np.where(np.triu(sims, k=1) >= threshold)\n    return list(zip(i.tolist(), j.tolist()))\n\ndef centroids(vectors, labels):\n    out = {}\n    for lab in set(labels):\n        rows = vectors[[l == lab for l in labels]]\n        c = rows.mean(axis=0)\n        out[lab] = c / np.linalg.norm(c)\n    return out\n\ndef classify(vec, cents):\n    return max(cents, key=lambda lab: float(vec @ cents[lab]))\n\n# clusters = KMeans(n_clusters=8, n_init=10, random_state=0).fit_predict(vectors)\n```",
+          "example": {
+            "title": "Calibrating a duplicate threshold on six labelled pairs",
+            "body": "Synthetic labelled pairs of help articles with cosine scores and a human judgement (1 = duplicate):\n(0.97, 1), (0.94, 1), (0.91, 0), (0.89, 1), (0.82, 0), (0.70, 0).\n\nThreshold 0.90: flagged pairs are 0.97, 0.94, 0.91. True positives 2, false positives 1 (0.91), false negatives 1 (0.89). Precision 2/3 = 0.67, recall 2/3 = 0.67.\n\nThreshold 0.88: flagged are 0.97, 0.94, 0.91, 0.89. True positives 3, false positives 1, false negatives 0. Precision 3/4 = 0.75, recall 3/3 = 1.00.\n\nThreshold 0.92: flagged are 0.97, 0.94. True positives 2, false positives 0, false negatives 1. Precision 1.00, recall 2/3 = 0.67.\n\nIf the action is 'automatically delete the second article', a false positive is costly, so 0.92 is safer. If the action is 'queue for human review', 0.88 catches everything at modest review cost. Six pairs is far too few for a real decision, but the reasoning is the same with 200."
+          },
+          "misconception": {
+            "belief": "Clusters found by k-means are real categories in the data, so I can name them from the algorithm's output and publish them as a taxonomy.",
+            "correction": "K-means divides the vectors into k groups whether or not the data has that structure, and results shift with the random seed and with k. Treat clusters as hypotheses: read samples from each, name them yourself, check stability across seeds, and expect to merge, split and discard some."
+          },
+          "exercise": {
+            "prompt": "Given these six synthetic one-line product reviews, assign them by hand to 2 clusters and write a rule you would apply for new reviews: (1) 'battery lasts all day', (2) 'charges slowly and dies by noon', (3) 'screen is bright and sharp', (4) 'colours look washed out', (5) 'power cell holds up on trips', (6) 'display scratches easily'. Then design a procedure, with steps and metrics, to test whether embedding k-means with k = 2 finds your grouping on a 200-review set.",
+            "guidance": "Your hand clusters may be battery versus display. Your procedure should use your own labels as ground truth, compare cluster assignments to them, run several seeds, and read mismatches to see whether the algorithm or your labels were wrong.",
+            "selfCheck": "Your hand grouping is explicit and consistent. Your procedure labels a sample, runs at least three random seeds, reports agreement per seed, and includes reading the mismatched reviews rather than relying on a single score."
+          },
+          "checkpoint": [
+            {
+              "question": "Which approach correctly sets a similarity threshold for near-duplicate detection?",
+              "choices": [
+                "Always use 0.95 because it is the standard",
+                "Use the mean similarity of the whole corpus",
+                "Label a sample of pairs and choose the threshold that meets the precision and recall you need",
+                "Use the largest cosine value seen in testing"
+              ],
+              "answer": 2,
+              "explanation": "Score distributions depend on the model and data, and the right trade-off depends on the cost of wrongly merging versus missing a duplicate. A labelled sample makes that trade-off measurable."
+            },
+            {
+              "question": "A team runs k-means with k = 12 and a cluster score looks good. What should they still do?",
+              "choices": [
+                "Read samples from each cluster and name it to check it is meaningful",
+                "Publish the clusters as the official taxonomy",
+                "Increase k until the score is 1.0",
+                "Remove clusters with fewer than 100 items automatically"
+              ],
+              "answer": 0,
+              "explanation": "Algorithms return groups whether or not real categories exist. Reading members is the check that a human can use the groups, and stability across seeds shows whether they are robust."
+            },
+            {
+              "question": "You have 5 labelled examples per class and need a quick text classifier on embeddings. What is a reasonable baseline?",
+              "choices": [
+                "Train a transformer from scratch on the 5 examples",
+                "Compare each new text with class centroids or nearest labelled examples",
+                "Classify by text length",
+                "Cluster with k equal to the number of documents"
+              ],
+              "answer": 1,
+              "explanation": "A centroid or nearest-neighbour classifier needs almost no training and works with few labels. It is a baseline to beat, and it inherits the embedding model's limits."
+            }
+          ],
+          "recap": "Normalised embeddings support near-duplicate detection, clustering and few-label classification through the same distance arithmetic. Calibrate thresholds on labelled pairs, treat clusters as hypotheses to be read and named, and use centroids as a fast baseline rather than a finished classifier.",
+          "workedExample": {
+            "title": "Calibrating a duplicate threshold",
+            "steps": [
+              "Collect a few dozen candidate pairs and label each as duplicate or not.",
+              "Compute the cosine score for every pair.",
+              "For several thresholds compute precision and recall.",
+              "Pick the threshold that matches the cost of each error in your workflow, then spot-check pairs near the boundary."
+            ]
+          }
+        },
+        {
+          "id": "multilingual-multimodal-and-long-text",
+          "title": "Multilingual, multimodal and long-text embeddings",
+          "minutes": 40,
+          "objectives": [
+            "Evaluate a multilingual embedding model per language and for cross-language queries instead of trusting an overall figure",
+            "Explain the modality gap in joint image-text spaces and why cross-modal scores should only be compared against each other",
+            "Handle texts longer than the model's input limit with chunking and aggregation, naming the information each option loses"
+          ],
+          "explanation": "A single embedding space can hold more than one kind of input. Three extensions come up in practice and each has its own way of failing quietly.\n\n**Multilingual models** are trained so that translations of a sentence land near each other. That makes **cross-lingual retrieval** possible: a Portuguese question can retrieve an English passage. But quality is uneven. Languages that were common in training do better than rare ones, and mixed-language corpora can produce a bias where a query ranks documents in its own language higher than a better answer in another language. The control is a **sliced evaluation**: build probe queries per language, and cross-language pairs, and report recall for each slice. An overall average of 0.85 can hide a language at 0.60.\n\n**Multimodal models** embed images and text into one space, typically trained contrastively on image-caption pairs. You can search images with text, or text with images. A known property is a **modality gap**: image vectors and text vectors tend to occupy different regions of the shared space, so a text-to-text similarity is usually larger than a text-to-image similarity even when the image is a perfect match. The consequence is practical: rank images against a text query by their scores relative to each other, never compare an image-text score with a text-text score, and never apply one threshold across modalities.\n\n**Long text** meets the model's maximum input length. Options:\n\n- **Chunk, then embed each chunk** and retrieve chunks. This keeps detail, and is the standard choice.\n- **Average the chunk vectors** to get one document vector. Cheap, but it blurs distinct topics into a vector that matches none of them well.\n- **Embed a summary or title** as an extra vector pointing to the document, helpful for navigation queries but lossy for specifics.\n\nWhatever you pick, keep a stable chunk identifier and the parent document id, so results can be traced and re-chunked later.\n\n```python\nfrom collections import defaultdict\n\ndef recall_by_slice(results, k=5):\n    # results: list of dicts {\"slice\": \"pt\", \"ranked\": [...], \"gold\": {...}}\n    hits, totals = defaultdict(int), defaultdict(int)\n    for r in results:\n        totals[r[\"slice\"]] += 1\n        if r[\"gold\"] & set(r[\"ranked\"][:k]):\n            hits[r[\"slice\"]] += 1\n    return {s: hits[s] / totals[s] for s in totals}\n```",
+          "example": {
+            "title": "A fictional help desk in three languages",
+            "body": "Synthetic multilingual help desk: 300 passages, mostly English, with Spanish and Portuguese translations of the most popular 100. The probe set has 30 queries per slice: English, Spanish, Portuguese, and Portuguese-query-to-English-passage.\n\nInvented Recall@5 results (synthetic numbers for illustration only):\n- English 0.90, Spanish 0.83, Portuguese 0.73, Portuguese-to-English 0.67.\nOverall mean over the 120 queries = (0.90 + 0.83 + 0.73 + 0.67) / 4 = 3.13 / 4 = 0.78.\n\nThe mean of 0.78 looks acceptable, but a Portuguese-speaking customer experiences 0.73 at best. Reading the failures shows many Portuguese queries contain product names with local spelling that the English passages spell differently.\n\nCandidate actions, each to be re-measured on the same slices: test another multilingual model, add the local spelling variants to a synonym list for a lexical component (see the later hybrid search course), or translate the long tail of passages. The decision follows the Portuguese and cross-language slices, not the average."
+          },
+          "misconception": {
+            "belief": "A multilingual embedding model works equally well in all the languages it claims to support, so a single evaluation in English is enough.",
+            "correction": "Support for a language means the model was exposed to it, not that quality matches English. Quality varies with training data volume, script, domain vocabulary and cross-language pairs. Evaluate each language you serve, and cross-language queries separately, and report the lowest slice, not only the mean."
+          },
+          "exercise": {
+            "prompt": "You maintain a multimodal product search over 5,000 product photos with titles. Write a short evaluation plan: the probe queries (include at least one in a second language and one describing a colour or pattern), the gold labels, the metrics, and how you will decide a score threshold for 'no good photo'. State explicitly why you will not reuse a threshold from your text-only search.",
+            "guidance": "Think about how a query is matched to images by embedding the text query, and what the gold label for an image-search probe looks like. For the threshold, describe collecting score distributions for queries that have a good photo and those that do not.",
+            "selfCheck": "Your plan includes per-slice metrics, at least two language slices, gold image ids, and a threshold calibrated from labelled score distributions for the image modality only. You name the modality gap as the reason for not reusing the text threshold."
+          },
+          "checkpoint": [
+            {
+              "question": "A Portuguese question retrieves poorly from an English corpus although both languages are listed as supported. What should you do first?",
+              "choices": [
+                "Assume the model is broken and switch immediately",
+                "Measure cross-language recall on a probe slice and read the failures",
+                "Translate every query to Japanese",
+                "Lower the cosine threshold to zero"
+              ],
+              "answer": 1,
+              "explanation": "Slice-level measurement turns an anecdote into evidence and failures show whether the problem is vocabulary, spelling, or the model. Switching models without evidence repeats the guess."
+            },
+            {
+              "question": "Why is a single threshold applied to both text-to-text and text-to-image scores a poor idea?",
+              "choices": [
+                "Image vectors have more dimensions than text vectors",
+                "Cosine similarity is undefined for images",
+                "Images always score higher than text",
+                "A modality gap makes cross-modal similarities systematically lower than within-modality ones"
+              ],
+              "answer": 3,
+              "explanation": "Image and text vectors tend to occupy different regions of the shared space, so a perfect image match can score lower than a mediocre text match. Calibrate separately per modality."
+            },
+            {
+              "question": "A 20-page document must be embedded but exceeds the model's input limit. Which option best preserves the ability to retrieve specific details?",
+              "choices": [
+                "Average chunk vectors into one document vector",
+                "Embed only the title",
+                "Split it into chunks and embed each chunk, keeping parent ids",
+                "Truncate the document to the limit"
+              ],
+              "answer": 2,
+              "explanation": "Chunk-level vectors keep local detail and let you cite the passage. Averaging blurs topics together, a title loses detail, and truncation discards everything after the limit."
+            }
+          ],
+          "recap": "Multilingual, multimodal and long-text embeddings each extend the space and each fail quietly: language quality is uneven, cross-modal scores sit on a different scale, and long documents must be chunked. Evaluate by slice and calibrate thresholds per modality.",
+          "workedExample": {
+            "title": "Slicing an evaluation by language",
+            "steps": [
+              "Tag every probe query with its language and whether it is cross-language.",
+              "Run retrieval and store the ranked list per query.",
+              "Compute recall per slice with the same k.",
+              "Read the failures in the weakest slice, propose a fix, and re-measure that slice."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "search-at-scale-and-failure-modes",
+      "title": "Search at scale and failure modes",
+      "summary": "Exact and approximate nearest-neighbour search tuned against ground truth, and the failures, mitigations and privacy duties of dense retrieval.",
+      "lessons": [
+        {
+          "id": "exact-search-then-approximate-indexes",
+          "title": "Exact search first, then approximate indexes",
+          "minutes": 45,
+          "objectives": [
+            "Implement exact top-k vector search with a matrix product and estimate its cost per query",
+            "Describe how graph-based (HNSW-style) and cluster-based (IVF-style) indexes trade recall for speed",
+            "Measure an approximate index's recall against exact results on your own queries"
+          ],
+          "explanation": "The simplest vector search is exact: multiply the query vector by the matrix of all document vectors and keep the k largest scores. For N documents of d dimensions that is N x d multiply-adds per query, about a billion for a million 1024-dimension vectors. Modern CPUs and GPUs do this fast for collections up to hundreds of thousands, and the result is the exact ground truth against which anything faster must be judged. Start there.\n\n```python\nimport numpy as np\n\ndef top_k(query, matrix, k=5):\n    scores = matrix @ query                         # unit vectors: dot product = cosine\n    idx = np.argpartition(-scores, k - 1)[:k]       # k best, unordered, cheaper than a full sort\n    idx = idx[np.argsort(-scores[idx])]             # order only those k\n    return idx, scores[idx]\n\ndef recall_vs_exact(exact_ids, approx_ids):\n    return len(set(exact_ids) & set(approx_ids)) / len(exact_ids)\n```\n\nWhen collections or traffic outgrow that, **approximate nearest neighbour** (ANN) indexes give up a little accuracy for a large speed-up. Two families dominate.\n\n- **Graph indexes** such as HNSW link each vector to nearby vectors in layered graphs. A query enters at a sparse top layer, walks greedily toward the query, and descends to denser layers. A search-time parameter (often called `ef` or similar) sets how many candidates the walk keeps: larger means better recall, slower queries. Build-time parameters (links per node, construction effort) trade index build time and memory for a better graph.\n- **Cluster indexes** such as IVF run k-means on the vectors, store each vector in its nearest cluster's list, and at query time scan only the few lists nearest to the query (the number is typically called `nprobe`). Items near a cluster boundary can be missed, which is where recall is lost.\n\nNames and defaults vary between libraries and databases, so read the documentation of the one you use. The method of tuning does not vary: fix a set of real queries, compute exact results as ground truth, then sweep one search parameter at a time and record **recall against exact results** and **latency at the percentile you care about**. Pick the cheapest setting that meets your recall target. An important caveat is that recall against exact search is not retrieval quality: an approximate index can be 99 percent faithful to a poor embedding, and exactness can be perfect on a model that ranks the wrong passages.\n\nThe vector databases course covers index choice, filters and operations in depth.",
+          "example": {
+            "title": "Sweeping a search parameter on 100 queries",
+            "body": "Synthetic experiment: 1,000,000 normalised vectors, 100 real-style queries, top-10 results, exact search used as ground truth. The index parameter swept is the number of candidates kept at search time.\n\nInvented measurements (illustrative, not a benchmark):\n- candidates 16: recall vs exact 0.84, p95 latency 3 ms\n- candidates 64: recall 0.95, p95 latency 6 ms\n- candidates 256: recall 0.99, p95 latency 17 ms\n\nRecall for one query is overlap / 10. If the exact top 10 is {1,...,10} and the index returns 9 of them plus one other id, recall is 9 / 10 = 0.9. Mean over 100 queries gives the figure above.\n\nDecision rule stated before the run: 'recall at least 0.95 and p95 under 10 ms'. Candidates 64 satisfies it. Candidates 16 is faster but misses the target, and 256 buys 4 points of recall for nearly three times the latency. The numbers are specific to this invented setup; on your index and data you must run the sweep yourself."
+          },
+          "misconception": {
+            "belief": "An approximate index returns the best matches only for typical queries, so I can't trust vector search and should avoid it.",
+            "correction": "Approximate search returns near-exact results with a measurable recall that you set by tuning. You can quantify the loss against exact search on your own queries and choose a setting that meets your target. The bigger risk is usually the embedding's quality, not the index's approximation."
+          },
+          "exercise": {
+            "prompt": "Write a short Python script (or pseudocode) that takes a normalised matrix of 20,000 random vectors with 64 dimensions and 50 random queries, computes exact top-10 with the lesson function, and then simulates an 'approximate' search that only scans a random 30 percent of the matrix. Report mean recall against exact results. Explain in two sentences why random sampling is a poor approximation compared with an IVF-style cluster scan.",
+            "guidance": "Generate data with numpy's random normal generator and normalise rows. For the approximation, pick random row indices, run exact search on that subset, and map back to the original ids. The expected recall for random sampling is near 0.3.",
+            "selfCheck": "Your mean recall is close to 0.3 because each true neighbour has a 30 percent chance of being in the sample. Your explanation says that cluster scanning chooses the lists most likely to contain neighbours rather than a blind sample."
+          },
+          "checkpoint": [
+            {
+              "question": "For 1,000,000 vectors of 1024 dimensions, roughly how many multiply-adds does one exact query need?",
+              "choices": [
+                "About one billion",
+                "About one million",
+                "About one thousand",
+                "About one trillion"
+              ],
+              "answer": 0,
+              "explanation": "N x d = 1,000,000 x 1,024, a little over a billion. That is quick enough for moderate traffic, which is why exact search is a sound baseline and the ground truth for tuning."
+            },
+            {
+              "question": "You increase the search-time candidate parameter of a graph index. What do you expect?",
+              "choices": [
+                "Lower recall and faster queries",
+                "Higher recall against exact search and slower queries",
+                "Higher recall and faster queries",
+                "No change, because the graph is fixed at build time"
+              ],
+              "answer": 1,
+              "explanation": "A larger candidate list explores more of the graph, finding more true neighbours at the cost of more distance computations. Build-time parameters set the graph, but this one acts per query."
+            },
+            {
+              "question": "An approximate index shows 0.99 recall against exact search, yet users complain that answers are irrelevant. Where should you look?",
+              "choices": [
+                "At lowering the index's candidate parameter",
+                "At switching to a cluster index",
+                "At the embedding model and chunking, since the index is faithful to exact search",
+                "At rebuilding the graph with more links"
+              ],
+              "answer": 2,
+              "explanation": "Recall against exact search only measures how well the index imitates brute force. If brute force ranks the wrong passages, the cause lies in the embeddings, chunks or query formulation."
+            }
+          ],
+          "recap": "Exact search is a matrix product and the ground truth for tuning. Graph and cluster indexes trade recall for speed through search-time parameters, and the right setting comes from a sweep measuring recall against exact results and tail latency on real queries; index fidelity is not the same as retrieval quality.",
+          "workedExample": {
+            "title": "Tuning an approximate index",
+            "steps": [
+              "Select real queries and compute exact top-k results as ground truth.",
+              "Fix a target such as a minimum recall and a latency limit before experimenting.",
+              "Sweep one search parameter, recording recall against exact and tail latency.",
+              "Choose the cheapest setting that meets both limits and record the date and index version."
+            ]
+          }
+        },
+        {
+          "id": "where-embeddings-fail",
+          "title": "Where embeddings fail and what to do about it",
+          "minutes": 45,
+          "objectives": [
+            "Recognise the characteristic failures of dense retrieval: negation, numbers and identifiers, rare entities, and hubness",
+            "Write a diagnostic test that exposes each failure on your own corpus",
+            "Choose mitigations (hybrid retrieval, reranking, filters, abstention) and state the privacy handling embeddings require"
+          ],
+          "explanation": "Dense retrieval is strong on paraphrase and weak on a predictable list of things. Knowing the list lets you test for each item deliberately rather than discovering them through complaints.\n\n**Negation and polarity.** \"Refunds are available within 30 days\" and \"Refunds are not available after 30 days\" share nearly all their content, and embeddings often place such pairs close together. A retriever can return the passage that says the opposite of what the user needs. **Numbers, codes and exact identifiers** are similarly fragile: a part number, error code or section number carries meaning the model may blur with its neighbours. **Rare entities and jargon** that were scarce in training can get unreliable vectors. In all three cases an exact-match signal helps, which is the idea behind **hybrid search** and **reranking** with a cross-encoder, both of which are coming up in this cluster.\n\n**Hubness.** In high dimensions some vectors become near neighbours of a disproportionate number of queries. These hubs show up in results for unrelated questions, often generic or boilerplate passages. You can count how often each document appears in other documents' top-k lists and inspect the heaviest ones.\n\n```python\nimport numpy as np\n\ndef k_occurrence(matrix, k=10, block=1024):\n    # matrix: unit-length float32 rows. Returns how often each row appears in others' top-k lists.\n    counts = np.zeros(len(matrix), dtype=int)\n    for s in range(0, len(matrix), block):\n        sims = matrix[s:s + block] @ matrix.T\n        rows = np.arange(sims.shape[0])\n        sims[rows, s + rows] = -np.inf               # ignore self-matches\n        nn = np.argpartition(-sims, k, axis=1)[:, :k]\n        np.add.at(counts, nn.ravel(), 1)\n    return counts\n```\n\nOther limits: a query and its answer can be very different in length and form; out-of-domain text such as new product names can drift away from what the model learnt; and the embedding captures topical closeness, not truth, so a confident retrieval of an outdated passage is still wrong.\n\n**Mitigations** combine: metadata filters (version, language, access level) to cut impossible candidates, hybrid retrieval for exact terms, a reranker to read query and passage together, a **score or margin rule** that lets the system say it found nothing good, and monitoring of real queries so failures enter the probe set.\n\n**Privacy.** Embeddings are not anonymisation. Research has shown that text can sometimes be partly reconstructed from its vectors, so handle a vector store with the same access controls and retention rules as the source documents, and enforce permissions at retrieval time, not only at display time.",
+          "example": {
+            "title": "A diagnostic suite for a fictional returns policy",
+            "body": "Synthetic corpus: a returns policy with passages P1 'Returns accepted within 30 days with receipt', P2 'Returns are not accepted after 30 days', P3 'Error E-4021 means the label printer is offline', P4 'Error E-4012 means the label is missing a postcode', and P5, a long boilerplate legal notice.\n\nDiagnostic probes, each with a stated expected result:\n1. Negation: query 'can I return an item after 45 days?' Gold is P2. If P1 ranks above P2, record a polarity failure.\n2. Identifier: query 'what is error E-4012?' Gold is P4. If P3 ranks first, record an identifier failure; an exact-match component would fix it.\n3. Hubness: run the k-occurrence count. If P5 appears in the top 10 lists of 40 percent of the other passages, it is a hub; consider removing, splitting or down-weighting it.\n4. Abstention: query 'do you ship to the moon?' with no answer. Record the top score and compare it with the scores of genuine answers to set a margin rule.\n\nEach failure becomes a permanent probe in the evaluation set, so regressions show up when you change the model or chunking."
+          },
+          "misconception": {
+            "belief": "Because embeddings capture meaning, they find the right passage even when the query depends on a precise number, code or negation.",
+            "correction": "Embeddings capture topical and semantic closeness, and tend to blur small but decisive differences such as 'not', '4012' versus '4021', or section numbers. These need exact matching, reranking or filters alongside the embeddings, and probes that test them directly."
+          },
+          "exercise": {
+            "prompt": "For a fictional internal knowledge base of IT help articles (about 2,000 passages with error codes and version numbers), design a diagnostic suite of eight probes. Cover negation, an identifier, a version number, a rare product name, hubness, a no-answer query, a permissions case, and a long vague query. For each state the query, the gold result, the failure you are testing for and the mitigation you would add if it fails.",
+            "guidance": "Write probes as a table with four columns. For the permissions case, remember the vector store must apply access filters during retrieval. For hubness, describe the k-occurrence check and what threshold would make you act.",
+            "selfCheck": "Your table has eight rows with all four columns filled, each failure type is tied to a mitigation, the permissions row filters before results are returned, and the hubness row names a concrete action condition."
+          },
+          "checkpoint": [
+            {
+              "question": "A user asks 'which plans do NOT include phone support?' and the retriever returns the passage listing plans that do include it. What failure is this?",
+              "choices": [
+                "Hubness",
+                "Negation: dense vectors place passages with opposite polarity close together",
+                "Quantisation error",
+                "A mismatch of vector dimensions"
+              ],
+              "answer": 1,
+              "explanation": "Polarity words change meaning without changing topic, so the two passages embed near each other. A reranker reading query and passage together, or a rule using structure, is the usual remedy."
+            },
+            {
+              "question": "One boilerplate passage appears in the top 10 for a large share of unrelated queries. What is the term and a reasonable first action?",
+              "choices": [
+                "Overfitting; retrain the model immediately",
+                "Truncation; lengthen the passage",
+                "Quantisation; switch to float64",
+                "Hubness; inspect it, then remove, split or down-weight the passage"
+              ],
+              "answer": 3,
+              "explanation": "Hubs are vectors that are near neighbours of many others. Examining them often shows generic text that should not be indexed as a single large chunk."
+            },
+            {
+              "question": "A company stores embeddings of confidential HR documents and treats the vectors as safe because they are just numbers. What is the flaw?",
+              "choices": [
+                "Vectors can leak information, as text can sometimes be partly reconstructed from them, so they need the source's protection",
+                "Vectors are always public",
+                "Vectors are always fully reversible",
+                "Vectors cannot be encrypted"
+              ],
+              "answer": 0,
+              "explanation": "Embeddings are not anonymisation. Apply the same access control and retention to the vector store as to the documents, and enforce permissions during retrieval."
+            }
+          ],
+          "recap": "Dense retrieval blurs negation, exact identifiers and rare entities, can create hub documents, and can leak source information. Test for each failure directly, add exact matching, reranking, filters and abstention as mitigations, and protect vectors like the documents they came from.",
+          "workedExample": {
+            "title": "Diagnosing one failure type",
+            "steps": [
+              "Write a query and a gold passage that isolate a single failure type such as negation.",
+              "Run retrieval and record the rank of the gold passage and of the confusing passage.",
+              "Add the case to the permanent probe set with its expected outcome.",
+              "Try a mitigation such as a reranker or an exact-match signal and re-run the probe set to confirm it helps without harming other cases."
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "dimension-meaning",
+        "module": "meaning-as-geometry",
+        "skill": "ai.embeddings",
+        "prompt": "A colleague proposes removing a topic from search results by setting dimension 117 of every embedding to zero because 'that dimension is the sports axis'. What is wrong with this plan?",
+        "choices": [
+          "Individual dimensions of a learned embedding are not interpretable topics; meaning lives in the geometry between vectors",
+          "Nothing, as long as the vectors are normalised again afterwards",
+          "Dimension 117 can only be zeroed in models with more than 1024 dimensions",
+          "Zeroing is fine for cosine similarity but not for dot product"
+        ],
+        "answer": 0,
+        "explanation": "Learned embeddings spread information across dimensions with no labelled axes. Zeroing one coordinate changes many relationships unpredictably. To remove a topic, filter on metadata or classify documents explicitly."
+      },
+      {
+        "id": "cosine-by-hand",
+        "module": "meaning-as-geometry",
+        "skill": "ai.embeddings",
+        "prompt": "Two unnormalised vectors are a = (5, 12) and b = (12, 5). What is their cosine similarity?",
+        "choices": [
+          "About 0.5, because they use the same two numbers",
+          "About 0.71, because the dot product is 120 and each vector has length 13",
+          "1.0, because they have equal lengths",
+          "About 0.29, as 1 minus the angle fraction"
+        ],
+        "answer": 1,
+        "explanation": "The dot product is 5x12 + 12x5 = 120. Each length is sqrt(25 + 144) = 13, so cosine = 120 / 169 = 0.71. Equal length does not imply equal direction."
+      },
+      {
+        "id": "unit-vector-distance",
+        "module": "meaning-as-geometry",
+        "skill": "ai.embeddings",
+        "prompt": "Two unit-length embeddings have cosine similarity 0.8. What is the squared Euclidean distance between them, and what does it imply for ranking?",
+        "choices": [
+          "0.2, and the rankings are unrelated",
+          "0.8, since distance and cosine are the same number",
+          "0.4, and ranking by distance agrees with ranking by cosine",
+          "1.6, and ranking is reversed only for cosine above 0.5"
+        ],
+        "answer": 2,
+        "explanation": "For unit vectors squared distance = 2 - 2 x cosine = 2 - 1.6 = 0.4. Smaller distance always means larger cosine, so the three common metrics rank identically."
+      },
+      {
+        "id": "missing-prefix",
+        "module": "how-embedding-models-are-built",
+        "skill": "ai.embeddings",
+        "prompt": "A model card says documents should be embedded with the input type 'document' and queries with 'query'. The ingestion job used neither and queries use the correct type. Retrieval is mediocre but there are no errors. What is the most likely explanation?",
+        "choices": [
+          "The vector database is rejecting half of the writes",
+          "Cosine similarity is unsuitable for asymmetric models",
+          "The query vectors are too long",
+          "A mismatch with the training conventions shifted document vectors, degrading quality silently"
+        ],
+        "answer": 3,
+        "explanation": "Input-type conventions are not validated by the API, so departing from them produces plausible but worse vectors. Re-embed the corpus using the documented document type and re-measure on the probe set."
+      },
+      {
+        "id": "false-negatives",
+        "module": "how-embedding-models-are-built",
+        "skill": "ai.embeddings",
+        "prompt": "A team builds contrastive training pairs from an FAQ and treats every other answer in a batch as an irrelevant negative. The FAQ contains many near-identical answers. What harm results?",
+        "choices": [
+          "The loss becomes undefined",
+          "Correct matches get labelled as negatives, so the model learns to push apart texts that should be close",
+          "The temperature is automatically doubled",
+          "The model learns to ignore padding tokens"
+        ],
+        "answer": 1,
+        "explanation": "Near-duplicate answers in the batch become false negatives. The loss then penalises the model for ranking a correct passage highly, which distorts the geometry; deduplicating or masking such pairs avoids it."
+      },
+      {
+        "id": "quantise-decision",
+        "module": "how-embedding-models-are-built",
+        "skill": "ai.embeddings",
+        "prompt": "You must store 20,000,000 vectors of 512 dimensions. The model supports truncation. Which plan is most defensible?",
+        "choices": [
+          "Truncate to 64 dimensions because smaller is always better",
+          "Keep float32 because quantisation always ruins retrieval",
+          "Compute sizes (float32 would be 40.96 GB, int8 10.24 GB), then pick the smallest representation whose probe-set Recall@k drop stays within a limit set in advance",
+          "Choose binary quantisation without testing because it is the smallest"
+        ],
+        "answer": 2,
+        "explanation": "Sizes follow vectors x dimensions x bytes. Whether a reduction is acceptable is empirical, so test candidate representations on your own queries against a baseline, and consider rescoring a shortlist with full vectors."
+      },
+      {
+        "id": "silent-truncation",
+        "module": "embedding-calls-in-practice",
+        "skill": "ai.embeddings",
+        "prompt": "After ingestion, users cannot find facts located in the last paragraphs of long chunks, though the first paragraphs are found. The embedding job reports success. What should you check first?",
+        "choices": [
+          "Whether chunks exceed the model's token limit and are being truncated silently",
+          "Whether cosine should be replaced with Euclidean distance",
+          "Whether vectors have too many dimensions",
+          "Whether the cache key includes the date"
+        ],
+        "answer": 0,
+        "explanation": "Over-limit inputs may be cut at the end without an error, so the vector describes only the retained start. Count tokens before sending and re-chunk to fit the limit."
+      },
+      {
+        "id": "revision-upgrade",
+        "module": "embedding-calls-in-practice",
+        "skill": "ai.embeddings",
+        "prompt": "A provider releases a new revision of your embedding model with the same dimension count and recommends upgrading. What is the safest plan?",
+        "choices": [
+          "Embed new documents with the new revision and leave old vectors in place",
+          "Overwrite old vectors one per night during low traffic",
+          "Delete the old collection and re-embed during the switch to save storage",
+          "Build a parallel collection with the new revision, compare it on the probe set, switch an alias, and keep the old one for rollback"
+        ],
+        "answer": 3,
+        "explanation": "Equal dimension counts do not make spaces compatible. Parallel collections let you verify before switching and keep a rollback path, while mixing or overwriting in place corrupts rankings during the transition."
+      },
+      {
+        "id": "mrr-calculation",
+        "module": "measuring-retrieval-quality",
+        "skill": "ai.embeddings",
+        "prompt": "Four probe queries return their first gold passage at ranks 1, 2, 4 and not at all within the top 10. What is the MRR?",
+        "choices": [
+          "0.4",
+          "0.4375",
+          "0.5625",
+          "0.75"
+        ],
+        "answer": 1,
+        "explanation": "Reciprocal ranks are 1, 0.5, 0.25 and 0. Their sum is 1.75 and the mean over four queries is 0.4375. Recall@10 would be 0.75, which is a different question."
+      },
+      {
+        "id": "close-call",
+        "module": "measuring-retrieval-quality",
+        "skill": "ai.embeddings",
+        "prompt": "On a 50-query probe set, model B has Recall@5 of 0.84 and model A has 0.80. B is hosted, A can run on your own servers and your contract forbids sending documents to third parties. What do you do?",
+        "choices": [
+          "Choose B because it scored higher",
+          "Reject both because neither reached 0.90",
+          "Treat the 2-query gap as within noise, choose A, and extend the probe set if you want to separate them further",
+          "Choose B and ask the provider to ignore the contract terms"
+        ],
+        "answer": 2,
+        "explanation": "A 2-query gap on 50 queries is not reliable evidence, and a data-handling constraint is a hard requirement that outranks it. More queries could later settle the quality question."
+      },
+      {
+        "id": "duplicate-threshold",
+        "module": "beyond-search-and-beyond-english",
+        "skill": "ai.embeddings",
+        "prompt": "A pipeline automatically deletes any article whose cosine similarity to another is at least 0.90, a value copied from a blog post. Reviewers find that two distinct policy articles were deleted. What is the best fix?",
+        "choices": [
+          "Raise the threshold to 1.0 so only identical text is removed",
+          "Lower the threshold so more duplicates are caught",
+          "Switch from cosine to dot product",
+          "Calibrate the threshold on labelled pairs for your model, and route borderline pairs to human review instead of deleting"
+        ],
+        "answer": 3,
+        "explanation": "Score distributions depend on the model and corpus, and deletion is costly when wrong. Calibrate on your own labelled pairs and use review for the uncertain band."
+      },
+      {
+        "id": "language-slice",
+        "module": "beyond-search-and-beyond-english",
+        "skill": "ai.embeddings",
+        "prompt": "A multilingual support search shows Recall@5 of 0.85 overall. Customer complaints are concentrated among Thai-speaking users. What step would have revealed this?",
+        "choices": [
+          "Evaluating a probe slice per language and reporting the lowest slice",
+          "Increasing the number of vector dimensions",
+          "Using a single global score threshold",
+          "Averaging the vectors of all languages"
+        ],
+        "answer": 0,
+        "explanation": "An overall mean can hide a language where retrieval is weak. Slice-level probe results expose it and show where to focus, whether on the model, spelling variants or translation."
+      },
+      {
+        "id": "index-sweep",
+        "module": "search-at-scale-and-failure-modes",
+        "skill": "ai.vector-search",
+        "prompt": "An approximate index has a target of recall at least 0.95 against exact search and p95 latency below 10 ms. A sweep gives: setting 1 recall 0.88 at 4 ms, setting 2 recall 0.96 at 8 ms, setting 3 recall 0.99 at 21 ms. Which setting do you choose and why?",
+        "choices": [
+          "Setting 3, because higher recall is always better",
+          "Setting 1, because it is the fastest",
+          "Setting 2, the cheapest one that meets both limits",
+          "Any of them, since recall does not affect answers"
+        ],
+        "answer": 2,
+        "explanation": "Tuning means meeting a target at the lowest cost. Setting 1 misses the recall target and setting 3 violates the latency limit while buying little extra recall."
+      },
+      {
+        "id": "identifier-miss",
+        "module": "search-at-scale-and-failure-modes",
+        "skill": "ai.embeddings",
+        "prompt": "A user searches 'error E-4012' and the top result describes E-4021. Embeddings rank both near each other. What is the most appropriate addition?",
+        "choices": [
+          "A higher-dimensional embedding model alone, without testing",
+          "An exact-match signal such as hybrid retrieval or a reranker, plus a permanent probe for this case",
+          "Normalising the vectors a second time",
+          "Averaging the two passages' vectors"
+        ],
+        "answer": 1,
+        "explanation": "Identifiers differ by a character that dense vectors tend to blur. Exact-match components or a cross-encoder reranker address it, and the probe prevents regression."
+      },
+      {
+        "id": "exact-baseline",
+        "module": "search-at-scale-and-failure-modes",
+        "skill": "ai.vector-search",
+        "prompt": "Your corpus has 150,000 vectors and queries arrive at a few per second. A teammate wants to build a graph index before measuring anything. What is a better first step?",
+        "choices": [
+          "Skip exact search because it cannot be used above 10,000 vectors",
+          "Build the graph index with the largest settings to be safe",
+          "Cluster the vectors with k-means and delete the smallest clusters",
+          "Try exact search with a matrix product, measure its latency, and use its results as ground truth if an index later proves necessary"
+        ],
+        "answer": 3,
+        "explanation": "For collections of this size exact search is often fast enough, simpler, and perfectly accurate. If you do add an index, exact results provide the ground truth to measure its recall."
+      }
+    ]
+  },
+  "project": {
+    "title": "Embedding model evaluation for a synthetic knowledge base",
+    "brief": "You will choose an embedding configuration for a retrieval system and defend the choice with evidence. Create a synthetic knowledge base of 60 to 100 short passages (2 to 4 sentences each) for an invented organisation, such as a regional bike-hire company or a community library, covering several topics and including at least five passages with identifiers, numbers or negations. Write 50 probe queries in the way real users would phrase them (include paraphrases, typos, at least five queries with no answer and at least five cross-topic or ambiguous ones), and label gold passage ids. Compare at least two embedding configurations of your choice: for example two different models, or one model at full and truncated dimensions. Use only synthetic or openly licensed text; no personal or confidential data may be embedded or sent to any hosted service. Write the evaluation code yourself, report Recall@k and MRR with per-query results, a paired comparison with an uncertainty estimate, at least one slice analysis and a diagnostic probe for a failure type from the course, then document a versioning and migration plan.",
+    "deliverables": [
+      "The corpus file and the probe set file (queries with gold passage ids and slice tags), plus a short note on how the questions were written to avoid copying passage wording",
+      "Evaluation code and a results table with Recall@k, MRR and nDCG@k per configuration, per-query hits, and a paired bootstrap or equivalent uncertainty estimate for the difference",
+      "A written report of at most three pages containing the slice analysis, at least two failure cases read from the results, the storage and cost arithmetic for the configurations, and a recommendation stating what evidence would change it",
+      "A collection metadata record and a migration runbook covering the query-time guard, parallel reindex, verification and rollback condition"
+    ],
+    "rubric": [
+      {
+        "criterion": "Probe set quality and validity",
+        "weight": 0.25,
+        "excellent": "At least 50 realistic queries that paraphrase rather than copy passage wording, with correct gold labels, no-answer cases, hard cases and slice tags; the note explains how leakage of passage wording was avoided and a held-out part is kept.",
+        "adequate": "Around 50 queries with mostly correct labels and some paraphrasing, but few hard or no-answer cases, or slices are missing and some questions reuse passage phrases.",
+        "insufficient": "Fewer than 30 queries, questions copied from passages, labels missing or wrong, or no no-answer cases, so the comparison cannot support any conclusion."
+      },
+      {
+        "criterion": "Measurement and statistical honesty",
+        "weight": 0.3,
+        "excellent": "Metrics are computed correctly from ranked lists with per-query results; the configurations are compared on identical queries with a paired uncertainty estimate; small differences are described as such and at least one slice is analysed.",
+        "adequate": "Metrics are correct but only averages are shown, or the uncertainty estimate is missing or loosely interpreted, with a limited slice analysis.",
+        "insufficient": "Metrics are wrong, configurations are compared on different queries, or small gaps are presented as decisive with no uncertainty or slice reporting."
+      },
+      {
+        "criterion": "Engineering and failure analysis",
+        "weight": 0.25,
+        "excellent": "Embedding code batches, counts tokens and validates responses; the metric and normalisation settings are consistent with the model documentation; at least two failures are traced to a named cause (for example negation, identifiers, truncation) with a proposed mitigation and a permanent probe.",
+        "adequate": "The pipeline runs and settings are mostly consistent, but validation is thin and the failure analysis names causes without tests or mitigations.",
+        "insufficient": "The pipeline mixes models or metrics, ignores input limits or conventions, or failures are shown without any attempt to explain them."
+      },
+      {
+        "criterion": "Decision, cost and operations",
+        "weight": 0.2,
+        "excellent": "The recommendation weighs quality with storage and latency arithmetic, hosting and data-handling constraints and change risk, states the date, the evidence that would change it, and gives a complete metadata record and runbook with a measurable rollback condition.",
+        "adequate": "The recommendation is supported by quality results and some cost figures, with a runbook missing either the guard or a measurable rollback condition.",
+        "insufficient": "The recommendation rests on the leaderboard or preference alone, omits cost and data handling, or provides no versioning or migration plan."
+      }
+    ],
+    "skills": [
+      "ai.embeddings"
+    ],
+    "estimatedHours": 5
+  },
+  "simulation": {
+    "title": "Choosing embeddings for the Harbourline Library catalogue",
+    "scenario": "You are the retrieval engineer at Harbourline Library, a fictional public library network. Its catalogue search currently uses keyword matching, and patrons complain that questions such as 'books about growing food in small spaces' find nothing. A vendor proposes a hosted embedding model; an engineer on the team proposes a self-hosted open model with half the dimensions. The library holds about 180,000 catalogue records and about 12,000 FAQ and policy passages in English and Spanish, some of which mention patron accounts. The board asks for a recommendation within a week. All details here are invented for the exercise, and no real patron data may be used.",
+    "tasks": [
+      "Write a probe-set plan: where the 80 queries come from, how you will avoid copying catalogue wording, which slices you will report (language, query type, identifier-heavy queries, no-answer queries), and how many queries you hold out.",
+      "Define the comparison between the hosted and self-hosted candidates: the metrics, the paired uncertainty estimate, the storage arithmetic for 192,000 records at each model's dimension count and representation, and the non-quality factors, including how patron-related text affects hosting choices.",
+      "Write the recommendation memo with a decision table, the date, the evidence that would change the recommendation, and a migration runbook outline with a query-time guard and a measurable rollback condition."
+    ],
+    "rubric": [
+      {
+        "criterion": "Evaluation design",
+        "weight": 0.4,
+        "excellent": "The plan sources realistic queries, avoids wording leakage, includes Spanish, cross-language and no-answer slices, keeps a held-out set and defines metrics and the paired comparison before running anything.",
+        "adequate": "The plan includes realistic queries and basic metrics, but slices or the hold-out are thin and the comparison method is vague.",
+        "insufficient": "The plan relies on invented easy queries, a single average, or leaderboard rankings with no probe set."
+      },
+      {
+        "criterion": "Cost, constraints and risk",
+        "weight": 0.3,
+        "excellent": "The arithmetic for storage is correct, data handling for patron-related text is treated as a constraint, hosting, licence and deprecation risks are addressed, and prices are marked as needing verification.",
+        "adequate": "Arithmetic is mostly right and a few constraints are named, but data handling or change risk is treated lightly.",
+        "insufficient": "Costs are guessed, privacy is ignored, or figures are stated as facts without a source to verify."
+      },
+      {
+        "criterion": "Recommendation and runbook",
+        "weight": 0.3,
+        "excellent": "The memo gives a clear recommendation with a dated decision table and conditions for reversing it, and the runbook uses a parallel collection, a guard, shadow verification and a numeric rollback trigger.",
+        "adequate": "The recommendation is clear and supported, but the runbook lacks a guard or a measurable rollback trigger.",
+        "insufficient": "The memo gives no clear recommendation, ignores uncertainty, or proposes overwriting the live index in place."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks (Reimers and Gurevych, 2019)",
+      "url": "https://arxiv.org/abs/1908.10084",
+      "note": "The paper that popularised pooling transformer outputs into sentence vectors compared by cosine similarity; good background for the pooling and dual-encoder lessons."
+    },
+    {
+      "title": "Dense Passage Retrieval for Open-Domain Question Answering (Karpukhin et al., 2020)",
+      "url": "https://arxiv.org/abs/2004.04906",
+      "note": "Describes training separate query and passage encoders with in-batch and hard negatives; read it for the contrastive training and asymmetric encoder ideas."
+    },
+    {
+      "title": "Representation Learning with Contrastive Predictive Coding (van den Oord et al., 2018)",
+      "url": "https://arxiv.org/abs/1807.03748",
+      "note": "Introduced the InfoNCE objective that most contrastive embedding training descends from; use it to see the loss in its original setting."
+    },
+    {
+      "title": "MTEB: Massive Text Embedding Benchmark (Muennighoff et al., 2022)",
+      "url": "https://arxiv.org/abs/2210.07316",
+      "note": "Explains how embedding models are benchmarked across many tasks and what such rankings do and do not show; useful for the shortlisting lesson."
+    },
+    {
+      "title": "Matryoshka Representation Learning (Kusupati et al., 2022)",
+      "url": "https://arxiv.org/abs/2205.13147",
+      "note": "The training method behind embeddings whose leading dimensions are independently usable, relevant to the truncation lesson."
+    },
+    {
+      "title": "Efficient and robust approximate nearest neighbor search using Hierarchical Navigable Small World graphs (Malkov and Yashunin)",
+      "url": "https://arxiv.org/abs/1603.09320",
+      "note": "The original description of the HNSW graph index discussed in the approximate search lesson."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "vector-databases"
+  ],
+  "accessibilityNotes": "All content is text-first. Code, JSON and calculations sit in plain fenced text blocks that screen readers can read, formulas are written in words or plain symbols, tables have header rows and every table fact is also stated in the surrounding text, and no information is carried by colour, image or audio alone. Exercises, the project and the simulation are doable with a keyboard and any text editor or notebook, are untimed, and use hand calculation as an alternative to running code. Learners using assistive tools can complete every task in plain text.",
+  "reviewVolatility": "high",
+  "lastReviewed": "2026-10-25"
+}

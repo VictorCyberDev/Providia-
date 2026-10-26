@@ -1,0 +1,1105 @@
+{
+  "slug": "hybrid-search",
+  "version": "1.0.0",
+  "title": "Hybrid Search",
+  "summary": "Combine keyword and vector retrieval so that queries with exact terms and queries with paraphrased meaning both work. You will compute BM25 scores by hand, tune analysis chains and fields, fuse rankings with reciprocal rank fusion and normalised weighted scores, build a full hybrid query in PostgreSQL with pgvector, build a labelled evaluation set, and tune and debug the pipeline leg by leg without overfitting.",
+  "school": "ai",
+  "cluster": "RAG and Knowledge Systems",
+  "level": "advanced",
+  "estimatedHours": 12,
+  "audience": "Engineers and data practitioners who already run vector search and now need retrieval that also handles identifiers, exact phrases and rare vocabulary, such as developers of retrieval-augmented generation, documentation search or support assistants.",
+  "learnerOutcome": "Design, implement, evaluate and debug a two-leg hybrid retriever, choosing and justifying a fusion method, candidate depth, filters and weighting from measured results on a labelled query set.",
+  "prerequisites": [
+    "vector-databases"
+  ],
+  "prerequisiteKnowledge": "Embeddings, vector similarity metrics, approximate nearest-neighbour indexes and metadata filtering as covered in Vector Databases, plus basic Python and SQL.",
+  "objectives": [
+    "Explain the distinct failure modes of dense and lexical retrieval and decide from query evidence whether hybrid is justified",
+    "Compute BM25 scores by hand and predict the effect of k1, b, IDF and document length on rankings",
+    "Configure analysis chains and weighted fields, and inspect tokens to explain why a query does or does not match",
+    "Fuse ranked lists with reciprocal rank fusion and with normalised weighted scores, and state the weaknesses of each",
+    "Implement a complete hybrid query with the same filter applied inside every leg and with deterministic ordering",
+    "Choose candidate depth and routing from a latency budget and evidence, treating each as a hypothesis to test",
+    "Build a stratified, pooled, labelled evaluation set and compute recall@k, MRR and nDCG@k",
+    "Tune on a tuning split, confirm on a test split, and locate failures by checking the relevant document's rank in each leg"
+  ],
+  "skills": [
+    {
+      "skill": "ai.hybrid-search",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "ai.vector-search",
+      "upTo": "assessed"
+    }
+  ],
+  "roles": [
+    "rag-engineer"
+  ],
+  "modules": [
+    {
+      "id": "two-failure-modes",
+      "title": "Two retrievers, two failure modes",
+      "summary": "Why neither dense nor keyword retrieval is enough on its own, and the BM25 mathematics you need to reason about the lexical half.",
+      "lessons": [
+        {
+          "id": "dense-retrieval-blind-spots",
+          "title": "Where dense retrieval fails and where keywords fail",
+          "minutes": 35,
+          "objectives": [
+            "Name at least four query types on which dense retrieval is unreliable and explain the mechanism behind each",
+            "Name at least three query types on which lexical retrieval is unreliable and explain why",
+            "Classify a sample of real queries by which retriever should carry them and predict where a hybrid helps"
+          ],
+          "explanation": "A dense retriever turns each chunk and each query into a vector and ranks by closeness. Closeness encodes topical and semantic similarity, learned from training pairs. That is exactly why it fails in predictable places. It was never trained to treat a string as a string.\n\n**Where dense retrieval is weak**\n\n- **Rare identifiers.** A part number such as `XJ-4471-B` is split into subword pieces. Its vector lands near other part numbers, so the neighbour list is full of plausible but wrong codes.\n- **Exact constraints.** \"Invoices from March 2024 only\" reads as a topic, not a filter. Dates, version numbers and quantities are encoded loosely.\n- **Negation and contrast.** \"Does not support SSO\" and \"supports SSO\" embed close together because they share nearly all their content.\n- **Out-of-domain vocabulary.** Internal product names, new acronyms and slang that were absent from the model's training data get weak, noisy vectors.\n- **Names.** People and company names behave like rare identifiers.\n\n**Where lexical retrieval is weak**\n\n- **Vocabulary mismatch.** The user writes \"laptop will not turn on\" and the document says \"device fails to power up\". No shared term, no score.\n- **Paraphrased questions.** Long natural-language questions share few rare words with the answer passage.\n- **Cross-language queries.** Terms in one language never match another unless you translate.\n- **Typos and morphology** unless the analyser stems or uses fuzzy matching.\n\nThe two columns are close to complementary. Each retriever fails on queries the other handles, and that is the whole argument for combining them. Note the phrase \"close to\": neither list is a law. How often each failure occurs depends on your corpus and your users, so the decision to go hybrid should come from measuring your own query log, not from a general claim that hybrid is better.\n\nHybrid also has a price. You now run and keep consistent two indexes, add a fusion step and gain tuning parameters such as weights, candidate depth and the fusion constant. A system whose users only ask conceptual questions over clean prose may not repay that cost. A system with SKUs, error codes, legal clause numbers or function names almost certainly will.\n\nA useful habit before building anything is to sort 30 to 50 real queries into the columns above and see which column your traffic lives in.",
+          "example": {
+            "title": "Sorting five support queries",
+            "body": "Synthetic support-centre queries and the retriever most likely to carry each:\n\n1. `ERR_CONN_RESET 10054 on upload` : lexical. The error token is rare and exact. A dense model sees a generic network-error topic and returns many unrelated network articles.\n2. `my screen goes black after the update` : dense. Articles say \"display turns off following firmware installation\". There is little term overlap.\n3. `export to CSV` : both work. Common words, short, matched by title and by meaning.\n4. `plans that do not include audit logs` : neither alone. Lexical finds every page mentioning audit logs, including those that include them. Dense blurs negation. This query needs a filter or a reader, not just better retrieval.\n5. `Order #A-99317 refund` : lexical for the order identifier, dense for the refund policy. A hybrid should surface the policy through the dense leg and any page naming the order through the lexical leg.\n\nQueries 1, 2 and 5 are the cases where a hybrid earns its cost. Query 4 shows that hybrid is not magic."
+          },
+          "misconception": {
+            "belief": "A strong enough embedding model makes keyword search obsolete.",
+            "correction": "Better embeddings improve semantic matching but do not turn exact strings into reliable signals. Identifiers, version numbers and rare names stay hard for a dense model, and lexical retrieval remains a strong baseline across many domains. Treat the choice as an empirical question about your own queries."
+          },
+          "exercise": {
+            "prompt": "Take 15 to 20 real or realistic queries from a domain you know (your own notes, a help centre, a codebase, or invent them clearly marked as synthetic). Put each in a table with columns: query, which retriever you expect to carry it, and one sentence explaining the mechanism. Mark any query that neither retriever would handle well.",
+            "guidance": "Include at least three queries with identifiers or exact constraints and at least three conversational paraphrases. Resist labelling everything 'both'. If you cannot say what the retriever would match on, write down what you would test. Keep the table as plain text so you can reuse it as the seed of an evaluation set in a later lesson.",
+            "selfCheck": "Every row names a concrete mechanism (rare token, vocabulary mismatch, negation and so on) rather than a vague word like 'meaning'. The table contains at least one query you expect both retrievers to fail on. The split is not 100 percent one column, which would suggest you have not looked closely."
+          },
+          "checkpoint": [
+            {
+              "question": "A user searches for `XJ-4471-B`. Which behaviour is most likely from a dense-only system?",
+              "choices": [
+                "It returns exactly the document containing that string, ranked first",
+                "It returns documents about similar-looking part numbers, with the exact one possibly missing or low",
+                "It returns nothing because the vector has no matching terms",
+                "It returns documents about the manufacturer's history"
+              ],
+              "answer": 1,
+              "explanation": "Subword pieces of an identifier produce a vector near other identifiers. The result list looks plausible but is not anchored on the exact string, so the right document may rank low."
+            },
+            {
+              "question": "Which query is the clearest case of vocabulary mismatch for a lexical retriever?",
+              "choices": [
+                "`export to CSV` against a page titled 'Export to CSV'",
+                "`ERR_CONN_RESET` against a log page containing that code",
+                "`laptop will not turn on` against a page that says 'device fails to power up'",
+                "`invoice 2291` against an invoice numbered 2291"
+              ],
+              "answer": 2,
+              "explanation": "Vocabulary mismatch means the query and the answer share almost no terms even though they mean the same thing. A lexical scorer gives such a page a score near zero."
+            },
+            {
+              "question": "Why is going hybrid an empirical decision rather than a default?",
+              "choices": [
+                "Hybrid is always slower than either leg and never worth it",
+                "Hybrid only works for English text",
+                "Vector search cannot be combined with other retrievers in production",
+                "It adds a second index, a fusion step and tuning parameters, and its benefit depends on how many of your queries sit in each retriever's weak zone"
+              ],
+              "answer": 3,
+              "explanation": "Hybrid is often valuable, but it has real operating cost. The way to justify it is to measure it on your own query mix against each single retriever."
+            }
+          ],
+          "recap": "Dense retrieval matches meaning and struggles with exact strings, negation and rare vocabulary. Lexical retrieval matches exact terms and struggles with paraphrase. Their weak zones barely overlap, which motivates hybrid, but the benefit and the cost both have to be measured on your own queries."
+        },
+        {
+          "id": "bm25-from-first-principles",
+          "title": "BM25 from first principles",
+          "minutes": 45,
+          "objectives": [
+            "Write the BM25 scoring formula for one term and explain the role of IDF, term-frequency saturation and length normalisation",
+            "Compute a BM25 term score by hand for given df, tf, document length and parameters",
+            "Predict how changing k1 and b changes the ranking of a short and a long document"
+          ],
+          "explanation": "BM25 is the scoring function behind most keyword search engines. It is worth knowing exactly, because every hybrid result depends on how its scores behave.\n\nFor a query with terms q, document d, N documents in the corpus, document frequency n(q) (how many documents contain q), term frequency tf, document length |d| and average length avgdl, the score of one term is:\n\n```text\nidf(q) = ln( 1 + (N - n(q) + 0.5) / (n(q) + 0.5) )\nterm(q, d) = idf(q) * tf * (k1 + 1) / ( tf + k1 * (1 - b + b * |d| / avgdl) )\nscore(d) = sum of term(q, d) over query terms q\n```\n\nThe `ln(1 + ...)` form is the one used by Lucene-family engines. Other texts print slightly different IDF variants, so check which one your engine implements.\n\nThree ideas sit inside the formula.\n\n**IDF rewards rare terms.** A term in 10 of 10,000 documents contributes far more than one in 5,000. \"the\" contributes almost nothing without any stopword list.\n\n**Term frequency saturates.** The fraction `tf * (k1 + 1) / (tf + k1 * ...)` rises quickly then flattens towards `k1 + 1`. The tenth occurrence of a word adds much less than the second. This stops keyword stuffing from dominating.\n\n**Length is normalised.** The denominator grows when a document is longer than average, penalising it, because long documents contain more words by chance. The parameter `b` sets how strongly. With `b = 0` length is ignored. With `b = 1` the penalty is fully proportional.\n\nCommon defaults are `k1` around 1.2 and `b` around 0.75, but these are conventions, not truths. Corpora of uniformly sized chunks, such as the output of a fixed-size chunker, often have little length variation, which makes `b` matter less.\n\nTwo consequences matter for hybrid work. First, the score is **unbounded and corpus-dependent**: it grows with query length (more terms to sum) and shifts when the corpus changes. A BM25 score of 12 means nothing absolute. Second, only documents sharing at least one term score at all, so the lexical leg can return fewer than k results.\n\nA compact implementation, useful for experiments:\n\n```python\nimport math\nfrom collections import Counter\n\ndef bm25_scores(query_terms, docs, k1=1.2, b=0.75):\n    tokenised = [d.lower().split() for d in docs]\n    N = len(tokenised)\n    avgdl = sum(len(t) for t in tokenised) / N\n    df = Counter()\n    for toks in tokenised:\n        df.update(set(toks))\n    scores = []\n    for toks in tokenised:\n        tf = Counter(toks)\n        s = 0.0\n        for q in query_terms:\n            if q not in tf:\n                continue\n            idf = math.log(1 + (N - df[q] + 0.5) / (df[q] + 0.5))\n            denom = tf[q] + k1 * (1 - b + b * len(toks) / avgdl)\n            s += idf * tf[q] * (k1 + 1) / denom\n        scores.append(s)\n    return scores\n```",
+          "example": {
+            "title": "Why a long page can lose to a short one",
+            "body": "Corpus of N = 10,000 chunks, avgdl = 200 tokens, k1 = 1.2, b = 0.75. Query term `throttling` appears in n = 10 chunks.\n\nChunk A is 200 tokens long and contains `throttling` 3 times. Chunk B is 400 tokens long and contains it 3 times as well. A reads like a focused paragraph. B is a rambling section that mentions the word in passing.\n\nThe IDF is identical for both, about 6.86. Only the length factor differs, so A scores about 6.86 x 1.571 = 10.8 and B about 6.86 x 1.294 = 8.9. The focused chunk wins, as intended. If you set `b = 0`, both would score 10.8 and the ranking among them would be a tie broken arbitrarily."
+          },
+          "misconception": {
+            "belief": "BM25 is just TF-IDF with a different name, so more occurrences always means proportionally more score.",
+            "correction": "BM25 saturates term frequency: the contribution approaches k1 + 1 times the IDF however often a word repeats. It also normalises for document length. Plain TF-IDF in its basic form does neither, which is why BM25 is a much stronger baseline."
+          },
+          "exercise": {
+            "prompt": "Using the code above, build a six-document toy corpus of one or two sentences each (write your own). Score the query `rate limit` against it with k1 = 1.2, b = 0.75. Then re-run with b = 0 and with k1 = 3. Record the ranking each time.",
+            "guidance": "Make at least two documents differ strongly in length and at least one repeat a query term many times. Print scores with two decimals and compare orders. Predict each change before you run it, then write one sentence explaining any prediction you got wrong.",
+            "selfCheck": "You have three rankings (default, b = 0, k1 = 3) and a written prediction for each. You can explain, using saturation or length normalisation, why a particular document moved. You confirmed one hand-computed term score against the code output."
+          },
+          "checkpoint": [
+            {
+              "question": "In BM25, what does raising k1 from 1.2 to 3 mainly change?",
+              "choices": [
+                "It lets repeated occurrences of a term keep adding score for longer before saturating",
+                "It makes rare terms count less",
+                "It removes the length penalty",
+                "It converts the score to a probability between 0 and 1"
+              ],
+              "answer": 0,
+              "explanation": "k1 controls how quickly term-frequency contribution saturates. A higher k1 delays the flattening, so repeats matter more. The IDF and the length penalty are governed by other parts of the formula."
+            },
+            {
+              "question": "A corpus is split into chunks of nearly identical length. What happens to the effect of b?",
+              "choices": [
+                "It becomes very large",
+                "It makes IDF meaningless",
+                "It matters less, because |d| / avgdl is close to 1 for every chunk",
+                "It forces every score to be equal"
+              ],
+              "answer": 2,
+              "explanation": "If every document has about average length the ratio |d| / avgdl is near 1 and the length factor is nearly the same for all of them, so b has little effect on ranking."
+            },
+            {
+              "question": "A BM25 score of 14.2 for one query-document pair and 3.1 for another from a different query can be compared directly.",
+              "choices": [
+                "True, because BM25 scores are probabilities",
+                "True, because scores are normalised per corpus",
+                "False, because BM25 only outputs ranks",
+                "False, because the scale grows with the number of query terms and depends on corpus statistics"
+              ],
+              "answer": 3,
+              "explanation": "BM25 is a sum over query terms with corpus-dependent IDF, so its scale varies across queries and corpora. Scores are useful for ordering within one query, not as absolute relevance."
+            }
+          ],
+          "recap": "BM25 sums per-term scores built from IDF, a saturating term-frequency curve and a length penalty. k1 and b tune saturation and length handling. Its score scale depends on the query and the corpus, which is the root of the fusion problem you meet in module three.",
+          "workedExample": {
+            "title": "Computing a BM25 term score by hand",
+            "steps": [
+              "Fix the inputs: N = 10,000, n = 10, tf = 3, k1 = 1.2, b = 0.75, |d| = avgdl = 200.",
+              "Compute IDF: (N - n + 0.5) / (n + 0.5) = 9990.5 / 10.5 = 951.5, then ln(1 + 951.5) = ln(952.5), which is about 6.859.",
+              "Compute the length factor: 1 - b + b * |d| / avgdl = 1 - 0.75 + 0.75 x 1 = 1.0, so the denominator is tf + k1 x 1.0 = 3 + 1.2 = 4.2.",
+              "Compute the saturating fraction: tf x (k1 + 1) / 4.2 = 3 x 2.2 / 4.2 = 6.6 / 4.2, which is about 1.571.",
+              "Multiply: term score = 6.859 x 1.571, about 10.78. Repeat with tf = 1 (fraction 1.0) and tf = 10 (fraction about 1.964) to see saturation: ten times the occurrences gives under twice the score.",
+              "Now double the length to |d| = 400: the factor becomes 1 - 0.75 + 0.75 x 2 = 1.75, the denominator 3 + 1.2 x 1.75 = 5.1, the fraction 6.6 / 5.1 about 1.294, the term score about 8.88."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "lexical-and-sparse-signals",
+      "title": "The lexical and sparse signals in practice",
+      "summary": "How analysis chains and fields shape keyword matching, how learned sparse vectors fit in, and why the approximate dense leg must be checked on its own.",
+      "lessons": [
+        {
+          "id": "analysers-and-fields",
+          "title": "Analysers, tokens and fields: the part of lexical search you control",
+          "minutes": 40,
+          "objectives": [
+            "Describe the stages of an analysis chain and why index-time and query-time analysis must agree",
+            "Judge when stemming, stopword removal and n-grams help or hurt, using concrete queries",
+            "Configure weighted title and body fields in a Postgres full-text index and inspect the tokens produced"
+          ],
+          "explanation": "Lexical search does not match raw text. It matches **tokens** produced by an analysis chain: optional character filters (strip HTML), a tokenizer (split text into pieces) and token filters (lowercase, stem, remove stopwords, add synonyms). The same chain must run on documents when you index and on the query when you search, otherwise a document stored as `running` and a query stored as `Running` never meet.\n\nEach stage is a trade-off.\n\n- **Lowercasing** is nearly always right, except for code search where `Config` and `config` differ.\n- **Stemming** maps `indexed`, `indexing` and `indexes` towards one root, which improves recall. It also merges things you may want apart, and a stemmer built for English does damage on German or on product codes. Verify it on your own vocabulary.\n- **Stopword removal** shrinks the index but breaks phrases (\"to be or not to be\") and short meaningful words such as `IT` or `who`. BM25's IDF already makes common words nearly free, so many modern setups keep them.\n- **Tokenizer rules** decide what `ERR_CONN_RESET`, `v2.3.1` or `user@example.com` become. Splitting on punctuation helps one query and harms another.\n- **N-grams** index fragments of words so a partial identifier like `4471` can match `XJ-4471-B`, at the cost of a much larger index and noisier matches.\n\n**Fields.** Titles are short, dense in meaning and usually deserve more weight than body text. Search engines handle this by boosting fields. A cleaner formulation (known as BM25F) combines term frequencies across fields before applying saturation, rather than adding independent per-field scores. Whether your system does that or simply sums boosted scores is worth checking in its docs.\n\nIn PostgreSQL, you can inspect and weight this directly:\n\n```sql\n-- See exactly how text is tokenised and which tokens survive\nSELECT alias, token, lexemes FROM ts_debug('english', 'ERR_CONN_RESET on v2.3.1 uploads');\n\nALTER TABLE chunks ADD COLUMN tsv tsvector GENERATED ALWAYS AS (\n  setweight(to_tsvector('english', coalesce(title, '')), 'A') ||\n  setweight(to_tsvector('english', coalesce(body,  '')), 'B')\n) STORED;\n\nCREATE INDEX chunks_tsv_idx ON chunks USING gin (tsv);\n```\n\nWeights A to D map by default to ranking multipliers of 1.0, 0.4, 0.2 and 0.1 in `ts_rank` functions. One important caution: Postgres `ts_rank` and `ts_rank_cd` do not use corpus-wide document frequency, so they are not BM25 and will not reward rare terms the same way. If rare-term weighting matters to you, use an engine or extension that implements BM25, and check what your database actually provides.\n\nBefore changing any analysis setting, write down three queries that should improve and three that must not break.",
+          "example": {
+            "title": "The `v2.3.1` query",
+            "body": "A documentation search receives the query `upgrade to v2.3.1`. With a tokenizer that splits on every dot, the query becomes `upgrade`, `to`, `v2`, `3`, `1`. The tokens `3` and `1` occur in thousands of chunks, so they have low IDF individually but still add noise, while `v2` matches every page about version 2. Meanwhile a page titled 'Release notes 2.3.1' might be indexed as `release`, `note`, `2`, `3`, `1`, a different sequence, and lose.\n\nFixing it means choosing a tokenizer or a filter that keeps dotted version strings as one token, adding that token alongside the pieces, and then re-testing three version queries and three ordinary prose queries to confirm nothing else got worse."
+          },
+          "misconception": {
+            "belief": "Stopword lists and stemming are harmless defaults, so I never need to look at the tokens.",
+            "correction": "They change what is indexed and therefore what can ever match. A stemmer can merge words you need distinct, and a stopword list can erase the key word of a query. Always inspect real tokens for a handful of important queries."
+          },
+          "exercise": {
+            "prompt": "Choose five strings from your domain that are awkward for tokenizers (a version number, an email, a hyphenated code, a camelCase function name, a phrase with a short word like IT). Run each through ts_debug in PostgreSQL, or through the analyzer or tokenizer of the search tool you use, and write down the tokens.",
+            "guidance": "If you have no database, use any tokenizer you can run, such as a regex split, and record the output. For each string, state whether a plausible query for it would still match its own document after analysis. Propose one change for any string that would not.",
+            "selfCheck": "Your notes show the actual tokens, not guesses. At least one string revealed a surprising split or stemming result. You proposed a concrete fix and named a regression query you would run to prove it did not harm other searches."
+          },
+          "checkpoint": [
+            {
+              "question": "Why must the same analysis chain be applied to queries and documents?",
+              "choices": [
+                "So tokens produced for a query can equal the tokens stored for documents",
+                "To make indexing faster",
+                "Because search engines forbid different chains",
+                "To increase the IDF of rare terms"
+              ],
+              "answer": 0,
+              "explanation": "A match is a token equal to a token. If documents are stemmed but queries are not, a query term may never equal any stored token even though the words are related."
+            },
+            {
+              "question": "What is a risk of removing stopwords in a technical documentation search?",
+              "choices": [
+                "The index will always grow",
+                "Phrases and short meaningful words such as `IT` can lose their meaning or become unsearchable",
+                "BM25 will stop working",
+                "The vector index will need rebuilding"
+              ],
+              "answer": 1,
+              "explanation": "Stopword removal deletes tokens entirely. BM25's IDF already downweights common words, so removal brings modest savings and real risks for phrases and short terms."
+            },
+            {
+              "question": "A teammate says Postgres ts_rank gives you BM25. What is the most accurate correction?",
+              "choices": [
+                "It does, with k1 = 1.2 and b = 0.75 fixed",
+                "It is BM25 only for English",
+                "It is BM25 only when a GIN index exists",
+                "It does not use corpus-wide document frequency, so it does not reward rare terms the way BM25 does"
+              ],
+              "answer": 3,
+              "explanation": "Postgres full-text ranking functions work from within-document statistics such as frequency and proximity. They lack the IDF component, so for rare-term weighting use a BM25-capable engine or extension and verify its behaviour in its docs."
+            }
+          ],
+          "recap": "Lexical search matches analysed tokens, so tokenizer, stemming, stopword and field choices decide what can match at all. Inspect real tokens, change one thing at a time, and test regressions. Postgres full-text ranking is useful but is not BM25.",
+          "workedExample": {
+            "title": "Diagnosing a missing exact match",
+            "steps": [
+              "Take the failing query and the document that should match, and run ts_debug on both to see the lexemes each side produces.",
+              "Compare the lexemes. Note any mismatch caused by stemming, punctuation splitting or case.",
+              "Change one thing only (for example use a configuration without stemming for the identifier field) and re-index a small sample.",
+              "Re-run the failing query and also your three regression queries that previously worked.",
+              "Record the before and after rank of the target document and keep the change only if the regressions are unaffected."
+            ]
+          }
+        },
+        {
+          "id": "three-signals-sparse-dense-bm25",
+          "title": "Three signals: BM25, dense and learned sparse, and the ANN limit on the dense leg",
+          "minutes": 40,
+          "objectives": [
+            "Contrast BM25, dense vectors and learned sparse vectors in terms of what they match, what they cost and how they fail",
+            "Measure the recall of an approximate dense leg against exact search and explain why that bounds the hybrid",
+            "Decide when a learned sparse model is worth adding to a hybrid design"
+          ],
+          "explanation": "So far there are two signals. A third, **learned sparse retrieval**, sits between them and is worth understanding so you can judge whether it belongs in your design.\n\n| Signal | Representation | Matches on | Typical failure |\n|---|---|---|---|\n| BM25 | counts of exact tokens | shared terms, weighted by rarity | vocabulary mismatch |\n| Dense | one short vector of real numbers | semantic closeness | exact strings, negation |\n| Learned sparse | a vector over the whole vocabulary, mostly zeros | weighted terms, including terms the model adds | cost, model dependency |\n\nA learned sparse model such as SPLADE-style models (see the reference list) uses a language model to produce, for each text, weights over vocabulary terms. It can **expand** a document: a passage about \"automobile insurance\" may receive weight on `car`. The result is stored in an inverted index like BM25, so exact-token behaviour and efficient search are partly preserved while some vocabulary mismatch is repaired. The costs are a model to run at index and query time, larger posting lists and one more component to version. Some vector stores accept sparse vectors natively. Check your store's current documentation before assuming.\n\nA practical rule is to get BM25 plus dense working and measured first. Add learned sparse only if error analysis shows vocabulary mismatch that dense does not fix and that BM25 cannot.\n\n**The dense leg is approximate.** This is where the `ai.vector-search` skills from the previous course bite. If your index is HNSW with a search-time candidate list too small, the dense leg returns a worse top 50 than exact search would. Fusion cannot recover a document the dense leg never returned. Measure it:\n\n```python\nimport numpy as np\n\ndef exact_top_k(doc_matrix, query_vec, k):\n    # rows and query are assumed L2-normalised, so dot product = cosine\n    scores = doc_matrix @ query_vec\n    return list(np.argsort(-scores)[:k])\n\ndef ann_recall(exact_ids, ann_ids, k=10):\n    return len(set(exact_ids[:k]) & set(ann_ids[:k])) / k\n```\n\nAverage `ann_recall` over a few hundred queries. If it is, say, below what your quality bar allows, raise the search-time parameter (for example `hnsw.ef_search` in pgvector, or `efSearch` elsewhere) before touching fusion weights. Tuning weights to compensate for a leaky ANN index fits the weights to a bug.\n\nTwo more dense-leg checks belong here: the metric used at query time must match the one the index was built for, and models that expect different text prefixes for queries and documents must be called as their model card prescribes.",
+          "example": {
+            "title": "A recall number that explained a 'fusion problem'",
+            "body": "A team found that 14 of their 60 test queries lost their best document after fusion. They started adjusting weights. A colleague first ran exact search over the same embeddings for those 14 queries and found that in 9 of them the target document was in the exact top 20 but absent from the HNSW result with ef_search = 40. Raising the parameter to 200 restored 8 of the 9. Only 5 genuine fusion problems remained. Synthetic numbers, but the order of operations is the lesson: verify each leg against its own ground truth before blaming the combination."
+          },
+          "misconception": {
+            "belief": "If hybrid results are poor, the fusion method or weights must be the problem.",
+            "correction": "Fusion can only reorder what the legs return. A leaky ANN setting, a wrong distance metric, a missing query prefix or an analyser mismatch all produce bad candidates upstream. Measure each leg against its own ground truth first."
+          },
+          "exercise": {
+            "prompt": "Assume you have 1,000 synthetic documents as 8-dimensional random normalised vectors (generate them with numpy and a fixed seed) and 20 random query vectors. Write the exact_top_k function above and simulate an imperfect ANN by dropping a random 20 percent of the true top-10 from each result. Compute ann_recall for all queries and report the mean.",
+            "guidance": "The simulation is deliberately crude: it exists to practise the measurement. Use `np.random.default_rng(0)` for repeatability and normalise rows with `v / np.linalg.norm(v, axis=1, keepdims=True)`. Report the mean to two decimals and state in a sentence what a recall of that size would mean for a document that is only reachable through the dense leg.",
+            "selfCheck": "Your script runs and prints a mean recall near 0.8. You normalised vectors before taking dot products. You wrote one sentence connecting missing candidates to the impossibility of fusion recovering them."
+          },
+          "checkpoint": [
+            {
+              "question": "Which statement about learned sparse retrieval is most accurate?",
+              "choices": [
+                "It produces weights over vocabulary terms, can add related terms to a document, and is searched with an inverted index",
+                "It produces a dense 768-dimension vector",
+                "It removes the need for any tokenizer",
+                "It always beats BM25 and dense combined"
+              ],
+              "answer": 0,
+              "explanation": "Learned sparse models output mostly-zero vectors over the vocabulary, including expansion terms, which is why they can partially repair vocabulary mismatch while keeping inverted-index efficiency."
+            },
+            {
+              "question": "Before tuning fusion weights, a hybrid system loses relevant documents in many queries. What should you check first?",
+              "choices": [
+                "Whether the fusion constant is exactly 60",
+                "Whether each leg returns the relevant document within its own candidate depth, including ANN recall against exact search",
+                "Whether the final list length is 10",
+                "Whether the dense model has more than 1,000 dimensions"
+              ],
+              "answer": 1,
+              "explanation": "If the relevant document never enters a leg's candidate list, no fusion method can bring it back. Checking each leg, including approximate-index recall, locates the failure before you tune."
+            },
+            {
+              "question": "Your index was built with cosine operators but queries use inner product on un-normalised vectors. What is the likely consequence?",
+              "choices": [
+                "Nothing, they are identical",
+                "The BM25 leg breaks",
+                "Rankings can differ from what the index was designed for, so dense candidates become inconsistent",
+                "Fusion fails with an error"
+              ],
+              "answer": 2,
+              "explanation": "Metric and normalisation must match between index build and query. For un-normalised vectors cosine and inner product rank differently, and the mismatch silently degrades the dense leg."
+            }
+          ],
+          "recap": "BM25, dense and learned sparse signals fail in different ways and cost different amounts. Add learned sparse only when error analysis justifies it. The dense leg is approximate, so verify its recall against exact search before attributing problems to fusion.",
+          "workedExample": {
+            "title": "Checking one leg against ground truth",
+            "steps": [
+              "Pick 50 evaluation queries and embed them with the same model used for the index.",
+              "Run exact search (a normalised matrix product) to get the true top 20 for each query.",
+              "Run your ANN index with its current search-time setting and collect its top 20.",
+              "Compute ann_recall at k = 10 for each query and average, then repeat after raising the search-time candidate parameter.",
+              "Plot nothing: write the two averages and the extra latency in a three-line table and decide on a setting."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "fusing-rankings",
+      "title": "Fusing the rankings",
+      "summary": "The scale problem with combining scores, how normalised weighted fusion and reciprocal rank fusion each solve it, and what each one sacrifices.",
+      "lessons": [
+        {
+          "id": "why-scores-cannot-be-added",
+          "title": "Why you cannot just add the two scores",
+          "minutes": 40,
+          "objectives": [
+            "Explain why BM25 scores and cosine similarities are on incompatible scales",
+            "Apply min-max normalisation and a weighted sum to two score lists and predict where it misbehaves",
+            "Choose between score fusion and rank fusion for a given retrieval setup"
+          ],
+          "explanation": "The obvious way to combine two retrievers is `score = dense + lexical`. It is wrong in a way that is easy to miss, because the output looks sensible.\n\nConsider what each score is. A cosine similarity is bounded in [-1, 1], and for many embedding models the relevant results cluster in a narrow band, so the difference between a great and a mediocre hit might be 0.05. A BM25 score is unbounded, grows with the number of query terms, and might range from 0 to 25 on one query and 0 to 6 on another. Adding them lets whichever has the larger spread decide the ranking. Multiplying one of them by a constant changes nothing structurally, because the right constant differs per query.\n\nThe standard repair is **normalisation** before a weighted sum, often called a convex combination:\n\n```python\ndef minmax(scores):\n    # scores: dict doc_id -> raw score. Returns values in [0, 1].\n    lo, hi = min(scores.values()), max(scores.values())\n    if hi == lo:\n        return {d: 1.0 for d in scores}\n    return {d: (s - lo) / (hi - lo) for d, s in scores.items()}\n\ndef weighted_fusion(dense, lexical, alpha=0.5):\n    d, l = minmax(dense), minmax(lexical)\n    ids = set(d) | set(l)\n    fused = {i: alpha * d.get(i, 0.0) + (1 - alpha) * l.get(i, 0.0) for i in ids}\n    return sorted(fused, key=fused.get, reverse=True)\n```\n\nHere `alpha` is the weight of the dense leg. This is better than raw addition, yet it has failure modes you should know.\n\n- **Per-query min-max is relative.** The best result of each list gets 1.0 and the worst gets 0.0 even if the entire lexical list is junk, such as one weak match on a stray common word. The junk leg then casts a full-strength vote.\n- **Outliers squash the rest.** One very high BM25 score compresses all other documents towards zero.\n- **Missing documents are treated as zero**, which conflates 'not retrieved' with 'worst retrieved'.\n- **Truncation matters.** The minimum is the minimum of the candidates you kept, so changing candidate depth changes every normalised score.\n\nAlternatives include z-score normalisation, or normalising with fixed statistics gathered across many queries rather than per query. Published comparisons of fusion functions exist (see the reference list); their general lesson is that weighted score fusion can be strong when tuned but needs labelled data, while rank-based methods need almost no tuning.\n\nThat last point is the practical divide. If you have evaluation data and time, tuned score fusion is a legitimate choice. If you do not, rank fusion is the safer starting point, which is the next lesson.",
+          "example": {
+            "title": "Raw sum versus normalised sum",
+            "body": "Query: `rotate api key`. Candidate scores (synthetic):\n\n- Dense cosine: doc A 0.82, doc B 0.80, doc C 0.78\n- BM25: doc A 3.1, doc B 14.2, doc C not returned\n\nRaw sum: A = 0.82 + 3.1 = 3.92, B = 0.80 + 14.2 = 15.00, C = 0.78. The dense leg barely influences the result, because BM25's range swamps it. The order is B, A, C.\n\nNormalised (alpha = 0.5), using each list's own min and max: dense A = 1.0, B = 0.5, C = 0.0; BM25 A = 0.0, B = 1.0. Fused: A = 0.5, B = 0.75, C = 0.0. B still wins, but now by a margin that reflects both legs. Note the oddity: document A, which BM25 did return with a decent score of 3.1, gets 0.0 because it was the lowest among two returned."
+          },
+          "misconception": {
+            "belief": "Adding the scores from two retrievers is fine as long as both are 'similarity scores'.",
+            "correction": "A cosine similarity and a BM25 score measure different things on different scales. Their ranges vary by query and corpus. A direct sum lets one retriever dominate, and normalisation fixes scale but introduces its own relative-scoring problems."
+          },
+          "exercise": {
+            "prompt": "Using the weighted_fusion function above, create two score dictionaries of your own with five documents each, overlapping on three. Make the BM25-style values range up to about 20 and the cosine-style values stay between 0.6 and 0.9. Compute the fused ranking for alpha = 0.2, 0.5 and 0.8, and compute the raw-sum ranking for comparison.",
+            "guidance": "Construct the data so that at least two alphas give different winners. Also add a case in which the lexical list is clearly junk (all values below 1.0 and nearly equal) and observe what min-max does with it. Write down the winner under each setting.",
+            "selfCheck": "You have four rankings (three alphas, plus raw sum) and can point to the exact document that flips. You found and explained the junk-list behaviour: the best of a weak list still receives 1.0."
+          },
+          "checkpoint": [
+            {
+              "question": "Why does a raw sum of cosine similarity and BM25 usually let BM25 dominate?",
+              "choices": [
+                "BM25 scores are unbounded and usually have a much larger spread than the narrow cosine band",
+                "BM25 is always more accurate",
+                "Cosine similarity is negative for relevant documents",
+                "BM25 is computed after the sum"
+              ],
+              "answer": 0,
+              "explanation": "A larger spread means a larger influence on ordering. The cosine differences among good candidates are small, so BM25 differences decide the ranking unless scales are aligned."
+            },
+            {
+              "question": "With per-query min-max normalisation, a lexical list contains only weak matches. What happens?",
+              "choices": [
+                "The leg is ignored automatically",
+                "Its best document is still scaled to 1.0, so the weak leg gets a full-strength vote",
+                "All its documents become 0",
+                "The dense leg is scaled to match it"
+              ],
+              "answer": 1,
+              "explanation": "Min-max is relative to the list. Even a poor list has a maximum, mapped to 1.0. Without extra safeguards, the junk leg influences the fused order as strongly as a good one."
+            },
+            {
+              "question": "You have no labelled queries and little time. Which starting point is safest?",
+              "choices": [
+                "A hand-picked alpha of 0.9 with min-max",
+                "Raw sum with no normalisation",
+                "A rank-based method that needs little tuning",
+                "Only the dense leg, never revisiting it"
+              ],
+              "answer": 2,
+              "explanation": "Rank-based fusion does not depend on score scales and has few parameters, so it is a safer default when you cannot tune weights against labelled data."
+            }
+          ],
+          "recap": "Dense and lexical scores live on different, query-dependent scales, so a raw sum is dominated by one leg. Normalised weighted fusion helps but is relative to each list and sensitive to alpha and to candidate truncation. Choose it when you have labelled data to tune it.",
+          "workedExample": {
+            "title": "Fusing two lists by hand",
+            "steps": [
+              "Write the two score lists from the example: dense A 0.82, B 0.80, C 0.78; BM25 A 3.1, B 14.2.",
+              "Compute the raw sums and rank them, noting how much each leg contributed (dense spread 0.04, BM25 spread 11.1).",
+              "Min-max each list separately. Dense: (0.82-0.78)/0.04 = 1.0 for A, 0.5 for B, 0.0 for C. BM25: A 0.0, B 1.0.",
+              "Apply alpha = 0.5 with missing documents as 0.0: A = 0.5, B = 0.75, C = 0.0.",
+              "Change alpha to 0.8 and recompute: A = 0.8, B = 0.4 + 0.2 = 0.6, C = 0.0, so the winner flips to A. This sensitivity is why alpha needs evidence."
+            ]
+          }
+        },
+        {
+          "id": "reciprocal-rank-fusion",
+          "title": "Reciprocal rank fusion and what it throws away",
+          "minutes": 40,
+          "objectives": [
+            "Compute reciprocal rank fusion scores by hand for documents ranked in two lists",
+            "Explain the effect of the constant k and of per-leg weights on the fused order",
+            "State what information RRF discards and when that loss hurts"
+          ],
+          "explanation": "Reciprocal rank fusion (RRF) ignores scores completely and uses only each document's position in each list. For every list in which a document appears at rank r (starting at 1), it adds `1 / (k + r)`. Documents are sorted by the total.\n\n```python\nfrom collections import defaultdict\n\ndef rrf(rankings, k=60, weights=None):\n    # rankings: list of ordered lists of doc ids, best first.\n    weights = weights or [1.0] * len(rankings)\n    score = defaultdict(float)\n    for w, ranking in zip(weights, rankings):\n        for rank, doc_id in enumerate(ranking, start=1):\n            score[doc_id] += w / (k + rank)\n    return sorted(score, key=score.get, reverse=True)\n```\n\nBecause no score is read, the scale mismatch from the previous lesson vanishes. A document that appears in both lists collects two contributions, so agreement between retrievers is rewarded: that is the intuition behind the method. The constant `k` is usually 60, the value used in the original paper; treat it as a default to test, not a law.\n\n**What k does.** With a small k the first ranks dominate, because `1/(k+1)` is much bigger than `1/(k+2)`. With a large k the curve flattens and the total depends more on how many lists contain the document than on how high it ranks. In the limit of k near zero, a document that is first in one list beats one that is third in both lists. At k = 60 the reverse holds.\n\n**Weights.** Multiply a leg's contribution by a weight to make it count more. That reintroduces a parameter to tune, though a milder one than score weights because ranks are scale-free.\n\n**What RRF discards.** It cannot tell a runaway winner from a near tie. If the lexical leg returns an exact identifier match at BM25 score 40 while the second result scores 3, RRF still treats the gap between rank 1 and rank 2 as small (for k = 60, 0.01639 versus 0.01613). A confident exact match then sits level with a mediocre document that the dense leg also likes. It also cannot tell that a leg returned nothing useful: the top of a junk list is still rank 1.\n\nTwo practical consequences follow. A leg that matched nothing should contribute nothing; return an empty list for it rather than padding with weak results. And when exact matches must win, consider routing (module four) or a boost, instead of hoping rank fusion preserves the confidence.\n\nTies are possible and should be broken deterministically, for example by the better of the two ranks, then by document id, so that results are reproducible between runs.",
+          "example": {
+            "title": "A flip caused by k",
+            "body": "Two candidates for one query. Document X is ranked 1 by the dense leg and absent from the lexical list. Document Y is ranked 3 by both legs.\n\nWith k = 60: X = 1/61 = 0.01639; Y = 1/63 + 1/63 = 0.03175. Y wins, since agreement counts for more than a single first place.\n\nWith k = 2: X = 1/3 = 0.333; Y = 1/5 + 1/5 = 0.400. Y still wins, narrowly.\n\nWith k = 0 (an extreme, for illustration): X = 1.0; Y = 1/3 + 1/3 = 0.667. X wins. The same inputs, three settings, two different philosophies: 'trust agreement' versus 'trust the top spot'."
+          },
+          "misconception": {
+            "belief": "Rank fusion is just a worse version of score fusion because it throws information away.",
+            "correction": "It discards magnitude, but it also discards the scale incompatibility and needs almost no tuning. In many practical systems the robustness is worth more than the lost information. Whether it wins on your data is a measurement, not a principle."
+          },
+          "exercise": {
+            "prompt": "Implement the rrf function and run it on these three lists: dense = [D1, D2, D3, D4], lexical = [D3, D5, D1], and a third list from a hypothetical learned-sparse leg = [D3, D2]. Use k = 60, then k = 10, then weights [1, 2, 1] with k = 60. Record the top three of each run.",
+            "guidance": "Compute at least one result by hand first to check your code. Add a deterministic tie-break (best single rank, then id). Note which document is stable across all three settings and which changes, and say why in one sentence.",
+            "selfCheck": "Your hand calculation matches the code. D3, which appears first or near-first in all lists, is stable. You can name a document whose position moved with k or weights and explain the reason (it was strong in one list only, or weak in several)."
+          },
+          "checkpoint": [
+            {
+              "question": "Documents P (rank 1 in list one only) and Q (rank 4 in both lists) are fused with RRF at k = 60. Which scores higher?",
+              "choices": [
+                "P, because first place always wins",
+                "Neither, because documents in one list are dropped",
+                "They tie exactly",
+                "Q, because 2/64 = 0.03125 exceeds 1/61 = 0.01639"
+              ],
+              "answer": 3,
+              "explanation": "Q collects two contributions of 1/64, totalling 0.03125. P collects 1/61, about 0.01639. At k = 60 agreement across lists beats a single top rank."
+            },
+            {
+              "question": "Which information does RRF discard that a tuned score fusion can use?",
+              "choices": [
+                "The identity of the documents",
+                "How large the gap between consecutive results was",
+                "Which leg a document came from",
+                "The order of the lists given as input"
+              ],
+              "answer": 1,
+              "explanation": "RRF reads only ranks, so a runaway exact match and a near tie look similar. Score-based fusion can keep that margin, provided scores are normalised sensibly."
+            },
+            {
+              "question": "A lexical leg matched no query terms and returned padding results ranked by an arbitrary tie-break. What should the system do?",
+              "choices": [
+                "Feed the padding into RRF as a normal list",
+                "Raise k to 600",
+                "Return an empty list for that leg so it contributes nothing",
+                "Double the weight of the dense leg permanently"
+              ],
+              "answer": 2,
+              "explanation": "RRF gives rank 1 of any list a full contribution. A leg without real matches should not vote, so it should return an empty candidate list rather than meaningless ranks."
+            }
+          ],
+          "recap": "RRF sums 1/(k + rank) over lists, rewards agreement, and needs no score normalisation. The constant k trades top-rank dominance against list agreement, and the method discards margin information. Empty or junk legs must not vote.",
+          "workedExample": {
+            "title": "Fusing two ranked lists with RRF",
+            "steps": [
+              "Write the lists: dense = [A, B, C], lexical = [B, D, A]. Use k = 60.",
+              "Score A: dense rank 1 gives 1/61 = 0.016393; lexical rank 3 gives 1/63 = 0.015873; total 0.032266.",
+              "Score B: dense rank 2 gives 1/62 = 0.016129; lexical rank 1 gives 1/61 = 0.016393; total 0.032522.",
+              "Score C (dense rank 3 only): 1/63 = 0.015873. Score D (lexical rank 2 only): 1/62 = 0.016129.",
+              "Sort: B (0.032522), A (0.032266), D (0.016129), C (0.015873). Note that B beat A despite A's first place in dense: appearing near the top of both lists outweighs a first place in one.",
+              "Re-run with weights [2.0, 1.0] (dense twice as important): A = 0.032786 + 0.015873 = 0.048660; B = 0.032258 + 0.016393 = 0.048651. The order now flips to A by a hair, which shows how fragile near-ties are."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "building-the-pipeline",
+      "title": "Building the pipeline",
+      "summary": "Turning the ideas into a working system: a full SQL implementation, filters that hold on every leg, candidate depth, latency and query routing.",
+      "lessons": [
+        {
+          "id": "hybrid-in-postgres",
+          "title": "A complete hybrid query in PostgreSQL with pgvector",
+          "minutes": 50,
+          "objectives": [
+            "Write a single SQL statement that runs a dense leg and a lexical leg and fuses them with RRF",
+            "Identify the index each leg depends on and the setting that controls dense recall",
+            "Explain why AND-style query parsing can leave the lexical leg empty for long natural-language questions and fix it"
+          ],
+          "explanation": "Building hybrid search inside one database is a good way to see every moving part, because nothing is hidden behind a service. Assume a table `chunks(id bigint, title text, body text, tsv tsvector, embedding vector(1024))`, with the `tsv` column and GIN index from the analysers lesson and an HNSW index on `embedding`:\n\n```sql\nCREATE INDEX chunks_emb_idx ON chunks USING hnsw (embedding vector_cosine_ops);\nSET hnsw.ef_search = 100;   -- dense candidate-list size for this session\n```\n\nThe fused query, with `$1` the query embedding and `$2` the query text:\n\n```sql\nWITH dense AS (\n  SELECT id, row_number() OVER (ORDER BY dist) AS r\n  FROM (SELECT id, embedding <=> $1 AS dist\n        FROM chunks ORDER BY embedding <=> $1 LIMIT 50) s\n),\nlexical AS (\n  SELECT id, row_number() OVER (ORDER BY rank DESC) AS r\n  FROM (SELECT c.id, ts_rank_cd(c.tsv, q) AS rank\n        FROM chunks c, websearch_to_tsquery('english', $2) q\n        WHERE c.tsv @@ q\n        ORDER BY rank DESC LIMIT 50) s\n)\nSELECT coalesce(d.id, l.id) AS id,\n       coalesce(1.0 / (60 + d.r), 0) + coalesce(1.0 / (60 + l.r), 0) AS score\nFROM dense d FULL OUTER JOIN lexical l ON d.id = l.id\nORDER BY score DESC, id\nLIMIT 10;\n```\n\nRead it as three parts. The `dense` leg orders by the `<=>` cosine-distance operator inside a subquery so the planner can use the HNSW index, then numbers the rows. The `lexical` leg restricts to rows matching the tsquery (served by the GIN index), orders by rank and numbers them. The outer query does a `FULL OUTER JOIN` so documents present in only one leg are kept, and `coalesce` turns a missing rank into a zero contribution. The final `ORDER BY score DESC, id` gives deterministic ties.\n\n**A trap in the lexical leg.** `websearch_to_tsquery` joins terms with AND by default. A user typing `why does my upload keep failing after the update` produces a query requiring every non-stopword to appear in one chunk. That match set is usually empty, so the lexical leg silently contributes nothing for exactly the long conversational queries where you might want it. For identifiers, AND is right. For prose, many systems prefer OR-style matching with scoring that rewards coverage. In Postgres you can build an OR query yourself from the tokens, for example `to_tsquery('english', 'upload | failing | update')`. Remember to sanitise tokens before building a tsquery string.\n\nTwo settings control the dense leg: the index operator class must match the `<=>` operator (cosine here), and `hnsw.ef_search` bounds recall. Confirm parameter names and defaults in the current pgvector README, since extensions evolve.",
+          "example": {
+            "title": "Same query, two behaviours",
+            "body": "Synthetic table of 20,000 chunks. Query: `upload keeps failing after update`.\n\nWith `websearch_to_tsquery`, the tsquery requires `upload`, `keep`, `fail` and `updat` (stemmed lexemes) together in one chunk. Suppose only 2 chunks match, both about a different product. The lexical leg returns two documents, neither the right one. The dense leg returns the correct troubleshooting article at rank 3. Fused, that article's score is 1/63 = 0.0159, while the two lexical documents score 1/61 and 1/62, so they outrank it.\n\nWith OR matching, hundreds of chunks match, and ts_rank_cd orders them by how many terms appear and how close together. The troubleshooting article appears in both legs, collects two contributions, and wins."
+          },
+          "misconception": {
+            "belief": "Using the database's built-in text search parser guarantees a sensible lexical leg for every query.",
+            "correction": "Parsers encode choices. A parser that ANDs all terms is excellent for short precise queries and returns almost nothing for long questions. Test the lexical leg alone on your real query types and read how many results it returns."
+          },
+          "exercise": {
+            "prompt": "Create the chunks table described above in a local PostgreSQL with pgvector if you have it, or write the SQL and reason through it if you do not. Insert ten short synthetic chunks with titles and bodies. Write two lexical-only queries for a long prose question, one with websearch_to_tsquery and one with an OR-built to_tsquery, and record how many rows each returns.",
+            "guidance": "If you can run it, use EXPLAIN on the dense subquery to see whether the HNSW index is used. If you cannot run it, write the expected row counts and explain them from the tsquery semantics. Include one identifier query to show where AND is right.",
+            "selfCheck": "You can state the row counts for both parsers and explain the difference. Your OR query was built with bound parameters, not string-pasted user text. You have an explicit rule for when identifiers keep AND semantics."
+          },
+          "checkpoint": [
+            {
+              "question": "In the fused SQL query, why is a FULL OUTER JOIN used between the dense and lexical legs?",
+              "choices": [
+                "To make the query faster",
+                "Because RRF requires exactly 50 rows from each leg",
+                "To remove duplicates between legs",
+                "To keep documents that appear in only one leg"
+              ],
+              "answer": 3,
+              "explanation": "An inner join would discard every document found by only one retriever, defeating the purpose of hybrid. The full outer join keeps both, with coalesce turning a missing rank into a zero contribution."
+            },
+            {
+              "question": "A long conversational query returns zero rows from the lexical leg although relevant chunks exist. What is the most likely cause?",
+              "choices": [
+                "AND-style query parsing requires all terms to appear in a single chunk",
+                "The GIN index is too large",
+                "The dense leg is running first",
+                "RRF cannot accept an empty list"
+              ],
+              "answer": 0,
+              "explanation": "Default web-style parsing joins terms with AND. Long questions contain many terms that rarely co-occur in one chunk, so nothing matches. OR-style matching with ranking by coverage fixes it for prose."
+            },
+            {
+              "question": "What does hnsw.ef_search control in the pgvector setup shown?",
+              "choices": [
+                "The number of lexical results",
+                "The RRF constant",
+                "The size of the candidate list examined during HNSW search, trading recall against latency",
+                "The embedding dimension"
+              ],
+              "answer": 2,
+              "explanation": "It is the search-time candidate list size. Larger values examine more of the graph, which usually raises recall and latency. Confirm the exact name and behaviour in the current pgvector docs."
+            }
+          ],
+          "recap": "One SQL statement can run both legs, number their rows and fuse with RRF using a full outer join. The dense leg depends on a matching HNSW operator class and a search-time candidate setting. AND parsing can empty the lexical leg on long queries, so test that leg alone.",
+          "workedExample": {
+            "title": "Making a lexical leg work for long queries",
+            "steps": [
+              "Run the original query through websearch_to_tsquery and SELECT count(*) of matching rows. If the count is zero or tiny, AND semantics are the problem.",
+              "Tokenise the user text in application code, lowercase it, drop tokens that contain characters outside letters, digits and hyphen, and drop very short tokens.",
+              "Join the surviving tokens with ' | ' and pass the string to to_tsquery('english', ...), using bound parameters rather than string concatenation into SQL.",
+              "Re-run the count and check that ts_rank_cd now orders chunks with more matching terms higher.",
+              "Add a rule: if the query contains a quoted phrase or an identifier-looking token, keep AND semantics for it. Re-test one identifier query and one prose query before shipping."
+            ]
+          }
+        },
+        {
+          "id": "filters-routing-and-depth",
+          "title": "Filters, query routing and candidate depth",
+          "minutes": 45,
+          "objectives": [
+            "Apply the same security and metadata filter to every retrieval leg and explain what breaks if one leg is unfiltered",
+            "Choose a per-leg candidate depth and a final list size from a latency budget",
+            "Implement a simple query router that changes leg weights and state how you would test whether it helps"
+          ],
+          "explanation": "Once two legs exist, three design decisions decide whether the system behaves well in production: what filters apply, how deep each leg looks, and whether every query should be treated alike.\n\n**Filters must apply to every leg.** Suppose documents carry a `tenant_id` or an access-control list. If the dense leg filters by tenant and the lexical leg does not, an exact identifier typed by a user may pull another tenant's document into the lexical list, and fusion will happily put it in the final results. This is a data leak, and it happens only on the lexical-friendly queries, which makes it hard to notice in testing. Apply the same predicate inside each leg's query, before ranking, never after fusion. Filtering after fusion also shrinks the list unpredictably. Recall from the vector-database course that approximate indexes combined with selective filters can return fewer results than requested, so check each filtered leg returns its depth.\n\n**Depth.** Each leg returns its top N candidates, and fusion picks the final k. Small N is fast but makes fusion blind to documents ranked, say, 40th by one leg and 3rd by the other. Large N costs latency and gives rank-based methods more low-ranked noise to add up. A practical process is to measure recall of the fused top k against N values like 20, 50, 100 and 200 on your evaluation queries, and pick the knee of the curve.\n\n**Latency.** Run the legs in parallel. Total time is roughly the slower leg plus fusion plus network, not their sum.\n\n**Routing.** Some queries clearly lean one way. A rule-based router might look like this:\n\n```python\nimport re\n\nCODE_LIKE = re.compile(r'\\b[A-Z]{2,}[-_]?\\d{2,}\\b|\\b\\d{5,}\\b|\"[^\"]+\"|\\b[\\w.]+\\(\\)')\n\ndef leg_weights(query: str) -> dict:\n    if CODE_LIKE.search(query):\n        return {\"lexical\": 2.0, \"dense\": 1.0}   # identifiers, quoted phrases, calls\n    if len(query.split()) >= 8:\n        return {\"lexical\": 0.7, \"dense\": 1.0}   # long conversational question\n    return {\"lexical\": 1.0, \"dense\": 1.0}\n```\n\nTreat the numbers as hypotheses. A router is only justified if it beats a single fixed setting on held-out queries, and each rule adds a way to be wrong: a customer who writes a sentence containing an order id will trigger the wrong branch. Some teams train a small classifier or ask an LLM to label the query type; both are reasonable, and both need the same held-out evaluation. Whatever you pick, log which route each query took so failures can be traced.",
+          "example": {
+            "title": "A tenant leak found by an exact-ID query",
+            "body": "Synthetic incident. A multi-tenant help-desk search applies `WHERE tenant_id = :t` to the vector query but the lexical query was written later by a different developer and has no tenant clause. A user at tenant 7 pastes `INV-208841`, an invoice id that exists in tenant 12. Dense results are only tenant 7 documents. The lexical leg returns tenant 12's invoice at rank 1, because the exact token matches. RRF gives it a high score and it is displayed.\n\nThe fix is a tenant predicate in both legs. The regression test is the one that caught it late: a query for an identifier that exists only in another tenant must return no results."
+          },
+          "misconception": {
+            "belief": "Filtering results after fusion is just as safe as filtering inside each leg.",
+            "correction": "Post-filtering can leak data if any leg is unfiltered before ranking is shown, and it shrinks lists unpredictably when most candidates fail the filter. Apply identical predicates inside every leg and test with a query that targets data the user must not see."
+          },
+          "exercise": {
+            "prompt": "Write a function plan_retrieval(query, tenant_id) in Python or pseudocode that returns the two leg query specifications (text, filters, depth) for a given query. Make it apply the tenant filter to both legs, use the leg_weights router above, and set depth 50 for each leg. Then write three test cases as plain text, including one cross-tenant identifier test and one long conversational query.",
+            "guidance": "The output of the function should be a data structure, not network calls. Each leg spec should carry the same tenant predicate, which makes the invariant checkable by a unit test. Think about what the test should assert exactly: that both specs contain the filter, not that the results look right.",
+            "selfCheck": "Both leg specs contain the tenant filter and a test asserts it. Your cross-tenant test expects an empty result, not a smaller result. Your router test cases include one that would misroute and a sentence on how you would find such cases in logs."
+          },
+          "checkpoint": [
+            {
+              "question": "A lexical leg lacks the tenant filter that the dense leg has. Which query is most likely to expose another tenant's data?",
+              "choices": [
+                "A short generic query like 'billing'",
+                "A query that is empty",
+                "A query with no keywords",
+                "A pasted identifier that exists only in another tenant's documents"
+              ],
+              "answer": 3,
+              "explanation": "Exact identifiers match strongly in the lexical leg regardless of meaning, so an unfiltered lexical leg ranks the foreign document first and fusion surfaces it."
+            },
+            {
+              "question": "What is the cost of raising each leg's candidate depth from 50 to 500 in a hybrid system?",
+              "choices": [
+                "More latency and more low-ranked noise for rank-based fusion to add up, with diminishing recall gains",
+                "Nothing, because fusion is free",
+                "The index must be rebuilt",
+                "RRF stops working above 100 candidates"
+              ],
+              "answer": 0,
+              "explanation": "Deeper lists cost time and add mostly irrelevant candidates. Measuring fused recall at several depths shows where gains flatten so you can stop there."
+            },
+            {
+              "question": "A router sends any query containing a digit sequence to a lexical-heavy weighting. A user types 'why was I charged 20 dollars twice last month'. What is the risk?",
+              "choices": [
+                "The router will crash",
+                "A conversational question is misrouted to the lexical-heavy path because of an incidental number",
+                "Dense retrieval will be disabled",
+                "The tenant filter is skipped"
+              ],
+              "answer": 1,
+              "explanation": "Pattern rules are brittle: incidental numbers look like identifiers. This is why a router must be evaluated on held-out queries and why the chosen route should be logged."
+            }
+          ],
+          "recap": "Apply identical filters inside every leg, choose candidate depth from measured recall and a latency budget, run legs in parallel, and treat any query router as a hypothesis to be validated on held-out queries.",
+          "workedExample": {
+            "title": "Setting candidate depth from a budget",
+            "steps": [
+              "State the budget: the whole retrieval step must finish within 80 ms at p95 (synthetic target), leaving the rest for generation.",
+              "Measure each leg alone at depths 20, 50 and 100. Suppose dense takes 22, 28 and 40 ms and lexical takes 8, 10 and 15 ms (synthetic).",
+              "Run them in parallel, so the step costs about the slower leg plus about 2 ms for fusion: roughly 24, 30 and 42 ms, all within budget.",
+              "Measure fused recall@10 on the evaluation set for each depth. Suppose it is 0.81, 0.86 and 0.87 (synthetic).",
+              "Pick depth 50: it gets most of the gain, and the extra 12 ms for depth 100 buys a gain too small to distinguish from noise on a small query set."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "evaluating-and-tuning",
+      "title": "Evaluating, tuning and debugging",
+      "summary": "Building the labelled set, choosing metrics, tuning without overfitting and locating failures leg by leg.",
+      "lessons": [
+        {
+          "id": "labelled-queries-and-metrics",
+          "title": "Building a labelled query set and choosing metrics",
+          "minutes": 50,
+          "objectives": [
+            "Construct a stratified evaluation set with relevant document ids from a query log or realistic sample",
+            "Compute recall@k, MRR and nDCG@k by hand and in code for given rankings",
+            "Explain how judging only one system's results biases the comparison and how pooling reduces it"
+          ],
+          "explanation": "You cannot tune hybrid search by reading a few results and feeling good. Fusion weights, depth and routing all move rankings in different directions for different queries, so you need a labelled set that you can run repeatedly.\n\n**Building the set.** Sample real queries from logs if you have them (anonymise and respect privacy rules). If you do not, write realistic ones with the people who use the system. Stratify by the types from lesson one: identifier-like, short keyword, conversational, and ones you suspect neither retriever can answer. Fifty to a few hundred queries is a typical working range. More strata and tighter definitions matter more than raw volume. For each query record the ids of the chunks or documents that answer it. Decide the unit, chunk or whole document, and keep it consistent.\n\n**Pooling.** If you label only the top results of your current system, any relevant document it fails to retrieve is never labelled, and a new system that finds it is punished. Reduce this by pooling: take the top candidates from every leg and from several settings, and judge the union.\n\n**Metrics.** With binary relevance:\n\n- **recall@k**: the fraction of relevant documents that appear in the top k. It measures whether the answer reached the reader or the generator at all.\n- **MRR**: the mean over queries of 1 divided by the rank of the first relevant result, 0 if none. It cares about the first good hit.\n- **nDCG@k**: discounted cumulative gain normalised by the best achievable ordering, rewarding relevant results ranked high when several matter.\n\n```python\nimport math\n\ndef recall_at_k(ranked, relevant, k):\n    return len(set(ranked[:k]) & relevant) / len(relevant)\n\ndef mrr(ranked, relevant):\n    for i, d in enumerate(ranked, start=1):\n        if d in relevant:\n            return 1 / i\n    return 0.0\n\ndef ndcg_at_k(ranked, relevant, k):\n    dcg = sum(1 / math.log2(i + 1) for i, d in enumerate(ranked[:k], start=1) if d in relevant)\n    ideal = sum(1 / math.log2(i + 1) for i in range(1, min(len(relevant), k) + 1))\n    return dcg / ideal if ideal else 0.0\n```\n\nFor retrieval feeding a language model, recall at the number of chunks you will actually pass in the prompt is usually the headline number, and nDCG or MRR shows ordering quality. Report each metric per stratum as well as overall, because an average can hide a gain on identifiers that is paid for by a loss on prose.",
+          "example": {
+            "title": "Computing metrics for four queries",
+            "body": "Synthetic results for k = 5. Each query has relevant ids and the rank at which relevant documents appear:\n\n- Q1: one relevant doc at rank 1. Reciprocal rank 1.0.\n- Q2: one relevant doc at rank 3. Reciprocal rank 0.333.\n- Q3: one relevant doc, not in the top 5. Reciprocal rank 0.\n- Q4: one relevant doc at rank 2. Reciprocal rank 0.5.\n\nMRR = (1 + 0.333 + 0 + 0.5) / 4 = 0.458. Recall@5 = 3/4 = 0.75. The two numbers answer different questions: recall says three of four answers reached the reader, while MRR says the first good result averaged near rank 2 to 3 when it existed."
+          },
+          "misconception": {
+            "belief": "If recall@10 is high, the retrieval step is good enough and ordering does not matter.",
+            "correction": "Ordering matters whenever fewer than all of the retrieved items are used, when the model attends unevenly to context positions, or when a reranker has a limited budget. High recall with poor ordering means the right evidence is present but buried. Track both."
+          },
+          "exercise": {
+            "prompt": "Write a file of 12 synthetic queries as Python data: each with a query string, a stratum label (identifier, keyword, conversational, hard), a set of relevant ids, and two ranked lists named dense and lexical of 5 ids each that you invent. Run the three metric functions on both lists and print a table per stratum.",
+            "guidance": "Ensure at least one query has two relevant documents and at least one has none of them in a list. Make the identifier queries favour the lexical list and the conversational queries favour the dense list, so your table shows a visible split. Check one value by hand.",
+            "selfCheck": "Your table has per-stratum rows and shows the pattern you designed. One value is verified by hand. You noted in a sentence why the overall average would hide the pattern."
+          },
+          "checkpoint": [
+            {
+              "question": "A labelled set was made only from the top 5 results of the current system. Why is it a poor basis for comparing a new hybrid system?",
+              "choices": [
+                "It has too few queries to compute any metric",
+                "The labels cannot be reused",
+                "Metrics cannot be computed with only 5 results",
+                "Relevant documents the old system missed are unlabelled, so a new system that finds them is wrongly counted as wrong"
+              ],
+              "answer": 3,
+              "explanation": "Unjudged documents are treated as non-relevant. Pooling candidates from several legs and settings gives a fairer set of judged documents."
+            },
+            {
+              "question": "A query has two relevant documents, both retrieved at ranks 4 and 5 out of 5. Which statement is correct?",
+              "choices": [
+                "Recall@5 is 1.0, but nDCG@5 is well below 1.0",
+                "Recall@5 is 0.4",
+                "MRR is 1.0",
+                "nDCG@5 is 1.0"
+              ],
+              "answer": 0,
+              "explanation": "Both relevant documents are present, so recall@5 is 1.0. They sit low in the ranking, so DCG is much smaller than the ideal DCG and nDCG is below 1."
+            },
+            {
+              "question": "Overall nDCG improves after a change. Why report per-stratum numbers too?",
+              "choices": [
+                "Because the overall number is always wrong",
+                "Because an average can hide a gain on one query type that is paid for by a loss on another",
+                "Because strata change the formula for nDCG",
+                "Because pooling requires it"
+              ],
+              "answer": 1,
+              "explanation": "A change might raise identifier queries and lower conversational ones. The mean may rise while the product gets worse for an important group of users."
+            }
+          ],
+          "recap": "A stratified, pooled, labelled set and a few metrics turn tuning from opinion into measurement. Recall shows whether evidence arrived, MRR and nDCG show ordering, and per-stratum reporting prevents averages from hiding trade-offs.",
+          "workedExample": {
+            "title": "Computing nDCG@5 for one query",
+            "steps": [
+              "Take a query with two relevant documents, R1 and R2, where the system returns [X, R1, Y, Z, R2] and k = 5.",
+              "Find the ranks of the relevant results: R1 is at rank 2, R2 is at rank 5.",
+              "DCG = 1/log2(2+1) + 1/log2(5+1) = 1/1.585 + 1/2.585 = 0.631 + 0.387 = 1.018.",
+              "Ideal DCG puts both relevant documents first: 1/log2(2) + 1/log2(3) = 1.0 + 0.631 = 1.631.",
+              "nDCG@5 = 1.018 / 1.631 = 0.624. Recall@5 for the same query is 2/2 = 1.0, which shows how the two metrics can disagree: all answers were retrieved but poorly ordered."
+            ]
+          }
+        },
+        {
+          "id": "tuning-without-fooling-yourself",
+          "title": "Tuning without fooling yourself, and debugging a bad result",
+          "minutes": 50,
+          "objectives": [
+            "Run a parameter sweep on a tuning split and confirm the winner on a separate test split",
+            "Compare two configurations per query to see where they differ instead of relying on one average",
+            "Diagnose a failing query by checking the relevant document's rank in each leg and in the fused list"
+          ],
+          "explanation": "Hybrid search has several knobs: alpha or leg weights, the RRF constant, candidate depth, analyser choices and routing rules. With enough knobs and a small query set you can always find a combination that scores well on that set and generalises poorly. The discipline is about not fooling yourself.\n\n**Split the queries.** Keep a tuning split for the sweep and a test split you touch rarely, ideally once per decision. Stratify both. If you have only 60 queries, a difference of one or two points of nDCG is within the noise created by single queries flipping. Treat small gains as unproven.\n\n**Sweep sensibly.** Change one parameter at a time at first, record every run with its configuration, and prefer flat regions of the curve to sharp peaks. A setting that is best at exactly alpha = 0.37 but worse at 0.3 and 0.45 is probably fitting noise.\n\n**Compare per query.** Averages hide the story. For two configurations A and B, list the queries where B improved and where it worsened, and read them. You will often find that an apparent gain comes from two identifier queries and that B also broke a conversational query that matters more.\n\n**Debugging one failure.** When a query fails, do not touch parameters. Ask in order where the relevant document is:\n\n```python\ndef diagnose(relevant_id, legs: dict, fused: list, depth: int):\n    # legs: name -> ranked id list (up to depth). Returns where the doc was.\n    rank = lambda lst: (lst.index(relevant_id) + 1) if relevant_id in lst else None\n    report = {name: rank(lst) for name, lst in legs.items()}\n    report[\"fused\"] = rank(fused)\n    return report\n```\n\nInterpret the report:\n\n| Observation | Likely cause |\n|---|---|\n| Absent from all legs | Not ingested, bad chunking, filter excludes it, or both legs miss it |\n| Present in lexical only | Dense recall problem or embedding does not capture the term: check ANN recall, model fit |\n| Present in dense only | Analyser or vocabulary problem in lexical leg, or AND parsing |\n| High in one leg, low after fusion | Fusion setting: weights, k, normalisation |\n| High after fusion, absent from final context | Downstream: truncation, reranker, prompt assembly |\n\nThis turns a vague complaint (\"search is bad for this query\") into a located fault with an owner. Each fix then gets its own regression query added to the evaluation set, so the same bug cannot return unnoticed.\n\nFinally, remember that tuned values belong to a corpus and a model. Changing the embedding model, re-chunking, or adding a large new document type changes score distributions and rank behaviour, so rerun the evaluation instead of carrying numbers across.",
+          "example": {
+            "title": "A sweep table and a decision",
+            "body": "Synthetic data, 60 queries split 40 tuning and 20 test. RRF with leg weights [dense, lexical]:\n\n| Weights | nDCG@10 tuning | nDCG@10 test |\n|---|---|---|\n| [1, 1] | 0.61 | 0.60 |\n| [1, 1.5] | 0.64 | 0.63 |\n| [1, 2] | 0.65 | 0.60 |\n| [1, 3] | 0.66 | 0.55 |\n\nTuning rises monotonically, which is tempting. Test peaks at [1, 1.5] and falls at higher lexical weights, suggesting the largest weights fit the quirks of the tuning queries or damage conversational ones. A sensible decision is [1, 1.5], with a note to re-test as the query set grows. The per-query diff would show which test queries dropped at [1, 3]."
+          },
+          "misconception": {
+            "belief": "Once I find the weights that give the best average on my evaluation set, the system is tuned for good.",
+            "correction": "Weights fit to a small set can be noise. They also belong to one corpus, one embedding model and one chunking scheme. Hold out a test split, prefer flat optima, and re-run evaluation whenever a component of the pipeline changes."
+          },
+          "exercise": {
+            "prompt": "Using the metric functions from the previous lesson and the rrf function from module three, write a script that takes a dict of 30 synthetic queries (invent the ranked lists and relevant ids) and sweeps the lexical weight in [0.5, 1, 1.5, 2, 3] on a 20-query tuning split and 10-query test split, printing nDCG@10 for each. Then write the diagnose function and run it on one failing query you design.",
+            "guidance": "Generate the ranked lists with a seeded random process that makes lexical better for identifier queries and dense better for conversational ones, so the sweep has structure. Print per-split results. In prose, state which weight you would ship and why, including what you would check before trusting it.",
+            "selfCheck": "Your sweep prints tuning and test columns and your chosen weight is justified by the test split, not only the tuning split. diagnose reports a rank per leg and for the fused list for a query you constructed. You listed one regression check you would add after the fix."
+          },
+          "checkpoint": [
+            {
+              "question": "Tuning nDCG rises steadily as the lexical weight rises, but test nDCG peaks and then falls. What is the best interpretation?",
+              "choices": [
+                "The test set is wrong",
+                "Test sets always score lower",
+                "Larger weights are fitting the tuning queries or harming query types that the tuning split under-represents",
+                "The metric has a bug"
+              ],
+              "answer": 2,
+              "explanation": "A widening gap between tuning and test performance is the signature of overfitting. Prefer the setting that is good on held-out queries and stable around its neighbours."
+            },
+            {
+              "question": "diagnose reports: dense rank 2, lexical rank 3, fused rank 40. Where should you look?",
+              "choices": [
+                "The fusion step: normalisation, weights, k or a post-fusion filter, since both legs rated it highly",
+                "The ingestion pipeline, because the document is missing",
+                "The tokenizer",
+                "The embedding dimension"
+              ],
+              "answer": 0,
+              "explanation": "Both legs placed the document high, so retrieval worked. Something between the legs and the final list demoted it, which points at fusion code, a filter applied after fusion, or a bug."
+            },
+            {
+              "question": "You swap the embedding model for a newer one. What should happen to your tuned fusion weights?",
+              "choices": [
+                "Keep them, since they belong to the lexical leg",
+                "Re-run the evaluation and re-tune, because the dense leg's ranking behaviour has changed",
+                "Set all weights to 1",
+                "Multiply them by the new dimension count"
+              ],
+              "answer": 1,
+              "explanation": "Tuned values are specific to the components that produced the evaluation results. A different model gives different rankings, so evidence from the old model does not transfer."
+            }
+          ],
+          "recap": "Split queries into tuning and test sets, prefer stable optima, and compare configurations per query. When a query fails, locate the relevant document's rank in each leg and in the fused list before changing any parameter, and turn every fixed bug into a regression case.",
+          "workedExample": {
+            "title": "Locating a failure instead of tuning around it",
+            "steps": [
+              "Take a failing query and its known relevant chunk id, and run both legs at depth 100 with the fusion output also logged.",
+              "Run diagnose: suppose it reports dense = 4, lexical = None, fused = 31 (synthetic).",
+              "Interpret: the relevant chunk is high in dense, absent from lexical. Check the analyser and parsing for that query: perhaps AND parsing returned zero rows.",
+              "Fix the lexical side (OR-style matching), re-run diagnose: lexical = 12, fused = 3.",
+              "Add the query to the evaluation set as a regression case, and re-run the full set to confirm no stratum got worse."
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "recall-vs-precision-of-signals",
+        "module": "two-failure-modes",
+        "skill": "ai.hybrid-search",
+        "prompt": "An internal wiki search gets two queries: 'KB-20931' (an article id) and 'how do I get my laptop to stop sleeping'. A dense-only system answers the second well but fails the first. What is the best explanation?",
+        "choices": [
+          "An identifier is a rare exact string whose vector sits near other identifiers, while the paraphrased question is matched by meaning",
+          "Dense models cannot process digits at all",
+          "The first query is too short for any retriever",
+          "Dense search is only designed for questions"
+        ],
+        "answer": 0,
+        "explanation": "Identifiers are rare subword sequences with weak semantic content, so the nearest neighbours are other codes. Paraphrased questions are exactly what semantic similarity handles well. Dense models do process digits, but not as exact-match keys."
+      },
+      {
+        "id": "when-hybrid-is-not-worth-it",
+        "module": "two-failure-modes",
+        "skill": "ai.hybrid-search",
+        "prompt": "A team has a corpus of narrative essays and a query log in which almost every query is a conceptual question with no identifiers or exact phrases. A colleague proposes adding a BM25 leg and a fusion layer. What is the best next step?",
+        "choices": [
+          "Add it, because hybrid always improves results",
+          "Measure BM25-only, dense-only and a prototype hybrid on a labelled sample of the query log, and add the complexity only if the gain justifies it",
+          "Reject it, because lexical search is obsolete",
+          "Replace the embedding model first, without measuring"
+        ],
+        "answer": 1,
+        "explanation": "Hybrid adds an index, fusion logic and tuning parameters. Its benefit depends on the query mix, so the decision should come from measurement on the team's own queries."
+      },
+      {
+        "id": "bm25-saturation-reasoning",
+        "module": "two-failure-modes",
+        "skill": "ai.hybrid-search",
+        "prompt": "Two chunks of equal length contain the query term: chunk P once and chunk Q ten times. With k1 = 1.2 under BM25, which statement is correct?",
+        "choices": [
+          "Q scores ten times as much as P for that term",
+          "P and Q score identically",
+          "Q scores more than P but far less than ten times as much, because term-frequency contribution saturates",
+          "P scores more than Q because of length normalisation"
+        ],
+        "answer": 2,
+        "explanation": "The saturating fraction is 1.0 for tf = 1 and about 1.96 for tf = 10 at equal length with k1 = 1.2, so Q is under twice as high. Length normalisation is the same for equal-length chunks."
+      },
+      {
+        "id": "analyser-mismatch-diagnosis",
+        "module": "lexical-and-sparse-signals",
+        "skill": "ai.hybrid-search",
+        "prompt": "Documents were indexed with an English stemming analyser, but the search service tokenises queries with lowercasing only. A user searches 'indexing' and finds nothing, though many chunks say 'indexes'. What is the root cause?",
+        "choices": [
+          "BM25 cannot match plural words",
+          "The IDF of 'indexing' is zero",
+          "The dense leg is overriding the lexical leg",
+          "The query analyser and the index analyser differ, so the query token 'indexing' never equals the stored stem"
+        ],
+        "answer": 3,
+        "explanation": "Matching works on equal tokens. The stored token is a stem such as 'index'. The unstemmed query token 'indexing' does not equal it. The same chain must run at index and query time."
+      },
+      {
+        "id": "field-weighting-choice",
+        "module": "lexical-and-sparse-signals",
+        "skill": "ai.hybrid-search",
+        "prompt": "In a documentation search, pages with the exact query in their title are buried below long pages that mention the words in passing. What is the most direct lexical fix?",
+        "choices": [
+          "Remove stopwords from the body",
+          "Increase k1 to 10",
+          "Weight the title field above the body field, for example with setweight in Postgres or a field boost, then re-test",
+          "Lower the dense leg's candidate depth"
+        ],
+        "answer": 2,
+        "explanation": "Titles are short, specific signals. Giving the title field more weight lets a title match outrank incidental mentions. Test regression queries afterwards, since boosts can over-promote titles."
+      },
+      {
+        "id": "ann-recall-bound",
+        "module": "lexical-and-sparse-signals",
+        "skill": "ai.vector-search",
+        "prompt": "In a hybrid system, 12 of 50 test queries lose their best document. Exact search over the same embeddings shows the best document in the true dense top-20 for 9 of those 12, but the HNSW leg did not return it. What should the team do first?",
+        "choices": [
+          "Raise the search-time candidate parameter such as ef_search, re-measure ANN recall against exact search, then reassess the remaining failures",
+          "Tune the fusion weights until the documents rise",
+          "Change from RRF to a raw score sum",
+          "Remove the lexical leg"
+        ],
+        "answer": 0,
+        "explanation": "Fusion cannot rescue a document the dense leg never returned. The approximate index is leaking recall, so the setting that controls it should be fixed and measured before tuning anything downstream."
+      },
+      {
+        "id": "raw-sum-failure",
+        "module": "fusing-rankings",
+        "skill": "ai.hybrid-search",
+        "prompt": "A team adds raw cosine similarity (range 0.55 to 0.85) and raw BM25 (range 0 to 22) to rank results. After deployment, the results look like pure keyword search. Why?",
+        "choices": [
+          "Cosine similarity is always smaller than BM25 by definition of the metric",
+          "Cosine similarity is removed by the database",
+          "BM25 is applied twice",
+          "The BM25 term has a much larger spread, so it decides almost every ordering, while the cosine differences are too small to matter"
+        ],
+        "answer": 3,
+        "explanation": "In a sum, the term with the larger variation determines ordering. The cosine band is narrow, so it rarely overturns a BM25 difference. Normalising or using rank-based fusion removes the scale problem."
+      },
+      {
+        "id": "rrf-by-hand",
+        "module": "fusing-rankings",
+        "skill": "ai.hybrid-search",
+        "prompt": "Using RRF with k = 60, document M is rank 2 in the dense list and rank 5 in the lexical list. Document N is rank 1 in the dense list only. Which ranks higher, and why?",
+        "choices": [
+          "N, because rank 1 beats rank 2",
+          "M, because 1/62 + 1/65 is about 0.0315 which exceeds 1/61 which is about 0.0164",
+          "They tie",
+          "N, because documents in two lists are penalised"
+        ],
+        "answer": 1,
+        "explanation": "M collects contributions from both lists, 0.01613 + 0.01538 = 0.03151. N collects only 1/61 = 0.01639. With k = 60 agreement across retrievers outweighs a single top spot."
+      },
+      {
+        "id": "rrf-margin-loss",
+        "module": "fusing-rankings",
+        "skill": "ai.hybrid-search",
+        "prompt": "A query is an exact order number. The lexical leg ranks the right document first with BM25 score 38, while the next lexical result scores 4. The dense leg ranks that document 30th. With RRF, the order-number document is outranked by a mediocre chunk ranked 2nd in both lists. What is the best explanation and remedy?",
+        "choices": [
+          "RRF has a bug. Replace it with raw addition",
+          "The dense leg is too deep. Delete it",
+          "RRF ignores the score margin, so a clear exact match looks like an ordinary rank-1 result. Route identifier-like queries to weight the lexical leg more, or apply an exact-match boost",
+          "k must be set to 0"
+        ],
+        "answer": 2,
+        "explanation": "RRF uses only ranks, so a huge score gap and a tiny one look alike. When exact matches must win, add routing, leg weights or an explicit boost rather than expecting rank fusion to preserve confidence."
+      },
+      {
+        "id": "and-parsing-empty-leg",
+        "module": "building-the-pipeline",
+        "skill": "ai.hybrid-search",
+        "prompt": "In a Postgres hybrid query, the lexical leg returns zero rows for the long question 'why does my upload keep failing after the update', yet the dense leg finds the right article. Which change addresses the lexical leg?",
+        "choices": [
+          "Build an OR-style tsquery from sanitised tokens for prose queries, keeping AND for identifiers and quoted phrases",
+          "Increase the HNSW ef_search",
+          "Switch the GIN index to HNSW",
+          "Fuse with k = 600"
+        ],
+        "answer": 0,
+        "explanation": "websearch_to_tsquery requires every term to appear in one chunk, which rarely happens for long questions. OR-style matching with ranking by coverage returns candidates. Identifiers should keep AND semantics."
+      },
+      {
+        "id": "tenant-filter-both-legs",
+        "module": "building-the-pipeline",
+        "skill": "ai.hybrid-search",
+        "prompt": "A multi-tenant search filters the dense query by tenant but not the lexical query. During testing, general queries look correct. Which test would reveal the defect?",
+        "choices": [
+          "A query with many words",
+          "A query run with a larger candidate depth",
+          "A query that returns more than 10 results",
+          "A query for an exact identifier that exists only in another tenant's data, which must return nothing"
+        ],
+        "answer": 3,
+        "explanation": "Exact identifiers rank high in an unfiltered lexical leg regardless of tenant. General queries mostly hit the dense leg's filtered results and hide the leak."
+      },
+      {
+        "id": "depth-from-budget",
+        "module": "building-the-pipeline",
+        "skill": "ai.hybrid-search",
+        "prompt": "Measured (synthetic) results for candidate depth 20, 50, 100: parallel step latency 24, 30, 42 ms; fused recall@10 0.81, 0.86, 0.87. The step budget is 40 ms. Which depth is best supported?",
+        "choices": [
+          "20, because it is fastest",
+          "50, because it is within budget and captures nearly all of the recall gain",
+          "100, because recall is highest",
+          "None, because depth never matters"
+        ],
+        "answer": 1,
+        "explanation": "Depth 100 exceeds the 40 ms budget and adds a gain too small to trust on a small query set. Depth 50 meets the budget and captures most of the improvement."
+      },
+      {
+        "id": "metric-reading",
+        "module": "evaluating-and-tuning",
+        "skill": "ai.vector-search",
+        "prompt": "For one query, two relevant documents are retrieved but at ranks 4 and 5 of 5. Which pair of values is correct?",
+        "choices": [
+          "recall@5 = 1.0 and nDCG@5 well below 1.0",
+          "recall@5 = 0.4 and nDCG@5 = 1.0",
+          "recall@5 = 1.0 and MRR = 1.0",
+          "recall@5 = 0.0 and nDCG@5 = 0.0"
+        ],
+        "answer": 0,
+        "explanation": "Both relevant documents are within the top 5, so recall@5 is 1.0. They sit low, so MRR is 1/4 and nDCG is far below 1. The metrics answer different questions: presence versus ordering."
+      },
+      {
+        "id": "overfit-sweep",
+        "module": "evaluating-and-tuning",
+        "skill": "ai.hybrid-search",
+        "prompt": "A sweep of the lexical weight over 40 tuning queries shows nDCG rising at each step to a weight of 4, but the 20 held-out queries peak at weight 1.5 and drop at 4. What do you ship?",
+        "choices": [
+          "Weight 4, since tuning is the larger set",
+          "Weight 0",
+          "Weight about 1.5, favouring the held-out result and a stable region, and note it for re-testing as data grows",
+          "Weight 10, to be safe"
+        ],
+        "answer": 2,
+        "explanation": "A growing gap between tuning and test scores signals overfitting or harm to under-represented query types. Select the setting that holds up on held-out data."
+      },
+      {
+        "id": "diagnose-fused-low",
+        "module": "evaluating-and-tuning",
+        "skill": "ai.hybrid-search",
+        "prompt": "For a failing query, diagnose reports: dense rank 3, lexical rank None, fused rank 25. The lexical leg is returning an empty list. Which statement is most accurate?",
+        "choices": [
+          "Fusion is the cause, because the fused rank is worse than the dense rank",
+          "The document is not in the index",
+          "The embedding model must be replaced",
+          "The lexical leg's failure to match is a lexical-side problem such as analysis or AND parsing, and only dense is contributing; check why the leg is empty before touching weights"
+        ],
+        "answer": 3,
+        "explanation": "The document is present and high in dense, so it is indexed and retrievable. The empty lexical leg suggests analysis or query parsing trouble. With only one list voting, fusion cannot lift it, and it can be diluted by other candidates."
+      }
+    ]
+  },
+  "project": {
+    "title": "Hybrid retrieval evaluation harness and tuned pipeline",
+    "brief": "Build and evaluate a hybrid retriever over a corpus of at least 200 chunks that you can legally use (your own documentation, an open-licence manual or a synthetic corpus you generate and label as synthetic). Implement three retrieval modes behind one function: BM25-style lexical, dense vector and hybrid with reciprocal rank fusion. Create a labelled evaluation set of at least 40 queries stratified into identifier-like, short keyword, conversational and at least five queries you expect to be hard, with relevant ids judged from a pool of candidates drawn from all three modes. Compare the modes with recall@10, MRR and nDCG@10 overall and per stratum, split queries into tuning and test sets, tune at least two hybrid parameters (for example leg weight and candidate depth) on the tuning split only, and report the final numbers on the test split. Finish with a failure analysis of at least five failing queries using a per-leg rank diagnosis. Constraints: both legs must apply the same metadata filter, all numbers in your report must come from your own runs, and any tool or service you use should be checked against its current official documentation.",
+    "deliverables": [
+      "Code (any language) that implements lexical, dense and hybrid modes behind one retrieve function, with the same filter applied inside both legs and a short README on how to run it",
+      "The labelled query set as a text or JSON file with stratum labels, relevant ids and a short note on how candidates were pooled",
+      "An evaluation report with per-mode and per-stratum recall@10, MRR and nDCG@10, the tuning sweep results and the final test-split comparison",
+      "A failure analysis of at least five queries that shows each relevant document's rank in each leg and the fused list, the diagnosed cause and the fix or the reason it was not fixed",
+      "A one-page recommendation stating whether hybrid is justified for this corpus and what you would monitor and re-test as the corpus or embedding model changes"
+    ],
+    "rubric": [
+      {
+        "criterion": "Evaluation design and honesty",
+        "weight": 0.3,
+        "excellent": "The query set is stratified, at least 40 queries, judged from a pooled candidate set drawn from all modes. Tuning and test splits are separate and the test split was used only for final reporting. Limits of the set are stated plainly.",
+        "adequate": "The query set meets the size requirement and has strata, but pooling is only from one mode or the test split was consulted more than once. Limits are mentioned only briefly.",
+        "insufficient": "There is no separate test split, labels come from a single system's top results, or the query set is too small or unstratified to support the conclusions."
+      },
+      {
+        "criterion": "Retrieval implementation correctness",
+        "weight": 0.25,
+        "excellent": "All three modes run behind one interface, fusion is correct on hand-checked cases, both legs apply the same filter before ranking, and a test asserts it. Empty legs contribute nothing.",
+        "adequate": "The three modes work and fusion is correct, but the filter is applied differently in the legs, tests are thin, or empty-leg handling is untested.",
+        "insufficient": "Fusion is incorrect on a hand-checked case, one leg is unfiltered, or the modes cannot be compared like for like."
+      },
+      {
+        "criterion": "Tuning and analysis of results",
+        "weight": 0.25,
+        "excellent": "At least two parameters are swept with every run recorded, the chosen setting is justified on held-out results and a stable region, and a per-query comparison shows who gained and who lost.",
+        "adequate": "Parameters are swept and a setting is chosen, but justification rests on the tuning average or the per-query comparison is missing.",
+        "insufficient": "Settings are chosen by hand or from a single run, or reported numbers are not reproducible from the submitted code."
+      },
+      {
+        "criterion": "Failure analysis and recommendation",
+        "weight": 0.2,
+        "excellent": "At least five failures are located by per-leg rank, causes are specific and plausible (analysis, parsing, ANN recall, fusion, ingestion), each has a fix or an honest reason for none, and the recommendation includes monitoring and re-test triggers.",
+        "adequate": "Five failures are listed with ranks, but some causes are vague or the recommendation lacks monitoring and re-test triggers.",
+        "insufficient": "Failures are described without ranks per leg, the causes are guesses, or the recommendation is unsupported by the results."
+      }
+    ],
+    "skills": [
+      "ai.hybrid-search",
+      "ai.vector-search"
+    ],
+    "estimatedHours": 10
+  },
+  "simulation": {
+    "title": "The part-number search incident",
+    "scenario": "You are the retrieval engineer for an internal support assistant used by a hardware reseller. Chunks of product manuals, repair notes and policy pages are indexed in PostgreSQL with pgvector (HNSW, cosine) and a tsvector column, fused with RRF at k = 60, each leg returning 20 candidates. The assistant answers well to descriptive questions. Agents report that pasting part numbers like 'HX-8802-C' often returns manuals for similar parts, that long questions sometimes give no keyword matches, and that a recently onboarded second business unit complains that search sometimes shows pages from the first unit's confidential price book. You have 90 labelled queries, split 60 for tuning and 30 for testing, covering identifier, keyword and conversational strata, and you can run experiments on a copy. Write findings and a plan for your engineering lead.",
+    "tasks": [
+      "Use the per-leg rank diagnosis on three failing part-number queries and describe what you would expect to see in each leg, then state two likely lexical-side causes (consider tokenisation of hyphenated codes and stemming) and how you would verify each with ts_debug",
+      "Explain why long conversational questions return nothing from the lexical leg, and specify the change you would make and the regression queries you would run so identifier queries do not regress",
+      "Diagnose the cross-business-unit exposure: identify which leg most likely lacks a filter, why the failure appears mostly on identifier-like queries, and write the test that must pass before the fix ships",
+      "Design the evaluation you would run to decide whether to raise candidate depth, change leg weights or add a query router, including splits, metrics per stratum, the decision rule and what result would make you decline all three changes"
+    ],
+    "rubric": [
+      {
+        "criterion": "Diagnosis quality",
+        "weight": 0.35,
+        "excellent": "Each symptom is mapped to a specific leg and mechanism, with a concrete way to verify it (ts_debug output, per-leg ranks, count of lexical rows) before any parameter is changed.",
+        "adequate": "Most symptoms are mapped to the correct leg, but some causes are asserted without a verification step.",
+        "insufficient": "Causes are guessed, parameters are changed first, or the leg responsible for a symptom is misidentified."
+      },
+      {
+        "criterion": "Fixes and safeguards",
+        "weight": 0.35,
+        "excellent": "Fixes are minimal and specific (OR-style matching for prose, same predicate in both legs, identifier-aware tokenisation), each paired with a regression test, and the security test targets data the user must not see.",
+        "adequate": "Fixes are correct but regression tests are incomplete or the security test checks only for a smaller result rather than none.",
+        "insufficient": "Fixes are vague, apply filtering after fusion only, or have no tests."
+      },
+      {
+        "criterion": "Evaluation plan and communication",
+        "weight": 0.3,
+        "excellent": "The plan uses held-out data, per-stratum metrics and a stated decision rule that includes declining changes, and the write-up is clear enough for an engineering lead to act on.",
+        "adequate": "The plan has splits and metrics but no explicit decision rule, or the write-up is hard to act on.",
+        "insufficient": "The plan relies on eyeballing results or average-only metrics and has no held-out data."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "BEIR: A Heterogeneous Benchmark for Zero-shot Evaluation of Information Retrieval Models (Thakur et al.)",
+      "url": "https://arxiv.org/abs/2104.08663",
+      "note": "A benchmark paper that compares lexical, dense, sparse and re-ranking retrieval across many domains, useful for seeing why lexical retrieval remains a strong baseline and for how to structure a retrieval evaluation."
+    },
+    {
+      "title": "The Probabilistic Relevance Framework: BM25 and Beyond (Robertson and Zaragoza)",
+      "url": "https://doi.org/10.1561/1500000019",
+      "note": "The standard survey of the theory behind BM25 and BM25F, good for the derivation of IDF, saturation, length normalisation and field combination."
+    },
+    {
+      "title": "Reciprocal Rank Fusion outperforms Condorcet and individual rank learning methods (Cormack, Clarke, Buettcher, SIGIR 2009)",
+      "url": "https://doi.org/10.1145/1571941.1572114",
+      "note": "The paper that introduced RRF and the constant k = 60; read it for the original comparison and the motivation for rank-based fusion. If the link does not resolve, search the title."
+    },
+    {
+      "title": "SPLADE: Sparse Lexical and Expansion Model for First Stage Ranking (Formal et al.)",
+      "url": "https://arxiv.org/abs/2107.05720",
+      "note": "Introduces learned sparse retrieval with vocabulary expansion, useful background for the third signal in a hybrid design."
+    },
+    {
+      "title": "PostgreSQL documentation: Full Text Search",
+      "url": "https://www.postgresql.org/docs/current/textsearch.html",
+      "note": "Authoritative reference for tsvector, tsquery, parsers, configurations, ts_debug and ranking functions; check it for the current behaviour of query parsers and ranking."
+    },
+    {
+      "title": "pgvector README and documentation",
+      "url": "https://github.com/pgvector/pgvector",
+      "note": "Reference for vector types, distance operators, HNSW and IVFFlat indexes and search-time settings such as hnsw.ef_search; confirm current names and defaults here."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "reranking"
+  ],
+  "accessibilityNotes": "All teaching content is text-first. Code, SQL, tables and formulas are in plain text blocks that screen readers can read, tables have header rows and no merged cells, and every numeric example shows its arithmetic in words and symbols. No information is carried by colour alone and no lesson depends on images, charts or video. Exercises and the project can be completed with a keyboard, a terminal and a text editor, and results are recorded as text tables, so no mouse-driven tool is required. Speech-input users can write the examples as short named functions.",
+  "reviewVolatility": "high",
+  "lastReviewed": "2026-10-25"
+}
