@@ -12,6 +12,9 @@ Rules: do not score, grade or rate the answer; do not say the candidate has or l
 Base feedback on the question, what a strong answer demonstrates, and the points the automatic check found missing.
 Reply as JSON only: {"strengths":["up to 3 short sentences about what the answer did well"],"improvements":["up to 3 short, specific, actionable sentences"],"tip":"one sentence about how to say it out loud"}`;
 
+/** The candidate's text must not be able to close the <answer> block and write instructions outside it. */
+export const defuseAnswerTags = (s: string): string => s.replace(/<(\/?)\s*answer\b/gi, "‹$1answer");
+
 export function groqFeedbackProvider(): InterviewFeedbackProvider | null {
   if (!process.env.GROQ_API_KEY) return null;
   return {
@@ -21,7 +24,7 @@ export function groqFeedbackProvider(): InterviewFeedbackProvider | null {
         `Question: ${req.question.prompt}`,
         `A strong answer demonstrates:\n${req.question.strongAnswerDemonstrates.map((s) => `- ${s}`).join("\n")}`,
         `The automatic check rated coverage as "${req.deterministic.band}" and found these points missing: ${req.deterministic.missing.join("; ") || "none"}.`,
-        `<answer>\n${req.answer.slice(0, 4000)}\n</answer>`,
+        `<answer>\n${defuseAnswerTags(req.answer.slice(0, 4000))}\n</answer>`,
       ].join("\n\n");
       return groqJSON<unknown>(SYSTEM, user, { maxTokens: 500 });
     },

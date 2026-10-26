@@ -30,7 +30,8 @@ export interface Proposal { scores: Record<string, number>; feedback: Record<str
 const MAX_SUBMISSION_CHARS = 14_000;
 
 export function renderSubmission(content: unknown): string {
-  const text = JSON.stringify(content, null, 1);
+  // The prompt fences the submission with <<< and >>>; the learner's own text must not be able to close that fence early.
+  const text = JSON.stringify(content, null, 1).replace(/<<</g, "‹‹‹").replace(/>>>/g, "›››");
   return text.length > MAX_SUBMISSION_CHARS ? text.slice(0, MAX_SUBMISSION_CHARS) + "\n[truncated]" : text;
 }
 
