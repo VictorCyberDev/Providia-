@@ -833,12 +833,12 @@ step(24, "role and opportunity recommendations update from the same evidence", a
 /* ============================================================ 25-31: from proof to opportunity: discover, understand, apply, practise, and the Twin */
 
 const SYNTHETIC_ID = "m30-synthetic-agent-apprenticeship-2027";
-let registered: Opportunity | null = null;
+
 test.afterAll(() => {
   // the synthetic record was registered in the catalogue module only for this file; remove it so no other spec in this worker sees it
   const at = OPPORTUNITIES.findIndex((o) => o.id === SYNTHETIC_ID);
   if (at >= 0) OPPORTUNITIES.splice(at, 1);
-  registered = null;
+
 });
 const knownSkillIds = (): ReadonlySet<string> => new Set(FRAMEWORKS.flatMap((f) => f.skills.map((s) => s.id)));
 const careerFrom = (o: Opportunity): CareerOpportunity => toCareerOpportunity(o, { knownSkills: knownSkillIds() })!;
@@ -879,7 +879,7 @@ step(25, "discover a relevant career opportunity (a real catalogue record has no
   delete synthetic.article;
   expect(getOpportunity(SYNTHETIC_ID), "not registered twice").toBeUndefined();
   OPPORTUNITIES.push(synthetic);
-  registered = synthetic;
+
   S.opp = synthetic;
   S.baseId = base!.o.id;
   // the clone differs from its real base only in identity, text and the career block
