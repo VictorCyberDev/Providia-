@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ArticleView } from "@/components/article/ArticleView";
+import { OpportunityProvenance } from "@/components/provenance/OpportunityProvenance";
 import { JsonLd } from "@/components/web/JsonLd";
 import { getOpportunities } from "@/data";
 import { SITE_URL } from "@/lib/config";
@@ -76,6 +77,7 @@ export default async function ProgrammePage({ params }: Params) {
         }}
       />
       <ArticleView slug={opportunity.slug} mode="public" />
+      <OpportunityProvenance opportunity={opportunity} />
     </>
   );
 }
