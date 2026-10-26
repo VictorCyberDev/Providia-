@@ -4,7 +4,7 @@ import type { CareerFramework } from "@/domain/career/types";
 import { SITE_URL } from "@/lib/config";
 import { currentProgrammeOpportunities, programmeIdOf, programmeSlugOf } from "@/lib/search/taxonomy";
 import { liveSwitch, type EntityType, type LiveSwitch } from "./flags";
-import { canonicalPathFor, entityId, KEY_PATTERN, slugify } from "./urls";
+import { canonicalPathFor, entityId, KEY_PATTERN, slugify, type HubKey } from "./urls";
 
 export { ENTITY_TYPES, DEFAULT_LIVE, parseLiveEntities, liveSwitch, type EntityType, type LiveSwitch } from "./flags";
 export { PATH_PREFIX, canonicalPathFor, entityId, parseEntityId, slugify, KEY_PATTERN } from "./urls";
@@ -61,6 +61,12 @@ export interface DiscoveryEntity {
   canonicalUrl: string;
   /** True when a page lives at canonicalUrl for this entity alone. Cycles and changes share their programme's page. */
   hasOwnPage: boolean;
+  /**
+   * True when that page asks to be indexed. False for a page that renders but is deliberately noindex (the thin-page rule
+   * of docs/GRAPH_PAGES.md, or a no-news edition). Sitemaps, feeds and IndexNow list only indexable entities; the API
+   * still serves the record because its page exists.
+   */
+  indexable: boolean;
   title: string;
   summary: string;
   /** ISO date or timestamp the source recorded, else null. */
@@ -87,7 +93,19 @@ export interface CourseInput {
   roles: string[];
   lastReviewed: string;
   prerequisites?: string[];
+  /** Thin lesson projection (no bodies): enough to know which lesson pages exist. Omitted = no lesson entities for this course. */
+  lessons?: LessonInput[];
+  /** Opaque fingerprint of the whole authored course; changes whenever its content changes. */
+  fingerprint?: string;
 }
+
+export interface LessonInput { id: string; title: string; minutes: number; moduleTitle: string; moduleIndex: number; indexInCourse: number; /** Opaque fingerprint of the lesson content. */ fingerprint?: string }
+
+export interface NewsroomInput { slug: string; franchise: string; title: string; summary: string; updatedOn: string | null; editionDate: string | null }
+export interface EditionInput { date: string; noNews: boolean | null; itemCount: number | null }
+export interface HubInput { key: HubKey; title: string; summary: string; updatedAt: string | null; updatedBasis: string; indexable: boolean; attributes?: Record<string, unknown> }
+/** What a graph page does for an entity: "ok" renders and is indexable, "noindex" renders but asks not to be indexed, "missing" answers 404. */
+export type PageVerdict = "ok" | "noindex" | "missing";
 
 export interface PathInput {
   id: string;
@@ -106,6 +124,12 @@ export interface DiscoverySource {
   frameworks: CareerFramework[];
   courses: CourseInput[];
   paths: PathInput[];
+  /** Newsroom items, editions and hub pages come from the async loaders (database or live compile); absent in the synchronous index. */
+  newsroom?: NewsroomInput[];
+  editions?: EditionInput[];
+  hubs?: HubInput[];
+  /** Page verdicts by entity id for the types whose pages apply a thin-page rule. "missing" drops the entity; "noindex" keeps it non-indexable. */
+  pageVerdicts?: Record<string, PageVerdict>;
 }
 
 export interface EntityIndex {
@@ -151,11 +175,13 @@ export function buildEntityIndex(source: DiscoverySource, options: { isLive?: Li
   const draft = new Map<string, DiscoveryEntity>();
 
   const ref = (e: DiscoveryEntity): EntityRef => ({ type: e.type, id: e.id, key: e.key, title: e.title, url: e.canonicalUrl });
-  const make = (e: Omit<DiscoveryEntity, "id" | "canonicalUrl" | "relationships"> & { relationships?: Relationship[] }): DiscoveryEntity | null => {
+  const make = (e: Omit<DiscoveryEntity, "id" | "canonicalUrl" | "relationships" | "indexable"> & { relationships?: Relationship[]; indexable?: boolean }): DiscoveryEntity | null => {
     if (!isLive({ type: e.type }) || !safeKey(e.key)) return null;
     const id = entityId(e.type, e.key);
     if (draft.has(id)) return null;
-    const full: DiscoveryEntity = { ...e, id, canonicalUrl: `${siteUrl}${e.canonicalPath}`, relationships: [] };
+    const verdict = source.pageVerdicts?.[id];
+    if (verdict === "missing") return null; // its page answers 404, so no machine surface may mention it
+    const full: DiscoveryEntity = { ...e, indexable: e.indexable !== false && verdict !== "noindex", id, canonicalUrl: `${siteUrl}${e.canonicalPath}`, relationships: [] };
     draft.set(id, full);
     entities.push(full);
     return full;
@@ -353,7 +379,7 @@ export function buildEntityIndex(source: DiscoverySource, options: { isLive?: Li
       type: "course", key: c.slug, canonicalPath: canonicalPathFor("course", c.slug), hasOwnPage: true, title: c.title, summary: c.summary,
       updatedAt: isoDate(c.lastReviewed), updatedBasis: "date the course content was last reviewed by Providia",
       provenance: { basis: "authored_curriculum", statement: "Written by Providia and reviewed against its course audit. Completion is recorded by Providia and is not an external credential.", sources: [] },
-      attributes: { version: c.version, school: c.school, cluster: c.cluster, level: c.level, estimatedHours: c.estimatedHours, moduleCount: c.moduleCount, lessonCount: c.lessonCount },
+      attributes: { version: c.version, school: c.school, cluster: c.cluster, level: c.level, estimatedHours: c.estimatedHours, moduleCount: c.moduleCount, lessonCount: c.lessonCount, ...(c.fingerprint ? { contentFingerprint: c.fingerprint } : {}) },
     });
     if (course) {
       for (const s of [...c.skills].sort((a, b) => a.skill.localeCompare(b.skill))) link(course.id, "teachesSkill", entityId("skill", s.skill), { upTo: s.upTo });
@@ -362,10 +388,26 @@ export function buildEntityIndex(source: DiscoverySource, options: { isLive?: Li
       for (const p of [...new Set(pathsByCourse.get(c.slug) ?? [])].sort()) link(course.id, "partOfPath", entityId("path", p));
     }
   }
+  // lessons: one entity per lesson page of an authored course. Lesson pages are public and substantive (course gate); a lesson
+  // carries no date of its own, so its lastmod is the review date of the course it belongs to, and says so.
+  for (const c of [...source.courses].sort((a, b) => a.slug.localeCompare(b.slug))) {
+    for (const l of c.lessons ?? []) {
+      const key = `${c.slug}.${l.id}`;
+      const lesson = make({
+        type: "lesson", key, canonicalPath: canonicalPathFor("lesson", key), hasOwnPage: true, title: `${l.title} (${c.title})`,
+        summary: `Lesson ${l.indexInCourse + 1} of ${c.lessonCount} in ${c.title}, module ${l.moduleIndex + 1}: ${l.moduleTitle}. About ${l.minutes} minutes.`,
+        updatedAt: isoDate(c.lastReviewed), updatedBasis: "date the course this lesson belongs to was last reviewed by Providia (lessons carry no date of their own)",
+        provenance: { basis: "authored_curriculum", statement: "Written by Providia as part of a course and reviewed against its course audit. Reading is free; the lesson is not an external credential.", sources: [] },
+        attributes: { course: c.slug, lessonId: l.id, title: l.title, module: l.moduleTitle, moduleIndex: l.moduleIndex + 1, position: l.indexInCourse + 1, minutes: l.minutes, ...(l.fingerprint ? { contentFingerprint: l.fingerprint } : {}) },
+      });
+      if (lesson) link(lesson.id, "course", entityId("course", c.slug), { position: l.indexInCourse + 1 });
+    }
+  }
+  const reviewedBySlug = new Map(source.courses.map((c) => [c.slug, isoDate(c.lastReviewed)]));
   for (const p of [...source.paths].sort((a, b) => a.id.localeCompare(b.id))) {
     const path = make({
       type: "path", key: p.id, canonicalPath: canonicalPathFor("path", p.id), hasOwnPage: true, title: p.title, summary: p.summary,
-      updatedAt: null, updatedBasis: "paths carry no review date of their own",
+      updatedAt: maxDate(p.steps.map((s) => reviewedBySlug.get(s.course))), updatedBasis: "latest review date among the published courses this path sequences (null when none is published)",
       provenance: { basis: "authored_curriculum", statement: "An ordered sequence of Providia courses mapped to roles. It describes what the courses teach, not a promise of any job.", sources: [] },
       attributes: { school: p.school, stepCount: p.steps.length, optionalSteps: p.steps.filter((s) => s.optional).length },
     });
@@ -375,6 +417,37 @@ export function buildEntityIndex(source: DiscoverySource, options: { isLive?: Li
       for (const s of [...p.skillsGained].sort()) link(path.id, "buildsSkill", entityId("skill", s));
     }
   }
+  // ---- newsroom items, archived editions and index pages (async sources; absent from the synchronous index)
+  for (const n of [...(source.newsroom ?? [])].sort((a, b) => a.slug.localeCompare(b.slug))) {
+    make({
+      type: "newsroom", key: n.slug, canonicalPath: canonicalPathFor("newsroom", n.slug), hasOwnPage: true, title: n.title, summary: n.summary,
+      updatedAt: isoDate(n.updatedOn) ?? isoDate(n.editionDate), updatedBasis: n.updatedOn ? "latest date a fact in the item was checked against its official page" : "date of the edition the item was compiled for (no fact date was recorded)",
+      provenance: { basis: "official_source_review", statement: "Compiled by Providia from listings it checked against their official pages. The item names the official pages and the date each fact was recorded.", sources: [] },
+      attributes: { franchise: n.franchise, editionDate: n.editionDate },
+    });
+  }
+  for (const e of [...(source.editions ?? [])].sort((a, b) => a.date.localeCompare(b.date))) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date)) continue;
+    make({
+      type: "edition", key: e.date, canonicalPath: canonicalPathFor("edition", e.date), hasOwnPage: true,
+      title: `Providia Today, ${e.date}`,
+      summary: e.noNews ? `The ${e.date} edition of Providia Today. Nothing newly checked, changed or closing soon was recorded that day, and the edition says so.` : `The ${e.date} edition of Providia Today: newly checked opportunities, recorded changes and closing deadlines${e.itemCount ? `, ${e.itemCount} ${e.itemCount === 1 ? "item" : "items"}` : ""}.`,
+      updatedAt: e.date, updatedBasis: "the day the edition was compiled and stored (a past edition is never rebuilt)",
+      provenance: { basis: "official_source_review", statement: "Compiled by Providia on that day from listings it had checked against their official pages.", sources: [] },
+      attributes: { noNews: e.noNews, itemCount: e.itemCount },
+      // A no-news edition is mostly boilerplate, and today's edition is the /today hub (same content at two URLs); both render but are not offered to search engines.
+      indexable: e.noNews !== true && e.date < today,
+    });
+  }
+  for (const h of source.hubs ?? []) {
+    make({
+      type: "hub", key: h.key, canonicalPath: canonicalPathFor("hub", h.key), hasOwnPage: true, title: h.title, summary: h.summary,
+      updatedAt: isoDate(h.updatedAt), updatedBasis: h.updatedBasis,
+      provenance: { basis: "derived", statement: "An index page generated from the catalogue it lists.", sources: [] },
+      attributes: h.attributes ?? {}, indexable: h.indexable,
+    });
+  }
+
   // careers also point at the courses and paths that map to them (inverse of the above, derived, so it cannot drift)
   for (const [from, rel, to] of [...links]) {
     if (rel === "forCareer" && from.startsWith("course:")) link(to, "coursesFor", from);

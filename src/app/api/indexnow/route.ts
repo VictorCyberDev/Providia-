@@ -1,7 +1,7 @@
 import { liveSwitch } from "@/lib/discovery/flags";
 import { submitIndexNow } from "@/lib/discovery/indexnow";
 import { supabaseSubmissionStore } from "@/lib/discovery/indexnow-store";
-import { getEntityIndex } from "@/lib/discovery/source";
+import { getPublicIndex } from "@/lib/discovery/public-index";
 
 export const maxDuration = 120;
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) return new Response("Not found", { status: 404 });
   try {
-    const result = await submitIndexNow({ index: getEntityIndex(), isLive: liveSwitch(), store: supabaseSubmissionStore(), key: process.env.INDEXNOW_KEY });
+    const result = await submitIndexNow({ index: await getPublicIndex(), isLive: liveSwitch(), store: supabaseSubmissionStore(), key: process.env.INDEXNOW_KEY });
     return Response.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return Response.json({ status: "failed", detail: error instanceof Error ? error.message : "unknown error" }, { status: 500, headers: { "Cache-Control": "no-store" } });

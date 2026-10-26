@@ -1,17 +1,16 @@
 import { expect, test } from "@playwright/test";
 import robots from "../../src/app/robots";
-import sitemap from "../../src/app/sitemap";
 import { buildEntityIndex, liveSwitch } from "../../src/lib/discovery/entities";
+import { everyTypeLive } from "../../src/lib/discovery/flags";
 import { AI_SEARCH_AGENTS, AI_TRAINING_AGENTS, AI_USER_AGENTS, buildRobots, trainingPolicy } from "../../src/lib/discovery/crawlers";
 import { FEEDS, feedAvailable, renderAtomFeed, renderJsonFeed, selectFeedItems } from "../../src/lib/discovery/feeds";
 import { jsonLdFor, serializeJsonLd, validateJsonLd } from "../../src/lib/discovery/jsonld";
-import { SITEMAP_CHUNK, additionalFlatEntries, buildEntitySitemaps, renderSitemapIndex, renderUrlset } from "../../src/lib/discovery/sitemaps";
+import { SITEMAP_CHUNK, buildEntitySitemaps, buildSitemapSet, renderSitemapIndex, renderUrlset } from "../../src/lib/discovery/sitemaps";
 import { opp, testSource, TEST_TODAY } from "../../src/lib/discovery/testing";
 import { buildOpenApi } from "../../src/lib/discovery/openapi";
-import { loadDiscoverySource } from "../../src/lib/discovery/source";
 
 const SITE = "https://providia.test";
-const all = liveSwitch("all");
+const all = everyTypeLive;
 const index = () => buildEntityIndex(testSource(), { isLive: all, siteUrl: SITE });
 
 test.describe("JSON-LD is truthful and valid", () => {
@@ -75,15 +74,25 @@ test.describe("entity sitemaps", () => {
     expect(urls.some((u) => u.loc.includes("alpha-2025"))).toBe(false);
     expect(segs.map((s) => s.name)).toEqual(expect.arrayContaining(["course-1.xml", "path-1.xml", "career-1.xml", "skill-1.xml", "programme-1.xml", "guide-1.xml", "provider-1.xml"]));
     const path = urls.find((u) => u.loc.endsWith("/learn/paths/ai-engineer-path"))!;
-    expect(path.lastmod).toBeUndefined();
+    expect(path.lastmod).toBe("2026-09-25"); // latest review date among the courses it sequences
     expect(urls.find((u) => u.loc.endsWith("/learn/rag-basics"))!.lastmod).toBe("2026-09-20");
     expect(urls.every((u) => u.lastmod !== TEST_TODAY)).toBe(true);
   });
 
-  test("not-live types are absent: sitemaps never list pages that do not exist yet", () => {
-    const idx = buildEntityIndex(testSource(), { isLive: liveSwitch(undefined), siteUrl: SITE });
-    const names = buildEntitySitemaps(idx, liveSwitch(undefined)).map((s) => s.type);
-    expect(names.sort()).toEqual(["guide", "programme"]);
+  test("not-live types are absent: sitemaps never list pages that are switched off", () => {
+    const live = liveSwitch("programme,guide");
+    const idx = buildEntityIndex(testSource(), { isLive: live, siteUrl: SITE });
+    expect(buildEntitySitemaps(idx, live).map((s) => s.type).sort()).toEqual(["guide", "programme"]);
+  });
+
+  test("a noindex page is never listed even though its entity exists and renders", () => {
+    const idx = buildEntityIndex(testSource({ pageVerdicts: { "path:ai-engineer-path": "noindex", "skill:ai.embeddings": "missing" } }), { isLive: all, siteUrl: SITE });
+    expect(idx.byId.get("path:ai-engineer-path")!.indexable).toBe(false);
+    expect(idx.byId.has("skill:ai.embeddings")).toBe(false);
+    const urls = buildEntitySitemaps(idx, all).flatMap((s) => s.urls.map((u) => u.loc));
+    expect(urls.some((u) => u.endsWith("/learn/paths/ai-engineer-path"))).toBe(false);
+    expect(urls.some((u) => u.includes("ai.embeddings"))).toBe(false);
+    expect(urls.some((u) => u.endsWith("/learn/rag-basics"))).toBe(true);
   });
 
   test("paginates at the chunk size and the index lists every chunk with an accurate lastmod", () => {
@@ -104,19 +113,31 @@ test.describe("entity sitemaps", () => {
     expect(xml.match(/<lastmod>/g)).toHaveLength(1);
   });
 
-  test("the flat sitemap is unchanged under default flags and equals the existing builder", () => {
-    const flat = sitemap().map((e) => e.url);
-    expect(new Set(flat).size).toBe(flat.length);
-    expect(additionalFlatEntries(buildEntityIndex(loadDiscoverySource(), { isLive: liveSwitch(undefined), siteUrl: SITE }), liveSwitch(undefined), [])).not.toHaveLength(0);
-    const idx = buildEntityIndex(loadDiscoverySource(), { isLive: liveSwitch(undefined) });
-    expect(additionalFlatEntries(idx, liveSwitch(undefined), flat)).toEqual([]);
+  test("the sitemap set lists legacy files first and never repeats a URL a legacy file already lists", () => {
+    const idx = index();
+    const legacy = [{ name: "core.xml", entries: [{ url: `${SITE}/`, lastModified: TEST_TODAY }, { url: `${SITE}/guides/how-to-apply`, lastModified: "2026-09-29" }] }, { name: "discovery.xml", entries: [{ url: `${SITE}/scholarships/for/x`, lastModified: TEST_TODAY }] }, { name: "programmes-1.xml", entries: [{ url: `${SITE}/opportunities/alpha`, lastModified: "2026-10-18" }] }];
+    const files = buildSitemapSet(idx, all, legacy);
+    expect(files.slice(0, 3).map((f) => f.name)).toEqual(["core.xml", "discovery.xml", "programmes-1.xml"]);
+    const urls = files.flatMap((f) => f.urls.map((u) => u.loc));
+    expect(new Set(urls).size).toBe(urls.length);
+    expect(files.filter((f) => f.group === "entity").flatMap((f) => f.urls).some((u) => u.loc.endsWith("/opportunities/alpha") || u.loc.endsWith("/guides/how-to-apply"))).toBe(false);
+    // a lastmod that was only the build date is dropped; a recorded date is kept
+    const core = files.find((f) => f.name === "core.xml")!;
+    expect(core.urls.find((u) => u.loc === `${SITE}/`)!.lastmod).toBeUndefined();
+    expect(core.urls.find((u) => u.loc.endsWith("/guides/how-to-apply"))!.lastmod).toBe("2026-09-29");
+    expect(files.find((f) => f.name === "discovery.xml")!.urls[0].lastmod).toBeUndefined();
+    expect(files.find((f) => f.name === "programmes-1.xml")!.urls[0].lastmod).toBe("2026-10-18");
+    const xml = renderSitemapIndex(files, SITE);
+    expect(xml).toContain(`<loc>${SITE}/sitemaps/core.xml</loc><lastmod>2026-09-29</lastmod>`);
+    expect(xml).toContain(`<loc>${SITE}/sitemaps/discovery.xml</loc></sitemap>`);
   });
 
-  test("with a type switched on, only its new URLs are appended once", () => {
-    const idx = index();
-    const base = [`${SITE}/opportunities/alpha`];
-    const extra = additionalFlatEntries(idx, liveSwitch("programme,course"), base);
-    expect(extra.map((e) => e.url)).toEqual([`${SITE}/learn/rag-advanced`, `${SITE}/learn/rag-basics`, `${SITE}/opportunities/beta-2026`]);
+  test("pagination holds across the whole set: every file is at most the chunk size", () => {
+    const many = Array.from({ length: 25 }, (_, i) => opp({ id: `o-${String(i).padStart(3, "0")}` }));
+    const idx = buildEntityIndex(testSource({ opportunities: many }), { isLive: all, siteUrl: SITE });
+    const files = buildSitemapSet(idx, all, [], { chunk: 10 });
+    expect(files.filter((f) => f.type === "programme").map((f) => f.urls.length)).toEqual([10, 10, 5]);
+    for (const f of files) expect(f.urls.length).toBeLessThanOrEqual(10);
   });
 });
 
@@ -153,14 +174,13 @@ test.describe("robots policy", () => {
   test("only documented agent names appear and none is listed twice", () => {
     const names = groups(buildRobots({ siteUrl: SITE })).flatMap(agentsOf);
     expect(new Set(names).size).toBe(names.length);
-    expect(names.sort()).toEqual(["*", "CCBot", "ChatGPT-User", "Claude-SearchBot", "Claude-User", "ClaudeBot", "GPTBot", "Google-Extended", "OAI-SearchBot", "PerplexityBot", "Perplexity-User", "Applebot-Extended"].sort());
+    expect(names.sort()).toEqual(["*", "CCBot", "ChatGPT-User", "Claude-SearchBot", "Claude-User", "ClaudeBot", "GPTBot", "Google-Extended", "OAI-SearchBot", "PerplexityBot", "Perplexity-User", "Applebot-Extended", "Googlebot", "Bingbot"].sort());
   });
 
-  test("the app robots route keeps one advertised sitemap, /sitemap.xml, by default", () => {
+  test("the app robots route advertises one sitemap, the /sitemap.xml index", () => {
     const names = ([] as string[]).concat(robots().sitemap ?? []);
     expect(names).toHaveLength(1);
     expect(names[0]).toMatch(/\/sitemap\.xml$/);
-    expect(([] as string[]).concat(buildRobots({ siteUrl: SITE, listEntitySitemapIndex: true }).sitemap ?? [])).toHaveLength(2);
   });
 });
 
@@ -192,17 +212,21 @@ test.describe("feeds", () => {
     const atom = renderAtomFeed(def, [{ id: "x:1", url: `${SITE}/a`, title: "A & <B>", summary: "s", updatedAt: "2026-10-01", type: "programme" }], SITE, TEST_TODAY);
     expect(atom).toContain("A &amp; &lt;B&gt;");
     expect(atom).toContain("<updated>2026-10-01T00:00:00Z</updated>");
-    expect(FEEDS.filter((f) => !f.atom).map((f) => f.slug)).toEqual(["careers", "skills", "courses", "learning-paths"]);
+    expect(FEEDS.filter((f) => !f.atom).map((f) => f.slug)).toEqual([]);
+    // an entity with no recorded date stays in the JSON feed, undated, and is left out of Atom (Atom requires a date per entry)
+    const undated = { id: "career:x", url: `${SITE}/careers/x`, title: "X", summary: "s", updatedAt: null, type: "career" as const };
+    expect(renderJsonFeed(FEEDS.find((f) => f.slug === "careers")!, [undated], SITE).items[0]).not.toHaveProperty("date_modified");
+    expect(renderAtomFeed(FEEDS.find((f) => f.slug === "careers")!, [undated], SITE, TEST_TODAY)).not.toContain("<entry>");
     const path = selectFeedItems("learning-paths", i)[0];
-    expect(path.updatedAt).toBeNull();
-    expect(renderJsonFeed(FEEDS.find((f) => f.slug === "learning-paths")!, [path], SITE).items[0]).not.toHaveProperty("date_modified");
+    expect(path.updatedAt).toBe("2026-09-25");
   });
 
   test("a feed exists only when its entity types are live", () => {
     const live = liveSwitch(undefined);
     expect(feedAvailable(FEEDS.find((f) => f.slug === "closing-soon")!, live)).toBe(true);
-    expect(feedAvailable(FEEDS.find((f) => f.slug === "courses")!, live)).toBe(false);
-    expect(feedAvailable(FEEDS.find((f) => f.slug === "courses")!, all)).toBe(true);
+    expect(feedAvailable(FEEDS.find((f) => f.slug === "courses")!, live)).toBe(true);
+    expect(feedAvailable(FEEDS.find((f) => f.slug === "courses")!, liveSwitch("-course"))).toBe(false);
+    expect(feedAvailable(FEEDS.find((f) => f.slug === "newsroom")!, liveSwitch("-newsroom"))).toBe(false);
   });
 });
 
@@ -211,10 +235,11 @@ test.describe("OpenAPI document", () => {
     const doc = buildOpenApi(SITE, liveSwitch(undefined));
     expect(doc.openapi).toMatch(/^3\./);
     const paths = Object.keys(doc.paths);
-    expect(paths).toEqual(expect.arrayContaining(["/api/public/v1", "/api/public/v1/programmes", "/api/public/v1/programmes/{id}", "/api/public/v1/guides", "/api/public/v1/opportunities", "/api/public/v1/changes"]));
-    expect(paths.some((p) => p.includes("/courses"))).toBe(false);
+    expect(paths).toEqual(expect.arrayContaining(["/api/public/v1", "/api/public/v1/programmes", "/api/public/v1/programmes/{id}", "/api/public/v1/guides", "/api/public/v1/opportunities", "/api/public/v1/changes", "/api/public/v1/courses/{id}", "/api/public/v1/today/{id}"]));
+    expect(paths.some((p) => p.includes("/courses"))).toBe(true);
+    expect(paths.some((p) => p.includes("/providers"))).toBe(false); // providers have no page, so the collection is not published
     const full = buildOpenApi(SITE, all);
-    for (const c of ["opportunities", "programmes", "providers", "careers", "skills", "courses", "learning-paths", "guides"]) expect(Object.keys(full.paths)).toContain(`/api/public/v1/${c}`);
+    for (const c of ["opportunities", "programmes", "providers", "careers", "skills", "courses", "lessons", "learning-paths", "guides", "newsroom", "today"]) expect(Object.keys(full.paths)).toContain(`/api/public/v1/${c}`);
     const ids = Object.values(full.paths).flatMap((p) => Object.values(p as Record<string, { operationId: string }>).map((o) => o.operationId));
     expect(new Set(ids).size).toBe(ids.length);
   });

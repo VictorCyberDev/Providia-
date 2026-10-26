@@ -1,9 +1,19 @@
 import type { Opportunity } from "@/data/types";
 import type { CareerFramework } from "@/domain/career/types";
-import type { DiscoverySource } from "./entities";
+import type { CourseInput, DiscoverySource } from "./entities";
 
 /** Synthetic fixtures for tests of the pure builders. Never used at runtime and never published. */
 export const TEST_TODAY = "2026-10-20";
+
+/** A synthetic course with `n` lessons in modules of three, for tests of lesson entities and sitemap pagination. */
+export function courseWithLessons(slug: string, n: number, over: Partial<CourseInput> = {}): CourseInput {
+  return {
+    slug, version: "1.0.0", title: `Course ${slug}`, summary: `Summary of ${slug}.`, school: "ai", cluster: "retrieval", level: "beginner", estimatedHours: 4, moduleCount: Math.ceil(n / 3), lessonCount: n,
+    skills: [{ skill: "ai.rag-pipelines", upTo: "practised" }, { skill: "ai.embeddings", upTo: "learning" }], roles: ["ai-engineer"], lastReviewed: "2026-09-20", fingerprint: `fp-${slug}`,
+    lessons: Array.from({ length: n }, (_, i) => ({ id: `lesson-${i + 1}`, title: `Lesson ${i + 1} of ${slug}`, minutes: 10 + i, moduleTitle: `Module ${Math.floor(i / 3) + 1}`, moduleIndex: Math.floor(i / 3), indexInCourse: i, fingerprint: `lf-${slug}-${i}` })),
+    ...over,
+  };
+}
 
 export function opp(partial: Partial<Opportunity> & { id: string }): Opportunity {
   return {

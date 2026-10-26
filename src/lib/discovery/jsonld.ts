@@ -68,7 +68,9 @@ export function jsonLdFor(entity: DiscoveryEntity, index: EntityIndex): Record<s
         ...base,
         mainEntity: {
           "@type": "ItemList", name: entity.title, itemListOrder: "https://schema.org/ItemListOrderAscending", numberOfItems: relTargets(entity, "step").length,
-          itemListElement: entity.relationships.filter((r) => r.rel === "step").map((r) => ({ "@type": "ListItem", position: Number(r.attributes?.position ?? 0), url: r.target.url, name: r.target.title })),
+          // Positions are consecutive over the steps that are listed: a step whose course is not published is not listed, so the
+          // path's own step numbers (which may skip) are not reused.
+          itemListElement: entity.relationships.filter((r) => r.rel === "step").sort((x, y) => Number(x.attributes?.position ?? 0) - Number(y.attributes?.position ?? 0)).map((r, i) => ({ "@type": "ListItem", position: i + 1, url: r.target.url, name: r.target.title })),
         },
       };
       break;
@@ -81,7 +83,7 @@ export function jsonLdFor(entity: DiscoveryEntity, index: EntityIndex): Record<s
 /** Safe for a <script type="application/ld+json"> body: "<" can never close the tag, U+2028/9 never break parsers. */
 export const serializeJsonLd = (node: unknown) => JSON.stringify(node).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 
-const FORBIDDEN_KEYS = new Set([
+export const FORBIDDEN_KEYS = new Set([
   "aggregateRating", "review", "reviews", "rating", "ratingValue", "offers", "price", "priceCurrency", "award", "awards", "accreditation", "accreditedBy",
   "hasCredential", "educationalCredentialAwarded", "occupationalCredentialAwarded", "estimatedSalary", "baseSalary", "salaryCurrency", "sponsor", "funder", "funding",
   "hasCourseInstance", "employmentType",
