@@ -7,6 +7,7 @@ import { createRateLimiter } from "@/lib/lecturer/ratelimit";
 import { checkCheckpoint, runLecturer } from "@/lib/lecturer/service";
 import { defaultState } from "@/lib/lecturer/state";
 import { planFromRequest } from "@/lib/plan-server";
+import { isCrossSiteMutation } from "@/lib/security/origin";
 
 /**
  * POST /api/learn/lecturer: the AI Lecturer.
@@ -36,6 +37,7 @@ const body = z.object({
 const limiter = createRateLimiter(8, 60_000);
 
 export async function POST(request: Request) {
+  if (isCrossSiteMutation(request)) return json(403, { reason: "cross-site" });
   const raw = await request.text();
   if (raw.length > 20_000) return json(413, { reason: "too-large" });
   let parsed: z.infer<typeof body>;
@@ -55,7 +57,7 @@ export async function POST(request: Request) {
     const course = getCourse(parsed.courseSlug);
     if (!course || !parsed.checkpointAnswer) return json(parsed.checkpointAnswer ? 404 : 400, { reason: parsed.checkpointAnswer ? "not-found" : "bad-request" });
     // Not available while a graded attempt is live or on the assessment surface.
-    const attempt = await defaultState.attemptStatus(who.userId, parsed.courseSlug).catch(() => ({ live: false, known: false }));
+    const attempt = await defaultState.attemptStatus(who.userId, parsed.courseSlug).catch(() => ({ live: true, known: false }));
     if (attempt.live || parsed.surface === "assessment") return json(403, { reason: "assessment-integrity" });
     const r = checkCheckpoint(course, parsed.lessonId, parsed.checkpointAnswer.index, parsed.checkpointAnswer.selected);
     return r ? json(200, r) : json(404, { reason: "not-found" });

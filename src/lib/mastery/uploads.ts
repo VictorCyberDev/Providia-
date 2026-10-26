@@ -5,6 +5,10 @@ import { randomUUID } from "node:crypto";
  * content must match the claimed type. Names are never used as paths: the server picks the object name.
  */
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
+/** Stored files a learner may hold at once (the bucket is private paid storage; uploads were otherwise unlimited). */
+export const MAX_FILES_PER_LEARNER = 50;
+/** True when one more upload would exceed the per-learner file limit. `existing` is the number of objects already stored for the learner. */
+export const uploadQuotaReached = (existing: number): boolean => existing >= MAX_FILES_PER_LEARNER;
 export const ALLOWED_MIME = ["application/pdf", "image/png", "image/jpeg", "text/plain", "text/markdown", "text/csv", "application/json"] as const;
 export type AllowedMime = (typeof ALLOWED_MIME)[number];
 const EXT: Record<AllowedMime, string> = { "application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg", "text/plain": "txt", "text/markdown": "md", "text/csv": "csv", "application/json": "json" };

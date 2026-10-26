@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { latestDecision, ResubmissionBlocked, type EvaluationRow, type MasteryStore, type NewEvaluation, type NewSubmission, type SubmissionRow } from "./store";
+import { latestDecision, RateLimited, ResubmissionBlocked, type EvaluationRow, type MasteryStore, type NewEvaluation, type NewSubmission, type SubmissionRow } from "./store";
 
 /**
  * In-memory MasteryStore used by tests. It re-implements the database's integrity rules (migration 0056) so the service
@@ -69,7 +69,9 @@ export class MemoryMasteryStore implements MasteryStore {
   async countAttemptsSince(userId: string, assessmentId: string, sinceIso: string) {
     return this.attempts.filter((a) => a.userId === userId && a.assessmentId === assessmentId && a.at >= Date.parse(sinceIso)).length;
   }
-  async recordAttempt(a: { userId: string; assessmentId: string; score: number; passed: boolean }) {
+  async recordAttempt(a: { userId: string; assessmentId: string; score: number; passed: boolean; maxPerDay?: number }) {
+    // Same contract as the database function: the count and the insert are one step, so parallel callers cannot all pass the count.
+    if (a.maxPerDay !== undefined && this.attempts.filter((x) => x.userId === a.userId && x.assessmentId === a.assessmentId && x.at > this.nowMs - 86_400_000).length >= a.maxPerDay) throw new RateLimited("assessment attempt limit reached, try again later");
     const id = randomUUID();
     this.attempts.push({ id, userId: a.userId, assessmentId: a.assessmentId, passed: a.passed, score: a.score, at: this.nowMs });
     return id;

@@ -250,6 +250,7 @@ export const CERTIFICATE_NOT_CLAIMED: readonly string[] = [
   "It is not a licence, a regulated qualification or a professional credential.",
   "It does not state that the holder is qualified for any job.",
   "It does not claim mastery of any skill beyond what the course assessment tested.",
+  "A name shown here was typed by the learner. Providia has not checked anyone's identity, so this page cannot tell you who the person is.",
 ];
 
 export interface CertificateSkill {

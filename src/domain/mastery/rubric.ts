@@ -183,7 +183,7 @@ function run(c: Check, content: unknown): { passed: boolean; detail: string } {
       return { passed: missing.length === 0, detail: missing.length ? `missing sections: ${missing.join(", ")}` : "all sections present" };
     }
     case "regex": {
-      const t = asText(v).slice(0, 20_000);
+      const t = regexSubject(asText(v));
       let hit = false;
       try {
         hit = new RegExp(c.pattern, "i").test(t);
@@ -253,6 +253,16 @@ function run(c: Check, content: unknown): { passed: boolean; detail: string } {
       return { passed: ok.length >= c.min, detail: `${ok.length} valid https link(s), need ${c.min}` };
     }
   }
+}
+
+/**
+ * The text a rubric regex is run against. Learner text is untrusted and authored patterns such as \s*\s* or \d+\s?(%|...) are quadratic on a
+ * long unbroken run: 20,000 spaces cost about 0.7 s and 20,000 digits about 1.2 s of blocked server time per check. So runs of whitespace are
+ * collapsed (a run that contained a line break stays a line break, so "." keeps stopping there) and a run of word characters is cut to 200
+ * (no real word or number is longer). The result is linear for every pattern in the content. Capped at 20,000 characters.
+ */
+export function regexSubject(text: string): string {
+  return text.slice(0, 20_000).replace(/\s{2,}/g, (m) => (m.includes("\n") ? "\n" : " ")).replace(/\w{200,}/g, (m) => m.slice(0, 200));
 }
 
 /** https only, no credentials, no private/loopback hosts. Links are shown to reviewers, never fetched by the server. */

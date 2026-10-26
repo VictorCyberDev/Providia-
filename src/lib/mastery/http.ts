@@ -1,3 +1,4 @@
+import { isCrossSiteMutation } from "@/lib/security/origin";
 import { SUPABASE_ON, userFromRequest } from "@/lib/supabase/server";
 import { MasteryError } from "./service";
 
@@ -6,6 +7,8 @@ export const json = (status: number, body: unknown) => Response.json(body, { sta
 
 /** Signed-in learner or a Response to return. The user id comes from the verified session, never from the request body. */
 export async function learnerOnly(request: Request): Promise<{ userId: string } | { error: Response }> {
+  // Cookie-authenticated writes from another site are refused before anything else is read (bearer-token and server calls carry no Origin).
+  if (isCrossSiteMutation(request)) return { error: json(403, { reason: "cross-site" }) };
   if (!SUPABASE_ON) return { error: json(503, { reason: "offline" }) };
   const who = await userFromRequest(request);
   if (!who) return { error: json(401, { reason: "signed-out" }) };

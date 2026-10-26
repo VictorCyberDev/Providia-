@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { adminDb } from "@/lib/collector/db";
-import { ResubmissionBlocked, type EvaluationRow, type MasteryStore, type NewEvaluation, type NewSubmission, type SubmissionRow } from "./store";
+import { RateLimited, ResubmissionBlocked, type EvaluationRow, type MasteryStore, type NewEvaluation, type NewSubmission, type SubmissionRow } from "./store";
 
 /** Service-role implementation of MasteryStore (migrations 0055-0058). Server only. */
 
@@ -49,6 +49,7 @@ export function supabaseMasteryStore(db: SupabaseClient = adminDb()): MasterySto
       });
       if (error) {
         if (error.message.includes("resubmission_blocked")) throw new ResubmissionBlocked(error.message.replace(/^.*resubmission_blocked:\s*/, ""));
+        if (error.message.includes("rate_limited")) throw new RateLimited(error.message.replace(/^.*rate_limited:\s*/, ""));
         throw new Error(`submission write failed: ${error.message}`);
       }
       const r = (data as Array<{ id: string; created: boolean }>)[0];
@@ -99,6 +100,15 @@ export function supabaseMasteryStore(db: SupabaseClient = adminDb()): MasterySto
       return count ?? 0;
     },
     async recordAttempt(a) {
+      if (a.maxPerDay !== undefined) {
+        // One function call counts and inserts under a per-learner lock (migration 0105), so parallel requests cannot all pass the count.
+        const { data, error } = await db.rpc("mastery_record_attempt", { p_user: a.userId, p_assessment: a.assessmentId, p_version: a.assessmentVersion, p_answers: a.answers, p_results: a.results, p_score: a.score, p_threshold: a.threshold, p_passed: a.passed, p_max_per_day: a.maxPerDay });
+        if (error) {
+          if (error.message.includes("rate_limited")) throw new RateLimited(error.message.replace(/^.*rate_limited:\s*/, ""));
+          throw new Error(`attempt write failed: ${error.message}`);
+        }
+        return data as string;
+      }
       const { data, error } = await db
         .from("mastery_assessment_attempts")
         .insert({ user_id: a.userId, assessment_id: a.assessmentId, assessment_version: a.assessmentVersion, answers: a.answers, results: a.results, score: a.score, threshold: a.threshold, passed: a.passed })

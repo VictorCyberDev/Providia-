@@ -111,12 +111,13 @@ export function supabaseLaunchStore(db: SupabaseClient = adminDb()): LaunchStore
         .reverse();
     },
     async countSessionsSince(userId, since) {
-      const { count, error } = await db.from("launch_interview_sessions").select("id", { count: "exact", head: true }).eq("user_id", userId).gte("created_at", since);
+      // Counted from the append-only ledger (migration 0105), not from rows the learner may delete.
+      const { count, error } = await db.from("launch_rate_events").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("kind", "session").gte("at", since);
       if (error) throw new Error(`count failed: ${error.message}`);
       return count ?? 0;
     },
     async countResponsesSince(userId, since) {
-      const { count, error } = await db.from("launch_interview_responses").select("id", { count: "exact", head: true }).eq("user_id", userId).gte("created_at", since);
+      const { count, error } = await db.from("launch_rate_events").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("kind", "answer").gte("at", since);
       if (error) throw new Error(`count failed: ${error.message}`);
       return count ?? 0;
     },
