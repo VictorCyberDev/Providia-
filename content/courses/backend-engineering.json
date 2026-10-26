@@ -1,0 +1,1413 @@
+{
+  "slug": "backend-engineering",
+  "version": "1.0.0",
+  "title": "Backend Engineering",
+  "summary": "Go beyond writing endpoints and learn how backend services stay correct when requests overlap, networks fail and dependencies slow down. You will separate business rules from transport, protect data with transactions, versions and constraints, make operations safe to retry with idempotency keys and an outbox, run background jobs and webhooks, enforce authentication and tenant-aware authorization, and operate the result with logs, metrics, health checks and timeouts.",
+  "school": "sw",
+  "cluster": "Python and Backend",
+  "level": "intermediate",
+  "estimatedHours": 24,
+  "audience": "Developers who can already build a small API with FastAPI and write basic SQL and now want to build backends that behave correctly under concurrency, retries and failure: aspiring backend and full-stack engineers, DevOps practitioners who read application code, and engineers preparing for architecture work.",
+  "learnerOutcome": "Design and build a backend service whose writes are safe under concurrent and repeated requests, whose side effects are reliable, whose access control is enforced per object and tenant, and which can be monitored and kept running when a dependency fails, and explain the trade-offs behind each choice.",
+  "prerequisites": [
+    "fastapi",
+    "sql-for-developers"
+  ],
+  "prerequisiteKnowledge": "FastAPI (routes, Pydantic models, dependencies, SQLAlchemy sessions, TestClient) and SQL for Developers (SELECT, INSERT, UPDATE, joins, constraints, basic transactions). You should be comfortable running pytest and a local database.",
+  "objectives": [
+    "Separate transport, domain rules and persistence, and place the transaction boundary deliberately",
+    "Load and validate typed configuration at startup and keep secrets out of code, images and logs",
+    "Prevent lost updates and duplicate records using atomic statements, locks, version checks and constraints",
+    "Make non-idempotent operations safe to retry with idempotency keys",
+    "Keep database state and outgoing messages consistent with a transactional outbox and deduplicating consumers",
+    "Run background jobs with safe claiming, classified errors, jittered backoff and a dead-letter state",
+    "Verify webhooks with signatures and handle duplicates and out-of-order events",
+    "Validate tokens correctly and enforce deny-by-default, object-level and tenant-scoped authorization",
+    "Instrument a service with structured logs, RED metrics and distinct liveness and readiness checks",
+    "Apply timeouts, bounded retries, circuit breakers and graceful shutdown to survive failing dependencies"
+  ],
+  "skills": [
+    {
+      "skill": "sw.backend-development",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "sw.authentication-authorization",
+      "upTo": "practised"
+    },
+    {
+      "skill": "sw.production-reliability",
+      "upTo": "learning"
+    }
+  ],
+  "roles": [
+    "backend-engineer",
+    "full-stack-engineer",
+    "devops-engineer",
+    "security-engineer-foundations",
+    "software-architect-foundations"
+  ],
+  "modules": [
+    {
+      "id": "structure-and-configuration",
+      "title": "Structure and configuration",
+      "summary": "Separate transport, business rules and persistence so rules can change and be tested alone, and load configuration and secrets from the environment in a way that fails fast.",
+      "lessons": [
+        {
+          "id": "service-layer-and-domain-rules",
+          "title": "Keeping business rules out of route functions",
+          "minutes": 35,
+          "objectives": [
+            "Separate transport, domain and persistence code in a small service",
+            "Raise domain exceptions from services and map them to HTTP in one place",
+            "Decide which layer owns the transaction boundary"
+          ],
+          "explanation": "A request handler does three jobs that change for different reasons. **Transport code** parses HTTP and shapes responses. **Domain rules** decide what is allowed, for example \"a member may hold at most three loans\". **Persistence code** reads and writes the database. When all three sit inside one route function, a rule change means editing HTTP code, and testing a rule means building a request. A **service layer** pulls the rules into plain functions that know nothing about status codes, headers or JSON.\n\n```python\nclass DomainError(Exception):\n    code = \"domain_error\"\n\nclass LoanLimitReached(DomainError):\n    code = \"loan_limit_reached\"\n\nclass BookUnavailable(DomainError):\n    code = \"book_unavailable\"\n\nMAX_LOANS = 3\n\ndef borrow_book(session, member_id: int, book_id: int) -> Loan:\n    active = session.scalar(\n        select(func.count()).select_from(Loan)\n        .where(Loan.member_id == member_id, Loan.returned_at.is_(None)))\n    if active >= MAX_LOANS:\n        raise LoanLimitReached()\n    book = session.get(Book, book_id)\n    if book is None or book.copies_available < 1:\n        raise BookUnavailable()\n    book.copies_available -= 1\n    loan = Loan(member_id=member_id, book_id=book_id)\n    session.add(loan)\n    return loan\n```\n\nThe service raises **domain exceptions**, never `HTTPException`. One handler registered at the edge translates them: `LoanLimitReached` and `BookUnavailable` become 409 with a stable `code` field. Because the mapping lives in one table, a rule can be reused by a CLI, a worker or a test without dragging HTTP along.\n\nNotice that `borrow_book` does not call `commit()`. The **transaction boundary** belongs to the caller (usually a request-scoped dependency) so that several services can join one atomic unit. If each service committed itself, a failure in step two would leave step one permanently applied.\n\nTrade-offs matter. For a plain create-read-update-delete endpoint with no rules, a service function that only forwards to the database adds a file and no value. Add the layer when a rule exists, when two entry points share logic, or when you want rule tests that run in milliseconds. Avoid a generic \"repository\" abstraction written only for its own sake; it often duplicates what the ORM already provides.\n\nOne warning about the code above: the count-then-insert check is correct for a single user acting alone but can be beaten by two simultaneous requests. Module 2 shows how to close that gap with the database.",
+          "example": {
+            "title": "Mapping domain errors at the edge",
+            "body": "A synthetic library API registers one handler for the base class. Each subclass declares its HTTP status in a lookup table.\n\n```python\nSTATUS = {LoanLimitReached: 409, BookUnavailable: 409, MemberNotFound: 404}\n\n@app.exception_handler(DomainError)\nasync def domain_error_handler(request, exc: DomainError):\n    status = STATUS.get(type(exc), 400)\n    return JSONResponse(status_code=status, content={\"error\": {\"code\": exc.code, \"message\": str(exc) or exc.code}})\n```\n\nA new rule, `MemberSuspended`, needs one class and one table row. No route changes. A unit test calls `borrow_book` with an in-memory session and asserts `pytest.raises(LoanLimitReached)` without any HTTP client."
+          },
+          "misconception": {
+            "belief": "A service layer is only for large applications with many developers.",
+            "correction": "The deciding factor is rules and reuse, not team size. A one-person project with a real rule (limits, state transitions) benefits immediately because the rule becomes testable without HTTP, while a pure pass-through CRUD endpoint does not need the layer however large the team is."
+          },
+          "exercise": {
+            "prompt": "Take this handler sketch (synthetic): POST /loans reads member_id and book_id, counts active loans, returns 400 with a text message when the count is 3, returns 404 when the book is missing, decrements copies_available, inserts a Loan and returns it. Refactor it on paper into a service function, a set of domain exceptions and an exception-handler table.",
+            "guidance": "List the exceptions first, then the service signature, then the handler. State where commit happens and why. Keep HTTP types out of the service entirely.",
+            "selfCheck": "Your service imports nothing from your web framework; each failure has its own exception class with a stable code; the status mapping is in one place; and you can name who calls commit()."
+          },
+          "checkpoint": [
+            {
+              "question": "Why should a service function raise LoanLimitReached rather than HTTPException(409)?",
+              "choices": [
+                "Domain exceptions run faster than HTTP exceptions",
+                "HTTPException cannot carry a message body",
+                "It keeps the rule independent of HTTP so a worker, CLI or test can reuse it",
+                "Frameworks forbid raising HTTPException outside routes"
+              ],
+              "answer": 2,
+              "explanation": "The rule is a business fact, not an HTTP fact. If the service raises a framework exception, every other caller must understand HTTP; a domain exception lets each edge translate it appropriately."
+            },
+            {
+              "question": "Two services, reserve_stock and charge_card, are called in one request. Where should commit() normally happen?",
+              "choices": [
+                "Once at the boundary after both succeed",
+                "At the end of charge_card",
+                "At the end of reserve_stock",
+                "Inside every query helper"
+              ],
+              "answer": 0,
+              "explanation": "A single outer commit makes the whole request one atomic unit. Committing inside each service means a failure in the second step cannot undo the first."
+            },
+            {
+              "question": "When is adding a service layer least worthwhile?",
+              "choices": [
+                "When a rule is reused by a worker",
+                "When state transitions exist",
+                "When you want fast unit tests",
+                "When an endpoint only stores and returns a record with no rules"
+              ],
+              "answer": 3,
+              "explanation": "A pass-through function adds indirection without any rule to protect or reuse. The layer pays for itself when rules or shared use appear."
+            }
+          ],
+          "recap": "Keep rules in plain service functions that raise domain exceptions, translate those exceptions to HTTP in one place, and let the request boundary own the transaction.",
+          "workedExample": {
+            "title": "Extract a rule from a fat handler",
+            "steps": [
+              "Start with a route that parses the body, counts the member's loans, checks stock, decrements stock, inserts the loan and builds a dict response, all in one function.",
+              "List each line under one of three labels: transport (parse, status, response shape), domain (limit and stock rules) and persistence (queries, add).",
+              "Move the domain and persistence lines into borrow_book(session, member_id, book_id) and replace each HTTPException with a named DomainError subclass.",
+              "Leave commit() out of the service and perform it in the request-scoped dependency after the route returns without error.",
+              "Register one exception handler with a status table, then write a test that calls the service directly and asserts the exception type."
+            ]
+          }
+        },
+        {
+          "id": "configuration-and-environments",
+          "title": "Configuration, secrets and failing fast at startup",
+          "minutes": 30,
+          "objectives": [
+            "Load typed settings from environment variables and validate them at startup",
+            "Keep secrets out of the repository, images and logs",
+            "Explain why differences between environments should live in configuration rather than code branches"
+          ],
+          "explanation": "The same build should run in development, test and production. What differs between them (database address, signing key, log level) is **configuration**, and it should arrive from outside the code, usually through environment variables. This is the idea behind the twelve-factor style of config: one artifact, many deployments.\n\nLoading configuration is also a validation problem. A missing value discovered at the first request that needs it produces a confusing failure hours after deploy. Read and check everything once at startup and refuse to boot if it is wrong. This is **failing fast**.\n\n```python\nfrom pydantic import Field, SecretStr, field_validator\nfrom pydantic_settings import BaseSettings, SettingsConfigDict\n\nclass Settings(BaseSettings):\n    model_config = SettingsConfigDict(env_prefix=\"APP_\", env_file=\".env\", extra=\"ignore\")\n\n    database_url: str\n    jwt_secret: SecretStr\n    token_minutes: int = Field(default=15, ge=1, le=120)\n    log_level: str = \"INFO\"\n    env: str = \"development\"\n\n    @field_validator(\"jwt_secret\")\n    @classmethod\n    def long_enough(cls, v: SecretStr) -> SecretStr:\n        if len(v.get_secret_value()) < 32:\n            raise ValueError(\"jwt_secret must be at least 32 characters\")\n        return v\n\nsettings = Settings()  # raises at import time if invalid\n```\n\n`SecretStr` prints as asterisks, so an accidental `log.info(settings)` does not leak the key. Confirm exact class names and options in the current pydantic-settings documentation, because libraries evolve.\n\nSecrets deserve stricter handling than ordinary settings. Never commit them, not even in a deleted file, because version control keeps history. Do not bake them into container images, where anyone who can pull the image can read them. Inject them at runtime from the platform's secret store, grant each service only the secrets it needs, and plan **rotation**: the code should tolerate replacing a key without a rebuild. A committed `.env.example` listing names with fake values documents the contract safely.\n\nA common failure mode is environment branching in code: `if env == \"production\": verify_signatures()`. Tests then exercise a path that production never runs. Prefer injecting a different implementation through configuration (a fake email sender in tests) while keeping security checks identical everywhere.",
+          "example": {
+            "title": "A boot failure that saves an outage",
+            "body": "A synthetic service is deployed with APP_DATABASE_URL set but APP_JWT_SECRET forgotten. Without validation it starts, serves health checks, and fails with a 500 on the first login, which happens at 08:55 when staff arrive.\n\nWith the Settings class above the process exits during import with a message that names the field:\n\n```text\npydantic_core._pydantic_core.ValidationError: 1 validation error for Settings\njwt_secret\n  Field required\n```\n\nThe deploy platform sees the crash, keeps the old version serving, and the team fixes the variable before anyone is affected."
+          },
+          "misconception": {
+            "belief": "Putting the secret in a private repository is safe enough because only the team can read it.",
+            "correction": "Repositories get cloned to laptops, forked, backed up and read by CI systems and former employees, and history keeps every secret ever committed. A secret in version control must be treated as exposed and rotated; inject it at runtime from a secret store instead."
+          },
+          "exercise": {
+            "prompt": "Write a Settings class (synthetic service, any validation library) for these inputs: a required database URL, a required 32-character-minimum signing key, an access-token lifetime between 1 and 120 minutes defaulting to 15, and an allowed-origins list. Then write the .env.example file and one test that proves the app refuses a 10-character key.",
+            "guidance": "Decide which values may have defaults (only non-secrets). Make the test construct Settings with an explicit bad value instead of touching real environment variables. Keep secrets masked in repr.",
+            "selfCheck": "Missing required values raise at startup, the short key is rejected by a test, secrets cannot appear in printed settings, and .env.example contains no real secret."
+          },
+          "checkpoint": [
+            {
+              "question": "What is the main benefit of validating settings when the process starts?",
+              "choices": [
+                "Requests are served faster",
+                "Misconfiguration is found at deploy time, not during a user request",
+                "It removes the need for a secret store",
+                "It makes environment variables unnecessary"
+              ],
+              "answer": 1,
+              "explanation": "Failing fast turns a latent runtime fault into an immediate, visible deploy failure, which is cheaper to detect and fix than a mid-day 500."
+            },
+            {
+              "question": "A key was committed and then deleted in the next commit. What should you do?",
+              "choices": [
+                "Nothing, the file is gone",
+                "Add the file to .gitignore",
+                "Rename the repository",
+                "Treat it as exposed and rotate it"
+              ],
+              "answer": 3,
+              "explanation": "History retains the old commit, so anyone with a clone has the key. Rotation is the only reliable remedy."
+            },
+            {
+              "question": "Which approach keeps test and production behaviour closest?",
+              "choices": [
+                "if env == 'test': skip_signature_check()",
+                "Use a separate codebase for production",
+                "Inject a fake email sender through config but keep security checks identical",
+                "Disable validation in tests"
+              ],
+              "answer": 2,
+              "explanation": "Swap external dependencies, not security logic. Branching on environment inside business code means tests cover paths production never takes."
+            }
+          ],
+          "recap": "Treat configuration as typed, validated input from outside the code, fail at startup when it is wrong, and handle secrets through runtime injection and rotation.",
+          "workedExample": {
+            "title": "Add a new setting safely",
+            "steps": [
+              "Name the value and decide whether it is a secret; for example APP_STRIPE_WEBHOOK_SECRET is secret, APP_PAGE_SIZE_MAX is not.",
+              "Add a typed field to Settings with a constraint such as ge=1 and, for non-secrets only, a safe default.",
+              "Add the name with a fake value to .env.example and add the variable to the deployment's secret store or environment list.",
+              "Use the value through the settings object passed into the code, not by calling os.environ inside business functions.",
+              "Start the app locally with the variable removed and confirm that it refuses to boot with a clear message."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "integrity-under-concurrency",
+      "title": "Data integrity under concurrency",
+      "summary": "Understand what a transaction guarantees, how concurrent requests corrupt data that looks correct in single-user testing, and how locks, versions and constraints prevent it.",
+      "lessons": [
+        {
+          "id": "transactions-and-isolation",
+          "title": "Transactions, isolation and the lost update",
+          "minutes": 40,
+          "objectives": [
+            "Describe what atomicity and isolation guarantee in a relational database",
+            "Reproduce a lost update with two interleaved transactions",
+            "Choose between row locking and retrying a serialization failure"
+          ],
+          "explanation": "A **transaction** groups statements so that they succeed or fail together (**atomicity**) and so that other sessions do not see half-finished work (**isolation**). Atomicity protects against a crash between \"debit account A\" and \"credit account B\". Isolation is subtler, and it is where backend bugs hide.\n\nPostgreSQL's default isolation level is READ COMMITTED: each statement sees data committed before that statement began. That is safe for a single statement and unsafe for **read-modify-write** sequences, where the application reads a value, computes in Python, then writes back.\n\n```sql\n-- two requests both want to take one of the 1 remaining seats\n-- T1: SELECT seats_left FROM events WHERE id = 7;         -- sees 1\n-- T2: SELECT seats_left FROM events WHERE id = 7;         -- sees 1\n-- T1: UPDATE events SET seats_left = 0 WHERE id = 7;      -- writes 1-1\n-- T2: UPDATE events SET seats_left = 0 WHERE id = 7;      -- also writes 1-1\n-- both bookings succeed; one seat was sold twice\n```\n\nThis is a **lost update**. Neither transaction broke a rule from its own viewpoint. Three standard remedies exist.\n\n1. **Make the database do the arithmetic atomically.** `UPDATE events SET seats_left = seats_left - 1 WHERE id = 7 AND seats_left > 0` checks and writes in one statement; if zero rows are affected, the event is sold out.\n2. **Lock the row before reading.** `SELECT ... FOR UPDATE` makes the second transaction wait until the first commits, then it re-reads the new value.\n3. **Use a stricter isolation level** such as SERIALIZABLE or REPEATABLE READ and be ready to retry. The database aborts a conflicting transaction with SQLSTATE 40001 (serialization failure), and the application must rerun the whole transaction.\n\nRemedy 1 is usually simplest and fastest. Locks (2) are right when the decision needs several reads. Option 3 is powerful but demands a retry loop, so keep transactions short and idempotent to rerun.\n\nFailure modes: holding a transaction open while calling a slow external API pins locks and connections; locking rows in different orders in different code paths causes **deadlocks** (SQLSTATE 40P01), which the database resolves by aborting one participant. Lock in a consistent order, keep the critical section small, and never do network calls inside a transaction that holds locks. Verify isolation semantics for your version in the PostgreSQL documentation, since other databases default differently.",
+          "example": {
+            "title": "Selling the last seat once",
+            "body": "Synthetic ticketing service, event 7 has seats_left = 1. The safe booking function uses one conditional UPDATE and checks the row count.\n\n```python\ndef take_seat(session, event_id: int) -> None:\n    result = session.execute(\n        text(\"UPDATE events SET seats_left = seats_left - 1 \"\n             \"WHERE id = :id AND seats_left > 0\"),\n        {\"id\": event_id})\n    if result.rowcount == 0:\n        raise SoldOut()\n```\n\nWith two simultaneous callers, PostgreSQL makes the second UPDATE wait for the first row lock. After the first commits, the second re-evaluates seats_left > 0, finds 0, and affects no rows, so SoldOut is raised exactly once."
+          },
+          "misconception": {
+            "belief": "Wrapping the code in a transaction automatically prevents two users from overwriting each other.",
+            "correction": "A transaction guarantees atomicity and a level of isolation, but at READ COMMITTED two transactions can each read the old value and each write a result derived from it. Preventing that requires an atomic conditional update, a row lock, a version check or a stricter isolation level with retries."
+          },
+          "exercise": {
+            "prompt": "Using any SQL database you can run locally, create an events table with seats_left, then demonstrate the lost update with two sessions and fix it using the conditional UPDATE. Record the exact statements and the final table state for both the broken and the fixed run.",
+            "guidance": "Interleave manually in two terminals, or use two threads with a barrier between the read and the write. Capture rowcount in the fixed version. Optionally repeat the fix with SELECT ... FOR UPDATE and compare.",
+            "selfCheck": "You can show seats_left going wrong in the naive run, the fixed run leaving exactly zero with one failure, and you can explain why the second UPDATE re-checks the condition."
+          },
+          "checkpoint": [
+            {
+              "question": "Two transactions read seats_left = 1 and both write 0 at READ COMMITTED. What is this called?",
+              "choices": [
+                "A lost update",
+                "A dirty read",
+                "A deadlock",
+                "A phantom index"
+              ],
+              "answer": 0,
+              "explanation": "Both computed from a stale read and the second write overwrote the first without accounting for it. A deadlock is two transactions waiting on each other; a dirty read sees uncommitted data."
+            },
+            {
+              "question": "Which statement best avoids the race for decrementing stock?",
+              "choices": [
+                "SELECT stock; then UPDATE stock = :stock_minus_one",
+                "UPDATE items SET stock = stock - 1 WHERE id = :id AND stock > 0, then check rowcount",
+                "Increase the Python worker count",
+                "Add a sleep before the write"
+              ],
+              "answer": 1,
+              "explanation": "The condition and the write happen in one atomic statement, so the check cannot go stale between read and write."
+            },
+            {
+              "question": "Your transaction fails with SQLSTATE 40001 under SERIALIZABLE. What is the correct response?",
+              "choices": [
+                "Return a 500 and give up",
+                "Retry only the last statement",
+                "Catch it, roll back and rerun the entire transaction",
+                "Switch to READ UNCOMMITTED"
+              ],
+              "answer": 2,
+              "explanation": "A serialization failure means the database chose to abort this transaction to preserve correctness; the whole unit must be rerun because its earlier reads may be invalid."
+            }
+          ],
+          "recap": "Read-modify-write in application code is a race by default; push the check and write into one atomic statement, lock deliberately, or retry under stricter isolation.",
+          "workedExample": {
+            "title": "Prove and fix a lost update",
+            "steps": [
+              "Write the naive version: read seats_left into Python, check it is above zero, then write seats_left - 1 as a computed constant.",
+              "Run two threads or two psql sessions that both read before either writes; confirm that two bookings succeed with seats_left = 1.",
+              "Rewrite the booking as a single conditional UPDATE and branch on rowcount instead of on a value read earlier.",
+              "Rerun the same interleaving and confirm one success, one SoldOut, and seats_left = 0 afterwards.",
+              "Add the concurrent test to the suite so a future refactor that reintroduces read-modify-write fails."
+            ]
+          }
+        },
+        {
+          "id": "optimistic-concurrency-and-constraints",
+          "title": "Version checks, ETags and constraints as the last line",
+          "minutes": 35,
+          "objectives": [
+            "Implement optimistic concurrency with a version column",
+            "Return 409 or 412 appropriately when an edit is stale",
+            "Replace check-then-insert logic with a database constraint and IntegrityError handling"
+          ],
+          "explanation": "Row locks suit short operations. For human edits that span minutes (a user opens a profile form, thinks, then saves) holding a lock is impractical. **Optimistic concurrency control** assumes conflicts are rare, lets everyone read freely, and detects a conflict at write time using a **version** that changes on every update.\n\n```sql\nALTER TABLE profiles ADD COLUMN version integer NOT NULL DEFAULT 1;\n\nUPDATE profiles\n   SET display_name = :name, version = version + 1\n WHERE id = :id AND version = :expected_version;\n```\n\nIf the statement affects zero rows, somebody else saved first, and the caller holds stale data. The API tells the client rather than silently overwriting. HTTP provides vocabulary for this: return the version as an **ETag** header on GET, require the client to send it back in `If-Match` on PUT or PATCH, and answer **412 Precondition Failed** on mismatch (RFC 9110 defines the semantics). Some APIs use 409 Conflict with a body that includes the current state; either is defensible if documented consistently. A missing `If-Match` on an endpoint that requires it can be answered with 428 Precondition Required.\n\n```python\n@router.patch(\"/profiles/{pid}\")\ndef update_profile(pid: int, body: ProfilePatch, if_match: str = Header(...), session=Depends(get_session)):\n    expected = int(if_match.strip('\"'))\n    updated = session.execute(\n        update(Profile).where(Profile.id == pid, Profile.version == expected)\n        .values(display_name=body.display_name, version=Profile.version + 1)).rowcount\n    if updated == 0:\n        raise HTTPException(status_code=412, detail=\"stale version\")\n```\n\nConstraints give the same protection for uniqueness. The pattern \"SELECT to see if the email exists, then INSERT\" fails when two signups interleave. A **unique constraint** is enforced by the database no matter how many application servers run, so the correct design is to INSERT and handle the violation.\n\n```python\ntry:\n    session.add(User(email=email.lower()))\n    session.flush()\nexcept IntegrityError:\n    session.rollback()\n    raise EmailTaken()\n```\n\nKeep the early check only as a friendlier fast path. Constraints, versions and conditional updates are your last line of defence because they hold even when application code, a second service or a manual script misbehaves. Normalise before comparing (lowercase the email) or use a case-insensitive unique index, and verify the exact exception classes in your driver's documentation.",
+          "example": {
+            "title": "Two editors, one profile",
+            "body": "Synthetic scenario: Asha and Ben both open profile 42 at version 3. Ben saves first; the row becomes version 4.\n\n```text\nGET /profiles/42            -> 200, ETag: \"3\"   (Asha)\nGET /profiles/42            -> 200, ETag: \"3\"   (Ben)\nPATCH /profiles/42  If-Match: \"3\"  (Ben)   -> 200, ETag: \"4\"\nPATCH /profiles/42  If-Match: \"3\"  (Asha)  -> 412 Precondition Failed\n```\n\nAsha's client reloads, shows her the new name Ben chose, and lets her reapply her edit. Without the check, her save would have silently erased Ben's change."
+          },
+          "misconception": {
+            "belief": "An if-exists check before inserting is enough to keep emails unique.",
+            "correction": "Between the check and the insert another request can insert the same email, so the check alone fails under concurrency. Only a unique constraint, with the violation caught and translated into a clear error, is reliable."
+          },
+          "exercise": {
+            "prompt": "Design the conflict behaviour for a synthetic PATCH /notes/{id} endpoint where two users edit simultaneously. Write the SQL update, the HTTP exchange for a stale save (headers and status), the client behaviour on conflict, and one test case. Then do the same for POST /users with a unique email.",
+            "guidance": "Decide between 412 and 409 and state why. Include how an absent If-Match is handled. For the signup, show the constraint DDL and the exception mapping rather than a pre-check.",
+            "selfCheck": "Your update statement contains the version predicate and increments it; the stale save returns the status you chose with a helpful body; the signup relies on a constraint; and a test covers both conflicts."
+          },
+          "checkpoint": [
+            {
+              "question": "What does an UPDATE with WHERE version = :expected that affects zero rows indicate?",
+              "choices": [
+                "Another writer changed the row, or it no longer exists",
+                "The database is down",
+                "The query is too slow",
+                "The version column is indexed"
+              ],
+              "answer": 0,
+              "explanation": "Zero rows means the predicate no longer matches: either the version moved on because someone else saved, or the row was removed. A follow-up lookup tells these apart."
+            },
+            {
+              "question": "Which status code fits an If-Match precondition that no longer matches?",
+              "choices": [
+                "201 Created",
+                "304 Not Modified",
+                "204 No Content",
+                "412 Precondition Failed"
+              ],
+              "answer": 3,
+              "explanation": "RFC 9110 defines 412 for a failed conditional request. 304 applies to conditional GET when the representation has not changed."
+            },
+            {
+              "question": "Why keep a unique constraint even if the handler already checks for duplicates?",
+              "choices": [
+                "Constraints make the handler faster",
+                "Constraints are enforced across all app instances and scripts, and the check can lose a race",
+                "Handlers cannot query the database",
+                "Frameworks require it"
+              ],
+              "answer": 1,
+              "explanation": "Application checks are advisory under concurrency. The constraint is evaluated by the database against committed data and cannot be bypassed by a second server or a one-off script."
+            }
+          ],
+          "recap": "Detect conflicting writes with a version predicate and surface them as 412 or 409, and let database constraints, not pre-checks, guarantee uniqueness.",
+          "workedExample": {
+            "title": "Add optimistic locking to an endpoint",
+            "steps": [
+              "Add a version integer column, NOT NULL with default 1, through a safe migration, and expose it in the read schema or the ETag header.",
+              "Change the UPDATE to include AND version = :expected and set version = version + 1 in the same statement.",
+              "Read the rowcount; on zero, distinguish 'row does not exist' from 'stale version' by a follow-up existence query, returning 404 or 412 accordingly.",
+              "Write a test that loads the same row twice, saves once, then saves the stale copy and asserts the 412 and that the first change survived.",
+              "Document the header contract in the API reference so clients know to resend the ETag."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "safe-retries-and-side-effects",
+      "title": "Safe retries and side effects",
+      "summary": "Make operations safe to repeat with idempotency keys, and stop database writes and external messages from drifting apart by using the transactional outbox.",
+      "lessons": [
+        {
+          "id": "idempotency-keys",
+          "title": "Idempotency keys: making POST safe to retry",
+          "minutes": 40,
+          "objectives": [
+            "Explain why clients and networks retry and what that does to non-idempotent requests",
+            "Implement an idempotency-key table that returns the original result on replay",
+            "Handle concurrent duplicates and mismatched payloads for the same key"
+          ],
+          "explanation": "Networks lose responses, clients time out, load balancers retry, and users double-click. From the server's view, a request that succeeded may arrive again. HTTP defines `PUT` and `DELETE` as idempotent by design (repeating them leaves the same state), but `POST /payments` creates something new each time. Without protection, a retried payment charges twice.\n\nAn **idempotency key** is a client-generated unique value, sent in a header such as `Idempotency-Key`, that names one *intended* operation. The server stores the outcome keyed by it and replays the stored result for repeats.\n\n```sql\nCREATE TABLE idempotency_keys (\n  user_id      bigint NOT NULL,\n  key          text   NOT NULL,\n  request_hash text   NOT NULL,\n  status       text   NOT NULL,          -- 'in_progress' | 'done'\n  response_code integer,\n  response_body jsonb,\n  created_at   timestamptz NOT NULL DEFAULT now(),\n  PRIMARY KEY (user_id, key)\n);\n```\n\nThe algorithm:\n\n1. Hash the request body. Try to INSERT the row as `in_progress` inside the same transaction as the business write. The primary key makes exactly one concurrent caller win.\n2. If the insert hits a conflict, load the existing row. If its `request_hash` differs, the client reused a key for a different request: reject with 422 or 409. If `status = 'done'`, return the stored response unchanged. If still `in_progress`, return 409 asking the caller to retry shortly.\n3. After the business write, store the response and mark `done`, committing everything together.\n\n```python\ndef create_payment(session, user_id, key, body):\n    h = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()\n    row = claim_key(session, user_id, key, h)   # INSERT ... ON CONFLICT DO NOTHING, then SELECT\n    if row.request_hash != h:\n        raise KeyReuse()\n    if row.status == \"done\":\n        return row.response_code, row.response_body\n    payment = charge(session, user_id, body)    # business write, same transaction\n    finish_key(session, row, 201, payment.as_dict())\n    return 201, payment.as_dict()\n```\n\nScope keys by user so one customer cannot replay or probe another's. Expire rows after a documented window (days, not forever) with a cleanup job. Idempotency covers your database, but a call to an external provider inside the operation needs the provider's own idempotency support, or the outbox pattern in the next lesson. Compare against the current IETF work on an Idempotency-Key header and confirm details there before standardising your API.",
+          "example": {
+            "title": "A double-click on Pay",
+            "body": "Synthetic checkout. The browser sends two identical requests 300 ms apart with the same key.\n\n```text\nPOST /payments  Idempotency-Key: 7c1e-...  {\"order\":991,\"amount\":2500}\n  -> request A: inserts key row (in_progress), creates payment 5001, marks done, returns 201 {\"id\":5001}\nPOST /payments  Idempotency-Key: 7c1e-...  {\"order\":991,\"amount\":2500}\n  -> request B: insert conflicts; row is done; returns the stored 201 {\"id\":5001}\n```\n\nIf request B arrived while A was still running, it would receive 409 and the client would retry. If B reused the key with amount 3000, the stored hash would differ and B would be rejected as a key reuse. Only one payment ever exists."
+          },
+          "misconception": {
+            "belief": "Retries are safe because the server will notice the duplicate by comparing request bodies.",
+            "correction": "Two identical bodies can be two legitimate purchases of the same item. The server cannot tell intent from content, which is why the client supplies a key that names one intended operation, and the server enforces uniqueness of that key."
+          },
+          "exercise": {
+            "prompt": "For a synthetic POST /transfers endpoint (from_account, to_account, amount), write the idempotency table DDL, the handler pseudocode, and a test plan of at least four cases (replay, concurrent duplicate, changed body, expired key). State what the client must do to generate and reuse keys.",
+            "guidance": "Think about where the key row is inserted relative to the transfer, what happens if the process crashes midway, and why scoping by user matters. Keep the key and the business effect in one transaction.",
+            "selfCheck": "Replays return the original response without a second transfer; crashes leave no done row without an effect; reuse with a different body is rejected; and keys are scoped and expire."
+          },
+          "checkpoint": [
+            {
+              "question": "A client reuses the same Idempotency-Key with a different amount. What should the server do?",
+              "choices": [
+                "Process it as a new request",
+                "Return the first response",
+                "Delete the old key",
+                "Reject it as a key reuse with a client error"
+              ],
+              "answer": 3,
+              "explanation": "The key names one intended operation. A different payload means the client has a bug or an attack; silently honouring either request would be wrong."
+            },
+            {
+              "question": "Why should the key row and the payment be written in the same transaction?",
+              "choices": [
+                "It halves storage",
+                "Because PostgreSQL requires it",
+                "So a crash cannot leave a recorded key with no payment or a payment with no key",
+                "To avoid hashing the body"
+              ],
+              "answer": 2,
+              "explanation": "Atomicity ties the record of the intention to its effect. If they were committed separately, a crash between them would block or duplicate the operation."
+            },
+            {
+              "question": "Which method is already idempotent by HTTP definition?",
+              "choices": [
+                "PUT",
+                "POST",
+                "CONNECT",
+                "PATCH always"
+              ],
+              "answer": 0,
+              "explanation": "RFC 9110 defines PUT and DELETE as idempotent. POST has no such guarantee, and PATCH depends on the patch semantics."
+            }
+          ],
+          "recap": "Give each intended operation a unique key, store its outcome atomically with its effect, and replay that outcome for duplicates while rejecting key reuse with different data.",
+          "workedExample": {
+            "title": "Add replay protection to a POST",
+            "steps": [
+              "Create the idempotency table with a composite primary key of user_id and key, and decide the retention window.",
+              "At the start of the handler compute a stable hash of the canonical request body and insert the key row as in_progress in the same transaction as the business work.",
+              "On a primary-key conflict, select the existing row and branch: hash mismatch to 422, done to the stored response, in_progress to 409.",
+              "Store the status code and body when the business work finishes and commit once, so the key and the effect appear or vanish together.",
+              "Test with two sequential requests, two concurrent requests, and one request with a changed body."
+            ]
+          }
+        },
+        {
+          "id": "outbox-and-dual-writes",
+          "title": "The dual-write problem and the transactional outbox",
+          "minutes": 40,
+          "objectives": [
+            "Identify a dual write and describe the failure windows it creates",
+            "Implement an outbox table written in the same transaction as the state change",
+            "Explain why consumers must tolerate duplicate messages"
+          ],
+          "explanation": "Consider \"create order, then publish an OrderCreated message so the warehouse reacts\". Two systems, a database and a broker, cannot share a transaction. A **dual write** is any operation that must update both. Whichever order you choose, a crash between the steps leaves them inconsistent.\n\n- Commit first, then publish: a crash after commit loses the message. The order exists and the warehouse never hears.\n- Publish first, then commit: a rollback after publish announces an order that does not exist.\n\nDistributed transactions across both can be done, but they are heavy and many brokers do not support them. The **transactional outbox** pattern uses the one system that does give atomicity, your database.\n\n```sql\nCREATE TABLE outbox (\n  id           bigserial PRIMARY KEY,\n  topic        text  NOT NULL,\n  payload      jsonb NOT NULL,\n  created_at   timestamptz NOT NULL DEFAULT now(),\n  published_at timestamptz\n);\n```\n\n```python\ndef place_order(session, user_id, items):\n    order = Order(user_id=user_id, status=\"placed\")\n    session.add(order)\n    session.flush()                                   # order.id now exists\n    session.add(Outbox(topic=\"order.created\",\n                       payload={\"order_id\": order.id, \"event_id\": str(uuid4())}))\n    # one commit writes both rows or neither\n```\n\nA separate **relay** process polls rows where `published_at IS NULL`, publishes them, and then sets `published_at`. If the relay crashes after publishing but before marking, it will publish again on restart. That means delivery is **at least once**, not exactly once.\n\nThe consequence is a rule for every consumer: handle duplicates. Include a stable `event_id` in each message and have the consumer record processed ids (a unique constraint makes this reliable) or make the effect naturally idempotent, for example \"set status to shipped\" instead of \"increment shipments\".\n\nOperational points: index unpublished rows, delete or archive published rows, monitor the age of the oldest unpublished entry (a growing age means the relay is stuck), and keep payloads small and stable because they become a contract between teams. Ordering is only guaranteed if the relay publishes in id order and your broker preserves it per key; confirm what your broker promises in its documentation.",
+          "example": {
+            "title": "Order placed, warehouse notified, once in effect",
+            "body": "Synthetic flow with three steps.\n\n```text\n1. API: BEGIN; INSERT orders (id 812); INSERT outbox (event_id e-55, topic order.created); COMMIT\n2. Relay: SELECT ... WHERE published_at IS NULL -> publishes e-55 -> crashes before UPDATE\n3. Relay restarts: publishes e-55 again, then sets published_at\n4. Warehouse consumer: INSERT INTO processed_events (event_id) VALUES ('e-55')\n   first delivery succeeds and creates a pick list; second hits the unique key and is skipped\n```\n\nThe warehouse produced exactly one pick list even though the broker delivered the message twice."
+          },
+          "misconception": {
+            "belief": "The outbox pattern gives exactly-once delivery.",
+            "correction": "The relay can publish a message and crash before recording it, so the same message can be delivered twice. The pattern guarantees that a committed change is never lost, which is at-least-once delivery; exactly-once effects come from idempotent or deduplicating consumers."
+          },
+          "exercise": {
+            "prompt": "A synthetic user-signup service inserts a user, then calls an email provider over HTTP to send a welcome message. Describe the two failure windows, redesign it with an outbox, and write the outbox DDL, the signup transaction, and the consumer's deduplication rule.",
+            "guidance": "Name what is lost or duplicated in each crash scenario. Decide what the relay does on provider errors (retry later, count attempts). Include the key that makes the consumer safe.",
+            "selfCheck": "Your design commits the user and the message together, tolerates a relay crash, shows duplicates handled by a unique key, and names a metric that would reveal a stuck relay."
+          },
+          "checkpoint": [
+            {
+              "question": "What is a dual write?",
+              "choices": [
+                "Writing a row twice to the same table",
+                "Updating two separate systems that cannot share one transaction",
+                "A write replicated to two disks",
+                "Two threads writing one file"
+              ],
+              "answer": 1,
+              "explanation": "The hazard is two independent systems, such as a database and a broker, where a crash between the two writes leaves them inconsistent."
+            },
+            {
+              "question": "Why must outbox consumers deduplicate?",
+              "choices": [
+                "Databases duplicate rows randomly",
+                "Brokers reorder bytes inside payloads",
+                "The relay may publish a message again after a crash",
+                "JSON is not unique"
+              ],
+              "answer": 2,
+              "explanation": "The relay marks a row published only after sending. A crash between those steps causes a resend, so delivery is at least once."
+            },
+            {
+              "question": "What is a good early-warning metric for the outbox?",
+              "choices": [
+                "Age of the oldest unpublished row",
+                "Number of API routes",
+                "Size of the Python virtualenv",
+                "CPU model"
+              ],
+              "answer": 0,
+              "explanation": "A growing age means rows are being written but not delivered, which signals a stuck or failing relay long before users complain."
+            }
+          ],
+          "recap": "Write the change and the message intent in one local transaction, publish from a relay at least once, and make consumers deduplicate by event id.",
+          "workedExample": {
+            "title": "Convert a dual write to an outbox",
+            "steps": [
+              "Find the code that commits a database change and then calls a broker or HTTP endpoint; mark it as a dual write.",
+              "Create an outbox table and change the code so the message row is inserted in the same session and transaction as the state change.",
+              "Write a relay loop that selects unpublished rows in id order, publishes each, and sets published_at only after the broker acknowledges.",
+              "Add event_id to the payload and a processed_events table with a unique key in the consumer, checked inside the consumer's own transaction.",
+              "Kill the relay between publish and mark in a test and assert that the consumer still produces one effect."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "background-work-and-integrations",
+      "title": "Background work and integrations",
+      "summary": "Move slow or unreliable work out of the request path with queues and retries, and receive third-party webhooks without trusting or duplicating them.",
+      "lessons": [
+        {
+          "id": "job-queues-and-retries",
+          "title": "Job queues, retries with backoff and poison messages",
+          "minutes": 40,
+          "objectives": [
+            "Decide which work belongs in a background job rather than a request",
+            "Claim jobs safely with row locking so two workers never run one job",
+            "Design retries with exponential backoff, jitter, a retry limit and a dead-letter state"
+          ],
+          "explanation": "Some work should not happen while a user waits: sending email, generating a PDF, calling a slow partner API, resizing images. A **job queue** records the intent to do the work, and **workers** execute it later. The request returns quickly after enqueueing, and the work survives restarts because the job is stored durably.\n\nA relational database is a perfectly good queue at modest volume, and it lets you enqueue in the same transaction as the business write (the outbox idea again). The key operation is claiming a job so that two workers never take the same one.\n\n```sql\nCREATE TABLE jobs (\n  id          bigserial PRIMARY KEY,\n  kind        text NOT NULL,\n  payload     jsonb NOT NULL,\n  state       text NOT NULL DEFAULT 'queued',   -- queued | running | done | dead\n  attempts    integer NOT NULL DEFAULT 0,\n  run_at      timestamptz NOT NULL DEFAULT now(),\n  last_error  text\n);\n\n-- a worker claims one job\nUPDATE jobs SET state = 'running', attempts = attempts + 1\n WHERE id = (SELECT id FROM jobs\n              WHERE state = 'queued' AND run_at <= now()\n              ORDER BY run_at FOR UPDATE SKIP LOCKED LIMIT 1)\nRETURNING *;\n```\n\n`FOR UPDATE SKIP LOCKED` lets concurrent workers skip rows another worker has locked instead of waiting, so each job is claimed once. A real system also needs a **lease**: if a worker dies while a job is `running`, a reaper must return it to `queued` after a timeout.\n\nFailures fall into two kinds. **Transient** errors (timeout, 503) deserve a retry. **Permanent** errors (malformed payload, 404 on a deleted record) never will succeed, and retrying them forever creates a **poison message** that burns capacity. Classify errors, then retry transient ones with **exponential backoff and jitter**:\n\n```python\ndef next_delay(attempt: int) -> float:\n    base = min(300, 2 ** attempt)          # 2, 4, 8 ... capped at 300 seconds\n    return random.uniform(0, base)         # full jitter spreads the herd\n```\n\nWithout jitter, a thousand jobs that failed together retry together and hammer the recovering dependency again. After a maximum number of attempts, move the job to `dead` with the last error for a human to inspect and replay.\n\nSince delivery is at least once and a worker can die after doing the work but before recording it, **every job handler must be idempotent**. Use idempotency keys with external calls, upserts, or a check of recorded completion. Monitor queue depth, oldest-job age and dead-job count.",
+          "example": {
+            "title": "A flaky email provider",
+            "body": "Synthetic job: send_welcome_email for user 301. The provider returns 503 for ten minutes.\n\n```text\nattempt 1  t=0s      503  -> delay random(0,2)    = 1.3s\nattempt 2  t=1.3s    503  -> delay random(0,4)    = 3.1s\nattempt 3  t=4.4s    503  -> delay random(0,8)    = 5.6s\n...\nattempt 8  t=~9m     200  -> state=done\n```\n\nAnother job, for user 302, has an address with a typo that the provider rejects with 422. The handler classifies 4xx other than 429 as permanent, stores last_error, and moves it to dead on the first attempt so it neither retries nor blocks the queue."
+          },
+          "misconception": {
+            "belief": "A job queue guarantees each job runs exactly once.",
+            "correction": "Practical queues deliver at least once: a worker may finish the work and die before acknowledging, and then the job runs again. Correctness comes from idempotent handlers, not from a promise that duplicates cannot happen."
+          },
+          "exercise": {
+            "prompt": "Design a synthetic generate_invoice_pdf job. Provide the jobs table fields you need, the claim query, an error classification table (at least five error types with transient or permanent), the backoff formula with limits, and the handler's idempotency strategy. Add the three queue metrics you would alert on.",
+            "guidance": "Think about a worker crash mid-job and what reclaims the job. Choose a maximum attempts value and justify it by how long a transient outage can last. Explain what a human does with a dead job.",
+            "selfCheck": "Two workers cannot claim one job, crashed jobs are reclaimed, permanent errors skip retries, backoff has jitter and a cap, and re-running the handler produces one invoice."
+          },
+          "checkpoint": [
+            {
+              "question": "What does FOR UPDATE SKIP LOCKED let concurrent workers do?",
+              "choices": [
+                "Wait for each other in line",
+                "Disable transactions",
+                "Run the same job in parallel",
+                "Skip rows other workers have locked so each job is claimed once"
+              ],
+              "answer": 3,
+              "explanation": "Locked rows are ignored rather than waited on, so workers pick different jobs without blocking or double-claiming."
+            },
+            {
+              "question": "Why add jitter to exponential backoff?",
+              "choices": [
+                "To make delays shorter",
+                "To prevent many failed jobs from retrying at the same instant",
+                "To avoid logging",
+                "To reduce database size"
+              ],
+              "answer": 1,
+              "explanation": "Synchronised retries create a thundering herd that can knock a recovering service over again. Randomising spreads the load."
+            },
+            {
+              "question": "A job fails every time because its payload references a deleted record. What should happen?",
+              "choices": [
+                "Retry forever",
+                "Restart the workers hourly",
+                "Delete the queue",
+                "Classify as permanent and move to dead for inspection"
+              ],
+              "answer": 3,
+              "explanation": "Retrying cannot fix missing data. A dead state preserves the job and error for diagnosis without consuming capacity."
+            }
+          ],
+          "recap": "Store jobs durably, claim them with locks and leases, retry only transient failures with jittered backoff, and write every handler to be safe when it runs twice.",
+          "workedExample": {
+            "title": "Make a handler safe to retry",
+            "steps": [
+              "Write down every side effect the handler performs, such as sending email, inserting a row, calling an API.",
+              "For each effect, decide the idempotency mechanism: a provider idempotency key derived from the job id, a unique constraint, or an upsert.",
+              "Wrap permanent failures in a distinct exception class so the runner moves them straight to dead.",
+              "Compute the next run_at with capped exponential backoff and full jitter and store attempts and last_error on each failure.",
+              "Test by raising a transient error twice then succeeding, and verify exactly one email was recorded."
+            ]
+          }
+        },
+        {
+          "id": "webhooks-in-and-out",
+          "title": "Receiving webhooks without trusting them",
+          "minutes": 35,
+          "objectives": [
+            "Verify a webhook signature with an HMAC over the raw body and a timestamp",
+            "Respond quickly and process asynchronously with deduplication",
+            "Explain why webhook handlers must tolerate duplicates and out-of-order delivery"
+          ],
+          "explanation": "A **webhook** is an HTTP request that another system sends to your endpoint when something happens, for example \"payment succeeded\". Your endpoint is public, so anyone can post to it. Treat the body as untrusted until you prove who sent it.\n\nThe common proof is a **signature**: the sender computes an HMAC (keyed hash) of the request body with a shared secret and sends it in a header. You recompute and compare. The sender's documentation defines the exact header names and string to sign; the sketch below uses a generic scheme (timestamp, a dot, then the raw body).\n\n```python\nimport hmac, hashlib, time\n\nTOLERANCE = 300  # seconds\n\ndef verify(secret: bytes, raw_body: bytes, timestamp: str, signature_hex: str) -> bool:\n    if abs(time.time() - int(timestamp)) > TOLERANCE:\n        return False                               # stale: possible replay\n    signed = timestamp.encode() + b\".\" + raw_body\n    expected = hmac.new(secret, signed, hashlib.sha256).hexdigest()\n    return hmac.compare_digest(expected, signature_hex)\n```\n\nThree details cause most real bugs. First, sign the **raw bytes** you received; if a framework parses the JSON and you re-serialise it, whitespace and key order change and verification fails. Second, use `hmac.compare_digest`, a constant-time comparison, rather than `==`, which can leak information through timing. Third, include a timestamp inside the signed string and reject old ones, otherwise an attacker who captured one valid request can replay it forever.\n\nNext, **acknowledge fast and work later**. Senders usually expect a 2xx within seconds and retry on failure or timeout. So the handler should verify, store the event (or enqueue a job), and return 200, leaving the heavy processing to a worker.\n\nBecause senders retry, you will receive **duplicates**. Record the sender's event id under a unique constraint and skip repeats. You may also receive events **out of order**, such as \"refunded\" before \"paid\". Do not assume sequence; compare timestamps or object versions in the payload, or re-fetch the current state from the sender's API before acting. Rotate the secret periodically and support two valid secrets during rotation. Never log the secret or the full signature header.",
+          "example": {
+            "title": "Rejecting a forged payment event",
+            "body": "Synthetic endpoint POST /hooks/payments. An attacker posts {\"type\":\"payment.succeeded\",\"order\":991} without a signature.\n\n```text\nPOST /hooks/payments\nX-Signature-Timestamp: 1790000000\nX-Signature: 3f9a...  (wrong)\n-> 401, nothing stored, order 991 stays unpaid\n\nGenuine delivery, sender retries after a timeout:\n-> first: verify ok, INSERT webhook_events(event_id='evt_88') ok, enqueue, 200\n-> second: verify ok, INSERT hits unique key, return 200 without enqueueing\n```\n\nReturning 200 on a recognised duplicate stops the sender's retries."
+          },
+          "misconception": {
+            "belief": "Checking that the request comes from the sender's IP address is as good as verifying a signature.",
+            "correction": "IP lists change, can be shared with other customers of the same sender or proxied, and can be spoofed in some network setups. A signature proves possession of a shared secret and covers the body, so it protects integrity as well as origin."
+          },
+          "exercise": {
+            "prompt": "Write a complete synthetic webhook receiver for 'invoice.paid' events: signature verification over raw bytes with timestamp tolerance, a deduplication table, the enqueue step, and a table of five tests (valid, bad signature, stale timestamp, duplicate, tampered body). Say what you would do if a 'refunded' event arrives first.",
+            "guidance": "Decide what to return for each failure and why. Show the unique constraint DDL. For ordering, describe either timestamp comparison or fetching current state.",
+            "selfCheck": "Verification happens on raw bytes with constant-time comparison, duplicates are acknowledged without reprocessing, slow work is deferred, and out-of-order delivery is handled explicitly."
+          },
+          "checkpoint": [
+            {
+              "question": "Why must verification use the raw request body?",
+              "choices": [
+                "Raw bytes are faster to hash",
+                "Frameworks forbid parsing",
+                "Re-serialised JSON can differ in whitespace or key order and break the signature",
+                "JSON cannot be hashed"
+              ],
+              "answer": 2,
+              "explanation": "The sender signed exact bytes. Any change introduced by parsing and re-encoding makes a valid signature fail."
+            },
+            {
+              "question": "Why include a timestamp in the signed data and check its age?",
+              "choices": [
+                "To stop a captured valid request from being replayed later",
+                "To sort events",
+                "To reduce payload size",
+                "To select the secret"
+              ],
+              "answer": 0,
+              "explanation": "Without a freshness check, a valid signed request stays valid forever. The timestamp bounds the window for replay."
+            },
+            {
+              "question": "Your handler receives the same event id twice. Best response?",
+              "choices": [
+                "Process it twice",
+                "Skip processing and return 2xx",
+                "Return 500 so the sender stops",
+                "Delete the first record"
+              ],
+              "answer": 1,
+              "explanation": "A 2xx tells the sender the event was received, ending retries, while the unique event id prevents a second effect."
+            }
+          ],
+          "recap": "Prove who sent the webhook with an HMAC over raw bytes and a fresh timestamp, acknowledge quickly, and deduplicate and reorder defensively.",
+          "workedExample": {
+            "title": "Build a safe webhook endpoint",
+            "steps": [
+              "Read the raw request body bytes before any JSON parsing and keep them for verification.",
+              "Verify timestamp freshness and the HMAC with compare_digest; return 401 on failure without revealing which check failed.",
+              "Insert the event id into a webhook_events table with a unique constraint; if the insert conflicts, return 200 immediately.",
+              "Enqueue a job referencing the stored event and return 200 within the sender's time limit.",
+              "In the worker, re-check current state from the source of truth before applying an event that might be stale or out of order."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "identity-and-access",
+      "title": "Identity, access and abuse protection",
+      "summary": "Choose between sessions and tokens, use OAuth 2.0 with OpenID Connect rather than inventing login, enforce authorization centrally including tenant boundaries, and limit abusive traffic.",
+      "lessons": [
+        {
+          "id": "sessions-tokens-and-oauth",
+          "title": "Sessions, bearer tokens and delegated login",
+          "minutes": 40,
+          "objectives": [
+            "Compare server-side sessions with signed bearer tokens including revocation",
+            "Validate a JWT correctly: algorithm, signature, issuer, audience and expiry",
+            "Describe the OAuth 2.0 authorization code flow with PKCE and what OpenID Connect adds"
+          ],
+          "explanation": "**Authentication** answers \"who is this?\"; **authorization** answers \"what may they do?\". Keep the two separate in code and in your head.\n\nAfter login, the server needs a way to recognise the caller on later requests. Two families exist.\n\nA **server-side session** stores state in a database or cache and gives the browser an opaque random id in a cookie. Revocation is trivial: delete the row. Cookies should be marked `HttpOnly`, `Secure` and an appropriate `SameSite` value, and state-changing endpoints reached by browsers need CSRF defences.\n\nA **bearer token** such as a signed **JWT** carries claims (subject, expiry) and a signature, so services can verify it without a lookup. The cost is revocation: a token stays valid until it expires. Mitigate with short access-token lifetimes (minutes) plus a longer-lived **refresh token** that is stored server-side, rotated on each use, and revocable.\n\nJWT validation mistakes are well documented in RFC 8725. Verify every time:\n\n```python\nclaims = jwt.decode(\n    token,\n    key=public_key,\n    algorithms=[\"RS256\"],           # pin the algorithm; never trust the token's header\n    audience=\"api.example.test\",    # token must be meant for this API\n    issuer=\"https://id.example.test\",\n    options={\"require\": [\"exp\", \"iss\", \"aud\", \"sub\"]},\n)\n```\n\nNever accept `alg: none`, never let the token choose the algorithm, and remember that a JWT payload is encoded, not encrypted, so keep secrets out of it. Confirm the call signature in your JWT library's current documentation.\n\nFor \"Sign in with a provider\", do not build password or federation logic by hand. **OAuth 2.0** (RFC 6749) delegates access; **OpenID Connect** adds an ID token that says who the user is. The recommended browser and mobile pattern is the **authorization code flow with PKCE** (RFC 7636): the app creates a random `code_verifier`, sends its hash as `code_challenge` when redirecting the user, receives a short-lived `code` back, and exchanges it together with the original verifier. An intercepted code is useless without the verifier. Always validate the `state` value to bind the response to the request. Prefer a vetted library or identity provider over custom code.",
+          "example": {
+            "title": "Choosing for two products",
+            "body": "Synthetic comparison.\n\n```text\nProduct A: server-rendered admin site, one domain, staff must be signed out instantly when they leave.\n  -> server-side session in the database, HttpOnly Secure SameSite cookie, CSRF token on forms.\n\nProduct B: mobile app plus three internal services calling one API.\n  -> 10-minute access JWT (RS256, aud=api), refresh token stored hashed server-side, rotated on use.\n  -> \"Sign in with Google-style provider\" via authorization code + PKCE; the API trusts only its own tokens.\n```\n\nProduct A pays a database lookup per request and gains instant revocation. Product B avoids a lookup in the services but accepts that a stolen access token works for up to ten minutes."
+          },
+          "misconception": {
+            "belief": "JWTs are encrypted, so it is fine to put personal data or secrets in the payload.",
+            "correction": "A standard signed JWT is only base64url-encoded; anyone holding it can read the claims. The signature prevents tampering, not reading. Keep payloads minimal and never place secrets in them."
+          },
+          "exercise": {
+            "prompt": "For a synthetic notes API consumed by a web SPA, a mobile app and an internal batch job, choose an authentication approach for each client and defend it. Write the JWT validation checklist, the refresh-token rotation rules, and the list of cookie attributes you would set if you used sessions.",
+            "guidance": "Cover revocation, token lifetime, where tokens are stored on each client, and how you would sign a user out everywhere. State which parts you would delegate to an identity provider.",
+            "selfCheck": "Each client has a justified approach, validation includes algorithm pinning, issuer, audience and expiry, rotation handles theft detection, and sessions list HttpOnly, Secure and SameSite."
+          },
+          "checkpoint": [
+            {
+              "question": "Why must a JWT verifier pin the allowed algorithms?",
+              "choices": [
+                "It speeds up decoding",
+                "JWTs only support one algorithm",
+                "Otherwise an attacker may choose a weak or no-op algorithm through the token header",
+                "It encrypts the payload"
+              ],
+              "answer": 2,
+              "explanation": "If the token's own header decides how it is verified, an attacker can craft one that selects 'none' or confuses key types. The verifier must decide."
+            },
+            {
+              "question": "What problem does PKCE solve in the authorization code flow?",
+              "choices": [
+                "An intercepted authorization code being exchanged by someone else",
+                "Password hashing",
+                "Slow token signing",
+                "Cookie theft by scripts"
+              ],
+              "answer": 0,
+              "explanation": "The exchange requires the original code_verifier, which only the legitimate client holds, so a stolen code alone is useless."
+            },
+            {
+              "question": "An access JWT lasts 24 hours and a user's account is disabled. What is the issue?",
+              "choices": [
+                "None, expiry handles it",
+                "The signature fails automatically",
+                "JWTs refresh themselves",
+                "The token stays valid until it expires unless you check account status or shorten the lifetime"
+              ],
+              "answer": 3,
+              "explanation": "Signed tokens are self-contained, so revocation needs short lifetimes, a deny list or a status check on sensitive operations."
+            }
+          ],
+          "recap": "Pick sessions for easy revocation or short-lived tokens with rotating refresh, validate every JWT claim you rely on, and delegate login to OAuth 2.0 with PKCE and OpenID Connect.",
+          "workedExample": {
+            "title": "Validate an incoming JWT step by step",
+            "steps": [
+              "Extract the token from the Authorization header, rejecting requests that lack the Bearer scheme with 401.",
+              "Decode with a pinned algorithm list and the correct verification key; reject if the signature is invalid or the algorithm is not on the list.",
+              "Check exp, iss and aud explicitly (or configure the library to), allowing at most a small clock-skew leeway.",
+              "Load the user by the sub claim and confirm the account is still active, because a valid token does not mean the account is still allowed.",
+              "Map failures to 401 with a WWW-Authenticate header and log the reason without logging the token."
+            ]
+          }
+        },
+        {
+          "id": "authorization-models-and-tenancy",
+          "title": "Central authorization, ownership and tenant isolation",
+          "minutes": 40,
+          "objectives": [
+            "Implement deny-by-default authorization in a single policy function",
+            "Combine role checks with object ownership checks to prevent broken object-level authorization",
+            "Scope every query by tenant and test cross-tenant access"
+          ],
+          "explanation": "The most common serious API flaw is **broken object-level authorization** (listed first in the OWASP API Security Top 10 at the time of writing): the user is authenticated, but the endpoint never checks that this particular record belongs to them. Changing `/invoices/17` to `/invoices/18` reveals someone else's data. Hiding or randomising ids helps little; the check must exist.\n\nA role alone is rarely enough. Think of three questions, asked together:\n\n1. **Role**: is this kind of user ever allowed to perform this action? (`accountant` may approve, `viewer` may not.)\n2. **Ownership or relationship**: is this object theirs, or are they in the relationship that grants access?\n3. **Tenant**: does the object belong to the same organisation as the caller?\n\nScatter these checks across routes and one will be forgotten. Centralise them in a **policy function** that defaults to deny.\n\n```python\nclass Forbidden(Exception): ...\n\ndef can(user, action: str, obj) -> bool:\n    if obj.tenant_id != user.tenant_id:\n        return False                                  # hard tenant wall\n    if action == \"invoice:read\":\n        return user.role in {\"viewer\", \"accountant\", \"admin\"}\n    if action == \"invoice:approve\":\n        return user.role in {\"accountant\", \"admin\"} and obj.created_by != user.id\n    return False                                      # unknown action: deny\n\ndef get_invoice_for(user, session, invoice_id: int, action: str):\n    inv = session.scalar(select(Invoice).where(\n        Invoice.id == invoice_id, Invoice.tenant_id == user.tenant_id))\n    if inv is None or not can(user, action, inv):\n        raise NotFound()\n    return inv\n```\n\nThe query itself includes `tenant_id`, so a record from another tenant is never loaded. Returning 404 rather than 403 for objects outside the tenant avoids confirming that they exist; use 403 where the caller legitimately knows the object exists but lacks the right. Every list query needs the same tenant filter, which is why many teams add it in a shared base query, and some databases offer row-level security as a second barrier.\n\nBeware **mass assignment**: never copy request fields onto a model blindly, or a client can set `role` or `tenant_id`. Machine access with API keys follows the same rules: store only a hash, show the key once, attach scopes, and make it revocable. Write tests with two tenants and two roles for every endpoint.",
+          "example": {
+            "title": "Cross-tenant read attempt",
+            "body": "Synthetic data: tenant 1 has invoice 17; tenant 2 has invoice 18. User u9 (accountant, tenant 2) requests invoice 17.\n\n```text\nGET /invoices/17   (token for u9, tenant 2)\n query: WHERE id = 17 AND tenant_id = 2   -> no row\n -> 404 {\"error\":{\"code\":\"not_found\"}}\n\nGET /invoices/18/approve   (u9 created invoice 18 himself)\n can(u9, \"invoice:approve\", inv18) -> False because created_by == user.id\n -> 403 {\"error\":{\"code\":\"forbidden\",\"message\":\"cannot approve your own invoice\"}}\n```\n\nThe second rule is a separation-of-duties policy, something a role list alone cannot express."
+          },
+          "misconception": {
+            "belief": "If object ids are random UUIDs, an ownership check is unnecessary.",
+            "correction": "Unguessable ids reduce discovery but are not access control: ids leak through logs, links, emails and shared screens. Any holder of the id could read the object unless the server checks tenant and ownership on every request."
+          },
+          "exercise": {
+            "prompt": "For a synthetic multi-tenant 'projects and tasks' API, write the policy function covering roles viewer, member and admin, plus the rule that only the task assignee or an admin may close a task. Then list ten test cases (including cross-tenant read, cross-tenant list, mass-assignment of role, and a missing token) with expected status codes.",
+            "guidance": "Make unknown actions deny. Put the tenant filter into the query. Choose 403 or 404 for each case and write the reason. Remember list endpoints and nested resources such as /projects/{id}/tasks.",
+            "selfCheck": "No endpoint relies on a hidden id, the tenant filter is part of every query, writes cannot set protected fields, and the tests would fail if any single check were removed."
+          },
+          "checkpoint": [
+            {
+              "question": "Which flaw lets user A read user B's invoice by changing an id in the URL?",
+              "choices": [
+                "SQL injection",
+                "Broken object-level authorization",
+                "Clickjacking",
+                "Weak password hashing"
+              ],
+              "answer": 1,
+              "explanation": "The user is authenticated but the server never verified that this object may be accessed by them. It is the classic IDOR / BOLA pattern."
+            },
+            {
+              "question": "Why filter by tenant_id in the SQL query as well as in the policy function?",
+              "choices": [
+                "It uses less memory",
+                "SQL ignores policies",
+                "Policies cannot read tenant ids",
+                "Other tenants' rows are never loaded, so a forgotten later check cannot leak them"
+              ],
+              "answer": 3,
+              "explanation": "Defence in depth: the query narrows the data at the source, and the policy adds finer rules on what was loaded."
+            },
+            {
+              "question": "A client sends PATCH /users/me with {\"name\":\"Ann\",\"role\":\"admin\"}. What prevents privilege escalation?",
+              "choices": [
+                "Hiding the admin page",
+                "Longer passwords",
+                "A request schema that only allows permitted fields",
+                "HTTPS"
+              ],
+              "answer": 2,
+              "explanation": "Mass assignment occurs when request fields are copied directly to the model. An explicit allow-list schema makes role unsettable by the caller."
+            }
+          ],
+          "recap": "Centralise deny-by-default policies, combine role, ownership and tenant checks, load objects through tenant-scoped queries, and prove it with two-tenant tests.",
+          "workedExample": {
+            "title": "Audit one endpoint for object-level authorization",
+            "steps": [
+              "List how the endpoint receives an object identifier: path, query, body or nested relation.",
+              "Trace the query that loads that object and check whether tenant and ownership appear in the WHERE clause or in a later policy call.",
+              "Check the write path: list which request fields reach the model and whether protected fields such as role or tenant_id can be set.",
+              "Write two-tenant, two-role tests: user B requests user A's object and expects 404; a viewer attempts a write and expects 403.",
+              "Add the missing check in the policy function, not as one more if-statement in the route, and rerun the tests."
+            ]
+          }
+        },
+        {
+          "id": "rate-limiting-and-abuse",
+          "title": "Rate limiting, login throttling and abuse resistance",
+          "minutes": 30,
+          "objectives": [
+            "Implement a token-bucket rate limiter and explain its parameters",
+            "Return 429 with Retry-After and choose a sensible limiting key",
+            "Reduce account enumeration and credential-stuffing risk on login endpoints"
+          ],
+          "explanation": "Any endpoint reachable by the public will be called far more often than you planned, by buggy clients, scrapers and attackers. **Rate limiting** bounds how much one caller can consume so that one misbehaving client cannot degrade everyone else.\n\nThe **token bucket** is a common algorithm. A bucket holds up to `capacity` tokens and refills at `rate` tokens per second. Each request removes one token; with an empty bucket the request is refused. Capacity allows short bursts, while the rate sets the long-run average.\n\n```python\nimport time\n\nclass TokenBucket:\n    def __init__(self, capacity: float, rate: float):\n        self.capacity, self.rate = capacity, rate\n        self.tokens, self.updated = capacity, time.monotonic()\n\n    def allow(self, cost: float = 1.0) -> bool:\n        now = time.monotonic()\n        self.tokens = min(self.capacity, self.tokens + (now - self.updated) * self.rate)\n        self.updated = now\n        if self.tokens >= cost:\n            self.tokens -= cost\n            return True\n        return False\n```\n\nThis in-process version is correct for a single server only. With several instances, the counters must live in shared storage such as Redis, with the read-and-update done atomically (a script or a single command), otherwise concurrent requests race exactly as in the lost-update lesson.\n\nWhen refusing, return **429 Too Many Requests** with a `Retry-After` header giving seconds to wait, so well-behaved clients back off instead of hammering. Choose the limiting **key** carefully: per authenticated user or API key is fairest; per IP address punishes users behind shared networks and is easy for attackers to rotate; combine them for unauthenticated routes. Set stricter limits on expensive endpoints (search, export) than on cheap ones.\n\nLogin endpoints need more. **Credential stuffing** replays leaked username and password pairs at scale. Limit attempts per account and per source, add increasing delays, and consider requiring a second factor. To resist **account enumeration**, return the same message and similar timing for \"unknown user\" and \"wrong password\", and for password-reset requests always say \"if that address exists, we sent a link\". Log failed attempts as events you can alert on. Rate limits protect availability; they do not replace authorization.",
+          "example": {
+            "title": "A limiter on search",
+            "body": "Synthetic policy: authenticated users get a bucket with capacity 20 and a refill of 2 tokens per second on GET /search.\n\n```text\nt=0.0s   user sends 20 requests    -> all allowed (tokens 20 -> 0)\nt=0.1s   21st request              -> 429, Retry-After: 1\nt=0.5s   tokens = 0 + 0.5*2 = 1.0  -> request allowed (tokens -> 0)\nlong-run average: at most 2 requests per second per user\n```\n\nA scraper using one account hits the limit quickly; it is now identified by its key and can be blocked. A legitimate user loading a page that fires six parallel requests stays well inside the burst allowance."
+          },
+          "misconception": {
+            "belief": "Rate limiting by IP address alone is enough to stop abuse.",
+            "correction": "Attackers rotate addresses cheaply while many honest users share one address behind a company or mobile network. Effective limiting uses several keys, including the authenticated identity or API key, and adds account-level controls on sensitive endpoints."
+          },
+          "exercise": {
+            "prompt": "Define a synthetic rate-limit policy for three endpoints: POST /login, GET /search and POST /exports. For each give the key, capacity, refill rate, response on exceed, and reasoning. Then implement the token bucket and write tests with a fake clock for burst, refill and exhaustion.",
+            "guidance": "Inject the clock so tests need no sleeping. State what happens with several server instances and where counters would live. Include the login enumeration protections.",
+            "selfCheck": "Limits differ by endpoint cost and risk, 429 responses include Retry-After, tests are deterministic, and the multi-instance problem is addressed explicitly."
+          },
+          "checkpoint": [
+            {
+              "question": "In a token bucket, what does the capacity control?",
+              "choices": [
+                "The size of a permitted burst",
+                "The long-run average rate",
+                "The number of servers",
+                "The HTTP version"
+              ],
+              "answer": 0,
+              "explanation": "Capacity is how many tokens can accumulate; the refill rate sets the sustained average. Together they define burst and steady-state limits."
+            },
+            {
+              "question": "Why does an in-memory limiter fail behind three load-balanced instances?",
+              "choices": [
+                "Python is too slow",
+                "Each instance counts separately, so a client gets roughly three times the intended limit",
+                "429 is not supported",
+                "Tokens expire instantly"
+              ],
+              "answer": 1,
+              "explanation": "Counters are local to each process. Shared atomic storage is required for a global limit."
+            },
+            {
+              "question": "Which login response design best resists account enumeration?",
+              "choices": [
+                "'No such user' versus 'Wrong password'",
+                "Reveal the account status",
+                "The same generic failure message and similar timing for both cases",
+                "Return 500 for unknown users"
+              ],
+              "answer": 2,
+              "explanation": "Distinguishable responses tell an attacker which usernames exist; identical messages and timing avoid that signal."
+            }
+          ],
+          "recap": "Limit consumption with tokens, buckets and sensible keys, tell clients how long to wait, and make login failures look identical while rate-limiting them per account and source.",
+          "workedExample": {
+            "title": "Throttle a login endpoint",
+            "steps": [
+              "Choose two keys: the target username (normalised) and the source IP address, with separate counters for each.",
+              "Allow a small number of failures per key in a window, then add escalating delays and return 429 with Retry-After.",
+              "Return an identical generic message and the same status for unknown user and wrong password, and run the password hash for unknown users to keep timing similar.",
+              "Record each failure with a timestamp, user key and source in structured logs and alert on spikes across many usernames.",
+              "Test that the (N+1)th wrong attempt is refused, that a correct password after the lockout window works, and that responses for unknown and known users match."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "operating-in-production",
+      "title": "Operating a service in production",
+      "summary": "Make a running backend observable with structured logs, metrics and honest health checks, and keep it standing when dependencies are slow or failing.",
+      "lessons": [
+        {
+          "id": "logs-metrics-health",
+          "title": "Structured logs, RED metrics and honest health checks",
+          "minutes": 35,
+          "objectives": [
+            "Emit structured logs with a request id and without secrets or personal data",
+            "Choose RED metrics and avoid high-cardinality labels",
+            "Separate liveness from readiness and define a simple service-level objective"
+          ],
+          "explanation": "When something breaks at 03:00 you will have only what the service recorded. Plan for that reader.\n\n**Structured logs** are events with named fields, usually JSON lines, instead of free text. They can be filtered by field. Give every request an id (accept one from the caller if present, otherwise generate it), attach it to every log line, and return it in a response header so a user report can be traced.\n\n```python\nimport json, logging, time, uuid\n\nlog = logging.getLogger(\"api\")\n\n@app.middleware(\"http\")\nasync def access_log(request, call_next):\n    rid = request.headers.get(\"x-request-id\") or uuid.uuid4().hex\n    start = time.perf_counter()\n    response = await call_next(request)\n    log.info(json.dumps({\n        \"event\": \"request\", \"request_id\": rid, \"method\": request.method,\n        \"route\": request.scope.get(\"route\").path if request.scope.get(\"route\") else \"unmatched\",\n        \"status\": response.status_code,\n        \"ms\": round((time.perf_counter() - start) * 1000, 1)}))\n    response.headers[\"x-request-id\"] = rid\n    return response\n```\n\nLog the **route template** (`/orders/{id}`), not the raw path, and never log passwords, tokens, full card numbers or whole request bodies. Treat logs as data that many people can read.\n\nFor metrics, start with **RED** for each endpoint: **R**ate (requests per second), **E**rrors (share of failing requests) and **D**uration (a latency distribution, read as percentiles rather than an average, which hides slow tails). A label such as `route` has a few dozen values; a label such as `user_id` has millions and can overwhelm a metrics system, so keep **cardinality** low and put detail in logs or traces.\n\nHealth endpoints answer different questions. **Liveness** (\"is the process stuck?\") should be cheap and not depend on external services; if it fails the platform restarts the process. **Readiness** (\"can I take traffic now?\") may check the database and critical dependencies; if it fails the instance is removed from the load balancer without restarting. Putting a database check in liveness can cause a restart storm during a database outage.\n\nA **service-level objective** turns \"reliable\" into a number you can test: for example, \"99.5% of requests succeed within 500 ms over 30 days\". The remaining 0.5% is an error budget that guides how much risk releases may take. Pick targets from user needs, not aspiration.",
+          "example": {
+            "title": "Tracing one complaint",
+            "body": "Synthetic report: a user says checkout failed at about 14:02. The error page showed request id 9ae3c1.\n\n```text\n{\"event\":\"request\",\"request_id\":\"9ae3c1\",\"route\":\"/checkout\",\"status\":500,\"ms\":5003.2}\n{\"event\":\"payment_call\",\"request_id\":\"9ae3c1\",\"provider\":\"pay-test\",\"outcome\":\"timeout\",\"ms\":5000}\n```\n\nFiltering logs on request_id gives the whole story in two lines: the call to the payment provider timed out after five seconds. The metrics dashboard shows /checkout p99 latency flat at five seconds since 14:00 and error rate at 12%, which confirms a dependency problem rather than a single user's issue."
+          },
+          "misconception": {
+            "belief": "Average response time is the best number to watch for user experience.",
+            "correction": "An average hides the slow tail: if 98 requests take 50 ms and 2 take 4 seconds, the mean looks fine while some users suffer. Percentiles such as p95 and p99, plus error rate, describe what users actually experience."
+          },
+          "exercise": {
+            "prompt": "Instrument a synthetic orders service: write the logging middleware, name the RED metrics with their labels, define liveness and readiness endpoints, and write one SLO with its alert condition. List five fields that must never appear in logs.",
+            "guidance": "Check every metric label for cardinality. Decide the readiness timeout and what a failing database means for each endpoint type. State the SLO's window and what counts as a good event.",
+            "selfCheck": "Logs carry a request id and route template, labels stay low-cardinality, liveness has no external dependency, readiness has a timeout, and the SLO is measurable."
+          },
+          "checkpoint": [
+            {
+              "question": "Why should liveness probes usually avoid checking the database?",
+              "choices": [
+                "A database outage could make the platform restart every healthy process",
+                "Databases are always up",
+                "Probes cannot open connections",
+                "It makes logs larger"
+              ],
+              "answer": 0,
+              "explanation": "Liveness failure triggers restarts. If it depends on a shared dependency, an outage there causes pointless restarts across the fleet. Readiness is the right place for dependency checks."
+            },
+            {
+              "question": "Which metric label is most likely to cause a cardinality problem?",
+              "choices": [
+                "HTTP method",
+                "Route template",
+                "Status class",
+                "User id"
+              ],
+              "answer": 3,
+              "explanation": "Each distinct user id creates a new time series. Keep per-user detail in logs, not metric labels."
+            },
+            {
+              "question": "Why log the route template '/orders/{id}' instead of '/orders/8841'?",
+              "choices": [
+                "It is shorter",
+                "It groups requests for analysis and avoids leaking identifiers into aggregates",
+                "It is required by HTTP",
+                "It makes requests faster"
+              ],
+              "answer": 1,
+              "explanation": "Templates aggregate cleanly across requests and keep unbounded values out of aggregations; specific ids can be logged in a separate field if allowed."
+            }
+          ],
+          "recap": "Log structured events tied by request id, track rate, errors and duration per route, keep liveness and readiness distinct, and state reliability as a measurable objective.",
+          "workedExample": {
+            "title": "Add basic observability to a service",
+            "steps": [
+              "Add middleware that creates or accepts a request id, logs one JSON line per request using the route template, and returns the id in a header.",
+              "Add counters and a latency histogram labelled only by method, route template and status class.",
+              "Create /health/live that returns 200 without touching dependencies and /health/ready that runs a quick database query with a short timeout.",
+              "Scrub sensitive fields with an allow-list of loggable fields rather than a deny-list of known bad ones.",
+              "Write down one SLO with a measurement window, then add an alert that fires when the error budget is burning quickly."
+            ]
+          }
+        },
+        {
+          "id": "timeouts-retries-and-degradation",
+          "title": "Timeouts, retry budgets and degrading gracefully",
+          "minutes": 40,
+          "objectives": [
+            "Set explicit timeouts on every outbound call and explain what happens without them",
+            "Apply retries only to safe, transient failures with a budget",
+            "Describe a circuit breaker and graceful shutdown on SIGTERM"
+          ],
+          "explanation": "Most outages are not a dependency being *down*; they are a dependency being *slow*. A call with no timeout waits indefinitely, holding a worker thread, a database connection and the user's patience. Under load, slow calls pile up until every worker is stuck, and the whole service stops answering even though your own code is healthy. This is a **cascading failure**.\n\nThe first rule: **every outbound call has an explicit timeout**, and many libraries default to none. Set a connect timeout (short) and a read timeout, and make the total fit inside the budget your own caller allows. If your API promises answers in two seconds, three sequential calls with ten-second timeouts break that promise.\n\n```python\nimport httpx\n\nclient = httpx.Client(timeout=httpx.Timeout(connect=1.0, read=2.0, write=2.0, pool=1.0))\n\ndef fetch_rate(currency: str) -> float | None:\n    try:\n        r = client.get(f\"https://rates.example.test/{currency}\")\n        r.raise_for_status()\n        return r.json()[\"rate\"]\n    except (httpx.TimeoutException, httpx.HTTPStatusError):\n        return None            # caller decides on a fallback\n```\n\nCheck the current httpx documentation for the exact timeout options.\n\n**Retries** help with brief glitches and hurt during real overload. Retry only when the failure is transient and the operation is safe to repeat (GET, or a write with an idempotency key). Use backoff with jitter, a small attempt cap, and a **retry budget**: if every layer retries three times, one user request can become 27 calls to a struggling dependency. Prefer retrying at one layer.\n\nA **circuit breaker** tracks recent failures. After enough failures it *opens* and fails calls immediately for a cool-down period, giving the dependency room to recover and your threads a quick exit; then it lets a trial request through (*half-open*) to test recovery. Pair it with **graceful degradation**: serve cached or default data, hide a non-essential panel, or queue the work, instead of failing the whole request.\n\nFinally, deploys and scale-downs send your process SIGTERM. A **graceful shutdown** stops accepting new connections, finishes in-flight requests within a deadline, closes pools and exits, so users do not see dropped requests. Test it deliberately; do not assume your server does it.",
+          "example": {
+            "title": "Recommendations that fail soft",
+            "body": "Synthetic product page calls a recommendations service. It becomes slow (8 s) at 10:00.\n\n```text\nBefore: no timeout. 30 workers all waiting on /recommend -> page requests queue -> site returns 504 everywhere.\nAfter:  read timeout 300 ms, breaker opens after 5 failures in 10 s, fallback = cached \"popular items\" list.\n        10:00:02  breaker open, product page renders with popular items in 40 ms\n        10:00:32  half-open: one trial request, fails, breaker stays open\n        10:03:02  half-open: trial succeeds, breaker closes\n```\n\nThe core purchase path never depended on recommendations, so customers kept buying. The slow dependency cost a nicer widget, not the site."
+          },
+          "misconception": {
+            "belief": "Adding more retries makes a system more reliable.",
+            "correction": "Retries help only for brief transient errors. Against an overloaded dependency they multiply traffic and deepen the outage, especially when several layers each retry. Reliability comes from timeouts, capped jittered retries, circuit breakers and fallbacks together."
+          },
+          "exercise": {
+            "prompt": "For a synthetic order endpoint that calls an inventory service, a payment provider and a recommendations service, produce a resilience table: for each dependency the timeouts, retry rule, breaker settings, fallback, and what the user sees. Add a shutdown procedure for SIGTERM with a 25-second deadline.",
+            "guidance": "Compute the total worst-case latency from your timeouts. Mark which dependency is essential. Make writes retry only with an idempotency key. Explain how you would test the fallback path.",
+            "selfCheck": "The worst-case total fits the endpoint's budget, essential and non-essential dependencies are treated differently, retries are bounded and safe, and shutdown drains in-flight work."
+          },
+          "checkpoint": [
+            {
+              "question": "What typically happens to a service whose outbound calls have no timeout when a dependency becomes very slow?",
+              "choices": [
+                "Nothing, calls simply wait",
+                "Requests are retried automatically",
+                "The dependency speeds up",
+                "Workers and connections fill with waiting calls until the service stops responding"
+              ],
+              "answer": 3,
+              "explanation": "Waiting calls hold finite resources. When all are occupied, healthy endpoints starve too, which is how a slow dependency becomes a full outage."
+            },
+            {
+              "question": "Three layers each retry 3 times on failure. In the worst case one user request causes about how many calls to the bottom dependency?",
+              "choices": [
+                "9",
+                "12",
+                "27",
+                "3"
+              ],
+              "answer": 2,
+              "explanation": "Retries multiply across layers: 3 x 3 x 3 = 27 attempts. This is why retries should be centralised or budgeted."
+            },
+            {
+              "question": "What is the purpose of the half-open state in a circuit breaker?",
+              "choices": [
+                "Send a trial request to test whether the dependency has recovered",
+                "Permanently block calls",
+                "Double the timeout",
+                "Clear the logs"
+              ],
+              "answer": 0,
+              "explanation": "After the cool-down, a limited trial lets the breaker close again if the dependency is healthy, without releasing full load at once."
+            }
+          ],
+          "recap": "Bound every wait, retry sparingly and safely, break the circuit on sustained failure, degrade non-essential features, and shut down by draining work.",
+          "workedExample": {
+            "title": "Harden one outbound dependency",
+            "steps": [
+              "List every network call the request makes and the maximum time your own endpoint may take in total.",
+              "Assign each call a connect and read timeout so that worst-case sequential waits fit inside that total.",
+              "Decide whether each call is safe to retry; if not, add an idempotency key or do not retry. Cap attempts at two or three with jittered backoff.",
+              "Define a fallback for non-essential calls (cached value, default, skip) and the user-visible behaviour when it triggers.",
+              "Simulate slowness with a test server that sleeps and assert the endpoint answers within the budget and records a metric for the fallback."
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "q-service-scenario",
+        "module": "structure-and-configuration",
+        "skill": "sw.backend-development",
+        "prompt": "A worker process and an HTTP route both need the rule 'a member may hold at most three loans'. The rule is currently copied inside the route and uses HTTPException. What is the best change?",
+        "choices": [
+          "Move the rule into a service function that raises a domain exception, and translate it to HTTP only at the web edge",
+          "Call the route's URL from the worker over HTTP",
+          "Duplicate the rule in the worker and keep both in sync",
+          "Move the rule into the database driver"
+        ],
+        "answer": 0,
+        "explanation": "A service function with domain exceptions is reusable by any caller. The HTTP translation belongs at the edge, so the worker is not forced to understand HTTP types."
+      },
+      {
+        "id": "q-commit-boundary",
+        "module": "structure-and-configuration",
+        "skill": "sw.backend-development",
+        "prompt": "A request calls reserve_stock() and then charge_card(). charge_card raises an error. Reserve_stock had already called session.commit() inside itself. What is the consequence?",
+        "choices": [
+          "The reservation is rolled back automatically",
+          "The reservation stays committed although the request failed, leaving inconsistent state",
+          "Both are committed",
+          "The ORM retries both"
+        ],
+        "answer": 1,
+        "explanation": "A commit inside a service makes that step permanent immediately. Letting the request boundary commit once after all steps succeed keeps the unit atomic."
+      },
+      {
+        "id": "q-config-failfast",
+        "module": "structure-and-configuration",
+        "skill": "sw.backend-development",
+        "prompt": "Which design best reduces the chance that a missing signing key is discovered by customers?",
+        "choices": [
+          "Read os.environ lazily at the first login attempt",
+          "Hard-code a default key for convenience",
+          "Validate typed settings at process start and exit with a clear error when invalid",
+          "Log a warning and continue"
+        ],
+        "answer": 2,
+        "explanation": "Failing at startup surfaces the mistake at deploy time. Lazy reads or silent defaults delay or hide it, and a default signing key is a security hole."
+      },
+      {
+        "id": "q-lost-update-scenario",
+        "module": "integrity-under-concurrency",
+        "skill": "sw.backend-development",
+        "prompt": "Two requests each read balance = 100, add 50 in Python, and write 150. The account should now hold 200. Which fix is correct?",
+        "choices": [
+          "Run the code in a transaction at READ COMMITTED and change nothing else",
+          "Read the balance twice",
+          "Add a sleep before writing",
+          "Use UPDATE accounts SET balance = balance + 50 WHERE id = :id"
+        ],
+        "answer": 3,
+        "explanation": "The increment must be computed by the database in one atomic statement, or the row must be locked or versioned. A bare transaction at READ COMMITTED does not stop the lost update."
+      },
+      {
+        "id": "q-optimistic-status",
+        "module": "integrity-under-concurrency",
+        "skill": "sw.backend-development",
+        "prompt": "A client sends PATCH with If-Match \"3\", but the stored version is 4. Which response is most appropriate?",
+        "choices": [
+          "200 OK with the old data overwritten",
+          "201 Created",
+          "412 Precondition Failed",
+          "301 Moved Permanently"
+        ],
+        "answer": 2,
+        "explanation": "The precondition no longer holds, so the server must refuse the write. 412 communicates exactly that and lets the client reload and retry."
+      },
+      {
+        "id": "q-unique-race",
+        "module": "integrity-under-concurrency",
+        "skill": "sw.backend-development",
+        "prompt": "Signup first runs SELECT to check for the email and then INSERTs. Two signups for the same new email arrive together and both succeed. What was missing?",
+        "choices": [
+          "A larger connection pool",
+          "A longer password rule",
+          "A faster server",
+          "A unique constraint and IntegrityError handling"
+        ],
+        "answer": 3,
+        "explanation": "The check and insert are separate steps, so both requests pass the check. A unique constraint makes the database reject the second insert."
+      },
+      {
+        "id": "q-idem-concurrent",
+        "module": "safe-retries-and-side-effects",
+        "skill": "sw.backend-development",
+        "prompt": "A retry of POST /payments with the same Idempotency-Key arrives while the first request is still running. What should the server do?",
+        "choices": [
+          "Return 409 or wait, because the key is in progress, and never run a second payment",
+          "Run a second payment in parallel",
+          "Delete the first request",
+          "Return 200 with an empty body"
+        ],
+        "answer": 0,
+        "explanation": "The primary key on the idempotency row lets exactly one request proceed. The duplicate must not create a second effect; it either waits or tells the client to retry."
+      },
+      {
+        "id": "q-outbox-crash",
+        "module": "safe-retries-and-side-effects",
+        "skill": "sw.backend-development",
+        "prompt": "In the outbox pattern, the relay publishes message 40 and crashes before setting published_at. After restart, what happens and what must the consumer do?",
+        "choices": [
+          "The message is lost; nothing needed",
+          "Message 40 is published again; the consumer must deduplicate by event id",
+          "The database rejects it",
+          "The broker deletes the consumer"
+        ],
+        "answer": 1,
+        "explanation": "The row is still unpublished, so it is sent again. At-least-once delivery means consumers must tolerate duplicates."
+      },
+      {
+        "id": "q-dual-write-order",
+        "module": "safe-retries-and-side-effects",
+        "skill": "sw.backend-development",
+        "prompt": "Code commits an order and then publishes OrderCreated. The process is killed between the two statements. What is the result?",
+        "choices": [
+          "Both are duplicated",
+          "The event exists but no order",
+          "Both are rolled back",
+          "The order exists but no event was published"
+        ],
+        "answer": 3,
+        "explanation": "Commit happened first, so the order is durable, but the process died before publishing. This is the lost-message window of a dual write."
+      },
+      {
+        "id": "q-queue-poison",
+        "module": "background-work-and-integrations",
+        "skill": "sw.production-reliability",
+        "prompt": "A job fails because its payload names a customer who was deleted. It has been retried 40 times and fills the worker slots. What is the right design change?",
+        "choices": [
+          "Raise the retry limit",
+          "Restart workers more often",
+          "Classify the error as permanent, move the job to a dead state with the error, and cap attempts",
+          "Remove backoff"
+        ],
+        "answer": 2,
+        "explanation": "Permanent errors can never succeed, so retrying wastes capacity. A dead-letter state keeps the evidence for a human and frees the queue."
+      },
+      {
+        "id": "q-backoff-jitter",
+        "module": "background-work-and-integrations",
+        "skill": "sw.production-reliability",
+        "prompt": "One thousand jobs failed at 10:00:00 when a partner API went down. All use delay = 2^attempt seconds without jitter. What happens when the partner recovers?",
+        "choices": [
+          "Retries are spread evenly",
+          "Jobs retry in synchronised waves that can overload the partner again",
+          "Jobs stop retrying",
+          "The partner API gets faster"
+        ],
+        "answer": 1,
+        "explanation": "Identical delays keep the jobs synchronised. Random jitter breaks the lockstep and smooths the load."
+      },
+      {
+        "id": "q-webhook-forged",
+        "module": "background-work-and-integrations",
+        "skill": "sw.authentication-authorization",
+        "prompt": "A webhook arrives with a valid-looking JSON body but its HMAC does not match when you recompute it from the raw bytes. What do you do?",
+        "choices": [
+          "Reject with 401 and do not store or act on it",
+          "Process it because the JSON is well-formed",
+          "Re-parse the JSON and try again until it matches",
+          "Process it after logging a warning"
+        ],
+        "answer": 0,
+        "explanation": "A signature mismatch means the body is not proven to come from the sender. Acting on it would let anyone forge events."
+      },
+      {
+        "id": "q-webhook-ordering",
+        "module": "background-work-and-integrations",
+        "skill": "sw.backend-development",
+        "prompt": "Your handler receives 'refund.created' for order 77 before 'payment.succeeded' for the same order. What is the safest approach?",
+        "choices": [
+          "Assume the sender is wrong and drop both",
+          "Always apply events in arrival order",
+          "Do not assume sequence; compare event times or fetch current state from the sender before applying changes",
+          "Sleep for ten minutes"
+        ],
+        "answer": 2,
+        "explanation": "Delivery order is not guaranteed. The handler should reconcile using timestamps, versions or the authoritative current state."
+      },
+      {
+        "id": "q-jwt-validation",
+        "module": "identity-and-access",
+        "skill": "sw.authentication-authorization",
+        "prompt": "An API accepts any JWT whose signature verifies with its key but does not check aud. A token issued for a different internal service reaches it. What is the risk?",
+        "choices": [
+          "None, because the signature is valid",
+          "The key is exposed",
+          "The token expires early",
+          "The token may be accepted although it was never meant for this API"
+        ],
+        "answer": 3,
+        "explanation": "Audience binds a token to its intended recipient. Without that check, tokens can be replayed across services that trust the same issuer."
+      },
+      {
+        "id": "q-idor-fix",
+        "module": "identity-and-access",
+        "skill": "sw.authentication-authorization",
+        "prompt": "GET /documents/{id} loads a document by id and returns it if the caller is logged in. A tester reads another user's document by changing the id. Which fix addresses the root cause?",
+        "choices": [
+          "Switch ids to random UUIDs and change nothing else",
+          "Load the document through a query scoped to the caller's tenant and run the ownership policy before returning it",
+          "Hide the endpoint from documentation",
+          "Add a longer token lifetime"
+        ],
+        "answer": 1,
+        "explanation": "The missing control is an authorization check on the object. Obscuring ids does not enforce access."
+      },
+      {
+        "id": "q-pkce-purpose",
+        "module": "identity-and-access",
+        "skill": "sw.authentication-authorization",
+        "prompt": "A mobile app uses the authorization code flow. An attacker on the device intercepts the redirect containing the code. How does PKCE help?",
+        "choices": [
+          "The attacker lacks the code_verifier, so the code cannot be exchanged for tokens",
+          "It encrypts the redirect URL",
+          "It makes codes permanent",
+          "It removes the need for HTTPS"
+        ],
+        "answer": 0,
+        "explanation": "The token request must include the verifier whose hash was sent earlier. Only the legitimate app knows it."
+      },
+      {
+        "id": "q-rate-key",
+        "module": "identity-and-access",
+        "skill": "sw.authentication-authorization",
+        "prompt": "A university network puts 4,000 students behind one public IP address. You rate-limit /search at 60 requests per minute per IP. What problem appears, and what is a better key?",
+        "choices": [
+          "No problem; IP is always best",
+          "Attackers cannot rotate IPs, so nothing changes",
+          "Honest students are throttled together; use the authenticated user or API key where available",
+          "Limits do not apply to shared networks"
+        ],
+        "answer": 2,
+        "explanation": "Shared addresses make IP-only limits unfair, and attackers can rotate addresses. Authenticated identity is a fairer key for logged-in traffic."
+      },
+      {
+        "id": "q-probe-scenario",
+        "module": "operating-in-production",
+        "skill": "sw.production-reliability",
+        "prompt": "The database goes down for two minutes. Your liveness probe runs SELECT 1 against it. What do you expect the orchestrator to do?",
+        "choices": [
+          "Nothing",
+          "Switch to readiness automatically",
+          "Scale the database",
+          "Restart every instance repeatedly even though the processes are healthy"
+        ],
+        "answer": 3,
+        "explanation": "A failing liveness probe triggers restarts. Dependency checks belong in readiness, which only stops routing traffic."
+      },
+      {
+        "id": "q-timeout-cascade",
+        "module": "operating-in-production",
+        "skill": "sw.production-reliability",
+        "prompt": "A recommendations call has no timeout and the service starts taking 30 seconds. Checkout, which does not need recommendations, begins returning errors. Why?",
+        "choices": [
+          "Checkout uses the same CSS",
+          "Workers and connections are consumed by waiting calls, starving every endpoint",
+          "The database dropped tables",
+          "HTTP/1.1 is incompatible"
+        ],
+        "answer": 1,
+        "explanation": "Shared worker and connection pools are exhausted by the slow calls. A short timeout and a fallback keep the essential path alive."
+      },
+      {
+        "id": "q-slo-percentile",
+        "module": "operating-in-production",
+        "skill": "sw.production-reliability",
+        "prompt": "Mean latency is 120 ms, yet some users complain of 5-second waits. Which view best reveals the problem?",
+        "choices": [
+          "A larger average window",
+          "CPU temperature",
+          "p99 latency and error rate per route",
+          "Count of log lines"
+        ],
+        "answer": 2,
+        "explanation": "Percentiles show the slow tail that averages hide. Route-level data points to the affected endpoint."
+      }
+    ]
+  },
+  "project": {
+    "title": "Reliable Event Booking Backend",
+    "brief": "Build a synthetic backend, seatbook, for a small organisation that sells limited seats to events and serves several client organisations (tenants). Required behaviour: tenants have users with roles viewer, staff and admin; events have a capacity; staff create bookings that must never exceed capacity under concurrent requests; POST /bookings accepts an Idempotency-Key and replays the stored response for repeats; booking edits use version checks with ETag and If-Match; each successful booking writes an outbox row in the same transaction, and a relay plus a deduplicating consumer produce one confirmation per booking even when the relay is killed mid-publish; a signed webhook endpoint receives synthetic payment events with timestamp tolerance and deduplication; every object access is tenant-scoped with a central policy function; configuration is typed and validated at start-up. Add structured request logging with request ids, RED metrics, separate liveness and readiness endpoints, and explicit timeouts on every outbound call. Use PostgreSQL if available, otherwise a database that supports the same constraints. All data, keys and events must be synthetic and no secret may be committed.",
+    "deliverables": [
+      "The complete source tree runnable with one documented command, including migrations and a .env.example with fake values",
+      "A test suite with concurrent-booking, idempotent-replay, stale-version, relay-crash, webhook (valid, forged, stale, duplicate) and cross-tenant tests, all passing",
+      "A design note of two to four pages explaining each integrity decision, its failure modes and the alternatives you rejected",
+      "A short runbook describing the health endpoints, the metrics and alerts you chose, what a stuck outbox looks like, and how to replay dead jobs"
+    ],
+    "rubric": [
+      {
+        "criterion": "Correctness under concurrency and retries",
+        "weight": 0.35,
+        "excellent": "Capacity can never be exceeded under parallel tests; idempotent replays, stale versions and relay crashes each have automated tests that fail when the protection is removed; constraints back every application check.",
+        "adequate": "Most protections are present and tested, but one path (for example key-in-progress handling or relay crash) is untested or relies on an application check alone.",
+        "insufficient": "Read-modify-write races remain, retries can duplicate effects, or tests only cover the single-user happy path."
+      },
+      {
+        "criterion": "Access control and webhook security",
+        "weight": 0.25,
+        "excellent": "A single deny-by-default policy is used everywhere, queries are tenant-scoped, mass assignment is blocked, tokens are validated for algorithm, issuer, audience and expiry, and webhooks use raw-body HMAC, constant-time comparison, freshness and deduplication, all with negative tests.",
+        "adequate": "Authorization and signature checks work for the main routes, but some routes or negative cases lack tests or rely on scattered checks.",
+        "insufficient": "Object-level checks are missing, secrets are committed, signatures are compared with ==, or cross-tenant access is possible."
+      },
+      {
+        "criterion": "Operability and resilience",
+        "weight": 0.25,
+        "excellent": "Logs are structured with request ids and no sensitive data; RED metrics use low-cardinality labels; liveness and readiness differ with justification; every outbound call has timeouts with a fallback; shutdown is graceful; the runbook is usable by someone new.",
+        "adequate": "Logging, health checks and timeouts exist but some are generic, or the runbook is thin.",
+        "insufficient": "No request ids, health checks hit dependencies in liveness, outbound calls lack timeouts, or no runbook exists."
+      },
+      {
+        "criterion": "Reasoning and communication",
+        "weight": 0.15,
+        "excellent": "The design note names the failure window each mechanism closes, compares at least one alternative with trade-offs, and states limits honestly, such as at-least-once delivery.",
+        "adequate": "The note describes what was built with some reasoning but little on alternatives or limits.",
+        "insufficient": "The note restates code without explaining why, or makes false guarantees such as exactly-once delivery."
+      }
+    ],
+    "skills": [
+      "sw.backend-development",
+      "sw.authentication-authorization",
+      "sw.production-reliability"
+    ],
+    "estimatedHours": 10
+  },
+  "simulation": {
+    "title": "The double-charged customers incident",
+    "scenario": "You are the on-call backend engineer for a synthetic ticketing platform. On Saturday at 18:10 support reports that 37 customers were charged twice and that confirmation emails arrived two or three times. Dashboards show the payment provider had a 20-minute slowdown starting at 17:40, and the job queue depth tripled. Code review reveals that POST /payments has no idempotency handling, the payment webhook handler performs the order update directly and does not record event ids, the email job retries every 5 seconds without a cap, and the readiness endpoint calls the provider synchronously. Nobody has a runbook. You have two hours before the evening sale opens.",
+    "tasks": [
+      "Write a timeline hypothesis: explain from the facts how the slowdown, client retries, provider webhook retries and the job retry loop each contributed to duplicate charges and emails, and which log or metric would confirm each hypothesis.",
+      "Specify and implement the minimum fixes that make the sale safe tonight: idempotency keys for payments, a unique event-id table in the webhook handler, a capped jittered backoff with a dead state for email jobs, and a readiness probe that does not call the provider.",
+      "Write a customer-impact and remediation plan: how to identify all double-charged orders from the data, how refunds are made safely and idempotently, what to tell support, and what to monitor during the sale.",
+      "Draft a short blameless post-incident note with the root causes, the contributing factors, the permanent fixes ordered by risk reduction, and the alerts that would have detected this earlier."
+    ],
+    "rubric": [
+      {
+        "criterion": "Diagnosis grounded in evidence",
+        "weight": 0.3,
+        "excellent": "Each duplicate is traced to a specific mechanism with the log or metric that would prove it; unknowns are stated rather than guessed.",
+        "adequate": "The main causes are identified but evidence is vague or one contributing factor is missed.",
+        "insufficient": "Blames the provider or users only, or asserts causes with no way to verify them."
+      },
+      {
+        "criterion": "Quality of the fixes",
+        "weight": 0.35,
+        "excellent": "Fixes close the exact failure windows with atomic key and effect writes, a unique constraint, bounded jittered retries and independent liveness and readiness, and each has a test.",
+        "adequate": "Fixes address most issues but leave a race (for example in-progress keys) or lack tests.",
+        "insufficient": "Fixes rely on application checks, longer sleeps or more retries."
+      },
+      {
+        "criterion": "Remediation and communication",
+        "weight": 0.35,
+        "excellent": "Affected orders are found with a precise query, refunds are idempotent, support messaging is factual and without promises that cannot be kept, and the post-incident note is blameless with ordered actions.",
+        "adequate": "A plan exists but refunds or monitoring are loosely specified.",
+        "insufficient": "No plan for affected customers or the note assigns personal blame."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "PostgreSQL documentation: Concurrency Control",
+      "url": "https://www.postgresql.org/docs/current/mvcc.html",
+      "note": "Official explanation of transaction isolation levels, row locking and serialization failures; use it to confirm behaviour for your PostgreSQL version."
+    },
+    {
+      "title": "RFC 9110: HTTP Semantics",
+      "url": "https://www.rfc-editor.org/rfc/rfc9110",
+      "note": "Defines idempotent methods, conditional requests with ETag and If-Match, and status codes such as 412 and 429 contexts."
+    },
+    {
+      "title": "RFC 6749: The OAuth 2.0 Authorization Framework",
+      "url": "https://www.rfc-editor.org/rfc/rfc6749",
+      "note": "The base OAuth 2.0 specification including the authorization code grant; read it beside the PKCE extension."
+    },
+    {
+      "title": "RFC 7636: Proof Key for Code Exchange (PKCE)",
+      "url": "https://www.rfc-editor.org/rfc/rfc7636",
+      "note": "Specifies code_verifier and code_challenge, the defence against authorization-code interception."
+    },
+    {
+      "title": "RFC 8725: JSON Web Token Best Current Practices",
+      "url": "https://www.rfc-editor.org/rfc/rfc8725",
+      "note": "Lists known JWT validation mistakes such as unpinned algorithms and missing audience checks."
+    },
+    {
+      "title": "OWASP API Security Project",
+      "url": "https://owasp.org/API-Security/",
+      "note": "Maintained list of common API vulnerabilities including broken object-level authorization; check it for the current edition."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "backend-architecture",
+    "system-design",
+    "software-architecture"
+  ],
+  "accessibilityNotes": "All content is text first: code, SQL, HTTP exchanges and timelines appear in plain text blocks with expected results written beside them, so nothing depends on colour, diagrams or screenshots. Every exercise can be completed with a keyboard, a terminal and a text editor, and concurrency demonstrations can be run with scripts or two terminal sessions rather than a graphical tool. Tables and sequences are described as numbered text lists. Choose fonts, sizes and themes that suit you, and use a screen-reader-friendly terminal if needed.",
+  "reviewVolatility": "medium",
+  "lastReviewed": "2026-10-25"
+}

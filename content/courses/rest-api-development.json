@@ -1,0 +1,1160 @@
+{
+  "slug": "rest-api-development",
+  "version": "1.0.0",
+  "title": "REST API Development",
+  "summary": "Learn to build HTTP APIs that clients can depend on. You will read raw HTTP, model resources and routes, validate input at the boundary, implement CRUD with correct status codes, paginate and filter collections, return consistent problem-details errors, and guard against lost updates and duplicate retries. You will then write an automated pytest suite that covers failure paths and authorization, describe the API with OpenAPI, and evolve it with a deprecation plan, finishing with a tested, documented tickets API.",
+  "school": "sw",
+  "cluster": "Python and Backend",
+  "level": "intermediate",
+  "estimatedHours": 12,
+  "audience": "Learners who can write basic Python and now want to build web APIs: aspiring backend or full-stack engineers, front-end developers who want to understand the services they call, and engineers moving from scripts to services.",
+  "learnerOutcome": "You will be able to design resource-oriented routes, implement endpoints with correct HTTP semantics, validation, pagination and error contracts, write an automated test suite for an API including authorization checks, and publish and evolve a contract with OpenAPI.",
+  "prerequisites": [
+    "python-fundamentals"
+  ],
+  "prerequisiteKnowledge": "Comfortable with Python functions, dictionaries, exceptions, modules and running scripts; the ability to install packages with pip and run commands in a terminal. No prior web framework experience is assumed.",
+  "objectives": [
+    "Read and write raw HTTP requests and responses and explain method safety and idempotency",
+    "Design resource-oriented URLs for a domain and model non-CRUD actions without verbs in paths",
+    "Implement endpoints with schema validation, correct status codes and headers, and unknown-field rejection",
+    "Paginate, filter and sort collections safely using offset or cursor strategies with capped page sizes",
+    "Return consistent RFC 9457 problem-details errors and prevent leakage of internal details",
+    "Protect writes from lost updates with ETag and If-Match and make creation retry-safe with idempotency keys",
+    "Write pytest suites covering happy paths, failure paths, error contracts and object-level authorization",
+    "Describe an API with OpenAPI and plan backward-compatible evolution and deprecation"
+  ],
+  "skills": [
+    {
+      "skill": "sw.rest-api-implementation",
+      "upTo": "assessed"
+    },
+    {
+      "skill": "sw.api-design",
+      "upTo": "practised"
+    },
+    {
+      "skill": "sw.software-testing",
+      "upTo": "practised"
+    }
+  ],
+  "roles": [
+    "backend-engineer",
+    "full-stack-engineer",
+    "frontend-engineer",
+    "devops-engineer",
+    "security-engineer-foundations",
+    "software-architect-foundations",
+    "data-engineer-foundations"
+  ],
+  "modules": [
+    {
+      "id": "http-and-resources",
+      "title": "HTTP foundations and resource design",
+      "summary": "Read raw HTTP messages with confidence, understand method safety and idempotency, and turn a domain description into resource-oriented URLs.",
+      "lessons": [
+        {
+          "id": "http-messages-and-methods",
+          "title": "HTTP messages, methods and status classes",
+          "minutes": 40,
+          "objectives": [
+            "Identify the start line, headers and body of a raw HTTP request and response",
+            "Classify GET, PUT, DELETE, POST and PATCH as safe or unsafe and idempotent or not",
+            "Choose a status class (2xx, 3xx, 4xx, 5xx) from who caused the outcome"
+          ],
+          "explanation": "A REST API call is a plain-text conversation, and you cannot debug one until you can read it. A request has a **start line** (method, target, version), **headers**, a blank line, and an optional **body**. A response has a status line, headers and a body.\n\n```http\nPOST /tickets HTTP/1.1\nHost: api.example.test\nContent-Type: application/json\nAccept: application/json\n\n{\"title\": \"Printer offline\"}\n```\n\n```http\nHTTP/1.1 201 Created\nLocation: /tickets/42\nContent-Type: application/json\n\n{\"id\": 42, \"title\": \"Printer offline\", \"status\": \"open\"}\n```\n\nThe **method** says what the client intends. HTTP semantics (RFC 9110) define two properties that matter for implementation. A method is **safe** if it is read-only in intent: GET and HEAD are safe, so crawlers, caches and prefetchers may call them freely. A method is **idempotent** if sending it once or five times leaves the server in the same state: GET, PUT and DELETE are idempotent, while POST and PATCH are not guaranteed to be. That distinction decides whether a client may automatically retry after a timeout. Retrying a PUT that replaces a ticket is harmless; retrying a POST that creates one may create two.\n\n| Method | Safe | Idempotent | Typical use |\n|---|---|---|---|\n| GET | yes | yes | read a resource or collection |\n| PUT | no | yes | replace a whole resource |\n| PATCH | no | no (by definition) | partial update |\n| DELETE | no | yes | remove a resource |\n| POST | no | no | create, or run an action |\n\nIdempotent describes server state, not the response. The first DELETE may return 204 and a repeat may return 404, yet the end state (the ticket is gone) is identical.\n\n**Status codes** are grouped by blame. 2xx means success. 3xx means the client must look elsewhere or may reuse a cached copy. 4xx means the request was wrong and repeating it unchanged will fail again. 5xx means the server failed on a request that may have been fine. Monitoring depends on this split: a rise in 4xx suggests confused clients or an abusive caller, while a rise in 5xx pages the on-call engineer. Returning 200 with an error flag in the body breaks every tool that trusts the status line, including retries, caches and alerting.",
+          "example": {
+            "title": "Reading a failed request from a curl trace",
+            "body": "A support developer pastes this trace (synthetic) and says the API is broken:\n\n```text\n> PUT /tickets/42 HTTP/1.1\n> Content-Type: text/plain\n> {\"title\": \"Printer offline\", \"priority\": \"high\"}\n\n< HTTP/1.1 415 Unsupported Media Type\n< Content-Type: application/json\n< {\"detail\": \"Expected application/json\"}\n```\n\nReading the exchange as a protocol rather than as a vague failure gives a precise diagnosis. The status class is 4xx, so the request was at fault and retrying will not help. The code 415 names the cause: the body is valid JSON text but the Content-Type header declares text/plain, so the server refuses to guess the format. The fix is one header on the client (Content-Type: application/json), not a server change. Notice also that the method is PUT, so once the header is corrected the call is safe to retry if the network drops, because replacing the ticket twice yields the same state."
+          },
+          "workedExample": {
+            "title": "Deciding whether a client may retry automatically",
+            "steps": [
+              "State the call: the mobile app sends POST /tickets and the connection times out before any response arrives.",
+              "Look up the method: POST is neither safe nor idempotent, so the server may have created the ticket before the timeout.",
+              "Compare with a second call: a timed-out PUT /tickets/42 replaces the same resource, so a retry converges on the same state and is allowed.",
+              "Decide: do not blindly retry the POST. Either check the collection first for the ticket, or make the POST safely repeatable with a client-generated key (covered later in this course).",
+              "Record the rule in the client library: automatic retry only for GET, HEAD, PUT and DELETE, and only for network errors and 502, 503 or 504."
+            ]
+          },
+          "misconception": {
+            "belief": "POST is for creating things and PUT is for updating things, so the two are interchangeable for anything that writes.",
+            "correction": "The difference is defined by semantics, not by creating versus updating. PUT replaces the target resource at a URL the client chose and is idempotent, so retries are safe. POST submits data for the server to process, such as creating a child under a collection with a server-assigned id, and is not idempotent. Choose by retry behaviour and who picks the URL."
+          },
+          "exercise": {
+            "prompt": "Write down the exact raw HTTP request and response (start line, three or more headers, body) for creating a ticket with title 'Badge reader broken' and then fetching it. Then, for each of five operations on tickets (list, read one, create, replace, delete), label the method, whether it is safe, and whether it is idempotent.",
+            "guidance": "Use a text editor, or curl -v against any public echo service, to compare your hand-written messages with a real trace. Remember the blank line between headers and body and the Content-Length or Transfer-Encoding implied by the body.",
+            "selfCheck": "Your create response uses a 2xx code with a Location header, your five-row table marks only GET as safe, your table marks PUT and DELETE idempotent but POST not, and you can explain in one sentence why a timed-out POST needs extra care before retrying."
+          },
+          "checkpoint": [
+            {
+              "question": "A client sends the same DELETE /tickets/42 twice. The first returns 204 and the second returns 404. Is DELETE still idempotent?",
+              "choices": [
+                "Yes, because the server state after one or many calls is the same",
+                "No, because the two responses differ",
+                "Only if the second call also returns 204",
+                "No, because DELETE changes data and so is unsafe"
+              ],
+              "answer": 0,
+              "explanation": "Idempotency is about the resulting server state, not the response. After either call the ticket is absent. A different status on the repeat is allowed. Being unsafe and being non-idempotent are separate properties."
+            },
+            {
+              "question": "Which status class should a server use when a valid request fails because its database is unreachable?",
+              "choices": [
+                "400-series, since the client triggered the call",
+                "200 with an error field in the body",
+                "500-series, since the fault is on the server",
+                "300-series, to ask the client to try later"
+              ],
+              "answer": 2,
+              "explanation": "Blame decides the class. The client sent a correct request, so a 5xx such as 503 is right. 4xx would tell clients not to retry something that may succeed shortly, and 200 hides the failure from monitoring and retry logic."
+            }
+          ],
+          "recap": "A request and response are readable text: start line, headers, blank line, body. Safe methods read, idempotent methods converge on the same state when repeated, and the status class tells you whether the client or server must change. Treat status codes as an honest signal, never a decoration."
+        },
+        {
+          "id": "resources-and-routes",
+          "title": "Modelling resources and designing routes",
+          "minutes": 40,
+          "objectives": [
+            "Derive collection and item URLs from a domain description using nouns",
+            "Decide when to nest a resource and when to link by identifier",
+            "Model a non-CRUD action as a sub-resource or state transition without verbs in the path"
+          ],
+          "explanation": "Route design starts with a question that is not about HTTP: which things does the business care about? Those things become **resources**, and each resource gets a stable identifier expressed as a URL. A support desk cares about tickets, comments on tickets, and agents. So the paths are nouns in the plural for collections, and the same noun plus an id for one item:\n\n```text\nGET    /tickets              list tickets\nPOST   /tickets              create a ticket\nGET    /tickets/42           read one\nPUT    /tickets/42           replace\nPATCH  /tickets/42           change some fields\nDELETE /tickets/42           remove\nGET    /tickets/42/comments  comments belonging to ticket 42\n```\n\nThe method already carries the verb, so a path such as /getTicket or /tickets/42/delete duplicates it and creates two ways to do one thing. Keep paths lowercase and consistent, and use plural nouns everywhere so that clients can predict URLs without reading documentation.\n\n**Nesting** expresses ownership. A comment has no life outside its ticket, so /tickets/42/comments is natural. An agent exists independently and can be assigned to many tickets, so do not nest it; give the ticket an assignee_id field and link by identifier. Two levels of nesting is usually the limit. Deeper paths such as /orgs/1/projects/2/tickets/42/comments/9 are fragile, because every client must know the whole chain, and they hide the fact that /comments/9 could be addressed directly.\n\n**Identifiers** should be opaque and stable. Sequential integers leak volume and are easy to enumerate, which matters when authorization is weak; UUIDs or random strings avoid that, but neither replaces an authorization check.\n\nSome operations are not CRUD: closing a ticket, reassigning it, or merging two tickets. Avoid verb paths by modelling the result. Closing is a state change, so PATCH /tickets/42 with {\"status\": \"closed\"} works, and the server enforces the allowed transitions. When an action has its own lifecycle, make it a resource: POST /tickets/42/merges with the target id creates a merge record you can later GET. As a last resort a clearly named action sub-resource such as POST /tickets/42/escalation is acceptable if you document it, but reach for a noun first.\n\nFinally, a resource is a **representation**, not a database row. The JSON you return can hide internal columns, compute fields, and stay stable while tables are refactored.",
+          "example": {
+            "title": "Turning a library-loans description into routes",
+            "body": "Synthetic brief: a small library lends books to members. Members borrow a book for 14 days, may renew once, and return it.\n\nNouns: books, members, loans. A loan joins a member and a book and has its own dates, so it deserves to be a resource rather than a verb. Resulting design:\n\n```text\nGET  /books                  GET  /books/{id}\nGET  /members/{id}/loans     loans of one member (nested: loans are queried through the owner)\nPOST /loans                  body {\"member_id\": \"m_81\", \"book_id\": \"b_17\"}  -> 201 Location: /loans/l_5\nGET  /loans/l_5\nPATCH /loans/l_5             body {\"returned\": true}\nPOST /loans/l_5/renewals     -> 201, 409 if already renewed once\n```\n\nBorrow is not POST /borrowBook; it is the creation of a loan. Return is a state change on that loan. Renewal has its own rule (once only) and its own history, so it is a sub-resource. Each response would expose due_date, computed by the server from the loan date, rather than trusting the client to send it."
+          },
+          "misconception": {
+            "belief": "A RESTful API means every database table gets its own endpoint with the same five CRUD routes.",
+            "correction": "Resources model what clients need to understand and do, not the schema. Some tables, such as join tables or audit rows, never appear, while a concept like a loan or a renewal may combine several tables. Design routes from the domain, then map them onto storage."
+          },
+          "exercise": {
+            "prompt": "A food-bank app tracks donors, donations, and pick-up slots. A donation is booked into exactly one slot, and a slot can be cancelled by staff. Produce a table of at least 8 routes (method, path, success status) covering listing, creating, reading, and the cancel action, and state which relationships are nested and which are linked by id.",
+            "guidance": "Start by listing nouns, then decide ownership for each pair. Model cancellation as a state change or a sub-resource and justify it in one sentence. Avoid verbs in paths and avoid more than two nesting levels.",
+            "selfCheck": "No path contains a verb, collections are plural, at most two levels of nesting appear, the cancel action is expressed as PATCH on state or as a noun sub-resource, and every route lists a plausible success code such as 200, 201 or 204."
+          },
+          "checkpoint": [
+            {
+              "question": "Which route best follows resource-oriented design for assigning ticket 42 to agent 7?",
+              "choices": [
+                "POST /assignTicket?ticket=42&agent=7",
+                "PUT /agents/7/tickets/42/assign",
+                "GET /tickets/42/assign/7",
+                "PATCH /tickets/42 with body {\"assignee_id\": \"a_7\"}"
+              ],
+              "answer": 3,
+              "explanation": "Assignment is a change to the ticket's state, so PATCH with the new assignee id uses the method as the verb. GET must never change state, and verb-in-path designs create parallel ways to do the same thing."
+            },
+            {
+              "question": "When should comments be addressed as /tickets/42/comments rather than /comments?",
+              "choices": [
+                "Whenever a table has a foreign key",
+                "When comments only make sense within their parent ticket",
+                "Never, since nesting is forbidden by REST",
+                "Only if ids are sequential integers"
+              ],
+              "answer": 1,
+              "explanation": "Nesting expresses ownership and scope. A foreign key alone is an implementation detail, REST does not forbid nesting, and id format is unrelated to the decision."
+            },
+            {
+              "question": "A client needs to merge two tickets, an action with its own history. What is the cleanest model?",
+              "choices": [
+                "POST /tickets/42/merges creating a merge resource",
+                "DELETE /tickets/43 then PATCH /tickets/42",
+                "POST /mergeTickets",
+                "GET /tickets/42?merge=43"
+              ],
+              "answer": 0,
+              "explanation": "Giving the action a noun lets you GET its status and history later, and keeps URLs verb-free. A GET with a query string would change state, which breaks safety."
+            }
+          ],
+          "recap": "Derive resources from the domain, name collections with plural nouns and let methods supply the verbs. Nest only for ownership and keep depth shallow, link independent entities by id, and model actions as state changes or sub-resources."
+        }
+      ]
+    },
+    {
+      "id": "implementing-endpoints",
+      "title": "Implementing endpoints correctly",
+      "summary": "Validate input at the boundary and implement create, read, replace, patch and delete with the right status codes, headers and authorization responses.",
+      "lessons": [
+        {
+          "id": "validation-at-the-boundary",
+          "title": "Validating input at the API boundary",
+          "minutes": 45,
+          "objectives": [
+            "Declare a request schema with types, bounds and allowed values in Python",
+            "Distinguish a malformed request (400) from a well-formed but invalid one (422)",
+            "Reject unexpected fields and oversized input rather than silently ignoring them"
+          ],
+          "explanation": "Everything that arrives over HTTP is untrusted text until proven otherwise. The API boundary is the one place where you convert that text into typed values your domain code can rely on, and where you refuse everything else. Validation done here means the rest of the code never needs to wonder whether `priority` could be 7 or `title` could be a list.\n\nIn Python, a schema library such as Pydantic expresses the contract as a class, and a framework such as FastAPI runs it on every request. Verify current syntax in the official docs, since libraries evolve, but the pattern is stable:\n\n```python\nfrom typing import Literal\nfrom fastapi import FastAPI\nfrom pydantic import BaseModel, ConfigDict, Field\n\napp = FastAPI()\n\nclass TicketIn(BaseModel):\n    model_config = ConfigDict(extra=\"forbid\")\n    title: str = Field(min_length=3, max_length=120)\n    priority: Literal[\"low\", \"normal\", \"high\"] = \"normal\"\n    assignee_id: str | None = Field(default=None, pattern=r\"^a_[0-9]+$\")\n\n@app.post(\"/tickets\", status_code=201)\ndef create_ticket(body: TicketIn):\n    ...\n```\n\nThree decisions are encoded here. **Types and bounds** stop empty titles and megabyte-long ones. **Literal** values enumerate what is allowed, so a typo such as \"urgent\" fails instead of being stored. **extra=\"forbid\"** rejects unknown fields; by default many libraries silently drop them, so a client that misspells `priority` as `priorty` believes it worked while getting the default.\n\nWhich status code reports failure? Use **400 Bad Request** when the request cannot be parsed at all, such as broken JSON. Use **422 Unprocessable Content** when the syntax is fine but the content violates rules, such as a title that is too short; FastAPI returns 422 for schema failures by default. Teams that standardise on 400 for both are consistent too; what matters is that one rule is documented and applied everywhere.\n\nReturn **all** violations at once with a field path for each, so a form can highlight every problem in one round trip. Separate **schema validation** (shape, type, range, which needs no database) from **business validation** (this assignee exists, this slot is not full), which belongs in the service layer and normally returns 409 or 422 with a specific message.\n\nFinally, bound the request itself. Reject bodies above a size limit, cap list lengths and string sizes, and limit pagination size. Unbounded input is both a bug source and a cheap denial-of-service lever.",
+          "example": {
+            "title": "A request that fails three ways at once",
+            "body": "Synthetic request against the schema above:\n\n```json\nPOST /tickets\n{\"title\": \"Hi\", \"priority\": \"urgent\", \"priorty\": \"high\"}\n```\n\nA well-built service reports every problem in a single response. FastAPI's default 422 body (shape may differ by version) lists each error with a `loc` path, a `msg` and a `type`:\n\n```json\n{\"detail\": [\n  {\"loc\": [\"body\", \"title\"], \"msg\": \"String should have at least 3 characters\", \"type\": \"string_too_short\"},\n  {\"loc\": [\"body\", \"priority\"], \"msg\": \"Input should be 'low', 'normal' or 'high'\", \"type\": \"literal_error\"},\n  {\"loc\": [\"body\", \"priorty\"], \"msg\": \"Extra inputs are not permitted\", \"type\": \"extra_forbidden\"}\n]}\n```\n\nWithout `extra=\"forbid\"`, the third problem would disappear and the ticket would silently be created with the default priority, so the client's intent of high priority would be lost without any signal."
+          },
+          "workedExample": {
+            "title": "Adding validation to a bare endpoint",
+            "steps": [
+              "Start from an endpoint that takes a dict and stores it. List what a bad client could send: missing title, wrong types, huge strings, unknown keys, null where a string is expected.",
+              "Write the schema class with one line per field: type, minimum and maximum length, allowed literal values and which fields are optional with explicit defaults.",
+              "Turn on rejection of unknown fields, then decide the status for schema errors (422 or 400) and write that decision into the API notes.",
+              "Add a test per rule: a valid body returns 201, then one test each for short title, bad priority, extra field, wrong type, and an oversized title.",
+              "Move rules that need data (does assignee a_9 exist?) into the service function and return a 409 or 422 with a domain-specific message there."
+            ]
+          },
+          "misconception": {
+            "belief": "Client-side form validation is enough, so the API can trust the data the web app sends.",
+            "correction": "Anyone can call your API directly with curl or a script, and bugs in your own client also send bad data. Client checks improve user experience only. The server must validate every field on every request because it is the only layer you control."
+          },
+          "exercise": {
+            "prompt": "Define a request schema for POST /loans in a library API with member_id (pattern m_ followed by digits), book_id (pattern b_ followed by digits), and days (integer from 1 to 28, default 14). Then write six example request bodies: one valid and five invalid for different reasons, and for each state the expected status code and the error location.",
+            "guidance": "Write the schema in Python with Pydantic (or the equivalent in your framework), run it directly with model_validate to see the errors without starting a server, and include a case with an unknown field and one with days as the string 'ten'.",
+            "selfCheck": "The valid case passes, each invalid case fails for exactly the reason you intended, the unknown field is rejected rather than ignored, the days bounds are inclusive at 1 and 28, and your error list identifies the field path for each failure."
+          },
+          "checkpoint": [
+            {
+              "question": "A client posts JSON with a title of 1 character where the minimum is 3. Which response fits best?",
+              "choices": [
+                "200 with {\"ok\": false}",
+                "500 because the schema failed",
+                "422 (or a documented 400) listing the title field and rule",
+                "204 and drop the record silently"
+              ],
+              "answer": 2,
+              "explanation": "The request is syntactically valid but violates a content rule, so a 4xx with field-level detail is right. A 200 hides the failure, and 500 wrongly blames the server."
+            },
+            {
+              "question": "Why set extra=\"forbid\" on a request model?",
+              "choices": [
+                "It makes validation faster",
+                "It is required for OpenAPI generation",
+                "It prevents clients sending optional fields",
+                "It stops misspelled or unsupported fields being silently ignored"
+              ],
+              "answer": 3,
+              "explanation": "Silent dropping lets a client believe a field took effect. Rejecting unknown fields exposes typos early. It does not affect speed, and optional fields remain accepted."
+            },
+            {
+              "question": "Where should a check that 'assignee a_9 exists' live?",
+              "choices": [
+                "In the schema as a regex",
+                "In the service layer, which can consult the data store",
+                "Only in the client app",
+                "In a response header"
+              ],
+              "answer": 1,
+              "explanation": "Existence depends on data, which a pure shape schema cannot know. Business rules belong in the service layer, with a specific error. A regex can validate format only."
+            }
+          ],
+          "recap": "Treat every field as hostile until the schema accepts it: types, bounds, enumerations, unknown-field rejection and size limits. Report all errors with field paths, keep shape checks separate from data-dependent business rules, and apply one documented status rule everywhere."
+        },
+        {
+          "id": "crud-semantics-and-status-codes",
+          "title": "Create, read, replace, patch, delete: getting each right",
+          "minutes": 45,
+          "objectives": [
+            "Implement create, read, update and delete handlers that return the correct status and headers",
+            "Explain how PUT replacement differs from PATCH partial update and apply each correctly",
+            "Return 401, 403, 404 and 409 in the right situations without leaking information"
+          ],
+          "explanation": "Most API bugs live in the details of the simple operations. Each verb has a contract; honouring it makes behaviour predictable for clients you will never meet.\n\n**Create** with POST to the collection. On success return **201 Created**, a **Location** header with the new URL, and the created representation, including server-assigned fields such as id and created_at. **Read** with GET returns 200, or **404** when the id does not exist. **Delete** returns 204 with no body, and repeated deletes may return 404 or 204; choose one and document it.\n\n**PUT** replaces the whole resource, so omitted optional fields reset to their defaults. **PATCH** changes only the fields sent. The two are often confused. Use PUT when the client holds the whole document, and PATCH for small edits. For PATCH you must decide how to represent \"set this field to null\" versus \"do not touch this field\"; with a Pydantic model that means distinguishing unset fields from explicit nulls, for example by using `model_dump(exclude_unset=True)`.\n\n```python\nfrom uuid import uuid4\nfrom fastapi import FastAPI, HTTPException, Response\n\nTICKETS: dict[str, dict] = {}\n\n@app.post(\"/tickets\", status_code=201)\ndef create(body: TicketIn, response: Response):\n    tid = f\"t_{uuid4().hex[:8]}\"\n    TICKETS[tid] = {\"id\": tid, \"status\": \"open\", **body.model_dump()}\n    response.headers[\"Location\"] = f\"/tickets/{tid}\"\n    return TICKETS[tid]\n\n@app.delete(\"/tickets/{tid}\", status_code=204)\ndef delete(tid: str):\n    if TICKETS.pop(tid, None) is None:\n        raise HTTPException(status_code=404, detail=\"ticket not found\")\n```\n\nThe four status codes people mix up most are these. **401 Unauthorized** really means unauthenticated: no valid credentials were presented, and a WWW-Authenticate header should say how to supply them. **403 Forbidden** means the caller is known but not allowed. **404 Not Found** is the right answer when the caller may not know a resource exists at all; revealing \"that ticket exists but is not yours\" leaks information, so many APIs return 404 for other users' objects. **409 Conflict** signals the request is valid but clashes with current state, such as creating a duplicate unique key or moving a ticket from closed to open when rules forbid it.\n\nNever let the client set server-owned fields. If the body can include `id`, `status` or `owner_id`, that is a **mass-assignment** hole: the request schema should simply not contain them. Likewise the response schema should list exactly which fields to expose, so that adding a column to the database never leaks it by accident.",
+          "example": {
+            "title": "A PATCH that quietly erases data",
+            "body": "Synthetic bug report: a ticket has {\"title\": \"Printer offline\", \"priority\": \"high\", \"assignee_id\": \"a_7\"}. A client sends PATCH /tickets/t_1 with {\"priority\": \"low\"} and afterwards the assignee is gone.\n\nThe handler built a full TicketIn from the body, so every missing field took its default, and then saved the whole object. In effect it behaved like PUT. The fix reads only the fields the client actually sent:\n\n```python\n@app.patch(\"/tickets/{tid}\")\ndef patch(tid: str, body: TicketPatch):\n    ticket = TICKETS.get(tid)\n    if ticket is None:\n        raise HTTPException(404, \"ticket not found\")\n    ticket.update(body.model_dump(exclude_unset=True))\n    return ticket\n```\n\nWith `exclude_unset=True` the update dictionary is {\"priority\": \"low\"} only, so the assignee survives. A regression test sends exactly this request and then asserts that assignee_id is still \"a_7\"; that single test would have caught the original bug."
+          },
+          "misconception": {
+            "belief": "401 and 403 both mean access denied, so it does not matter which one an API returns.",
+            "correction": "They tell the client different things to do. 401 means identify yourself (missing or invalid credentials), so the client should log in or refresh a token. 403 means your identity is fine but this action is not permitted, so retrying with the same credentials is pointless. Mixing them breaks client login flows."
+          },
+          "exercise": {
+            "prompt": "Implement (in any Python framework, or as pure functions plus tests if you prefer) create, read, patch and delete for a /notes resource with fields id, title and body. Then write a table of eight scenarios, for example patch with an unknown id, delete twice, create with a client-supplied id, and state the status code and headers each must return.",
+            "guidance": "Keep storage in a dictionary. Make id server-generated and absent from the request model. Use exclude_unset-style logic for PATCH. Decide and document whether repeated DELETE returns 204 or 404 and test that choice.",
+            "selfCheck": "Create returns 201 with a Location header, patching one field leaves other fields intact, a client-supplied id is rejected or ignored by design, delete returns 204 with an empty body, and every scenario in your table has a test that passes."
+          },
+          "checkpoint": [
+            {
+              "question": "A request arrives with no Authorization header to an endpoint that requires one. Which response is correct?",
+              "choices": [
+                "401 Unauthorized with WWW-Authenticate",
+                "404 Not Found",
+                "403 Forbidden",
+                "409 Conflict"
+              ],
+              "answer": 0,
+              "explanation": "No credentials were presented, so the caller is unauthenticated: 401 plus guidance on how to authenticate. 403 is for known callers lacking permission."
+            },
+            {
+              "question": "Which statement about PUT and PATCH is accurate?",
+              "choices": [
+                "PATCH replaces the whole resource while PUT changes some fields",
+                "They are identical in HTTP semantics",
+                "PUT replaces the whole resource, so omitted optional fields return to defaults",
+                "PATCH is idempotent by definition and PUT is not"
+              ],
+              "answer": 2,
+              "explanation": "PUT is a full replacement and is idempotent by definition. PATCH is a partial change and is not guaranteed idempotent, so the option that swaps them is wrong."
+            },
+            {
+              "question": "Alice requests ticket t_9, which belongs to Bob. Which choice best avoids leaking information?",
+              "choices": [
+                "200 with Bob's data",
+                "403 with the message 'this is Bob's ticket'",
+                "500 with a stack trace",
+                "404 as if the ticket did not exist"
+              ],
+              "answer": 3,
+              "explanation": "Returning 404 for objects the caller may not see avoids confirming the object exists. A descriptive 403 reveals existence and the owner."
+            }
+          ],
+          "recap": "Each verb has a contract: POST creates with 201 and Location, PUT replaces, PATCH changes only what was sent, DELETE returns 204. Keep server-owned fields out of request schemas, choose 401, 403, 404 and 409 by meaning, and test the quiet failure modes such as erased fields."
+        }
+      ]
+    },
+    {
+      "id": "collections-errors-concurrency",
+      "title": "Collections, errors and concurrent clients",
+      "summary": "Handle lists at scale with pagination, filtering and sorting, return consistent error documents, and protect writes from lost updates and duplicate retries.",
+      "lessons": [
+        {
+          "id": "pagination-filtering-sorting",
+          "title": "Collections: pagination, filtering and sorting",
+          "minutes": 45,
+          "objectives": [
+            "Implement offset and cursor pagination and state when each is appropriate",
+            "Specify filter and sort query parameters with whitelisted fields",
+            "Design a collection response that includes the paging information clients need"
+          ],
+          "explanation": "A list endpoint without limits is a time bomb. It works with 50 rows in development and then times out in production at 5 million. Every collection endpoint needs a maximum page size, enforced by the server even if the client asks for more.\n\n**Offset pagination** uses `?limit=20&offset=40`. It is simple, supports jumping to page N, and maps directly to `LIMIT 20 OFFSET 40`. It has two weaknesses. First, the database must walk past all skipped rows, so deep offsets get slower. Second, it is unstable under change: if a new row is inserted at the front while a client reads page 2, every later row shifts down and the client sees a duplicate at the start of the next page; deletes cause skips.\n\n**Cursor (keyset) pagination** returns an opaque token pointing at the last item seen, and the next query continues after it. It stays fast regardless of depth and is stable under inserts, but cannot jump to arbitrary pages. It needs a total order, so sort on a unique tuple such as `(created_at, id)`:\n\n```sql\nSELECT id, title, created_at\nFROM tickets\nWHERE (created_at, id) < (:last_created_at, :last_id)\nORDER BY created_at DESC, id DESC\nLIMIT 21;   -- ask for limit + 1\n```\n\nFetching one extra row tells you whether another page exists without a COUNT query. The cursor itself is the encoded pair, treated as opaque so you may change its contents later:\n\n```python\nimport base64, json\n\ndef encode_cursor(created_at: str, id_: str) -> str:\n    raw = json.dumps([created_at, id_]).encode()\n    return base64.urlsafe_b64encode(raw).decode()\n\ndef decode_cursor(token: str) -> tuple[str, str]:\n    created_at, id_ = json.loads(base64.urlsafe_b64decode(token.encode()))\n    return created_at, id_\n```\n\nA typical response wraps items with paging metadata rather than returning a bare array, which leaves room to add fields compatibly:\n\n```json\n{\"items\": [{\"id\": \"t_1\"}], \"next_cursor\": \"WyIyMDI2LTA...\", \"has_more\": true}\n```\n\n**Filtering and sorting** use query parameters such as `?status=open&assignee_id=a_7&sort=-created_at`. Never splice these into SQL; map `sort` through a whitelist of allowed column names and use bound parameters for values, otherwise a client can inject SQL or force slow unindexed sorts. Validate bad cursors and unknown sort fields with a 400 or 422 rather than returning the first page silently. Document defaults, the maximum limit and the default order, because clients will depend on all three.",
+          "example": {
+            "title": "Duplicates on page 2",
+            "body": "Synthetic incident: an admin dashboard pages through tickets 20 at a time using offset, newest first. A user reports seeing the same ticket twice and missing another.\n\nTimeline. At 10:00:00 the dashboard fetches offset=0, receiving tickets 100 down to 81. At 10:00:05 three new tickets (101, 102, 103) are created. At 10:00:10 it fetches offset=20, but the list is now 103 down to 1, so offset 20 starts at ticket 83. Tickets 83, 82 and 81 were already on page 1 and are returned again, so the user sees duplicates; had rows been deleted, rows would be skipped instead.\n\nSwitching to a cursor removes the problem. Page 1 ends at (created_at of 81, id 81), so the next query asks for rows strictly older than that pair, which is unaffected by inserts at the front. The trade-off is that the dashboard can no longer jump to 'page 7', so product and engineering must agree that infinite scroll or next/previous is acceptable."
+          },
+          "misconception": {
+            "belief": "Pagination is a presentation detail, so returning all rows and letting the client slice them is fine for a small dataset.",
+            "correction": "Data grows and you do not control who calls the API. Unbounded responses consume memory, bandwidth and database time, and one heavy request can degrade service for everyone. A hard maximum page size is a safety property, not a UI feature."
+          },
+          "exercise": {
+            "prompt": "Given a synthetic list of 55 ticket dictionaries with id and created_at (strictly increasing id, some equal timestamps), write a Python function list_tickets(items, limit, cursor=None) that returns {items, next_cursor, has_more} using keyset logic with a (created_at, id) total order and caps limit at 50. Then write tests: page through all 55 with limit 20 and prove no duplicates or gaps, insert two new items between page 1 and 2 and prove the sequence is still consistent.",
+            "guidance": "Sort descending by (created_at, id). Fetch limit+1 items to compute has_more. Encode the last item's pair into the cursor. Reject malformed cursors with ValueError. Include a test where limit=500 is clamped to 50.",
+            "selfCheck": "Concatenating all pages gives exactly 55 unique ids in the expected order, items with equal timestamps are not lost at a page boundary, inserting new items does not cause duplicates, limit above the maximum is clamped, and a corrupted cursor raises an error."
+          },
+          "checkpoint": [
+            {
+              "question": "Why can offset pagination show a duplicate item when rows are inserted during paging?",
+              "choices": [
+                "The database caches old pages",
+                "Inserted rows shift later rows down so an offset boundary moves",
+                "Offsets reset every minute",
+                "LIMIT is not deterministic"
+              ],
+              "answer": 1,
+              "explanation": "Offsets count positions, and inserts at the front change positions. Cursors anchor to a value, so they avoid this."
+            },
+            {
+              "question": "A cursor query orders by created_at only, and two tickets share the same timestamp at a page boundary. What is likely to happen?",
+              "choices": [
+                "One of the tied tickets can be skipped or repeated",
+                "Nothing, ties are always broken consistently",
+                "The database raises an error",
+                "The cursor becomes shorter"
+              ],
+              "answer": 0,
+              "explanation": "Without a unique tie-breaker the order is not total, so the boundary condition can exclude or repeat tied rows. Add id to the sort and the cursor."
+            },
+            {
+              "question": "A client passes sort=password_hash. What should the server do?",
+              "choices": [
+                "Sort by that column since it exists",
+                "Ignore the parameter and return a 500",
+                "Reject it because sort fields are whitelisted",
+                "Return the column in the response"
+              ],
+              "answer": 2,
+              "explanation": "Only explicitly allowed sort fields should be accepted. Arbitrary column names leak structure, may be unindexed and may enable injection."
+            }
+          ],
+          "recap": "Always cap page size. Offset is simple but slow when deep and unstable under change; cursors on a unique ordered tuple are fast and stable. Whitelist sort and filter fields, bind values as parameters, wrap results with paging metadata, and document defaults."
+        },
+        {
+          "id": "error-contracts",
+          "title": "Error responses clients can program against",
+          "minutes": 40,
+          "objectives": [
+            "Return errors in one consistent machine-readable format using problem details",
+            "Map failures to stable error codes that clients can branch on without parsing prose",
+            "Prevent internal details such as stack traces and SQL from reaching callers"
+          ],
+          "explanation": "When an API fails, the response is the only documentation the caller has at that moment. If each endpoint invents its own error shape, such as {\"error\": \"bad\"} here and {\"message\": ..., \"code\": 12} there, every client needs special cases. A single **error contract** across the whole service fixes this.\n\nRFC 9457, Problem Details for HTTP APIs, defines a standard JSON shape with media type `application/problem+json`. It replaces the earlier RFC 7807. Its core members are:\n\n| Member | Meaning |\n|---|---|\n| type | a URI identifying the kind of problem (stable, may link to docs) |\n| title | short human summary, the same for every occurrence of that type |\n| status | the HTTP status code, repeated for convenience |\n| detail | explanation of this specific occurrence |\n| instance | identifier of this occurrence, useful for support |\n\nYou may add extension members, for example an `errors` array for field-level validation failures and a `code` string. A conflict could look like this:\n\n```json\n{\n  \"type\": \"https://api.example.test/problems/slot-full\",\n  \"title\": \"Pick-up slot is full\",\n  \"status\": 409,\n  \"detail\": \"Slot s_14 already has 6 of 6 donations booked.\",\n  \"instance\": \"/donations\",\n  \"code\": \"SLOT_FULL\"\n}\n```\n\nThe crucial design rule is that clients must branch on **stable identifiers** (`type` or `code`, plus the HTTP status), never on the wording of `detail`. Wording can be improved or translated at any time; identifiers are a promise.\n\nIn FastAPI you centralise this with exception handlers so that individual endpoints only raise domain errors:\n\n```python\nfrom fastapi import Request\nfrom fastapi.responses import JSONResponse\n\nclass SlotFull(Exception):\n    def __init__(self, slot_id: str):\n        self.slot_id = slot_id\n\n@app.exception_handler(SlotFull)\nasync def slot_full_handler(request: Request, exc: SlotFull):\n    return JSONResponse(\n        status_code=409,\n        media_type=\"application/problem+json\",\n        content={\"type\": \"https://api.example.test/problems/slot-full\",\n                 \"title\": \"Pick-up slot is full\", \"status\": 409,\n                 \"detail\": f\"Slot {exc.slot_id} is full.\", \"code\": \"SLOT_FULL\"},\n    )\n```\n\nEqually important is what you leave out. A generic handler for unexpected exceptions must log the full traceback server-side with a request id, and return a bland 500 problem document that carries only that id. Database messages, file paths and framework versions in an error body help attackers and confuse clients. Finally, keep error shapes identical across 400, 404, 409, 422 and 500, so that one client function can parse them all.",
+          "example": {
+            "title": "Before and after: one endpoint, three failure shapes",
+            "body": "Synthetic audit of a donations API found these responses in production:\n\n```text\nPOST /donations (slot full)      -> 200 {\"success\": false, \"msg\": \"Slot full\"}\nPOST /donations (bad member)     -> 400 \"member_id invalid\"            (plain text)\nGET  /donations/zzz              -> 500 {\"error\": \"KeyError: 'zzz'\"}\n```\n\nProblems: the first hides a failure behind 200, the second is not JSON, and the third leaks an internal exception and blames the server for a missing record. A mobile client must contain three parsers and still cannot reliably tell 'slot full' from 'network glitch'.\n\nAfter standardising, all three become problem documents: 409 with code SLOT_FULL, 422 with an errors array pointing at member_id, and 404 with code DONATION_NOT_FOUND. The client now has one parser, and a switch on `code` drives its behaviour, for example offering other slots when it sees SLOT_FULL. The unexpected-exception handler still returns 500, but with only an instance id such as req_7f3a that support can search in the logs."
+          },
+          "misconception": {
+            "belief": "Descriptive error messages should include the exact internal exception text so developers can debug faster.",
+            "correction": "Internal text belongs in server logs, tied to a request id. In the response it exposes implementation details, is unstable, and cannot be reliably parsed. Return a stable code and a safe human-readable detail, and give the caller the request id to quote to support."
+          },
+          "exercise": {
+            "prompt": "Design an error catalogue for a donations API with at least six problem types (for example validation failure, not found, slot full, duplicate booking, unauthenticated, internal error). For each, give HTTP status, type URI, code, title and a sample JSON body. Then write one FastAPI-style (or framework-neutral) handler that turns a custom exception into the problem document.",
+            "guidance": "Keep title constant per type and put variable data only in detail. Use application/problem+json as media type. Make the validation problem carry an errors array with a field path and message for each failure. The internal error problem should include only an instance id.",
+            "selfCheck": "Every entry has the same top-level members, no entry reuses a code, titles do not contain variable data, status in the body matches the HTTP status, and the internal error example contains no exception text, file path or SQL."
+          },
+          "checkpoint": [
+            {
+              "question": "Which member of a problem details document should client code branch on?",
+              "choices": [
+                "detail, because it explains the problem",
+                "instance, because it is unique",
+                "title, because it is shortest",
+                "type or a documented code, because they are stable identifiers"
+              ],
+              "answer": 3,
+              "explanation": "Identifiers are a contract; prose may change or be translated. instance is unique per occurrence so it cannot drive logic."
+            },
+            {
+              "question": "An unexpected KeyError occurs inside a handler. What should the response contain?",
+              "choices": [
+                "The exception message and traceback for easy debugging",
+                "A generic 500 problem document with a request id, with details logged server-side",
+                "A 400 saying the client sent bad data",
+                "A 200 with success false"
+              ],
+              "answer": 1,
+              "explanation": "Unexpected failures are server faults, and internals must not leak. Log with the id and let support correlate. 400 would falsely blame the client."
+            },
+            {
+              "question": "Why use one error shape for every status code?",
+              "choices": [
+                "Clients can parse all failures with one function",
+                "It reduces response size",
+                "HTTP requires it",
+                "It stops retries"
+              ],
+              "answer": 0,
+              "explanation": "A uniform contract avoids per-endpoint special cases. HTTP does not require any particular body shape, and uniformity does not influence retry behaviour."
+            }
+          ],
+          "recap": "Pick one error contract, ideally RFC 9457 problem details, and use it everywhere. Let clients branch on type or code plus status, never prose. Centralise translation of exceptions to responses and keep tracebacks and SQL in the logs, not in the body."
+        },
+        {
+          "id": "concurrency-and-idempotency",
+          "title": "Lost updates, ETags and idempotency keys",
+          "minutes": 45,
+          "objectives": [
+            "Explain how a lost update happens when two clients edit the same resource",
+            "Protect updates with ETag and If-Match and return 412 or 428 correctly",
+            "Make a POST safely retryable using a client-supplied idempotency key"
+          ],
+          "explanation": "Two failure modes appear as soon as an API has more than one client or an unreliable network, and neither shows up in single-user testing.\n\nThe first is the **lost update**. Ana and Ben both open ticket 42, whose priority is normal. Ana changes the title and saves with a PUT; Ben changes the priority and saves with a PUT that still carries the old title. Ben's save silently overwrites Ana's edit. Nothing failed, so nothing logged an error, yet data was lost.\n\n**Optimistic concurrency** fixes this with a version check. The server returns an **ETag** header, an opaque validator that changes whenever the representation changes (a hash, or a version counter). The client sends it back as **If-Match** when it writes. If it no longer matches, the server returns **412 Precondition Failed** and the client must re-read, merge and retry.\n\n```http\nGET /tickets/42        ->  200  ETag: \"v7\"\nPUT /tickets/42\nIf-Match: \"v7\"         ->  200  ETag: \"v8\"\nPUT /tickets/42\nIf-Match: \"v7\"         ->  412 Precondition Failed\n```\n\nTo force every writer to participate, answer a write that lacks If-Match with **428 Precondition Required**. The same validators serve reads: a client may send `If-None-Match: \"v8\"` on GET and receive **304 Not Modified** with no body, saving bandwidth.\n\nThe second failure is the **duplicate create**. A phone sends POST /donations on a weak signal, the server creates the record, and the response is lost. The app retries and now there are two donations. POST is not idempotent, so the fix must come from the application: the client generates a unique **Idempotency-Key** (for example a UUID) per logical operation, and the server stores the key with the result.\n\n```python\nRESULTS: dict[str, tuple[str, dict]] = {}   # key -> (request fingerprint, response)\n\ndef create_donation(key: str, payload: dict) -> dict:\n    fingerprint = json.dumps(payload, sort_keys=True)\n    if key in RESULTS:\n        saved_fp, saved_resp = RESULTS[key]\n        if saved_fp != fingerprint:\n            raise KeyReuse()           # 422 or 409: same key, different body\n        return saved_resp              # replay: same answer, no second record\n    resp = insert_donation(payload)\n    RESULTS[key] = (fingerprint, resp)\n    return resp\n```\n\nDesign rules: the same key with the same body replays the original response; the same key with a different body is a client bug and is rejected; keys expire after a documented window; and the check-and-store must be atomic in a real database, for instance with a unique constraint, or two simultaneous retries can both pass. The header is a widely used convention rather than an RFC in force, so document your exact behaviour.",
+          "example": {
+            "title": "Ana and Ben, step by step",
+            "body": "Synthetic timeline for ticket t_42 with ETag \"v7\" and fields title='Printer offline', priority='normal'.\n\n09:00 Ana GET -> receives ETag \"v7\". 09:00 Ben GET -> receives ETag \"v7\". 09:02 Ana sends PUT with If-Match \"v7\" and title 'Printer offline in room 3'. The server compares \"v7\" with the current \"v7\", they match, it saves and returns ETag \"v8\".\n\n09:03 Ben sends PUT with If-Match \"v7\" and priority 'high'. The current ETag is \"v8\", so the server responds:\n\n```http\nHTTP/1.1 412 Precondition Failed\nContent-Type: application/problem+json\n\n{\"type\": \"https://api.example.test/problems/stale-version\",\n  \"title\": \"Resource changed since you read it\", \"status\": 412, \"code\": \"STALE_VERSION\"}\n```\n\nBen's client re-fetches (now title from Ana, ETag \"v8\"), applies his priority change on top, and sends If-Match \"v8\", which succeeds. Both edits survive. Without the check, Ben's request would have replaced Ana's new title with the old one."
+          },
+          "misconception": {
+            "belief": "Idempotency keys are only needed for payments; ordinary create endpoints can ignore retries.",
+            "correction": "Any non-idempotent operation that a client may repeat after an ambiguous failure, such as a timeout, can duplicate side effects: tickets, bookings, emails. Mobile networks and automatic retry libraries make this routine, so any create or action endpoint with real consequences benefits from a key."
+          },
+          "exercise": {
+            "prompt": "Extend a small in-memory tickets service so that PUT /tickets/{id} requires If-Match. Implement a version counter used as the ETag, return 428 when the header is missing, 412 on mismatch, and 200 with a new ETag on success. Then add Idempotency-Key support to POST /tickets and write tests for: stale write, missing header, replayed create with the same key and body, and the same key with a different body.",
+            "guidance": "Store a version integer in each ticket and format the ETag as a quoted string. Fingerprint the body with json.dumps(sort_keys=True). Make the replay return the original status, body and Location. Think about what you would need in a real database to make the key check atomic.",
+            "selfCheck": "Two sequential writers with the same old ETag produce one 200 and one 412, a write without the header returns 428, replaying a create returns the same id and creates only one record, reuse of a key with a different body is rejected, and you can name the unique constraint that would make this safe under concurrency."
+          },
+          "checkpoint": [
+            {
+              "question": "A PUT arrives with If-Match \"v7\" but the resource is now at \"v9\". Which status is correct?",
+              "choices": [
+                "409 Conflict",
+                "304 Not Modified",
+                "412 Precondition Failed",
+                "400 Bad Request"
+              ],
+              "answer": 2,
+              "explanation": "A failed If-Match precondition is defined as 412. 304 applies to conditional reads, and 400 means malformed, which this request is not."
+            },
+            {
+              "question": "Two concurrent retries with the same Idempotency-Key reach the server at the same instant. What makes the design safe?",
+              "choices": [
+                "Hoping the requests are slightly apart",
+                "Returning 500 to both",
+                "Checking the key in application memory with a plain if statement",
+                "An atomic insert guarded by a unique constraint on the key"
+              ],
+              "answer": 3,
+              "explanation": "A read-then-write in application code has a race window that both requests can pass. A unique constraint lets the database allow exactly one winner."
+            },
+            {
+              "question": "What does a 428 response tell the client?",
+              "choices": [
+                "The server is overloaded",
+                "A conditional header such as If-Match is required on this request",
+                "The resource moved permanently",
+                "The body is too large"
+              ],
+              "answer": 1,
+              "explanation": "428 Precondition Required lets a server insist on conditional requests so that lost updates cannot happen by omission."
+            }
+          ],
+          "recap": "Concurrent writers cause lost updates and flaky networks cause duplicate creates. ETag with If-Match, answered by 412 and 428, makes updates safe, and an Idempotency-Key with atomic storage makes POST safe to retry. Both are small features that prevent silent data damage."
+        }
+      ]
+    },
+    {
+      "id": "testing-apis",
+      "title": "Testing APIs",
+      "summary": "Build an automated test suite that exercises the API as a client does, covers failure paths and authorization, and turns bugs into permanent regression tests.",
+      "lessons": [
+        {
+          "id": "api-test-strategy",
+          "title": "Designing a test strategy for an API",
+          "minutes": 45,
+          "objectives": [
+            "Separate unit, service-level and end-to-end tests and decide what each should cover",
+            "Write pytest tests that call the API through a test client and assert status, headers and body",
+            "Build isolated fixtures so tests do not depend on order or shared state"
+          ],
+          "explanation": "An API is a promise made over a wire, so the most valuable tests exercise it the way a client does: send a request, check the response. Cheaper tests below that layer cover logic; costlier tests above it cover deployment. The skill is choosing the right layer for each risk.\n\n**Unit tests** call pure functions such as the cursor encoder, a price calculation or a state-transition rule. They run in milliseconds and pinpoint faults. **Service-level (API) tests** send HTTP requests to the app in-process, with an in-memory or throwaway database, and verify routing, validation, status codes, headers and serialisation together. Most of your effort belongs here for REST work. **End-to-end tests** run against a deployed environment with real dependencies; keep them few, because they are slow and fail for reasons unrelated to your change.\n\nWith FastAPI the in-process client is `fastapi.testclient.TestClient` (it needs the httpx package; confirm in the current docs). Fixtures give each test a fresh app state:\n\n```python\nimport pytest\nfrom fastapi.testclient import TestClient\nfrom app.main import app, TICKETS\n\n@pytest.fixture\ndef client():\n    TICKETS.clear()\n    return TestClient(app)\n\ndef test_create_then_fetch(client):\n    r = client.post(\"/tickets\", json={\"title\": \"Printer offline\"})\n    assert r.status_code == 201\n    location = r.headers[\"location\"]\n    assert location == f\"/tickets/{r.json()['id']}\"\n\n    r2 = client.get(location)\n    assert r2.status_code == 200\n    assert r2.json()[\"title\"] == \"Printer offline\"\n    assert r2.json()[\"status\"] == \"open\"\n```\n\nGood API tests share traits. Each asserts the **status code first**, because a wrong code makes the body assertions meaningless. Each checks the **contract details** that clients rely on: the Location header, the Content-Type, field names, and the absence of fields that must not leak, such as internal ids. Each is **independent**: the fixture resets state, so any test runs alone or in any order. Names describe behaviour (`test_patch_keeps_unsent_fields`), not implementation.\n\nAvoid two traps. **Over-mocking** replaces so much that the test only proves your mocks agree with your code; prefer a real in-memory database over mocking the data layer. **Asserting on incidental detail**, such as the exact text of an error message or the order of JSON keys, makes tests fail on harmless changes. Assert on stable contract elements: codes, types, identifiers.\n\nFinally, when a bug is reported, write the failing test first, watch it fail, then fix. That test becomes a permanent guard for that exact mistake.",
+          "example": {
+            "title": "A regression test born from a bug report",
+            "body": "Synthetic report: 'After I changed a ticket's priority, the assignee disappeared.' This is the PATCH bug from the CRUD lesson. The disciplined sequence is test first:\n\n```python\ndef test_patch_keeps_unsent_fields(client):\n    created = client.post(\"/tickets\", json={\"title\": \"Printer offline\", \"assignee_id\": \"a_7\"}).json()\n\n    r = client.patch(f\"/tickets/{created['id']}\", json={\"priority\": \"low\"})\n\n    assert r.status_code == 200\n    body = r.json()\n    assert body[\"priority\"] == \"low\"\n    assert body[\"assignee_id\"] == \"a_7\"\n```\n\nRun it against the buggy handler and it fails on the last assertion (assignee_id is None). That failure proves the test can detect the defect, which a test written after the fix cannot prove. Apply the fix, see it pass, and keep it. Notice what the test does not do: it does not mock the store, it does not inspect an internal dictionary, and it asserts only observable behaviour through the public interface, so refactoring storage later will not break it."
+          },
+          "workedExample": {
+            "title": "Planning tests for a new endpoint, step by step",
+            "steps": [
+              "List the endpoint's contract in one place: POST /loans returns 201 with Location, rejects invalid bodies with 422, returns 409 when the book is already on loan, and returns 404 for an unknown member.",
+              "Turn each line into one test name, so the list of names reads like the specification: test_create_loan_returns_201_and_location, test_invalid_days_returns_422, and so on.",
+              "Decide the layer for each: the due-date calculation is a pure function and gets a unit test; everything that involves status codes goes through the test client.",
+              "Write the fixture that resets storage and seeds exactly the members and books each test needs, so no test relies on another test's leftovers.",
+              "Run the suite in random order (for example with a plugin such as pytest-randomly) and run a single test alone to confirm independence.",
+              "Add the missing negative cases last: missing body, wrong content type and an oversized title."
+            ]
+          },
+          "misconception": {
+            "belief": "A high percentage of line coverage means the API is well tested.",
+            "correction": "Coverage only shows which lines ran, not whether anything was checked. A test that calls an endpoint and asserts nothing yields coverage with no protection. Judge tests by the behaviours they would catch if broken, such as wrong status, lost field or leaked data."
+          },
+          "exercise": {
+            "prompt": "For the /notes API from the CRUD lesson (or any small API you have), write a pytest file with at least eight tests that run through a test client and an isolating fixture: create, fetch, list, patch keeps unsent fields, delete then 404, invalid body returns 422, unknown id returns 404, and one test of your own. Then deliberately break one handler and confirm that at least one test fails.",
+            "guidance": "Assert the status code first in each test. Check one header (Location) and one absent field. Do not share state between tests. Use sensible names. After the break test, revert the break.",
+            "selfCheck": "All tests pass in any order and individually, each has at least one assertion about status code, introducing the deliberate bug turns at least one test red, and no test asserts exact error message wording."
+          },
+          "checkpoint": [
+            {
+              "question": "Where should most tests for REST behaviour such as status codes and validation live?",
+              "choices": [
+                "At the service level, calling the app through an in-process test client",
+                "Only in end-to-end tests against production",
+                "Only as unit tests of private helpers",
+                "In manual curl notes"
+              ],
+              "answer": 0,
+              "explanation": "Service-level tests exercise routing, validation and serialisation together quickly and deterministically. End-to-end tests are slow and brittle, and private-helper tests miss HTTP behaviour."
+            },
+            {
+              "question": "A test calls POST /tickets and asserts only that no exception was raised. What is wrong?",
+              "choices": [
+                "Nothing, it covers the line",
+                "It should use mocks instead",
+                "It checks no behaviour, so the endpoint could return the wrong status or body and still pass",
+                "It should run in production"
+              ],
+              "answer": 2,
+              "explanation": "A test with no meaningful assertion protects nothing even though coverage tools count its lines."
+            },
+            {
+              "question": "Why write the failing test before fixing a reported bug?",
+              "choices": [
+                "To raise the coverage number",
+                "To avoid reading the code",
+                "Because the framework requires it",
+                "To prove the test can detect the defect and guard against its return"
+              ],
+              "answer": 3,
+              "explanation": "Seeing red then green demonstrates the test is sensitive to that exact fault. A test written afterwards might pass for the wrong reason."
+            }
+          ],
+          "recap": "Put most API tests at the service level through an in-process client, with logic in unit tests and a few end-to-end checks. Make tests independent with fixtures, assert status first, then stable contract details, and turn every bug into a regression test that you saw fail."
+        },
+        {
+          "id": "testing-failure-paths-and-contracts",
+          "title": "Testing failure paths, contracts and security-sensitive behaviour",
+          "minutes": 45,
+          "objectives": [
+            "Use parametrised tests to cover many invalid inputs with one test body",
+            "Verify error responses conform to the documented problem-details contract",
+            "Write tests that prove one user cannot read or change another user's resource"
+          ],
+          "explanation": "Happy-path tests tell you the API works when everyone behaves. Production traffic is mostly the other kind: missing fields, stale versions, wrong owners, retries. Failure paths are where consistency and security bugs hide, so they deserve a deliberate share of the suite.\n\n**Parametrisation** lets one test body run against a table of cases, so adding a case costs one line:\n\n```python\nimport pytest\n\n@pytest.mark.parametrize(\"payload, field\", [\n    ({}, \"title\"),\n    ({\"title\": \"Hi\"}, \"title\"),\n    ({\"title\": \"Valid title\", \"priority\": \"urgent\"}, \"priority\"),\n    ({\"title\": \"Valid title\", \"colour\": \"red\"}, \"colour\"),\n])\ndef test_invalid_ticket_is_rejected_with_field(client, payload, field):\n    r = client.post(\"/tickets\", json=payload)\n    assert r.status_code == 422\n    fields = [e[\"loc\"][-1] for e in r.json()[\"detail\"]]\n    assert field in fields\n```\n\nNext, test the **error contract**, not just the code. If your API promises application/problem+json with `status` equal to the HTTP status and a stable `code`, assert exactly that, once through a helper used by every failure test:\n\n```python\ndef assert_problem(response, status, code):\n    assert response.status_code == status\n    assert response.headers[\"content-type\"].startswith(\"application/problem+json\")\n    body = response.json()\n    assert body[\"status\"] == status\n    assert body[\"code\"] == code\n    assert \"Traceback\" not in response.text\n```\n\nThe last line checks a negative: no leaked internals. Negative assertions are cheap and catch real leaks.\n\n**Authorization tests** deserve special attention because the commonest API vulnerability class is a missing object-level check: the user is authenticated, but the endpoint never asks whether this object belongs to them. The test needs two users and one resource:\n\n```python\ndef test_user_cannot_read_anothers_ticket(client, token_for):\n    created = client.post(\"/tickets\", json={\"title\": \"Secret thing\"}, headers=token_for(\"alice\")).json()\n    r = client.get(f\"/tickets/{created['id']}\", headers=token_for(\"bob\"))\n    assert r.status_code == 404\n    assert \"Secret thing\" not in r.text\n```\n\nWrite the same pair for PATCH and DELETE, since each handler can forget the check independently. Also test the unauthenticated case (401) separately from the forbidden case.\n\nLastly, think about **contract drift**. If a response field is renamed, clients break even though every server-side test still passes. Pin the response shape with explicit key assertions, or validate responses against the OpenAPI schema your service publishes, so an accidental change fails in CI rather than in a customer's app.",
+          "example": {
+            "title": "Catching an authorization hole with one test",
+            "body": "Synthetic code review. A teammate's endpoint reads:\n\n```python\n@app.get(\"/tickets/{tid}\")\ndef read(tid: str, user: User = Depends(current_user)):\n    return TICKETS[tid]          # no ownership check, and KeyError on unknown id\n```\n\nBoth defects are invisible to a happy-path test: alice reads her own ticket and it works. The two-user test above fails immediately with a 200 containing Alice's data, proving an object-level authorization bug (any logged-in user can read any ticket by guessing ids). A second parametrised case with an unknown id exposes the KeyError, which surfaces as a 500 and a leaked traceback.\n\nThe fix handles both: look up with .get, return the same 404 whether the ticket is missing or belongs to someone else, and compare the owner id with the caller. Because the test asserts both the status and the absence of the secret string, a later refactor that accidentally reintroduces the leak fails the build."
+          },
+          "misconception": {
+            "belief": "If the endpoint requires a valid login, authorization is already handled.",
+            "correction": "Authentication proves who is calling; authorization decides what that caller may touch. An endpoint can demand a valid token and still serve any object to any user when it never checks ownership. Test with two different users to make this visible."
+          },
+          "exercise": {
+            "prompt": "Add three suites to your notes or tickets service: (1) a parametrised test with at least six invalid payloads, (2) an assert_problem helper used in at least four failure tests, and (3) a two-user test set for GET, PATCH and DELETE showing user B gets 404 for user A's object. Use a simple header such as X-User for identity if you have no real auth yet.",
+            "guidance": "Make the failure-path tests also check that the response body contains no 'Traceback' and no database words. Use two fixtures for the two identities. Write the authorization tests first and confirm they fail if you remove the ownership check.",
+            "selfCheck": "At least six parametrised cases pass, assert_problem checks status, media type, code and absence of internals, all three two-user tests fail when you remove the owner check and pass when you restore it, and the unauthenticated case returns 401 in its own test."
+          },
+          "checkpoint": [
+            {
+              "question": "What is the main benefit of pytest.mark.parametrize for invalid-input tests?",
+              "choices": [
+                "It makes the tests run in parallel automatically",
+                "One test body covers many cases, so adding a case is a single line",
+                "It skips failing cases",
+                "It replaces fixtures"
+              ],
+              "answer": 1,
+              "explanation": "Parametrisation removes copy-and-paste and makes the table of cases easy to extend and review. It does not change parallelism or replace fixtures."
+            },
+            {
+              "question": "Alice is logged in and requests Bob's ticket by id and receives 200 with the data. Which defect is this?",
+              "choices": [
+                "A missing object-level authorization check",
+                "A pagination bug",
+                "A caching header issue",
+                "A content-type error"
+              ],
+              "answer": 0,
+              "explanation": "The caller is authenticated but the handler never verified ownership of the object. Testing with two users is the reliable way to expose it."
+            },
+            {
+              "question": "Why assert that the response text does not contain 'Traceback'?",
+              "choices": [
+                "Tracebacks speed up responses",
+                "It checks the JSON key order",
+                "It guards against accidentally leaking internals in error bodies",
+                "It is required by HTTP"
+              ],
+              "answer": 2,
+              "explanation": "Negative assertions protect against information leaks introduced by refactors, such as a debug flag or an unhandled exception path."
+            }
+          ],
+          "recap": "Give failure paths a real share of the suite. Parametrise invalid inputs, assert the full error contract through one helper, prove with two users that object-level checks exist, and pin response shapes so drift fails in CI instead of in a client."
+        }
+      ]
+    },
+    {
+      "id": "contracts-and-evolution",
+      "title": "Contracts, documentation and evolution",
+      "summary": "Describe the API with OpenAPI, use the description in tooling and CI, and change the API over time without breaking the clients who depend on it.",
+      "lessons": [
+        {
+          "id": "openapi-and-documentation",
+          "title": "Describing the contract with OpenAPI",
+          "minutes": 40,
+          "objectives": [
+            "Read an OpenAPI document and identify paths, operations, schemas and responses",
+            "Annotate an implementation so the generated document states real status codes and models",
+            "Use the document for client generation, mocking and contract checking in CI"
+          ],
+          "explanation": "Documentation that lives in a wiki drifts from the code within weeks. The **OpenAPI Specification** is a machine-readable description of an HTTP API, usually JSON or YAML, that tools can turn into reference pages, client libraries, mocks and tests. Version 3.1 aligns its schemas with JSON Schema; confirm the current version at spec.openapis.org.\n\nA minimal fragment shows the structure: **paths** contain **operations** (one per method), each with parameters, an optional request body, and a map of **responses** keyed by status code, all referencing reusable **components/schemas**.\n\n```yaml\nopenapi: 3.1.0\ninfo: {title: Tickets API, version: 1.0.0}\npaths:\n  /tickets/{id}:\n    get:\n      operationId: getTicket\n      parameters:\n        - {name: id, in: path, required: true, schema: {type: string}}\n      responses:\n        \"200\":\n          description: The ticket\n          content:\n            application/json:\n              schema: {$ref: \"#/components/schemas/Ticket\"}\n        \"404\":\n          description: No such ticket\n          content:\n            application/problem+json:\n              schema: {$ref: \"#/components/schemas/Problem\"}\ncomponents:\n  schemas:\n    Ticket:\n      type: object\n      required: [id, title, status]\n      properties:\n        id: {type: string}\n        title: {type: string, minLength: 3, maxLength: 120}\n        status: {type: string, enum: [open, closed]}\n```\n\nThere are two workflows. **Code first**: frameworks such as FastAPI generate the document from your route signatures and models, served at /openapi.json. This keeps document and code in step but only describes what you declare. **Design first**: you write the document, review it with consumers, then implement. This suits public or cross-team APIs where the contract must be agreed before code exists.\n\nWhichever you choose, generated output is only as good as your annotations. In FastAPI you declare the success model with `response_model`, extra outcomes with `responses={404: {\"model\": Problem}}`, and add `summary` and `description` text. If you omit these, the document lists only 200 and 422, which is a lie for an endpoint that also returns 404 and 409.\n\nThe payoff comes from using the document as an artefact. **Client generators** produce typed SDKs; **mock servers** let front-end teams build against the contract before the backend exists; **linters** enforce naming and error-shape rules across services; **contract tests** in CI fetch the document and fail the build if it differs from the committed version, so no one changes the API by accident. Commit the exported file to version control so that a diff on it is visible in code review, and treat a diff that removes a field or tightens a type as a potentially breaking change.",
+          "example": {
+            "title": "A document that tells the truth",
+            "body": "Synthetic before and after for GET /tickets/{tid} in a FastAPI app.\n\nBefore, with no declarations, the generated document lists only 200 (an untyped object) and 422. The 404 and 401 responses that the code really returns are missing, so a generated client has no type for the error body and treats every failure as an unknown exception.\n\nAfter adding declarations:\n\n```python\n@app.get(\n    \"/tickets/{tid}\",\n    response_model=Ticket,\n    summary=\"Fetch one ticket\",\n    responses={404: {\"model\": Problem, \"description\": \"No such ticket\"},\n               401: {\"model\": Problem, \"description\": \"Missing or invalid token\"}},\n)\ndef get_ticket(tid: str, user: User = Depends(current_user)):\n    ...\n```\n\nThe exported document now names Ticket for 200 and Problem for 401 and 404. A generated TypeScript client can expose a typed error, a mock server can return realistic failures, and a CI check that diffs the exported file against the committed one fails if someone deletes the 404 declaration. Total effort: six lines, and the contract is now enforced rather than hoped for."
+          },
+          "misconception": {
+            "belief": "Auto-generated API docs mean the documentation is complete and correct without any extra work.",
+            "correction": "A generator can describe only what the code declares. Undeclared error responses, business rules, rate limits and meaning of fields remain invisible or wrong. Treat the generated document as a skeleton, then add response models, descriptions and examples, and review it like code."
+          },
+          "exercise": {
+            "prompt": "Export the OpenAPI document of your tickets or notes service (FastAPI serves it at /openapi.json, or write one by hand in YAML). Add declarations so that every operation lists every status code it can really return, with the Problem schema on all error responses. Then write a test that fetches the document and asserts the presence of those codes, and commit the exported file as openapi.json.",
+            "guidance": "List each route's possible outcomes from your handlers and tests, then compare with the generated document. Use $ref for shared schemas. Add one realistic example body to a 201 response. Keep the committed file formatted with sorted keys so diffs stay small.",
+            "selfCheck": "For each operation, the status codes in the document equal the set your tests exercise, every error response references the same Problem schema, the test fails if you delete a declared response, and the exported file is present in version control."
+          },
+          "checkpoint": [
+            {
+              "question": "Why can a generated OpenAPI file be wrong even when produced directly from code?",
+              "choices": [
+                "Generators are random",
+                "Generated files are always encrypted",
+                "OpenAPI cannot describe errors",
+                "Only declared models and responses are described, so real outcomes can be missing"
+              ],
+              "answer": 3,
+              "explanation": "The tool sees signatures and declarations, not every branch of behaviour. Undeclared 404 or 409 outcomes simply do not appear."
+            },
+            {
+              "question": "What does committing the exported OpenAPI file and diffing it in CI achieve?",
+              "choices": [
+                "It speeds up the server",
+                "It makes accidental contract changes visible in review",
+                "It removes the need for tests",
+                "It hides the document from clients"
+              ],
+              "answer": 1,
+              "explanation": "A diff on the contract shows removed fields, changed types and dropped responses before release, so breaking changes are deliberate."
+            },
+            {
+              "question": "Front-end developers need to build against the API before the backend exists. What helps most?",
+              "choices": [
+                "A mock server driven by the OpenAPI document",
+                "Waiting for the implementation",
+                "Copying production data",
+                "Reading the database schema"
+              ],
+              "answer": 0,
+              "explanation": "A design-first document can drive a mock that returns contract-conformant responses, letting both sides work in parallel."
+            }
+          ],
+          "recap": "OpenAPI turns the contract into an artefact: paths, operations, schemas and responses. Declare real outcomes so generated documents are truthful, export and commit the file, and use it for clients, mocks, linting and CI diffs that catch accidental changes."
+        },
+        {
+          "id": "versioning-and-deprecation",
+          "title": "Evolving an API without breaking its clients",
+          "minutes": 40,
+          "objectives": [
+            "Classify a proposed change as backward compatible or breaking",
+            "Compare URL, header and additive versioning strategies and choose one with reasons",
+            "Plan a deprecation with a signalled sunset date and a migration path"
+          ],
+          "explanation": "Once a client you do not control depends on your API, every response field is a promise. Change one carelessly and an app you never saw stops working. **Evolution** is the discipline of changing the API while honouring that promise.\n\nStart with the compatibility question. **Backward compatible (additive)** changes: adding a new optional request field, adding a new response field, adding a new endpoint, adding a new enum value in a request. **Breaking** changes: removing or renaming a field, changing a type (string to number), making an optional request field required, tightening validation so formerly valid input fails, changing a status code or error code, and changing the meaning of a value. Adding an enum value to a **response** is subtly breaking for clients that switch exhaustively over known values, so document that clients must tolerate unknown values; this is often called the **tolerant reader** rule.\n\nBecause most useful changes can be done additively, the first strategy is simply: **never break within a version**. Add the new field, keep the old one, and mark the old one deprecated.\n\nWhen a break is unavoidable, introduce a new **version**. Common schemes:\n\n| Scheme | Example | Strength | Cost |\n|---|---|---|---|\n| URL path | /v2/tickets | visible, easy to route and cache | URLs change, whole API moves together |\n| Header or media type | Accept: application/vnd.example.v2+json | clean URLs | harder to test with a browser, easy to forget |\n| Query parameter | /tickets?version=2 | simple | easily dropped, caching pitfalls |\n\nPath versioning is the most common because it is easy for everyone to see and test. Version the whole API only for real breaks, not every release, and keep the number of live versions small, because each one costs testing and security fixes.\n\n**Deprecation** is a process with a timeline: announce, signal, measure, remove. Signal in the API itself with headers. The Sunset header (RFC 8594) carries the date after which the endpoint may stop working, and a Deprecation header has since been standardised too; confirm the current RFC before adopting it. Link to the migration guide.\n\n```http\nHTTP/1.1 200 OK\nDeprecation: true\nSunset: Sat, 31 Jan 2027 23:59:59 GMT\nLink: <https://api.example.test/docs/migrate-v2>; rel=\"deprecation\"\n```\n\nThen **measure**: log the version and client id of every call so you can see who still uses the old surface, contact them, and only remove once usage is near zero or the announced date has passed. Removing without telemetry is guessing.",
+          "example": {
+            "title": "Splitting a name field without breaking mobile apps",
+            "body": "Synthetic situation: members have a single `name` field (\"Ada Lovelace\"). The product team wants separate `given_name` and `family_name` for correct sorting and greetings. Two apps consume the API, and one of them (a kiosk) cannot be updated for months.\n\nBreaking approach (do not do this): remove `name`, add the two new fields. The kiosk displays blanks the day you deploy.\n\nCompatible approach, step by step. Release 1 adds `given_name` and `family_name` as new response fields, keeps `name` (now computed as given + space + family), and accepts either `name` or the two new fields on writes. Release 2 cannot tell which clients merely read the legacy field, so you document `name` as deprecated in OpenAPI (`deprecated: true`) and log which clients still send `name` on writes. After the kiosk is updated and the logs show no legacy writes for 30 days, release 3 removes `name` in v2 only; v1 continues to serve it until the published sunset date. At no point did any existing client break unexpectedly."
+          },
+          "misconception": {
+            "belief": "Adding a new field to a response is always safe, so it never needs coordination.",
+            "correction": "It is safe only when clients ignore unknown fields. Some strict parsers reject unexpected keys, and adding a value to an enum can crash code that assumes a fixed set. Declare the tolerant-reader rule in your docs, test with real clients where possible, and treat response changes as additive but not free."
+          },
+          "exercise": {
+            "prompt": "Classify each of these ten changes to a tickets API as compatible or breaking and justify each in one line: (1) add optional field due_date to the request, (2) rename priority to urgency, (3) change id from integer to string, (4) add a new status value 'on_hold' to responses, (5) make assignee_id required on create, (6) add GET /tickets/{id}/history, (7) lower the max title length from 120 to 80, (8) change duplicate-create from 409 to 422, (9) add a response header X-Request-Id, (10) change the default page size from 20 to 50. Then write a 6-line deprecation plan for change (2).",
+            "guidance": "Ask of each change: could a correctly written existing client now fail? Consider requests and responses separately, and consider behaviour such as defaults. For the plan, state announcement date, signalling headers, how you will measure usage, and the removal criterion.",
+            "selfCheck": "You classify at least (2), (3), (5), (7) and (8) as breaking with reasons, you flag (4) and (10) as risky depending on the client's assumptions, (1), (6) and (9) as compatible, and your plan contains a date, a signal, a measurement and a removal condition."
+          },
+          "checkpoint": [
+            {
+              "question": "Which change is breaking for existing clients?",
+              "choices": [
+                "Adding an optional request field",
+                "Adding a new endpoint",
+                "Making a previously optional request field required",
+                "Adding a new response header"
+              ],
+              "answer": 2,
+              "explanation": "Clients that omit the field would suddenly fail. The other three are additive."
+            },
+            {
+              "question": "Why log the version and client id of each call during a deprecation period?",
+              "choices": [
+                "To make responses larger",
+                "To slow clients down",
+                "Because HTTP requires logging",
+                "To see who still depends on the old behaviour before removing it"
+              ],
+              "answer": 3,
+              "explanation": "Removal decisions need evidence of actual usage. Without telemetry you only guess who will break."
+            },
+            {
+              "question": "What does the tolerant reader rule ask of API clients?",
+              "choices": [
+                "Reject any unknown field",
+                "Ignore unknown fields and cope with unknown enum values",
+                "Always use the newest version",
+                "Retry every failed request"
+              ],
+              "answer": 1,
+              "explanation": "If clients ignore what they do not understand, providers can add fields and values compatibly. Strict clients turn additions into breakage."
+            }
+          ],
+          "recap": "Prefer additive change within a version, learn the list of breaking changes, and add a new version only when a break is unavoidable. Run deprecation as a timeline: announce, signal with headers and docs, measure real usage, then remove."
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "q-idempotent-methods",
+        "module": "http-and-resources",
+        "skill": "sw.rest-api-implementation",
+        "prompt": "Which set contains only methods that HTTP defines as idempotent?",
+        "choices": [
+          "GET, POST, DELETE",
+          "PUT, PATCH, DELETE",
+          "GET, PUT, DELETE",
+          "POST, PUT, PATCH"
+        ],
+        "answer": 2,
+        "explanation": "GET, PUT and DELETE are idempotent by definition. POST and PATCH are not guaranteed to be, which is why the other sets are wrong."
+      },
+      {
+        "id": "q-timeout-post",
+        "module": "http-and-resources",
+        "skill": "sw.rest-api-implementation",
+        "prompt": "A mobile app sends POST /orders and the connection drops before any response. The library wants to retry automatically. What is the right assessment?",
+        "choices": [
+          "Retrying may create a duplicate, so the operation needs an idempotency mechanism first",
+          "Retrying is always safe because HTTP retries are built in",
+          "Retrying is safe because POST is idempotent",
+          "Retrying is impossible in HTTP"
+        ],
+        "answer": 0,
+        "explanation": "POST is not idempotent, so the server may already have created the order. A client-supplied key or a read-before-retry check prevents duplicates."
+      },
+      {
+        "id": "q-resource-route",
+        "module": "http-and-resources",
+        "skill": "sw.api-design",
+        "prompt": "Which route set best follows resource-oriented design for a gym booking app with classes and bookings?",
+        "choices": [
+          "POST /bookClass, GET /getBookings",
+          "PUT /doBooking/c_3",
+          "GET /classes/c_3/book?member=m_1",
+          "POST /bookings with a class_id, GET /classes/c_3/bookings"
+        ],
+        "answer": 3,
+        "explanation": "Bookings are a noun created by POST and queried as a nested collection under their class. The verb-in-path and GET-that-writes options break resource design and HTTP safety."
+      },
+      {
+        "id": "q-status-blame",
+        "module": "http-and-resources",
+        "skill": "sw.rest-api-implementation",
+        "prompt": "Dashboards show a sudden jump in 5xx responses on a stable client release. Where should the team look first?",
+        "choices": [
+          "At client form validation",
+          "At the server or its dependencies, since 5xx signals server-side failure",
+          "At users mistyping data",
+          "At the browser cache"
+        ],
+        "answer": 1,
+        "explanation": "5xx means the server failed on requests that may have been valid. A rise in 4xx would point toward client or caller problems."
+      },
+      {
+        "id": "q-extra-fields",
+        "module": "implementing-endpoints",
+        "skill": "sw.rest-api-implementation",
+        "prompt": "A client sends {\"title\": \"Fix door\", \"priorty\": \"high\"} to an endpoint whose model ignores unknown fields. What is the problem?",
+        "choices": [
+          "The request fails with 500",
+          "The server stores the unknown field forever",
+          "The priority becomes high anyway",
+          "The typo is silently dropped and the default priority is used, hiding the mistake"
+        ],
+        "answer": 3,
+        "explanation": "Ignoring unknown fields hides client mistakes. Forbidding extra fields turns the typo into a visible validation error."
+      },
+      {
+        "id": "q-patch-erases",
+        "module": "implementing-endpoints",
+        "skill": "sw.rest-api-implementation",
+        "prompt": "After PATCH /tickets/9 with {\"priority\": \"low\"}, the ticket's assignee is cleared. What is the most likely cause?",
+        "choices": [
+          "The client sent a bad token",
+          "PATCH always clears other fields",
+          "The handler built a full object from defaults and saved it, acting like PUT",
+          "The database is read-only"
+        ],
+        "answer": 2,
+        "explanation": "Applying only the fields the client sent (for example with exclude_unset) preserves other values. Building from defaults silently resets them."
+      },
+      {
+        "id": "q-401-403",
+        "module": "implementing-endpoints",
+        "skill": "sw.rest-api-implementation",
+        "prompt": "A valid user presents a correct token but tries to delete another team's project. Which status should the API return?",
+        "choices": [
+          "403 Forbidden (or 404 to avoid revealing existence)",
+          "401 Unauthorized",
+          "409 Conflict",
+          "204 No Content"
+        ],
+        "answer": 0,
+        "explanation": "The caller is authenticated, so 401 is wrong. The action is not permitted, so 403, or 404 when existence should not be revealed."
+      },
+      {
+        "id": "q-create-response",
+        "module": "implementing-endpoints",
+        "skill": "sw.rest-api-implementation",
+        "prompt": "Which response best describes a successful POST /tickets that creates ticket t_77?",
+        "choices": [
+          "200 with body {\"success\": true}",
+          "201 with Location: /tickets/t_77 and the created representation",
+          "204 with no body",
+          "202 with no Location"
+        ],
+        "answer": 1,
+        "explanation": "Creation returns 201, points to the new resource in Location and normally returns its representation including server-assigned fields."
+      },
+      {
+        "id": "q-offset-drift",
+        "module": "collections-errors-concurrency",
+        "skill": "sw.rest-api-implementation",
+        "prompt": "A client reads page 1 of /tickets?limit=20&offset=0, then three tickets are created, then it reads offset=20. What happens?",
+        "choices": [
+          "Nothing, offsets are stable",
+          "Tickets are skipped at random",
+          "Some items from page 1 reappear because the list shifted",
+          "The server returns 304"
+        ],
+        "answer": 2,
+        "explanation": "New items at the front push older ones down, so the offset boundary moves and items can repeat. Cursor pagination avoids this."
+      },
+      {
+        "id": "q-keyset-tiebreak",
+        "module": "collections-errors-concurrency",
+        "skill": "sw.api-design",
+        "prompt": "You implement cursor pagination ordered by created_at. Many rows share the same timestamp. What should you change?",
+        "choices": [
+          "Order by (created_at, id) and put both in the cursor",
+          "Nothing, cursors handle ties automatically",
+          "Use random ordering",
+          "Switch to returning all rows"
+        ],
+        "answer": 0,
+        "explanation": "Keyset pagination needs a total order. Adding a unique tie-breaker such as id prevents skipped or repeated rows at page boundaries."
+      },
+      {
+        "id": "q-error-branch",
+        "module": "collections-errors-concurrency",
+        "skill": "sw.api-design",
+        "prompt": "A mobile team wants to show a 'choose another slot' screen when a booking fails because the slot is full. How should the API make this reliable?",
+        "choices": [
+          "Have the app search the detail text for the word 'full'",
+          "Return a stable code such as SLOT_FULL in a problem document with status 409",
+          "Return 200 with an empty list",
+          "Return 500 and let the app guess"
+        ],
+        "answer": 1,
+        "explanation": "Clients should branch on stable identifiers, not wording that may change or be translated."
+      },
+      {
+        "id": "q-lost-update",
+        "module": "collections-errors-concurrency",
+        "skill": "sw.rest-api-implementation",
+        "prompt": "Two admins edit the same record and the second save erases the first admin's change without any error. Which mechanism prevents this?",
+        "choices": [
+          "Longer passwords",
+          "HTTP/2",
+          "Bigger page sizes",
+          "ETag with If-Match, answering stale writes with 412"
+        ],
+        "answer": 3,
+        "explanation": "Optimistic concurrency compares the version the client read with the current one. A mismatch returns 412 so the client can re-read and merge."
+      },
+      {
+        "id": "q-idempotency-race",
+        "module": "collections-errors-concurrency",
+        "skill": "sw.rest-api-implementation",
+        "prompt": "Your service stores idempotency keys in a table. Under load you still see duplicates when a client fires two identical requests at once. What is the best fix?",
+        "choices": [
+          "Enforce uniqueness of the key with a database constraint so inserts are atomic",
+          "Add a delay to the second request",
+          "Check the key in memory first",
+          "Shorten the key"
+        ],
+        "answer": 0,
+        "explanation": "A check-then-insert has a race window. A unique constraint makes one insert win and the other detect the existing record."
+      },
+      {
+        "id": "q-test-layer",
+        "module": "testing-apis",
+        "skill": "sw.software-testing",
+        "prompt": "You must verify that POST /loans returns 409 when a book is already on loan. Which test is the most appropriate and economical?",
+        "choices": [
+          "A manual check in production",
+          "A unit test of a date formatting helper",
+          "A service-level test calling the app through a test client with a fixture that seeds the loan",
+          "No test, since coverage is already 90 percent"
+        ],
+        "answer": 2,
+        "explanation": "Status codes and business conflicts are API behaviours, best verified quickly through an in-process client with controlled data."
+      },
+      {
+        "id": "q-test-independence",
+        "module": "testing-apis",
+        "skill": "sw.software-testing",
+        "prompt": "A test passes alone but fails when the whole suite runs. What is the most likely cause?",
+        "choices": [
+          "The framework is broken",
+          "Shared state leaking between tests because a fixture does not reset it",
+          "The assertion order",
+          "Python caching strings"
+        ],
+        "answer": 1,
+        "explanation": "Order-dependent behaviour usually signals shared mutable state. A fixture should create a clean state for each test."
+      },
+      {
+        "id": "q-authz-test",
+        "module": "testing-apis",
+        "skill": "sw.software-testing",
+        "prompt": "Which test best proves that object-level authorization works on GET /tickets/{id}?",
+        "choices": [
+          "Log in as one user and read their own ticket",
+          "Check that the route exists",
+          "Read a ticket with no token and assert 401 only",
+          "Create a ticket as Alice, request it as Bob, assert 404 and that the secret text is absent"
+        ],
+        "answer": 3,
+        "explanation": "Only a second identity can show the missing ownership check. The own-ticket and unauthenticated cases pass even when the check is absent."
+      },
+      {
+        "id": "q-openapi-truth",
+        "module": "contracts-and-evolution",
+        "skill": "sw.api-design",
+        "prompt": "A generated OpenAPI file lists only 200 and 422 for an endpoint that really also returns 404 and 409. What should you do?",
+        "choices": [
+          "Leave it, the generator is authoritative",
+          "Delete the endpoint from the file",
+          "Declare the extra responses and models so the contract states real outcomes",
+          "Rename the endpoint"
+        ],
+        "answer": 2,
+        "explanation": "Generators describe what is declared. Add response declarations, then test that the exported document matches the behaviour."
+      },
+      {
+        "id": "q-breaking-change",
+        "module": "contracts-and-evolution",
+        "skill": "sw.api-design",
+        "prompt": "Which proposed change is breaking for existing clients?",
+        "choices": [
+          "Renaming a response field from priority to urgency",
+          "Adding an optional response field",
+          "Adding a new endpoint",
+          "Adding an optional query parameter"
+        ],
+        "answer": 0,
+        "explanation": "Clients reading the old field name get nothing after a rename, so it needs a new version or a transition period with both fields."
+      },
+      {
+        "id": "q-deprecation-plan",
+        "module": "contracts-and-evolution",
+        "skill": "sw.api-design",
+        "prompt": "You must retire /v1/tickets after a year. Which plan is most responsible?",
+        "choices": [
+          "Delete it on the planned date without notice",
+          "Announce, add Deprecation and Sunset signals and docs, measure usage by client, contact remaining users, then remove",
+          "Make it slower to push people away",
+          "Silently redirect to v2 with different fields"
+        ],
+        "answer": 1,
+        "explanation": "Responsible retirement is a timeline with signals and evidence of use. A silent redirect to a different shape would itself break clients."
+      }
+    ]
+  },
+  "project": {
+    "title": "Build and test a tickets API with a published contract",
+    "brief": "Build a small but complete REST API for a support-desk 'tickets' resource in Python (FastAPI or an equivalent framework, in-memory or SQLite storage). It must support create, read, list with cursor pagination and a status filter, patch, and delete; validate input with unknown fields rejected; return RFC 9457 problem documents for every error; protect PATCH with ETag and If-Match; and support an Idempotency-Key on creation. Ship a pytest suite of at least 20 tests including a parametrised invalid-input test, an error-contract helper and a two-user authorization test, plus an exported OpenAPI file and a one-page design notes file recording your decisions (status-code rules, pagination limits, versioning and deprecation policy). Use only synthetic data. Do not copy a tutorial; make and justify your own choices.",
+    "deliverables": [
+      "Source code for the API with create, read, list (cursor pagination, status filter, capped limit), patch, and delete endpoints",
+      "A pytest suite of at least 20 passing tests covering happy paths, failure paths, concurrency, idempotency and two-user authorization",
+      "The exported OpenAPI document (openapi.json) listing every real response code and the shared Problem schema",
+      "A design notes file (about one page) covering resource model, status-code rules, error catalogue, pagination decisions and versioning/deprecation policy"
+    ],
+    "rubric": [
+      {
+        "criterion": "Endpoint correctness and HTTP semantics",
+        "weight": 0.3,
+        "excellent": "All endpoints return correct codes and headers (201 plus Location, 204, 404, 409, 412, 428), PATCH preserves unsent fields, unknown fields are rejected, and server-owned fields cannot be set by clients.",
+        "adequate": "Most endpoints behave correctly, but one or two status codes or headers are off, or PATCH and PUT semantics are partly confused.",
+        "insufficient": "Several endpoints use wrong codes (for example 200 for errors), clients can set server-owned fields, or basic operations fail."
+      },
+      {
+        "criterion": "Collections, errors and robustness",
+        "weight": 0.25,
+        "excellent": "Cursor pagination with a unique tie-break and capped limit works without gaps or duplicates, filters and sorts are whitelisted, every error is a problem document with a stable code, ETag/If-Match and idempotency keys behave as specified and no internals leak.",
+        "adequate": "Pagination and errors mostly work, but tie-breaking, size caps or one error shape are inconsistent, or the idempotency replay is incomplete.",
+        "insufficient": "Lists are unbounded, error shapes vary by endpoint, tracebacks can leak, or lost updates and duplicate creates remain possible."
+      },
+      {
+        "criterion": "Test suite quality",
+        "weight": 0.3,
+        "excellent": "At least 20 independent tests assert status first and stable contract details, include parametrised invalid inputs, an error-contract helper, a two-user authorization test that fails when the check is removed, and at least one regression test shown failing before its fix.",
+        "adequate": "Tests pass and cover main paths, but a few depend on order, assert message wording, or authorization is only tested for one operation.",
+        "insufficient": "Few tests, mostly happy path, shared state between tests, or assertions that would still pass if the code were broken."
+      },
+      {
+        "criterion": "Contract and design reasoning",
+        "weight": 0.15,
+        "excellent": "The OpenAPI file matches real behaviour including errors and is tested against drift, and the design notes justify each decision with trade-offs and give a concrete deprecation plan.",
+        "adequate": "OpenAPI is generated but misses some real responses, and the notes describe decisions without trade-offs.",
+        "insufficient": "No exported contract, or notes that merely restate the code without reasons."
+      }
+    ],
+    "skills": [
+      "sw.rest-api-implementation",
+      "sw.api-design",
+      "sw.software-testing"
+    ],
+    "estimatedHours": 6
+  },
+  "simulation": {
+    "title": "Pull request review for a failing orders API",
+    "scenario": "You join a small team the week after their 'orders' API caused a customer complaint. Support reports that retried checkouts created duplicate orders, one customer could view another customer's order by changing the number in the URL, and the mobile app crashes on the nightly list job. A colleague has opened a pull request with these properties (synthetic): POST /orders returns 200 with {\"success\": false, \"msg\": \"stock\"} when an item is out of stock; GET /orders/{id} reads by id with no ownership check; GET /orders accepts limit with no upper bound and uses offset; errors are plain strings; there are 6 tests, all happy path. You have two hours before the release freeze and must leave the team with a prioritised, actionable review rather than a rewrite.",
+    "tasks": [
+      "Write a review of at least eight comments, each tagged blocker, should-fix or nit, naming the defect, the risk to a real client and the specific change you request, and order them by risk to customers.",
+      "Rewrite the contract of POST /orders and GET /orders/{id} as a table of scenarios (success, out of stock, invalid body, other user's order, duplicate retry) with method, path, status code, headers and problem code for each.",
+      "Write four failing tests that demonstrate the most serious defects (duplicate retry, cross-user read, unbounded limit, wrong status for out-of-stock) and explain in two sentences what each proves.",
+      "Draft a short note to the mobile team describing which of your requested changes are breaking for them, and a transition plan with signals and a removal condition."
+    ],
+    "rubric": [
+      {
+        "criterion": "Defect identification and prioritisation",
+        "weight": 0.4,
+        "excellent": "Finds all four main problems (200 for errors, missing object-level authorization, unbounded offset pagination, no retry protection) plus error-shape inconsistency, ranks the authorization and duplicate-order issues as blockers, and ties each to client impact.",
+        "adequate": "Finds most main problems but ranks them loosely or describes impact only vaguely.",
+        "insufficient": "Misses the authorization or duplicate-order issue, or lists style nits ahead of customer-facing risks."
+      },
+      {
+        "criterion": "Correctness of the proposed contract and tests",
+        "weight": 0.35,
+        "excellent": "Uses 201, 409 or 422, 404 or 403, 401 and a replay-safe idempotency design correctly; each failing test would genuinely fail on the described code and assert stable contract details.",
+        "adequate": "Contract is mostly right with one or two questionable codes; tests are plausible but one would pass on the buggy code.",
+        "insufficient": "Contract keeps 200-with-error, or tests do not actually detect the defects they claim to."
+      },
+      {
+        "criterion": "Communication and migration planning",
+        "weight": 0.25,
+        "excellent": "Review comments are specific and respectful, the mobile note distinguishes breaking from compatible changes and gives a dated, measurable transition.",
+        "adequate": "Comments are clear but generic, and the transition plan lacks a date or measurement.",
+        "insufficient": "Comments are vague or hostile, or the plan ignores that clients exist."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "RFC 9110: HTTP Semantics",
+      "url": "https://www.rfc-editor.org/rfc/rfc9110",
+      "note": "The authoritative definition of methods, safety, idempotency, status codes and conditional requests; use it to settle any argument about what a code means."
+    },
+    {
+      "title": "RFC 9457: Problem Details for HTTP APIs",
+      "url": "https://www.rfc-editor.org/rfc/rfc9457",
+      "note": "The standard JSON error format (application/problem+json) used in the error-contract lesson."
+    },
+    {
+      "title": "OpenAPI Specification",
+      "url": "https://spec.openapis.org/oas/latest.html",
+      "note": "The reference for describing paths, operations, schemas and responses; check it for the current version and exact field names."
+    },
+    {
+      "title": "MDN Web Docs: HTTP",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP",
+      "note": "Readable explanations and examples of headers, methods, status codes, caching and conditional requests, good for quick refreshers."
+    },
+    {
+      "title": "FastAPI documentation",
+      "url": "https://fastapi.tiangolo.com/",
+      "note": "Official docs for the framework used in the code samples, including request models, exception handlers and the test client; confirm current API details here."
+    },
+    {
+      "title": "pytest documentation",
+      "url": "https://docs.pytest.org/",
+      "note": "Official guide to fixtures, parametrisation and plugins used for the API test suites."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "authentication-and-authorization",
+    "api-design"
+  ],
+  "accessibilityNotes": "All content is text-first: HTTP messages, code and schemas are given in fenced text blocks that screen readers can read and learners can copy, with no information carried by colour or images. Tables have header rows and are always accompanied by prose. Every exercise can be completed from a keyboard and terminal using curl, a text editor and pytest, with no mouse-only tools. Status codes are always written as numbers and names, never conveyed by colour. Learners can work at their own pace, and lesson time estimates are guides only.",
+  "reviewVolatility": "low",
+  "lastReviewed": "2026-10-25"
+}
