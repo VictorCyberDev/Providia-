@@ -4,7 +4,7 @@ import { scoreAssessment, type AssessmentDef, type AssessmentResult } from "@/do
 import type { TaskKind } from "@/domain/mastery/tasks";
 import type { RecordEvidenceInput } from "@/lib/career/evidence-server";
 import { proposeJudgement, type JudgeProvider } from "./judge";
-import { latestDecision, ResubmissionBlocked, type EvaluationRow, type MasteryStore, type SubmissionRow } from "./store";
+import { latestDecision, RateLimited, ResubmissionBlocked, type EvaluationRow, type MasteryStore, type SubmissionRow } from "./store";
 
 /**
  * Mastery orchestration. Evidence is written ONLY here, ONLY through the injected recorder (production: recordEvidence
@@ -81,6 +81,7 @@ export async function submitWork(deps: MasteryDeps, input: SubmitInput): Promise
     });
   } catch (e) {
     if (e instanceof ResubmissionBlocked) throw new MasteryError("blocked", e.message);
+    if (e instanceof RateLimited) throw new MasteryError("rate_limited", e.message);
     throw e;
   }
   return { ...(await evaluateSubmission(deps, task, created.row)), created: created.created };
@@ -234,7 +235,13 @@ export async function attemptAssessment(deps: MasteryDeps, input: { userId: stri
   const answers = input.answers && typeof input.answers === "object" && !Array.isArray(input.answers) ? input.answers : {};
   if (JSON.stringify(answers).length > 20_000) throw new MasteryError("too_large", "answers are too large");
   const result = scoreAssessment(input.def, answers);
-  const attemptId = await deps.store.recordAttempt({ userId: input.userId, assessmentId: input.def.id, assessmentVersion: input.def.version, answers, results: result.items, score: result.score, threshold: input.def.threshold, passed: result.passed });
+  let attemptId: string;
+  try {
+    attemptId = await deps.store.recordAttempt({ userId: input.userId, assessmentId: input.def.id, assessmentVersion: input.def.version, answers, results: result.items, score: result.score, threshold: input.def.threshold, passed: result.passed, maxPerDay: ATTEMPTS_PER_DAY });
+  } catch (e) {
+    if (e instanceof RateLimited) throw new MasteryError("rate_limited", `at most ${ATTEMPTS_PER_DAY} attempts a day for each assessment`);
+    throw e;
+  }
   const recorded: string[] = [];
   if (result.passed) {
     for (const skill of input.def.skills) {

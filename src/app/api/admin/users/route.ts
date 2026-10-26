@@ -1,5 +1,5 @@
 import { adminOnly, noStore } from "@/lib/admin-server";
-import { isAdminEmail } from "@/lib/supabase/server";
+import { isConfirmedAdmin } from "@/lib/security/admin-identity";
 
 /**
  * Admin: people.
@@ -39,7 +39,7 @@ export async function GET(request: Request) {
         plus,
         plusUntil: p?.plan === "plus" && !p.plus_until ? null : (([p?.plus_until, p?.paid_until].filter(Boolean) as string[]).sort().at(-1) ?? null),
         plusSource: paid && !(p?.plan === "plus" && !p.plus_until) ? "paystack" : ((p?.plus_source as string) ?? null),
-        admin: isAdminEmail(u.email),
+        admin: isConfirmedAdmin(u),
       };
     })
     .filter((r) => !q || r.email.toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || r.institution.toLowerCase().includes(q))

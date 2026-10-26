@@ -1,7 +1,8 @@
 import { isCertificateId, normaliseCertificateId } from "@/domain/learn/completion";
 import { asString, json, readBody, sameOrigin } from "@/lib/learn/http";
 import { errorResponse, learnDeps } from "@/lib/learn/runtime";
-import { isAdminEmail, userFromRequest } from "@/lib/supabase/server";
+import { isConfirmedAdmin } from "@/lib/security/admin-identity";
+import { userFromRequest } from "@/lib/supabase/server";
 
 /**
  * Revoke a certificate. Admin accounts only (ADMIN_EMAILS). A reason of at least 10 characters is mandatory, and the database
@@ -16,7 +17,7 @@ export async function POST(request: Request) {
   if (!sameOrigin(request)) return json({ error: "forbidden", message: "Cross-site request refused." }, 403);
   const who = await userFromRequest(request);
   if (!who) return json({ error: "signed-out", message: "Sign in required." }, 401);
-  if (!isAdminEmail(who.user.email)) return json({ error: "forbidden", message: "Admins only." }, 403);
+  if (!isConfirmedAdmin(who.user)) return json({ error: "forbidden", message: "Admins only." }, 403);
   const body = await readBody(request);
   const id = normaliseCertificateId(asString(body.data.certificateId));
   const reason = asString(body.data.reason).trim();

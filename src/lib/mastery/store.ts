@@ -55,6 +55,8 @@ export interface NewSubmission {
 }
 
 export class ResubmissionBlocked extends Error {}
+/** The database refused a write because a learner is over a rate limit (enforced under a lock, so parallel requests cannot slip past it). */
+export class RateLimited extends Error {}
 
 export interface MasteryStore {
   /** Atomic: returns the existing row for identical content (created=false); throws ResubmissionBlocked per the revision rules. */
@@ -66,7 +68,8 @@ export interface MasteryStore {
   addEvaluation(row: NewEvaluation): Promise<EvaluationRow>;
   pendingReview(limit?: number): Promise<SubmissionRow[]>;
   countAttemptsSince(userId: string, assessmentId: string, sinceIso: string): Promise<number>;
-  recordAttempt(a: { userId: string; assessmentId: string; assessmentVersion: string; answers: Record<string, unknown>; results: unknown; score: number; threshold: number; passed: boolean }): Promise<string>;
+  /** Atomic with the daily limit when `maxPerDay` is given: throws RateLimited instead of recording the (maxPerDay + 1)th attempt in 24 hours. */
+  recordAttempt(a: { userId: string; assessmentId: string; assessmentVersion: string; answers: Record<string, unknown>; results: unknown; score: number; threshold: number; passed: boolean; maxPerDay?: number }): Promise<string>;
 }
 
 export const latestDecision = (evals: EvaluationRow[]): EvaluationRow | null => [...evals].reverse().find((e) => e.evaluatorType === "decision") ?? null;

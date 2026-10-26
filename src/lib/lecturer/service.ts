@@ -50,7 +50,8 @@ export async function runLecturer(deps: LecturerDeps, req: LecturerRequest): Pro
   const message = sanitizeLearnerText(req.message);
 
   // 1. Assessment integrity first: no model, no quota, no context.
-  const attempt = await deps.state.attemptStatus(req.userId, req.courseSlug).catch(() => ({ live: false, known: false }));
+  // Unknown is restricted, never free: if the status cannot be read the cost of a wrong "not live" is leaked answers, the cost of a wrong "live" is one refused question.
+  const attempt = await deps.state.attemptStatus(req.userId, req.courseSlug).catch(() => ({ live: true, known: false }));
   const verdict = assessmentGuard({ surface: req.surface, attempt, message });
   if (verdict.restricted) {
     log({ evt: "lecturer", outcome: "integrity-refusal", reason: verdict.reason });
