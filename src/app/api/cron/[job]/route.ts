@@ -4,7 +4,7 @@ import { runCareerIngest } from "@/lib/launch/ingest/runtime";
 import { purgeDeletedAccounts } from "@/lib/accounts";
 import { sendReminderEmails } from "@/lib/reminders";
 import { purgeOldAnalytics } from "@/lib/analytics-server";
-import { cronSecretOk } from "@/lib/growth/auth";
+import { cronSecretOk } from "@/lib/collector/cron-auth";
 
 /**
  * Collector jobs, called on a schedule by Supabase (pg_cron) with the CRON_SECRET bearer token.

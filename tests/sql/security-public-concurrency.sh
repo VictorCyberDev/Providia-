@@ -59,5 +59,24 @@ MARKED=$(cat "$TMP"/mark-* | grep -c '^ok' || true)
 SENT=$($P -c "select count(*) from public.growth_outreach where id = '$OID' and status = 'sent'")
 [ "$SENT" = "1" ] || { echo "FAIL: outreach not sent"; cleanup; exit 1; }
 echo "ok mark: $SESSIONS racing marks, exactly one recorded"
+
+# 3. Double-fire an idempotent growth operator verb: the same Idempotency-Key from many sessions at once creates exactly one decision.
+idem_cleanup() {
+  $P -c "delete from public.growth_decision_evidence where decision_id in (select id from public.growth_decisions where summary = 'conc-idem-test')" >/dev/null 2>&1 || true
+  $P -c "delete from public.growth_decisions where summary = 'conc-idem-test'" >/dev/null 2>&1 || true
+  $P -c "delete from public.growth_idempotency where idem_key = 'conc-idem-key-0001'" >/dev/null 2>&1 || true
+}
+idem_cleanup
+BODY='{"kind":"no_action","subject_type":"other","summary":"conc-idem-test","rationale":"race","no_evidence_reason":"concurrency test"}'
+for i in $(seq 1 "$SESSIONS"); do
+  ( $P -c "select public.growth_api_record_decision('conc-idem-key-0001', '$BODY'::jsonb)->>'decisionId'" > "$TMP/idem-$i" 2>"$TMP/idem-err-$i" ) &
+done
+wait
+DECISIONS=$($P -c "select count(*) from public.growth_decisions where summary = 'conc-idem-test'")
+DISTINCT_IDS=$(cat "$TMP"/idem-[0-9]* | sort -u | grep -c . || true)
+[ "$DECISIONS" = "1" ] || { echo "FAIL: $DECISIONS decisions were created by $SESSIONS identical requests (expected 1)"; idem_cleanup; cleanup; exit 1; }
+[ "$DISTINCT_IDS" = "1" ] || { echo "FAIL: callers saw $DISTINCT_IDS different decision ids (expected the same one for all)"; idem_cleanup; cleanup; exit 1; }
+echo "ok idempotency: $SESSIONS identical concurrent requests, one decision, one answer"
+idem_cleanup
 cleanup
 echo "ok outreach concurrency"
