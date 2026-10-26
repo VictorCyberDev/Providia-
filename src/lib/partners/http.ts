@@ -1,6 +1,7 @@
 import type { ZodType } from "zod";
 import { SITE_URL } from "@/lib/config";
-import { SUPABASE_ON, isAdminEmail, userFromRequest } from "@/lib/supabase/server";
+import { SUPABASE_ON, userFromRequest } from "@/lib/supabase/server";
+import { isConfirmedAdmin } from "@/lib/security/admin-identity";
 import { businessCode, statusForCode } from "./rpc";
 
 /** Shared plumbing for the M23/M24 API routes: no-store JSON, session users, admin check, same-origin guard, bounded JSON bodies. */
@@ -46,7 +47,7 @@ export async function requireUser(request: Request): Promise<{ user: SessionUser
 export async function requireAdmin(request: Request): Promise<{ admin: SessionUser & { email: string } } | { error: Response }> {
   const r = await requireUser(request);
   if ("error" in r) return r;
-  if (!r.user.email || !isAdminEmail(r.user.email)) return { error: json({ ok: false, error: "forbidden" }, 403) };
+  if (!r.user.email || !isConfirmedAdmin(r.user)) return { error: json({ ok: false, error: "forbidden" }, 403) };
   return { admin: { id: r.user.id, email: r.user.email } };
 }
 

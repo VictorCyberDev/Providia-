@@ -2,7 +2,8 @@ import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { adminDb } from "@/lib/collector/db";
-import { SUPABASE_ON, isAdminEmail } from "@/lib/supabase/server";
+import { SUPABASE_ON } from "@/lib/supabase/server";
+import { isConfirmedAdmin } from "@/lib/security/admin-identity";
 import { loadCourseQuality } from "./course-quality-server";
 import { loadSitemapCounts } from "./discovery-server";
 import type { LoaderDeps, ReadModelClient } from "./loader";
@@ -34,7 +35,7 @@ export async function adminAccess(): Promise<AdminAccess> {
   });
   const { data } = await sb.auth.getUser();
   if (!data.user) return { status: "unauthenticated" };
-  if (!isAdminEmail(data.user.email)) return { status: "forbidden" };
+  if (!isConfirmedAdmin(data.user)) return { status: "forbidden" };
   return { status: "ok", deps: loaderDeps(adminDb()) };
 }
 

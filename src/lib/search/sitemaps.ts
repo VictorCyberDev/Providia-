@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { xmlEscape as escapeXml } from "@/lib/discovery/xml";
 import { GUIDES } from "@/content/guides";
 import { TOPICS } from "@/components/web/topics";
 import { countrySlug, hubCountries, hubIndexable } from "@/components/web/countries";
@@ -95,7 +96,6 @@ export function sitemapEntriesForSegment(name: string, today?: string): Metadata
   return buildSitemapSegments(today).find((segment) => segment.name === name)?.entries ?? null;
 }
 
-const escapeXml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 
 export function renderSitemapXml(entries: MetadataRoute.Sitemap): string {
   const body = entries.map((entry) => {

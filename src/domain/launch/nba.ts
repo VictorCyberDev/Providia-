@@ -276,7 +276,7 @@ export function nextBestLaunchAction(input: LaunchNbaInput): LaunchNba {
 
   // Tier 5: the primary goal.
   if (!input.goal) {
-    out.push(mk(5, { kind: "set_goal", title: "Choose the role you are working toward", because: ["Without a career goal Providia can’t tell which gaps matter most.", "Pick a role and the plan comes from that role’s stated requirements and your evidence."], urgent: false, target: { type: "goal", id: null }, href: "/app/learn", daysLeft: null }));
+    out.push(mk(5, { kind: "set_goal", title: "Choose the role you are working toward", because: ["Without a career goal Providia can’t tell which gaps matter most.", "Pick a role and the plan comes from that role’s stated requirements and your evidence."], urgent: false, target: { type: "goal", id: null }, href: "/app/career", daysLeft: null }));
   } else if (input.diagnosis) {
     const d = input.diagnosis;
     const first = d.gaps[0] ?? null;

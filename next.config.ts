@@ -65,6 +65,8 @@ const nextConfig: NextConfig = {
       // Content-Security-Policy (frame-ancestors etc.), Referrer-Policy and Permissions-Policy in the route handler.
       { source: "/((?!embed/).*)", headers: securityHeaders },
       { source: "/embed/:path*", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }] },
+      // Public index pages are identical for every visitor (no cookies, no session): let a CDN cache them briefly.
+      { source: "/:path(learn|skills|careers|providers|learn/paths)", headers: [{ key: "Cache-Control", value: "public, max-age=0, s-maxage=300, stale-while-revalidate=3600" }] },
       {
         source: "/sw.js",
         headers: [

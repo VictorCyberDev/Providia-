@@ -42,7 +42,7 @@ export function actionFor(kind: ActionKind, o: Opportunity, app?: Application | 
     case "apply-now":
       return { kind, label: "Apply now", href: app ? `/app/applications/${app.id}` : "", startApplication: !app };
     case "practice-interview":
-      return { kind, label: "Practise the interview", href: "/app/tools/interview" };
+      return { kind, label: "Practise the interview", href: "/app/launch/interviews" };
     case "track-application":
       return { kind, label: "Track your application", href: app ? `/app/applications/${app.id}` : "/app/applications" };
     case "find-other":

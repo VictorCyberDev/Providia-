@@ -185,7 +185,7 @@ export default async function CoursePage({ params, searchParams }: Props) {
             <ul className="mt-1.5 list-disc space-y-1.5 pl-6 text-[16px] leading-6 text-ink-2">{course.project.deliverables.map((d) => <li key={d}>{d}</li>)}</ul>
             <h4 className="mt-4 text-[16px] font-semibold text-ink">How it is judged</h4>
             <ul className="mt-1.5 list-disc space-y-1 pl-6 text-[16px] leading-6 text-ink-2">{course.project.rubric.map((r) => <li key={r.criterion}>{r.criterion} ({Math.round(r.weight * 100)}%)</li>)}</ul>
-            <p className="mt-3 text-[14px] text-ink-3">About {course.project.estimatedHours} h. {course.completion.projectRequired ? "An accepted project is required to complete this course." : "The project is optional for completing this course, and it is the way to earn the demonstrated level."}</p>
+            <p className="mt-3 text-[14px] text-ink-3"><a className="font-semibold text-ink underline" href={`/app/proof/courses/${course.slug}/project`}>Open the project to submit your work</a> (sign-in required). About {course.project.estimatedHours} h. {course.completion.projectRequired ? "An accepted project is required to complete this course." : "The project is optional for completing this course, and it is the way to earn the demonstrated level."}</p>
           </div>
           {course.simulation && (
             <div className="rounded-lg bg-surface p-5 shadow-1">

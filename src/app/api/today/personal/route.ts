@@ -1,4 +1,5 @@
 import { adminDb } from "@/lib/collector/db";
+import { RateLimiter, clientId } from "@/lib/widgets/ratelimit";
 import { userFromRequest } from "@/lib/supabase/server";
 import { sanitizeContext } from "@/domain/today/personal";
 import { contextFromState } from "@/lib/today/context";
@@ -40,7 +41,11 @@ export async function GET(request: Request) {
   return Response.json({ edition: personalEdition(contextFromState(state, await learning(who.user.id))) }, { headers: noStore });
 }
 
+const postLimiter = new RateLimiter();
+
 export async function POST(request: Request) {
+  // Anonymous and unauthenticated by design: a best-effort per-instance brake (a Vercel firewall rule is the hard limit).
+  if (!postLimiter.hit(`today:${clientId(request.headers)}`, 20).allowed) return Response.json({ error: "rate_limited" }, { status: 429, headers: { ...noStore, "Retry-After": "60" } });
   const text = await request.text();
   if (text.length > MAX_BODY) return Response.json({ error: "too_large" }, { status: 413, headers: noStore });
   let body: unknown;
