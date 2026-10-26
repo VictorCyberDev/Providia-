@@ -90,7 +90,8 @@ test.describe("graph pages", () => {
   });
 
   test("a path page lists ordered steps and labels courses that are not published instead of linking them", async ({ page }) => {
-    await page.goto(PATH);
+    // ai-career-launch uses courses of the career school, which are planned and not yet published (the AI school is fully published).
+    await page.goto("/learn/paths/ai-career-launch");
     expect(await page.locator("ol > li").count()).toBeGreaterThanOrEqual(3);
     await expect(page.getByText("Planned, not yet published").first()).toBeVisible();
     await expect(page.getByText(/Total estimated time/)).toBeVisible();
