@@ -1,0 +1,1268 @@
+{
+  "slug": "redis-and-caching",
+  "version": "1.0.0",
+  "title": "Redis and Caching",
+  "summary": "Learn to add Redis to a Python backend deliberately: decide what is worth caching with hit-ratio arithmetic, implement cache-aside in a FastAPI service, keep entries acceptably fresh, defend against stampedes, missing keys and cache outages, use Redis for counters, rate limits and locks, and prove it all with measurements and tests. You finish able to design, build and defend a caching layer for a real API.",
+  "school": "sw",
+  "cluster": "Python and Backend",
+  "level": "intermediate",
+  "estimatedHours": 10,
+  "audience": "Developers who can already build FastAPI endpoints and write SQL, and who now need to speed up or protect a backend with Redis without creating stale-data bugs or new outages.",
+  "learnerOutcome": "Design, implement, measure and test a Redis caching layer for a Python API, including key design, expiry and invalidation rules, stampede and outage protection, and an honest statement of how stale data may be.",
+  "prerequisites": [
+    "fastapi"
+  ],
+  "prerequisiteKnowledge": "FastAPI routes, dependencies and lifespan, async Python, basic SQL queries, and the ability to run a local Redis (for example with a container) and use a terminal.",
+  "objectives": [
+    "Estimate the benefit and risk of a cache with hit-ratio arithmetic before building it",
+    "Select Redis data types and expiry settings that match an access pattern",
+    "Implement cache-aside with versioned keys, safe serialisation and a shared client",
+    "Choose and justify an invalidation strategy and state the resulting worst-case staleness",
+    "Protect a database from stampedes, penetration and a cold or unavailable cache",
+    "Build atomic counters, rate limiters and token-based locks with Redis, and state their limits",
+    "Configure memory limits, eviction and persistence to match what an instance stores",
+    "Measure hit ratio and latency percentiles and write tests that fail when caching breaks"
+  ],
+  "skills": [
+    {
+      "skill": "sw.caching",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "sw.backend-development",
+      "upTo": "practised"
+    },
+    {
+      "skill": "sw.performance-engineering",
+      "upTo": "learning"
+    }
+  ],
+  "roles": [
+    "backend-engineer",
+    "software-architect-foundations"
+  ],
+  "modules": [
+    {
+      "id": "why-and-what-to-cache",
+      "title": "Why caches work and what Redis gives you",
+      "summary": "Reasons about cache benefit with arithmetic instead of intuition, then learns the Redis data types, expiry semantics and key conventions that every later pattern depends on.",
+      "lessons": [
+        {
+          "id": "when-a-cache-helps",
+          "title": "When a cache helps and when it only adds risk",
+          "minutes": 30,
+          "objectives": [
+            "Compute effective latency and database load from a hit ratio",
+            "Classify data as good or poor cache candidates using read-to-write ratio and tolerance for staleness",
+            "State the extra failure modes a cache introduces"
+          ],
+          "explanation": "A **cache** is a faster, smaller copy of data that lives in front of a slower source of truth. Two numbers decide whether it pays off: how much faster the copy is, and how often a request finds what it needs there. The fraction of reads served from the cache is the **hit ratio**. A read that finds nothing is a **miss** and must still pay for the slow trip.\n\nEffective latency for a read-through pattern is:\n\n```text\neffective = hit_ratio * cache_ms + (1 - hit_ratio) * (cache_ms + source_ms)\n```\n\nThe miss path pays for the cache lookup *and* the source, so a cache with a poor hit ratio can make things slower. With a synthetic 1 ms cache and 40 ms source:\n\n| hit ratio | effective latency | source requests per 1000 reads |\n|-----------|-------------------|-------------------------------|\n| 50% | 0.5*1 + 0.5*41 = 21.0 ms | 500 |\n| 90% | 0.9*1 + 0.1*41 = 5.0 ms | 100 |\n| 99% | 0.99*1 + 0.01*41 = 1.4 ms | 10 |\n\nThe last column is often the real prize. A database that survives 100 queries per second can front 1000 requests per second at a 90% hit ratio. That also shows the risk: if the cache empties, the database suddenly receives the full load.\n\nGood candidates share three traits. They are **read far more than written**, because every write forces an invalidation decision. They are **expensive to compute or fetch**, for example an aggregate over millions of rows. And they **tolerate being briefly wrong**: a product description that is 60 seconds old is harmless, an account balance shown before a transfer is not.\n\nPoor candidates include data that is unique per request (a hit ratio near zero), data that must be exactly current for correctness, and data that is already cheap. Caching a primary-key lookup that takes 2 ms adds a network hop and a consistency problem to save almost nothing.\n\nEvery cache adds new failure modes: stale reads, a cold-start load spike, the cache being unreachable, and memory pressure that evicts what you wanted to keep. Before adding one, first measure the slow path and try the cheaper fix, such as an index or a query rewrite. Treat the cache as an optimisation you can remove without losing data. Keep asking one question throughout this course: what happens when this entry is wrong or missing?",
+          "example": {
+            "title": "Choosing between three endpoints",
+            "body": "A synthetic bookshop API has three read endpoints. (1) GET /books/{isbn}: 2 ms primary-key query, changes a few times a month, 800 requests per second. (2) GET /bestsellers: joins orders over 30 days, takes 900 ms, tolerates 5 minutes of staleness, 40 requests per second. (3) GET /cart: unique per user, changes every few seconds, 120 requests per second. Decision: cache /bestsellers first. One computation every 5 minutes replaces 12,000 expensive ones, a 99.99% reduction in work for that endpoint. /books/{isbn} is a maybe, only if profiling shows the 2 ms query is the bottleneck at peak. /cart is a poor fit because the entry would be invalidated almost as fast as it is created."
+          },
+          "workedExample": {
+            "title": "Estimating the benefit before building",
+            "steps": [
+              "Measure the uncached path: take the p50 and p95 of the endpoint from logs, say 900 ms and 1400 ms.",
+              "Estimate the hit ratio from traffic shape: with a 300 second TTL and 40 requests per second, one miss serves roughly 12,000 reads, so the ratio approaches 99.99%.",
+              "Compute effective latency with the formula, using a measured cache round trip of about 1 ms: 0.9999*1 + 0.0001*901 is about 1.1 ms.",
+              "List the new risks: five minutes of staleness, a spike of concurrent misses when the key expires, and cache outage behaviour.",
+              "Decide: ship only if the staleness is acceptable to the product owner and a miss-path protection plan exists."
+            ]
+          },
+          "misconception": {
+            "belief": "Adding a cache always makes an endpoint faster.",
+            "correction": "A cache only helps when the hit ratio is high enough. Misses pay for the cache lookup plus the source, so a low hit ratio makes requests slower, and the cache also adds staleness and outage risks that did not exist before."
+          },
+          "exercise": {
+            "prompt": "A synthetic endpoint takes 120 ms from the database, a Redis lookup takes 2 ms, and expected hit ratio is 70%. Calculate effective latency and database queries per 1000 reads. Then recompute for a 95% hit ratio and write two sentences on whether the first design is worth shipping.",
+            "guidance": "Use the effective latency formula with the miss path equal to cache plus source. Show each multiplication. Compare against the plain 120 ms baseline.",
+            "selfCheck": "You should get 0.7*2 + 0.3*122 = 38 ms and 300 queries at 70%, and about 8.5 ms and 50 queries at 95%. Your reasoning should mention that the 300 queries still hit the database."
+          },
+          "checkpoint": [
+            {
+              "question": "A source query takes 40 ms and a cache lookup takes 1 ms. At a 50% hit ratio, what is the effective read latency under the read-through formula?",
+              "choices": [
+                "20.5 ms",
+                "21 ms",
+                "41 ms",
+                "1 ms"
+              ],
+              "answer": 1,
+              "explanation": "Hits cost 1 ms and misses cost 1 + 40 = 41 ms, so 0.5*1 + 0.5*41 = 21 ms. The 20.5 ms answer forgets that a miss also pays for the failed lookup."
+            },
+            {
+              "question": "Which data is the best first candidate for a cache?",
+              "choices": [
+                "A shopping cart that changes every few seconds",
+                "A bank balance shown right after a transfer",
+                "A 900 ms aggregate read thousands of times between changes",
+                "A 2 ms primary-key lookup used rarely"
+              ],
+              "answer": 2,
+              "explanation": "Expensive, read-heavy and tolerant of brief staleness is the profile caches serve well. Carts and balances change or must be exact, and the cheap rare lookup saves nothing."
+            },
+            {
+              "question": "A database handles 100 queries per second. Traffic is 1000 requests per second at a 90% hit ratio. What happens if Redis is flushed?",
+              "choices": [
+                "Nothing, the database ignores the extra load",
+                "The database receives about 1000 queries per second and is overloaded",
+                "Hit ratio rises to 100%",
+                "Requests fail with a cache error only"
+              ],
+              "answer": 1,
+              "explanation": "Without cached entries every read becomes a miss, so the source sees the full 1000 per second. Capacity planning must account for cold-cache behaviour, not just the steady state."
+            }
+          ],
+          "recap": "A cache pays off only through a high hit ratio on data that is read often, costly to fetch and tolerant of staleness. Compute effective latency and source load with numbers, and remember that a cache adds staleness, cold-start and outage risks."
+        },
+        {
+          "id": "redis-data-types-and-expiry",
+          "title": "Redis data types, commands and key expiry",
+          "minutes": 40,
+          "objectives": [
+            "Pick a Redis data type for a given access pattern",
+            "Set, inspect and reason about expiry with EX, TTL and PERSIST",
+            "Explain why KEYS is dangerous in production and use SCAN instead"
+          ],
+          "explanation": "Redis is an in-memory data structure server. Clients send commands over a socket, and the server executes each command **atomically** on a single main thread, so one command never interleaves with another. That is the property most Redis patterns quietly rely on, and it also means one slow command stalls every client.\n\nKeys are binary-safe strings. Values come in several types, each with commands designed for its shape:\n\n| type | typical use | key commands |\n|------|-------------|--------------|\n| string | cached JSON, counters, flags | `SET`, `GET`, `INCR` |\n| hash | an object with fields, a session | `HSET`, `HGET`, `HGETALL` |\n| list | a simple queue or recent items | `LPUSH`, `RPOP`, `LRANGE` |\n| set | unique members, tags | `SADD`, `SISMEMBER` |\n| sorted set | leaderboards, time-ordered indexes | `ZADD`, `ZRANGE`, `ZREMRANGEBYSCORE` |\n\nChoose by access pattern. Storing a whole user as one JSON string is simple, but updating one field means reading and rewriting everything. A hash lets you change one field with `HSET`.\n\n**Expiry** is what turns Redis into a cache. A key can carry a time to live:\n\n```text\nSET product:42 \"{...}\" EX 300\nTTL product:42        -> 297    (seconds left)\nTTL missing           -> -2     (no such key)\nSET flag \"on\"\nTTL flag              -> -1     (key exists, no expiry)\nPERSIST product:42            -> removes the TTL\n```\n\nA subtle trap: a plain `SET` on an existing key **discards its TTL** unless you pass `KEEPTTL`. Code that refreshes a value with `SET key value` can silently create entries that never expire and slowly fill memory.\n\nRedis removes expired keys lazily (when touched) and with a background sampler, so an expired key may briefly occupy memory but is never returned to a reader.\n\n**Key naming** matters because Redis has no tables. Use a stable convention such as `app:v1:product:42`, with the application, a schema version and the entity. Colons are conventional separators only; Redis does not interpret them.\n\nFinally, never run `KEYS pattern` against a production instance. It walks the whole keyspace in one blocking command. Use `SCAN` with a cursor, which returns small batches and lets other clients proceed:\n\n```text\nSCAN 0 MATCH app:v1:product:* COUNT 100\n```\n\nLoop until the returned cursor is 0, and remember SCAN may return a key more than once. Check command complexity in the official command reference before using an unfamiliar command on a large key.",
+          "example": {
+            "title": "Modelling a session and a leaderboard",
+            "body": "A synthetic quiz app needs two structures. For sessions it uses a hash per session: `HSET session:9f2c user_id 17 theme dark` then `EXPIRE session:9f2c 1800`, so one field can change without rewriting the rest, and idle sessions vanish after 30 minutes. For the weekly leaderboard it uses a sorted set: `ZADD board:2026-w43 1200 alice 950 bob`, then `ZREVRANGE board:2026-w43 0 9 WITHSCORES` returns the top ten already ordered. Doing the same in a string would force the application to download, sort and re-upload the whole board on every score change."
+          },
+          "workedExample": {
+            "title": "Diagnosing keys that never expire",
+            "steps": [
+              "Observe memory growing and run `INFO keyspace`; it shows `db0:keys=2400000,expires=310000`, so most keys have no TTL.",
+              "Sample keys with `SCAN 0 COUNT 1000` and call `TTL` on each; many return -1 for the `report:` prefix.",
+              "Search the code for writers of that prefix and find `r.set(key, payload)` used to refresh the report.",
+              "Fix the write to `r.set(key, payload, ex=600)` and decide what to do with existing keys, for example a one-off script that sets `EXPIRE` while scanning.",
+              "Add a check that samples TTLs after the deploy and alert when the share of keys with no expiry for cache prefixes is above zero."
+            ]
+          },
+          "misconception": {
+            "belief": "Redis is just a dictionary, so any value type works equally well for any use.",
+            "correction": "Each type has commands that operate on its structure atomically and cheaply. Picking a string for everything forces read-modify-write cycles in the application, which are slower and race-prone compared with HSET, ZADD or INCR."
+          },
+          "exercise": {
+            "prompt": "Using redis-cli or any Redis client, create a hash for a synthetic session, give it a 60 second expiry, overwrite one field, and show the TTL before and after. Then store a string with EX 60, overwrite it with a plain SET and report what happened to the TTL. Finally list keys with a given prefix using SCAN.",
+            "guidance": "Run the commands in order and write down each output. Repeat the overwrite with KEEPTTL to compare. Use SCAN in a loop until the cursor returns 0 rather than KEYS.",
+            "selfCheck": "HSET on a field keeps the key TTL, the plain SET returns TTL -1, and SET with KEEPTTL preserves it. Your SCAN loop must stop at cursor 0 and tolerate duplicates."
+          },
+          "checkpoint": [
+            {
+              "question": "A cached string was stored with `SET k v EX 300`. Later code runs `SET k v2`. What is `TTL k` afterwards?",
+              "choices": [
+                "About 300, the TTL is kept",
+                "-1, the key exists with no expiry",
+                "-2, the key is gone",
+                "0, it expires immediately"
+              ],
+              "answer": 1,
+              "explanation": "A plain SET replaces the value and clears any TTL. Use KEEPTTL or pass EX again. TTL -2 would mean the key does not exist."
+            },
+            {
+              "question": "You need to change one field of a stored session without rewriting the others. Which type fits best?",
+              "choices": [
+                "A string holding JSON",
+                "A hash",
+                "A list",
+                "A sorted set"
+              ],
+              "answer": 1,
+              "explanation": "A hash exposes fields with HSET and HGET so single-field updates are atomic. A JSON string would require reading, modifying and rewriting the whole value."
+            },
+            {
+              "question": "Why prefer SCAN to KEYS on a large production instance?",
+              "choices": [
+                "SCAN returns keys in sorted order",
+                "KEYS blocks the server while it walks the whole keyspace",
+                "KEYS only works on strings",
+                "SCAN guarantees no duplicates"
+              ],
+              "answer": 1,
+              "explanation": "KEYS is a single blocking O(N) command that stalls every client. SCAN works in cursor-sized batches, though it may return duplicates and gives no ordering guarantee."
+            }
+          ],
+          "recap": "Redis executes commands atomically on one thread and offers typed values whose commands match access patterns. Expiry makes it a cache, but a plain SET clears the TTL and KEYS blocks the server, so use KEEPTTL and SCAN deliberately."
+        }
+      ]
+    },
+    {
+      "id": "cache-aside-and-invalidation",
+      "title": "Cache-aside in an API and keeping entries honest",
+      "summary": "Implements the cache-aside pattern in a FastAPI-style service, then confronts the hard part: expiring and invalidating entries, including the read/write race that leaves stale data behind.",
+      "lessons": [
+        {
+          "id": "cache-aside-in-fastapi",
+          "title": "Implementing cache-aside in a FastAPI service",
+          "minutes": 45,
+          "objectives": [
+            "Write a cache-aside read path using redis.asyncio with a stable, versioned key",
+            "Serialise values safely and handle a cached None",
+            "Share one Redis client through application lifespan and dependency injection"
+          ],
+          "explanation": "In **cache-aside** (also called lazy loading) the application owns the logic. On a read it asks the cache first, and on a miss it loads from the database, stores the result, then returns it. The cache never talks to the database itself, which keeps the pattern simple and means the system still works, more slowly, when the cache is empty.\n\nYou already know FastAPI dependencies and lifespan from the earlier course, so we build on them. Create one Redis client for the process, not one per request, because the client owns a connection pool.\n\n```python\nimport json\nfrom contextlib import asynccontextmanager\nimport redis.asyncio as redis\nfrom fastapi import FastAPI, HTTPException, Request\n\nCACHE_VERSION = \"v1\"\nPRODUCT_TTL = 300\n\n@asynccontextmanager\nasync def lifespan(app: FastAPI):\n    app.state.redis = redis.Redis.from_url(\n        \"redis://localhost:6379/0\", decode_responses=True,\n        socket_connect_timeout=0.2, socket_timeout=0.2)\n    yield\n    await app.state.redis.aclose()\n\napp = FastAPI(lifespan=lifespan)\n\ndef product_key(product_id: int) -> str:\n    return f\"shop:{CACHE_VERSION}:product:{product_id}\"\n\n@app.get(\"/products/{product_id}\")\nasync def read_product(product_id: int, request: Request):\n    r = request.app.state.redis\n    key = product_key(product_id)\n    cached = await r.get(key)\n    if cached is not None:\n        return json.loads(cached)\n    row = await load_product_from_db(product_id)   # your SQL code\n    if row is None:\n        raise HTTPException(status_code=404)\n    await r.set(key, json.dumps(row), ex=PRODUCT_TTL)\n    return row\n```\n\nSeveral details deserve attention. The key includes a **version segment**: when you change the shape of the cached JSON, bumping `v1` to `v2` makes old entries unreachable, and they age out by TTL, avoiding deserialisation errors during a rolling deploy. Serialise with JSON rather than Python pickle, because unpickling untrusted or stale bytes is a code-execution risk and couples the cache to your class layout. Convert dates and decimals explicitly, since `json.dumps` rejects them.\n\nDistinguish a **miss** from a **cached absence**. `get` returns `None` for a missing key, so if you cache the string `\"null\"` for a known-missing product (negative caching, covered later) you must decode it instead of treating it as a miss.\n\nThe short socket timeouts matter: a cache is supposed to be faster than the database, so waiting two seconds for a hung Redis defeats the purpose. Confirm the current client method names, such as `aclose`, in the redis-py documentation for your installed version.",
+          "example": {
+            "title": "A version bump during a deploy",
+            "body": "A synthetic shop caches products as JSON with fields id, name and price_cents. Version 2 of the API adds a currency field. Instead of flushing Redis, the team changes CACHE_VERSION from v1 to v2 in the release. New pods write keys named shop:v2:product:42 and never read shop:v1:product:42, so old pods still running during the rollout keep working against their own keys. The v1 entries expire within five minutes. Total cost: a temporary dip in hit ratio and a brief increase in database reads, instead of a flush-induced load spike."
+          },
+          "workedExample": {
+            "title": "Adding caching to an existing endpoint",
+            "steps": [
+              "Pick the endpoint from measurements, here GET /products/{id} at p95 180 ms, and define the key function with app name, version and id.",
+              "Create the Redis client in lifespan with short connect and socket timeouts and close it on shutdown.",
+              "Write the read path: get, decode on hit, otherwise load, store with ex=PRODUCT_TTL and return the row.",
+              "Make the stored value explicit by building a plain dict of JSON-safe types instead of dumping an ORM object.",
+              "Test both paths: first call is a miss that populates the key, second call returns the same body without touching the database function."
+            ]
+          },
+          "misconception": {
+            "belief": "The cache should be written by the database or ORM automatically, so application code should not know about it.",
+            "correction": "In cache-aside the application deliberately controls reads, writes and keys. That explicit control is what lets you choose TTLs, skip caching for sensitive data and keep working when Redis is empty or down."
+          },
+          "exercise": {
+            "prompt": "Implement the endpoint above against a local Redis and a stub load_product_from_db that sleeps 100 ms and counts calls. Call it five times for product 1 and once for product 999, which returns None. Report the call count and the response time of each request, then change CACHE_VERSION and show the next call is a miss.",
+            "guidance": "Use time.perf_counter around a test client or curl. Keep the stub's counter in module state. Decide explicitly whether to cache the missing product and document why or why not.",
+            "selfCheck": "The stub counter is 1 after the five reads of product 1, later calls take about the Redis round trip, and the version bump causes exactly one new database call. You wrote down how the 404 case behaves."
+          },
+          "checkpoint": [
+            {
+              "question": "Why include a version segment such as v1 in the cache key?",
+              "choices": [
+                "Redis requires it for namespacing",
+                "It lets you change the cached value shape without deserialising old entries",
+                "It makes keys expire faster",
+                "It enables replication"
+              ],
+              "answer": 1,
+              "explanation": "A version in the key makes old-shape entries unreachable after a deploy so new code never parses bytes written by old code. Redis imposes no such requirement."
+            },
+            {
+              "question": "Why is pickle a poor serialisation choice for cached values?",
+              "choices": [
+                "It is slower than every alternative",
+                "Redis cannot store binary data",
+                "Loading stale or tampered bytes can execute code and couples the cache to class layout",
+                "It cannot store dictionaries"
+              ],
+              "answer": 2,
+              "explanation": "Unpickling can run arbitrary code and breaks when classes change. JSON with explicit conversions is portable and safer."
+            },
+            {
+              "question": "In cache-aside, who loads data from the database on a miss?",
+              "choices": [
+                "Redis, using a configured callback",
+                "The application code",
+                "A replica",
+                "The ORM session automatically"
+              ],
+              "answer": 1,
+              "explanation": "The application checks the cache, loads from the source on a miss and writes the result back. Redis does not know about the database."
+            }
+          ],
+          "recap": "Cache-aside keeps reading and writing logic in the application: check Redis, fall back to the database, store with a TTL. Use one pooled client, short timeouts, versioned keys and JSON, and handle absent values explicitly."
+        },
+        {
+          "id": "expiry-and-invalidation",
+          "title": "Expiry, invalidation and the stale write race",
+          "minutes": 45,
+          "objectives": [
+            "Choose between TTL-only, delete-on-write and write-through for a given dataset",
+            "Trace the interleaving that leaves stale data after delete-on-write",
+            "Apply TTL jitter and a bounded-staleness argument"
+          ],
+          "explanation": "There is an old joke that the two hard problems in computing are naming things and cache invalidation. The difficulty is real: the cache and the database are two stores, and no single command updates both.\n\nThree strategies cover most systems.\n\n**TTL only.** Never invalidate; let entries expire. Staleness is bounded by the TTL, the code is trivial, and it fits data where \"up to five minutes old\" is acceptable. Add random **jitter** (for example TTL plus 0 to 10%) so entries created together do not expire together and send a synchronised wave of misses to the database.\n\n**Delete on write.** After updating the database, delete the cache key so the next read reloads fresh data. Prefer delete over updating the cached value, because recomputing in the writer duplicates read logic and can store a value that is already outdated.\n\n**Write-through.** Writes go to the cache and database together, keeping the cache warm. It costs write latency and still faces the two-store problem. Write-behind (write the cache and persist later) risks losing data if Redis dies, so avoid it for anything you cannot afford to lose.\n\nDelete-on-write has a classic race:\n\n```text\nt1  Reader A: GET key           -> miss\nt2  Reader A: SELECT price      -> 100   (old value)\nt3  Writer B: UPDATE price = 120\nt4  Writer B: DEL key           (nothing to delete yet)\nt5  Reader A: SET key 100 EX 300   <- stale value written AFTER the invalidation\n```\n\nThe cache now serves 100 for up to 300 seconds even though the database says 120. The window is small but real under load. Defences, in increasing strength:\n\n1. A **sensible TTL**, which bounds the damage. This is why you almost always keep a TTL even with explicit invalidation.\n2. **Delayed second delete**: delete again a second or so after the write.\n3. **Version stamps**: store the row version with the value and write the cache only if your version is not older, using a Lua script or `WATCH`.\n\nState the guarantee out loud: \"the cache may be stale for at most N seconds after a write.\" If the product cannot accept that, either skip caching that data or read it from the primary.",
+          "example": {
+            "title": "Price changes on a product page",
+            "body": "A synthetic marketplace caches product pages for 300 seconds and deletes the key on every price update. A pricing job updates 20,000 prices at 02:00 and each update deletes its key. At 09:00 support reports a product showing 100 when the price is 120. Investigation of timestamps shows a reader repopulated the key 40 ms after the deletion with a value loaded before the update. The team keeps delete-on-write, adds a 10% TTL jitter, lowers the page TTL to 120 seconds, and documents a two-minute worst-case staleness. A version field was rejected as too costly for a cosmetic page but is required for the checkout price."
+          },
+          "workedExample": {
+            "title": "Choosing a strategy for three datasets",
+            "steps": [
+              "List each dataset with its staleness tolerance: country list (a day), product description (five minutes), stock count at checkout (zero).",
+              "Assign the country list TTL only with a one hour TTL and no invalidation code.",
+              "Assign product descriptions delete-on-write plus a 300 second TTL with jitter, and write down the worst-case staleness as the TTL.",
+              "Exclude checkout stock from the cache entirely and read it inside the database transaction that reserves it.",
+              "Record the decisions in a table so reviewers can challenge the tolerances rather than the code."
+            ]
+          },
+          "misconception": {
+            "belief": "Deleting the cache key right after the database write guarantees readers never see old data again.",
+            "correction": "A reader that loaded the old row before the write can store it after your delete. Delete-on-write narrows staleness but does not eliminate it, so keep a TTL and use versions where exactness matters."
+          },
+          "exercise": {
+            "prompt": "Write a small script with two asyncio tasks that reproduces the stale write race with a fake database dict and a real or fake cache, forcing the order with asyncio.sleep calls. Show the stale value surviving. Then add a TTL of 2 seconds and show it heals, and finally add a version check so the stale set is rejected.",
+            "guidance": "Give the reader task a pause between its database read and its cache write, and run the writer during that pause. For the version check, compare the version loaded by the reader with the current database version before writing.",
+            "selfCheck": "Your first run prints the old price from the cache after the update. The TTL variant returns the new price after expiry. The version-check variant never stores the older version."
+          },
+          "checkpoint": [
+            {
+              "question": "Why is deleting a cache key after a write usually preferred to updating its value?",
+              "choices": [
+                "Deleting is always atomic with the database",
+                "Recomputing in the writer duplicates read logic and can store an already outdated value",
+                "Redis cannot update existing keys",
+                "Deleted keys do not need TTLs"
+              ],
+              "answer": 1,
+              "explanation": "A delete lets the normal read path rebuild the entry from the source of truth. Updating in the writer duplicates logic and can race with other writers. The delete is not atomic with the database."
+            },
+            {
+              "question": "Reader A loads old data at t2, the writer updates and deletes at t3 and t4, and A writes the cache at t5. What is the result?",
+              "choices": [
+                "The cache is empty",
+                "The cache holds stale data until the TTL or another invalidation",
+                "The writer's delete is replayed",
+                "Redis rejects the write"
+              ],
+              "answer": 1,
+              "explanation": "The reader's set lands after the delete, so the old value persists. A TTL bounds how long, and version checks can prevent it."
+            },
+            {
+              "question": "What is the purpose of adding jitter to a TTL?",
+              "choices": [
+                "To make data fresher",
+                "To avoid many keys expiring at the same moment",
+                "To compress values",
+                "To prevent eviction"
+              ],
+              "answer": 1,
+              "explanation": "Keys created together with the same TTL expire together and cause a synchronised burst of misses. Random jitter spreads expiry over time."
+            }
+          ],
+          "recap": "Pick TTL-only, delete-on-write or write-through by how stale each dataset may be. Delete-on-write still races with in-flight readers, so keep TTLs, add jitter, and use version checks when exactness matters."
+        }
+      ]
+    },
+    {
+      "id": "cache-failure-modes",
+      "title": "Stampedes, penetration and cache outages",
+      "summary": "Studies how caches fail under load: many callers rebuilding one expired key, requests for data that does not exist, and Redis itself being slow or down, and builds the defences for each.",
+      "lessons": [
+        {
+          "id": "stampedes-and-penetration",
+          "title": "Cache stampedes, penetration and hot keys",
+          "minutes": 45,
+          "objectives": [
+            "Explain how a single expiring hot key can overload a database",
+            "Implement single-flight rebuilding with SET NX PX and a token",
+            "Apply negative caching to requests for missing data"
+          ],
+          "explanation": "Picture a homepage query that takes 800 ms and is requested 500 times per second. While the cached value exists, the database sees nothing. The instant the key expires, every request in the next 800 ms misses, and roughly 400 identical expensive queries start at once. That is a **cache stampede** (also called a thundering herd or dogpile). The rebuild gets slower under the extra load, which prolongs the miss window and makes things worse.\n\nThe fix is **single-flight**: let one caller rebuild while the others wait briefly and then read the fresh value. Redis can arbitrate with an atomic `SET key value NX PX ms`, which creates the key only if it does not exist and gives it an expiry, so a crashed rebuilder cannot hold the lock forever.\n\n```python\nimport asyncio, json, random, secrets\n\nasync def get_with_lock(r, key, ttl, loader):\n    lock_key = f\"lock:{key}\"\n    for attempt in range(5):\n        cached = await r.get(key)\n        if cached is not None:\n            return json.loads(cached)\n        token = secrets.token_hex(8)\n        if await r.set(lock_key, token, nx=True, px=5000):\n            try:\n                value = await loader()\n                jitter = random.randint(0, max(1, ttl // 10))\n                await r.set(key, json.dumps(value), ex=ttl + jitter)\n                return value\n            finally:\n                await release_lock(r, lock_key, token)   # compare-and-delete\n        await asyncio.sleep(0.05 * (attempt + 1))\n    return await loader()    # bounded wait, then degrade\n```\n\nNotice the bounded retry: after a few attempts the caller does the work itself rather than waiting forever. A fully different approach is **stale-while-revalidate**: store a soft expiry inside the value, serve the old copy past it, and refresh in the background so users never wait.\n\n**Cache penetration** is the related problem of requests for keys that never exist, such as `/products/999999999`. Every one misses the cache and hits the database. The cure is **negative caching**: store a short-lived marker for \"not found\" (for example 30 to 60 seconds) so repeated probes are absorbed. A Bloom filter of valid ids can pre-screen at larger scale.\n\nA **hot key** is one key taking a disproportionate share of traffic. It can saturate a single Redis shard's CPU or network even with a perfect hit ratio. Mitigations include a small in-process cache with a few seconds of TTL in front of Redis, or replicating the value under several suffixed keys. Always measure before adding such machinery.",
+          "example": {
+            "title": "A midnight ranking rebuild",
+            "body": "A synthetic news site caches its top-stories ranking for 60 seconds. The query takes 1.2 seconds and the page gets 300 requests per second. At every expiry about 360 requests miss together and the database CPU spikes to saturation each minute, which shows up as a sawtooth in p99 latency. After adding single-flight with a 5 second lock expiry, logs show one loader call per minute and 359 requests waiting 50 to 150 ms. A scanner also requested sequential nonexistent ids, so the team added 30 second negative entries for 404 results."
+          },
+          "workedExample": {
+            "title": "Proving a stampede and fixing it",
+            "steps": [
+              "Add a counter around the loader and log its concurrency; at the expiry moment it reaches 300 or more simultaneous calls.",
+              "Reproduce locally with asyncio.gather over 200 requests against a cold key and record loader call count (about 200).",
+              "Introduce the lock with SET NX PX 5000 and a random token, with waiters polling the cache briefly.",
+              "Re-run the same test and assert the loader ran once and all 200 responses are equal.",
+              "Add a failure test where the loader raises, and confirm the lock is released so the next caller can retry."
+            ]
+          },
+          "misconception": {
+            "belief": "A longer TTL solves stampedes.",
+            "correction": "A longer TTL makes the event rarer but not milder: when the key finally expires, the same crowd arrives at once. Single-flight rebuilding, jitter or stale-while-revalidate address the cause."
+          },
+          "exercise": {
+            "prompt": "Write an asyncio test where 100 concurrent callers request the same cold key and the loader sleeps 300 ms and counts calls. First run it with plain cache-aside and record the call count. Then implement get_with_lock, run again and compare. Finally request 50 distinct missing ids with and without negative caching and count database calls.",
+            "guidance": "Use asyncio.gather and a nonlocal counter. For release_lock use a compare-and-delete helper and keep the lock expiry longer than the loader. Pick a negative TTL and say why it is short.",
+            "selfCheck": "Plain cache-aside shows close to 100 loader calls and the locked version shows 1. Negative caching reduces repeated probes for the same missing id to one database call per TTL."
+          },
+          "checkpoint": [
+            {
+              "question": "What does SET key token NX PX 5000 do?",
+              "choices": [
+                "Overwrites the key and keeps its old TTL",
+                "Creates the key only if absent and expires it after 5000 ms",
+                "Appends to an existing string",
+                "Sets a TTL of 5000 seconds"
+              ],
+              "answer": 1,
+              "explanation": "NX means set only if the key does not exist and PX sets the expiry in milliseconds, which makes a self-expiring lock in one atomic command."
+            },
+            {
+              "question": "Requests keep arriving for ids that do not exist and each reaches the database. What is the standard defence?",
+              "choices": [
+                "Increase every TTL to one day",
+                "Negative caching of not-found results for a short time",
+                "Disable the cache for 404 routes",
+                "Use KEYS before each read"
+              ],
+              "answer": 1,
+              "explanation": "Caching a short-lived marker for absence absorbs repeated probes. A short TTL ensures a newly created item appears soon."
+            },
+            {
+              "question": "What is the main idea of stale-while-revalidate?",
+              "choices": [
+                "Serve the expired value while refreshing it in the background",
+                "Delete the key before it expires",
+                "Refuse reads during rebuilds",
+                "Store two databases"
+              ],
+              "answer": 0,
+              "explanation": "Callers keep receiving the old copy past its soft expiry while one worker refreshes, so nobody waits on the slow rebuild."
+            }
+          ],
+          "recap": "A stampede is many callers rebuilding one expired key at once. Single-flight locking, jitter or stale-while-revalidate prevent it, negative caching handles missing ids, and hot keys may need an in-process layer after measurement."
+        },
+        {
+          "id": "when-redis-is-down",
+          "title": "Designing for a slow or unavailable cache",
+          "minutes": 40,
+          "objectives": [
+            "Decide fail-open or fail-closed behaviour for each use of Redis",
+            "Implement short timeouts and a simple circuit breaker around cache calls",
+            "Plan for the database load of a cold or flushed cache"
+          ],
+          "explanation": "Redis will occasionally be restarted, partitioned, overloaded or slow. The right question is not \"can it fail?\" but \"what should my request do when it does?\" The answer depends on what Redis is being used for.\n\nFor a **pure cache**, the correct behaviour is usually **fail open**: treat any cache error as a miss, read from the database and keep serving. The cache is an optimisation, so losing it should cost latency, not availability. For a **correctness feature**, such as a rate limiter protecting a payment endpoint or a lock preventing double processing, you must decide deliberately. Failing open may let abuse through, while failing closed rejects legitimate users. There is no universal answer; write it down per feature.\n\nTwo details make fail-open work:\n\n1. **Short timeouts.** Without them a hung Redis stalls every request for the full socket timeout, which is worse than no cache. Set connect and read timeouts to tens or low hundreds of milliseconds.\n2. **A circuit breaker.** If every call waits 100 ms and then fails, you still pay 100 ms per request. After a number of consecutive failures, skip Redis for a cool-down period.\n\n```python\nimport time\nfrom redis.exceptions import RedisError\n\nclass CacheGuard:\n    def __init__(self, max_failures=5, cooldown=10.0):\n        self.failures = 0\n        self.open_until = 0.0\n        self.max_failures = max_failures\n        self.cooldown = cooldown\n\n    async def get(self, r, key):\n        if time.monotonic() < self.open_until:\n            return None                      # breaker open: skip Redis\n        try:\n            value = await r.get(key)\n            self.failures = 0\n            return value\n        except (RedisError, OSError):\n            self.failures += 1\n            if self.failures >= self.max_failures:\n                self.open_until = time.monotonic() + self.cooldown\n            return None\n```\n\nThe harder problem is the **cold cache**. After a restart or flush the hit ratio is zero, so the database receives the entire read load, which may be ten times what it normally serves. Plan for it: protect the database with connection pool limits and timeouts, apply the single-flight pattern, shed low-priority work, and consider warming the most valuable keys before sending traffic.\n\nNever let Redis become the only copy of data you cannot recreate. If Redis holds something unrecoverable, it has stopped being a cache and needs the durability thinking covered in a later module.",
+          "example": {
+            "title": "A restart at peak traffic",
+            "body": "A synthetic catalogue API normally sends 150 queries per second to a database that can sustain 400. Redis restarts for a version upgrade at lunchtime and comes back empty. Traffic is 1800 requests per second, so for the first minute nearly all reads miss and the database receives close to 1800 per second. Connection pool exhaustion produces 500 errors. The postmortem adds a 50 ms Redis timeout, a database semaphore limiting concurrent loads to 50, single-flight on the 20 hottest keys, and an upgrade procedure that restarts replicas first and warms hot keys before promotion."
+          },
+          "workedExample": {
+            "title": "Testing fail-open behaviour",
+            "steps": [
+              "Configure the app with a Redis URL pointing at a port where nothing listens and a 100 ms connect timeout.",
+              "Call the endpoint and assert a 200 response from the database path, plus a logged and counted cache error.",
+              "Simulate a slow Redis by using a proxy or a fake client that sleeps, and confirm the timeout bounds the added latency.",
+              "Add the circuit breaker and assert that after five failures further requests do not attempt a Redis call for the cool-down.",
+              "Restore the working client and assert the breaker closes and normal caching resumes."
+            ]
+          },
+          "misconception": {
+            "belief": "If the cache is down the service should return an error, because serving without the cache is unsafe.",
+            "correction": "For a cache, serving from the source of truth is the safe path and an outage should only cost speed. Failing closed is a deliberate choice for correctness features such as limits and locks, not for plain lookups."
+          },
+          "exercise": {
+            "prompt": "Take your cache-aside endpoint and make it survive Redis being unavailable. Write tests for three conditions: connection refused, a client that hangs for 2 seconds, and Redis returning to service. Measure request latency in each case and write a short table of the observed numbers with the timeout you chose.",
+            "guidance": "Catch RedisError, OSError and asyncio timeouts at the cache boundary only, not around the database call. Emit a counter or log line per swallowed error so the failure is visible.",
+            "selfCheck": "With connection refused the endpoint still returns 200 and added latency is below your timeout. The breaker prevents repeated waits and errors are visible in logs or counters rather than silently swallowed."
+          },
+          "checkpoint": [
+            {
+              "question": "A product-description cache loses its Redis node. What should reads do?",
+              "choices": [
+                "Return 503 until Redis is back",
+                "Treat the error as a miss and read from the database",
+                "Retry Redis for 30 seconds on every request",
+                "Serve an empty description"
+              ],
+              "answer": 1,
+              "explanation": "For a pure cache the database remains the source of truth. Failing open keeps the service available at the cost of speed."
+            },
+            {
+              "question": "Why does a circuit breaker help even when Redis calls time out quickly?",
+              "choices": [
+                "It makes Redis faster",
+                "It stops every request paying the timeout when Redis is known to be failing",
+                "It retries until success",
+                "It encrypts connections"
+              ],
+              "answer": 1,
+              "explanation": "Even a 100 ms timeout adds up on every request. After repeated failures the breaker skips Redis for a cool-down so requests go straight to the database."
+            },
+            {
+              "question": "Which problem follows a Redis restart with an empty keyspace?",
+              "choices": [
+                "Keys gain longer TTLs",
+                "The database receives the full read load until the cache warms",
+                "Hit ratio becomes 100%",
+                "Writes are rejected"
+              ],
+              "answer": 1,
+              "explanation": "A cold cache has a zero hit ratio, so the database may see many times its normal load. Protect it with limits, single-flight and warming."
+            }
+          ],
+          "recap": "Decide per use whether Redis failure should fail open or closed. Use short timeouts and a circuit breaker so an outage costs little latency, and prepare the database for the cold-cache load spike after a restart."
+        }
+      ]
+    },
+    {
+      "id": "redis-beyond-lookups",
+      "title": "Counters, rate limits, locks and light queues",
+      "summary": "Uses Redis atomic commands and Lua scripts for work other than caching: counting, rate limiting, mutual exclusion and simple queues, with an honest account of the guarantees each does and does not give.",
+      "lessons": [
+        {
+          "id": "atomic-counters-and-rate-limits",
+          "title": "Atomic counters and fixed-window rate limiting",
+          "minutes": 40,
+          "objectives": [
+            "Use INCR for race-free counting and explain why read-modify-write is not safe",
+            "Make increment-and-expire atomic with a Lua script",
+            "Compare fixed-window and token-bucket limiters by their burst behaviour"
+          ],
+          "explanation": "Counting looks trivial until two requests do it at once. If the application reads a counter, adds one and writes it back, two processes can read 41 and both write 42, losing an update. Redis solves this with commands that perform the whole change in one atomic step. `INCR key` creates the key at 0 if it is missing, adds one and returns the new value, and no other client can interleave.\n\nA **rate limiter** builds on that. In the **fixed-window** approach you count requests per client per time window and reject once the count passes a limit. The naive version has a quiet bug:\n\n```python\nn = await r.incr(key)          # step 1\nif n == 1:\n    await r.expire(key, 60)    # step 2: separate command\n```\n\nIf the process dies between the two commands, the key has no expiry and the client is blocked forever. Make both steps one atomic unit with a Lua script, which Redis runs without interleaving other commands:\n\n```python\nINCR_WINDOW = r.register_script(\"\"\"\nlocal n = redis.call('INCR', KEYS[1])\nif n == 1 then\n  redis.call('PEXPIRE', KEYS[1], ARGV[1])\nend\nreturn n\n\"\"\")\n\nasync def allow(r, client_id: str, limit: int = 100, window_ms: int = 60000) -> bool:\n    bucket = int(time.time() * 1000) // window_ms\n    key = f\"rl:{client_id}:{bucket}\"\n    n = await INCR_WINDOW(keys=[key], args=[window_ms])\n    return n <= limit\n```\n\nIncluding the window number in the key means each window starts fresh, and the expiry only cleans up old keys.\n\nFixed windows have a known weakness: a client can send 100 requests at the end of one window and 100 more at the start of the next, producing 200 in a short span. A **token bucket** allows a steady refill rate with a bounded burst and smooths this out, usually implemented as a Lua script that stores tokens and a last-refill timestamp in a hash. A **sliding-window log** uses a sorted set of timestamps for precision at higher memory cost.\n\nDecide up front what happens if Redis is unreachable. For a login limiter you might fail closed after several tries; for a generous API quota you might fail open. Keep scripts short, since the server executes them on its single thread.",
+          "example": {
+            "title": "Limiting a password reset endpoint",
+            "body": "A synthetic service allows 5 password-reset requests per email per hour. The key is `rl:reset:{sha256(email)}` with a Lua script returning the count. The sixth call returns n=6 and the API responds with 429 and a Retry-After value computed from `PTTL`. The team hashes the email so raw addresses never appear in Redis keys or MONITOR output. Because abuse of this endpoint is costly, Redis outage handling is fail closed after the in-process fallback of one attempt per minute per process."
+          },
+          "workedExample": {
+            "title": "Writing a safe limiter and testing the edges",
+            "steps": [
+              "Define the policy in words: 100 requests per client per 60 seconds, identified by API key.",
+              "Register the Lua script and build keys from client id and the integer window number.",
+              "Return both a boolean and headers data: remaining = max(0, limit - n) and the milliseconds until the window ends.",
+              "Test the boundary with asyncio.gather on 150 simultaneous calls and assert exactly 100 are allowed.",
+              "Test expiry by using a 200 ms window in the test and confirming the counter resets after it passes."
+            ]
+          },
+          "misconception": {
+            "belief": "Calling GET, adding one in Python and calling SET is fine for a counter as long as the code is short.",
+            "correction": "Any gap between the read and the write lets another client change the value in between, losing increments. Use INCR or a Lua script so Redis performs the change as one atomic operation."
+          },
+          "exercise": {
+            "prompt": "Implement the fixed-window limiter above with a Lua script. Write a test that launches 200 concurrent calls for one client with a limit of 100 and asserts exactly 100 return True. Then write a second experiment that shows the boundary burst: 100 calls just before a window edge and 100 just after, and describe how a token bucket would behave differently.",
+            "guidance": "Use a small window in tests and control the bucket number by passing a clock function. For the token bucket explanation, describe refill rate and capacity rather than implementing it.",
+            "selfCheck": "Exactly 100 calls are allowed in the concurrent test, and your boundary experiment shows about 200 allowed across the edge. Your explanation names capacity and refill rate."
+          },
+          "checkpoint": [
+            {
+              "question": "Why is `INCR` followed by a separate `EXPIRE` risky in a rate limiter?",
+              "choices": [
+                "INCR cannot create keys",
+                "A crash between them leaves a counter with no expiry",
+                "EXPIRE removes the counter",
+                "Redis forbids two commands in a row"
+              ],
+              "answer": 1,
+              "explanation": "If the process stops after INCR, the key may live forever and block the client. A Lua script performs both steps atomically."
+            },
+            {
+              "question": "A fixed-window limiter allows 100 per minute. What is the worst-case burst across a window boundary?",
+              "choices": [
+                "100",
+                "About 200 in a short span",
+                "50",
+                "Unlimited"
+              ],
+              "answer": 1,
+              "explanation": "A client can use the whole allowance at the end of one window and again at the start of the next, so close to twice the limit can pass in a short time."
+            },
+            {
+              "question": "Two workers each read a counter value of 41, add one and write back. What is the stored value?",
+              "choices": [
+                "43",
+                "42, one increment is lost",
+                "41",
+                "An error is raised"
+              ],
+              "answer": 1,
+              "explanation": "Both write 42, so one update is lost. Atomic INCR avoids the problem by letting the server do the read and write as a single step."
+            }
+          ],
+          "recap": "Use INCR and Lua scripts so counting and expiry happen atomically. Fixed windows are simple but allow boundary bursts, token buckets smooth them, and every limiter needs an explicit policy for Redis being unreachable."
+        },
+        {
+          "id": "locks-sessions-and-queues",
+          "title": "Locks, sessions and queues: what Redis can and cannot promise",
+          "minutes": 45,
+          "objectives": [
+            "Implement a lock with a random token and compare-and-delete release",
+            "Explain why a TTL lock is not a correctness guarantee without fencing",
+            "Choose between lists, streams and pub/sub for a messaging need"
+          ],
+          "explanation": "A **lock** in Redis is a key that exists while someone holds it. Acquire with `SET lock:invoice:42 <token> NX PX 30000`: it succeeds for exactly one caller and expires on its own if that caller crashes. The token must be random and unique per holder, because release must only delete your own lock. Imagine your work takes 35 seconds, the lock expires at 30, another process acquires it, and then your plain `DEL` removes theirs. Release therefore compares before deleting, which must be atomic, so it is a Lua script:\n\n```python\nRELEASE = r.register_script(\"\"\"\nif redis.call('GET', KEYS[1]) == ARGV[1] then\n  return redis.call('DEL', KEYS[1])\nelse\n  return 0\nend\n\"\"\")\n\ntoken = uuid.uuid4().hex\nif await r.set(\"lock:invoice:42\", token, nx=True, px=30000):\n    try:\n        await process_invoice(42)\n    finally:\n        await RELEASE(keys=[\"lock:invoice:42\"], args=[token])\n```\n\nEven so, a TTL lock is an **efficiency** tool, not a **correctness** guarantee. A paused process (garbage collection, a slow network call) can keep working after its lock expired while another holder runs, so two workers touch the resource. If correctness depends on mutual exclusion, the protected resource should check a **fencing token**: a number that increases on each acquisition, which the resource uses to reject writes carrying an older number. The database's own constraints or row locks are often a better foundation. The distributed-locking article in the references discusses the debate around multi-node algorithms; read it before depending on one.\n\n**Sessions** fit a hash per session with `EXPIRE`, refreshed on activity using `EXPIRE` rather than a full rewrite. Remember that a restart without persistence logs everyone out, so decide whether that is acceptable.\n\nFor messaging, three tools differ in guarantees:\n\n| tool | behaviour | caveat |\n|------|-----------|--------|\n| list with `LPUSH` and `BRPOP` | simple FIFO queue | a popped job is lost if the worker dies |\n| stream with `XADD`, `XREADGROUP`, `XACK` | consumer groups, pending entries, acknowledgements | needs handling of retries and claiming stalled work |\n| pub/sub | live broadcast | fire-and-forget; offline subscribers miss messages |\n\nIf you need retries, scheduling and dead-letter handling, a mature queue library or broker is usually wiser than building these on raw commands.",
+          "example": {
+            "title": "Preventing duplicate nightly exports",
+            "body": "A synthetic reporting service runs on four pods, each with a scheduler that starts the 02:00 export. To avoid four exports, each pod runs SET lock:export:2026-10-26 with its pod token, NX and PX 600000. One pod wins and runs the export, the others log that the lock is held and skip. Release uses the compare-and-delete script. The export is idempotent anyway, writing to a path containing the date and replacing it, so if the lock expired mid-run and a second pod started, the worst outcome is repeated work rather than a corrupt report."
+          },
+          "workedExample": {
+            "title": "Making a lock safe enough for its job",
+            "steps": [
+              "State what the lock protects and what happens if two holders run at once; here, a duplicate export that is harmless but wasteful.",
+              "Choose the expiry as a generous multiple of the typical runtime, and log runtime so you can revisit it.",
+              "Acquire with a random token, NX and PX, and release only through the compare-and-delete script.",
+              "Make the protected action idempotent so an expired lock cannot cause corruption.",
+              "If the action must never run twice, move the guarantee into the database with a unique constraint or fencing token check."
+            ]
+          },
+          "misconception": {
+            "belief": "A Redis lock with an expiry guarantees only one process works on a resource at a time.",
+            "correction": "The expiry exists so crashed holders do not block forever, but it also means a slow or paused holder can outlive its lock. For hard correctness requirements the resource itself must reject stale holders, for example with a fencing token or a database constraint."
+          },
+          "exercise": {
+            "prompt": "Implement acquire and release with a random token and the compare-and-delete Lua script. Write a test where holder A acquires with a 200 ms expiry, sleeps 400 ms, holder B acquires, and A then tries to release. Show that B's lock survives. Then design, in a paragraph, a fencing-token check for a resource that stores a last_token column.",
+            "guidance": "Use short expiries in tests. For the fencing design, state that each acquisition obtains a larger number from INCR and the resource rejects writes whose token is lower than the stored one.",
+            "selfCheck": "Holder A's release returns 0 and B can still be seen holding the key. Your fencing paragraph names the monotonically increasing token and the rejection rule."
+          },
+          "checkpoint": [
+            {
+              "question": "Why must a lock release compare the stored token before deleting?",
+              "choices": [
+                "DEL is slower than GET",
+                "Otherwise a holder whose lock expired could delete a lock now owned by someone else",
+                "Redis requires tokens for DEL",
+                "To extend the TTL"
+              ],
+              "answer": 1,
+              "explanation": "If the lock expired and another process acquired it, an unconditional DEL would remove the new owner's lock. Compare-and-delete in Lua makes the check and delete atomic."
+            },
+            {
+              "question": "A worker pauses for a long time and its lock expires. What can still happen?",
+              "choices": [
+                "Nothing, Redis kills the worker",
+                "It resumes and acts while another holder also works",
+                "The lock renews itself",
+                "The key becomes a hash"
+              ],
+              "answer": 1,
+              "explanation": "Redis cannot stop a paused process from continuing. That is why correctness needs fencing tokens or database constraints, not only a TTL lock."
+            },
+            {
+              "question": "Which structure delivers a message only to subscribers connected at that moment?",
+              "choices": [
+                "A stream with consumer groups",
+                "A list with BRPOP",
+                "Pub/sub",
+                "A sorted set"
+              ],
+              "answer": 2,
+              "explanation": "Pub/sub is fire-and-forget, so offline subscribers miss messages. Streams and lists retain entries until consumed."
+            }
+          ],
+          "recap": "Use SET NX PX with a random token and compare-and-delete release for locks, but treat them as efficiency tools unless the resource enforces fencing. Choose lists, streams or pub/sub by the delivery guarantees you need."
+        }
+      ]
+    },
+    {
+      "id": "operating-redis",
+      "title": "Memory, eviction, persistence and scale",
+      "summary": "Covers what happens when Redis runs out of memory, what survives a restart, what replication does and does not guarantee, and how clustering changes multi-key commands.",
+      "lessons": [
+        {
+          "id": "memory-and-eviction",
+          "title": "Memory limits, eviction policies and key sizing",
+          "minutes": 40,
+          "objectives": [
+            "Set maxmemory and choose an eviction policy that matches the workload",
+            "Estimate memory for a keyspace and find oversized keys",
+            "Explain why a cache without TTLs or limits eventually fails"
+          ],
+          "explanation": "Redis holds its dataset in RAM, so memory is the resource you plan around. By default `maxmemory` is 0, meaning no limit: the server grows until the operating system kills it or the machine swaps. Always set a ceiling below the machine's memory, leaving headroom for replication buffers, fragmentation and copy-on-write during snapshots.\n\nWhen the limit is reached, the **eviction policy** decides what happens on the next write:\n\n| policy | behaviour |\n|--------|-----------|\n| `noeviction` | refuse writes with an error; reads continue |\n| `allkeys-lru` | evict the least recently used key from all keys |\n| `allkeys-lfu` | evict the least frequently used key |\n| `volatile-lru`, `volatile-lfu`, `volatile-ttl` | choose only among keys that have a TTL |\n| `allkeys-random`, `volatile-random` | pick at random |\n\nRedis approximates LRU and LFU by sampling a few keys rather than tracking every access, which is cheap and close enough in practice.\n\nMatch policy to purpose. A **pure cache** commonly uses `allkeys-lru` or `allkeys-lfu`, so memory pressure sheds the coldest entries and the application keeps working. If the same instance stores data you cannot lose, such as job queues or sessions, mixing it with a cache under an `allkeys` policy risks evicting that data. Use `volatile-*` policies only when you reliably give every disposable key a TTL, or better, run separate instances for separate purposes. `noeviction` suits stores where an error is better than silent loss.\n\nTo size a keyspace, measure instead of guessing. `MEMORY USAGE key` reports the bytes for a key, including overhead. A synthetic estimate: 2 million entries at 600 bytes of value plus roughly 100 bytes of overhead is about 1.4 GB, before fragmentation. `INFO memory` shows `used_memory` and `maxmemory`, and `redis-cli --bigkeys` samples for the largest keys.\n\n**Big keys** cause two problems: they consume disproportionate memory and operations on them, like `LRANGE 0 -1` on a million-element list or deleting a huge hash, block the single thread. Break them into smaller keys, page through them, and use `UNLINK` instead of `DEL` to free large values in the background.",
+          "example": {
+            "title": "Why the cache started returning errors",
+            "body": "A synthetic team runs Redis with maxmemory 2gb and the default noeviction policy for caching product pages, never setting TTLs. After three weeks writes begin failing with an out-of-memory error and the application logs show OOM command not allowed. INFO memory reports used_memory at the limit and INFO stats shows evicted_keys 0. The fix is twofold: change the policy to allkeys-lru for this cache-only instance and add a 24 hour TTL with jitter to every cache write, so memory use is bounded by design rather than by luck."
+          },
+          "workedExample": {
+            "title": "Sizing and protecting a cache instance",
+            "steps": [
+              "Sample real values: store 1000 representative entries in a test Redis and read average MEMORY USAGE, say 740 bytes.",
+              "Multiply by the expected working set, 1.5 million entries, giving roughly 1.1 GB, and add 30% headroom for fragmentation and buffers.",
+              "Choose maxmemory about 1.5 GB on a machine with more than double that, and set allkeys-lru because the instance is cache only.",
+              "Add TTLs to every write so natural expiry does most of the cleaning and eviction is a safety net.",
+              "Monitor used_memory against maxmemory and alert when evicted_keys rises above its baseline, which means the working set no longer fits."
+            ]
+          },
+          "misconception": {
+            "belief": "Redis automatically removes old data when it gets full, so memory settings do not matter.",
+            "correction": "With the default noeviction policy and no maxmemory, Redis keeps growing or refuses writes. Eviction only happens when you configure a limit and a suitable policy, and some policies can evict data you wanted to keep."
+          },
+          "exercise": {
+            "prompt": "On a local Redis, set maxmemory to 20mb and policy to allkeys-lru, then write synthetic 1 KB values until used_memory reaches the limit and record evicted_keys. Repeat with noeviction and record the error you get. Finally create one hash with 100000 fields, measure MEMORY USAGE and compare DEL with UNLINK timing.",
+            "guidance": "Use CONFIG SET to change the limit and policy during the experiment, and restore your settings afterwards. Read INFO stats and INFO memory between steps. Take care not to run this against any shared instance.",
+            "selfCheck": "The LRU run shows evicted_keys increasing while writes still succeed, the noeviction run returns an out-of-memory error, and you can state the bytes per field for the big hash."
+          },
+          "checkpoint": [
+            {
+              "question": "An instance stores only cached pages and should shed cold entries under memory pressure. Which setting fits?",
+              "choices": [
+                "noeviction",
+                "allkeys-lru",
+                "maxmemory 0",
+                "volatile-ttl with no TTLs set"
+              ],
+              "answer": 1,
+              "explanation": "allkeys-lru evicts the least recently used keys so writes keep succeeding. volatile policies evict nothing if no keys carry TTLs, so they behave like noeviction."
+            },
+            {
+              "question": "What is the effect of the default maxmemory 0 on a 64-bit server?",
+              "choices": [
+                "Redis limits itself to 1 GB",
+                "There is no limit, so memory can grow until the OS intervenes",
+                "All keys expire immediately",
+                "Eviction becomes random"
+              ],
+              "answer": 1,
+              "explanation": "Zero means unlimited. Without a configured ceiling the process can exhaust the machine's memory."
+            },
+            {
+              "question": "Why is deleting a hash with millions of fields using DEL risky on a busy server?",
+              "choices": [
+                "DEL cannot delete hashes",
+                "Freeing a huge value blocks the single main thread; UNLINK frees it in the background",
+                "It evicts other keys",
+                "It corrupts replication"
+              ],
+              "answer": 1,
+              "explanation": "Large synchronous frees stall every client. UNLINK removes the key immediately and reclaims memory asynchronously."
+            }
+          ],
+          "recap": "Set maxmemory, choose an eviction policy to match the instance's purpose, put TTLs on cache writes and size from measured MEMORY USAGE. Avoid big keys and use UNLINK for large deletions."
+        },
+        {
+          "id": "persistence-replication-and-scale",
+          "title": "Persistence, replication and clustering trade-offs",
+          "minutes": 40,
+          "objectives": [
+            "Contrast RDB snapshots and the append-only file in terms of data loss and recovery",
+            "Explain what asynchronous replication means for failover and replica reads",
+            "Recognise how Redis Cluster hash slots restrict multi-key operations"
+          ],
+          "explanation": "Because Redis keeps data in memory, a restart loses everything unless you enable persistence. Two mechanisms exist, and they can be combined.\n\n**RDB snapshots** write a point-in-time copy of the dataset to disk at intervals, for example after N changes in M seconds. They are compact and fast to load, but anything written since the last snapshot is lost in a crash. **The append-only file (AOF)** logs every write command. With `appendfsync everysec` you lose at most about a second of writes, with `always` almost nothing at a throughput cost, and with `no` the operating system decides. The log is periodically rewritten to stay small. Check the official persistence documentation for current defaults, since they differ between versions.\n\nIf Redis is a pure cache you may reasonably disable persistence and accept a cold start, planning for the load spike from the previous module. If it stores sessions or queues, persistence and a recovery plan matter more.\n\n**Replication** copies writes from a primary to one or more replicas. It is **asynchronous**: the primary acknowledges a write before replicas have it. Two consequences follow. First, if the primary fails and a replica is promoted, writes not yet replicated are lost. Second, reading from a replica can return data older than the primary, so a replica read straight after a write may miss that write. The `WAIT` command can request acknowledgement from a number of replicas, which narrows but does not eliminate the window. Failover tooling such as Redis Sentinel or a managed service detects failure and promotes a replica; understand its timing and what clients do in the gap.\n\nTo scale beyond one machine's memory, **Redis Cluster** splits the keyspace into 16384 **hash slots** spread across nodes. A key's slot comes from a hash of its name, and commands that touch several keys only work when all keys are in the same slot, otherwise the server returns a `CROSSSLOT` error. If you need keys together, put a **hash tag** in braces, so `cart:{42}:items` and `cart:{42}:total` share the slot for `42`. This affects Lua scripts and transactions too: every key a script touches must be declared and co-located.\n\nPick the simplest topology that meets the need. Many applications run happily on one primary with a replica for failover.",
+          "example": {
+            "title": "A session store after a failover",
+            "body": "A synthetic app stores sessions in Redis with AOF everysec and one replica. The primary crashes at 10:00:00.4 and a replica is promoted at 10:00:08. Users who logged in during the last second before the crash find themselves logged out, because those writes had not reached the replica. The team decides this is acceptable because login is cheap, documents the one second window, and makes the login page handle a missing session by redirecting gracefully. A separate payments queue was moved to a store with stronger durability, since losing a second of those entries was not acceptable."
+          },
+          "workedExample": {
+            "title": "Deciding persistence for three workloads",
+            "steps": [
+              "List workloads: a product page cache, a session store and a background job queue.",
+              "For the cache choose no persistence and a documented cold start, because the database can rebuild every entry.",
+              "For sessions choose AOF everysec with a replica and document the loss window of about one second plus failover time.",
+              "For the job queue ask whether lost jobs can be recreated; if not, move it to a system with acknowledged durable writes or use streams with idempotent consumers.",
+              "Run a restart and a failover drill in staging and record what each workload lost and how long recovery took."
+            ]
+          },
+          "misconception": {
+            "belief": "With a replica, no acknowledged write can ever be lost when the primary dies.",
+            "correction": "Replication is asynchronous by default, so the primary acknowledges before replicas have the write. A failover can discard the most recent writes, and replica reads can be behind."
+          },
+          "exercise": {
+            "prompt": "In a local setup with one primary and one replica, write a key on the primary and read it from the replica in a tight loop to see replication delay. Then kill the primary right after a burst of writes and report which keys are missing after promotion. Finally try MSET with two keys in a local cluster, once without and once with a shared hash tag.",
+            "guidance": "If you cannot run a cluster, describe the expected CROSSSLOT behaviour from the documentation instead. Record the count of writes sent and the count found after failover. Use containers or local processes, never shared infrastructure.",
+            "selfCheck": "You observed or can explain a missing-write window, you can state that the multi-key command fails across slots and succeeds with a hash tag, and you linked each result to a design decision."
+          },
+          "checkpoint": [
+            {
+              "question": "An app writes a key to the primary and reads it from a replica immediately. What may happen?",
+              "choices": [
+                "The replica always has it",
+                "The replica may not have it yet",
+                "Redis blocks the read until replicated",
+                "The write is rejected"
+              ],
+              "answer": 1,
+              "explanation": "Asynchronous replication means a replica can lag, so read-your-writes is not guaranteed on replicas."
+            },
+            {
+              "question": "Which configuration loses at most about one second of writes in a crash on a single node?",
+              "choices": [
+                "RDB snapshot every hour",
+                "AOF with appendfsync everysec",
+                "No persistence",
+                "A replica with persistence off"
+              ],
+              "answer": 1,
+              "explanation": "AOF with everysec fsyncs the log about once per second. Hourly snapshots can lose up to an hour."
+            },
+            {
+              "question": "In Redis Cluster, MSET touches keys a and b in different hash slots. What do you get?",
+              "choices": [
+                "Both keys are set",
+                "A CROSSSLOT error",
+                "Only the first key is set",
+                "Redis moves the keys automatically"
+              ],
+              "answer": 1,
+              "explanation": "Multi-key commands require all keys in one slot. Hash tags such as {42} force related keys into the same slot."
+            }
+          ],
+          "recap": "Persistence is a choice between rebuildable cold starts and bounded write loss. Replication is asynchronous so failover can lose recent writes and replicas can lag, and Cluster's hash slots restrict multi-key operations unless you use hash tags."
+        }
+      ]
+    },
+    {
+      "id": "measure-and-verify",
+      "title": "Measuring and testing cached code",
+      "summary": "Treats caching as a claim that must be proved with measurements and tests: hit ratio per key class, latency percentiles, and automated tests for invalidation, stampede control and outage behaviour.",
+      "lessons": [
+        {
+          "id": "measuring-hit-ratio-and-latency",
+          "title": "Measuring whether the cache is paying off",
+          "minutes": 40,
+          "objectives": [
+            "Compute hit ratio from Redis counters and from application metrics per key class",
+            "Compare latency percentiles with and without the cache under the same load",
+            "Use SLOWLOG and latency evidence to find expensive commands"
+          ],
+          "explanation": "A cache that has not been measured is a belief. Three kinds of evidence tell you the truth.\n\n**Hit ratio.** Redis exposes cumulative counters. `INFO stats` includes `keyspace_hits` and `keyspace_misses`, and the ratio is `hits / (hits + misses)`. This is a server-wide number and has two weaknesses: it counts every command that looks up a key, including your lock checks and rate limiter, and it hides which data is cached poorly. Record hits and misses in the application, labelled by **key class** (product, ranking, session) so you see that products hit 97% while search results hit 12%. Keep labels low-cardinality: a metric per product id would create millions of series.\n\n```python\nfrom prometheus_client import Counter\nCACHE = Counter(\"cache_lookups_total\", \"Cache lookups\", [\"class_\", \"result\"])\n\nasync def cached_get(r, cls, key):\n    value = await r.get(key)\n    CACHE.labels(class_=cls, result=\"hit\" if value is not None else \"miss\").inc()\n    return value\n```\n\n**Latency percentiles.** Averages hide the tail, and the tail is what users feel and what stampedes and slow rebuilds produce. Compare p50, p95 and p99 with the cache enabled and bypassed, under the same load and over a long enough run to include expiries. Measure cold and warm separately, since a warm benchmark flatters the design and ignores the restart scenario. A minimal timing harness:\n\n```python\nimport statistics, time\n\ndef percentile(values, p):\n    ordered = sorted(values)\n    return ordered[min(len(ordered) - 1, int(len(ordered) * p / 100))]\n\nsamples = []\nfor _ in range(2000):\n    t0 = time.perf_counter()\n    call_endpoint()\n    samples.append((time.perf_counter() - t0) * 1000)\nprint(percentile(samples, 50), percentile(samples, 95), percentile(samples, 99))\n```\n\n**Redis's own health.** `SLOWLOG GET 10` lists the slowest recent commands with their durations, which exposes accidental O(N) calls. Watch `evicted_keys` (rising means the working set exceeds memory), `used_memory` against `maxmemory`, connected clients and the application's Redis error counter.\n\nFinally, interpret carefully. A rising hit ratio is not automatically good if it is achieved by serving data that is too stale, and a low ratio on a class may simply mean it is a poor candidate that should be uncached.",
+          "example": {
+            "title": "Reading a hit ratio dashboard",
+            "body": "A synthetic API reports server-wide keyspace hit ratio of 82%, which looks fine. Per-class metrics show products at 96% on 90% of traffic, search results at 8% on 9% of traffic, and recommendations at 40% on 1%. Search entries are keyed by free-text queries, so almost every key is unique and each one still costs a Redis write and memory. The team stops caching search results, memory use drops by a third, and p95 for search is unchanged because the cache never helped. The server-wide ratio had masked a useless cache class."
+          },
+          "workedExample": {
+            "title": "A before and after benchmark",
+            "steps": [
+              "Fix the workload: replay 10 minutes of recorded request paths at 100 requests per second against a staging copy, using the same data size.",
+              "Run once with caching bypassed via a configuration flag and record p50, p95, p99, error count and database CPU.",
+              "Restart Redis empty and run with caching enabled, recording the same metrics for the first two minutes (cold) and the last eight (warm) separately.",
+              "Compute per-class hit ratios from application counters and compare with Redis keyspace counters to detect lookups from other features.",
+              "Write the conclusion with numbers and a caveat list, such as dataset size, one run only and synthetic traffic, and decide on the evidence."
+            ]
+          },
+          "misconception": {
+            "belief": "A high average latency improvement and an 80 percent hit ratio prove the cache is working well for everyone.",
+            "correction": "Averages and server-wide ratios hide the tail and the poorly cached classes. Check percentiles, cold-start behaviour and per-class hit ratios before concluding anything."
+          },
+          "exercise": {
+            "prompt": "Instrument your cached endpoint with a hit and miss counter labelled by key class and a latency histogram or sample list. Drive it with 2000 requests drawn from a skewed synthetic distribution (for example 80% of requests to 20 popular ids out of 1000). Report hit ratio, p50, p95 and p99 for cold and warm phases, and repeat with the cache bypassed.",
+            "guidance": "Generate ids with random.choices and weights, restart or flush the test Redis for the cold phase and measure the first 200 requests separately. Do not use a shared Redis. State your sample size and its limits.",
+            "selfCheck": "You have six latency numbers (three percentiles with and without the cache) plus the cold versus warm comparison, hit ratios per class, and one sentence on what the results do not prove."
+          },
+          "checkpoint": [
+            {
+              "question": "Why record hits and misses in the application as well as reading INFO stats?",
+              "choices": [
+                "INFO stats is always wrong",
+                "Application metrics can be labelled by key class and exclude non-cache lookups",
+                "Redis does not count misses",
+                "INFO resets every minute"
+              ],
+              "answer": 1,
+              "explanation": "Server counters mix every key lookup, including locks and limiters, and cannot tell which data class is cached poorly. Labelled application counters can."
+            },
+            {
+              "question": "Which latency measure best exposes the effect of stampedes and slow rebuilds?",
+              "choices": [
+                "The mean",
+                "The minimum",
+                "p99",
+                "The count of requests"
+              ],
+              "answer": 2,
+              "explanation": "Stampedes affect a minority of requests that are very slow, which the mean hides and high percentiles reveal."
+            },
+            {
+              "question": "SLOWLOG shows a 400 ms entry for LRANGE biglist 0 -1. What is the likely issue?",
+              "choices": [
+                "The network is slow",
+                "An O(N) command on a huge list blocks the single thread",
+                "The key has expired",
+                "AOF is disabled"
+              ],
+              "answer": 1,
+              "explanation": "Reading an entire large list is expensive and blocks other clients. Page through it or restructure the data."
+            }
+          ],
+          "recap": "Measure hit ratio per key class, compare latency percentiles with and without the cache for cold and warm runs, and use SLOWLOG, eviction and memory counters to see Redis's own health. Report what the data does not prove."
+        },
+        {
+          "id": "testing-cache-behaviour",
+          "title": "Testing invalidation, stampede control and outages",
+          "minutes": 40,
+          "objectives": [
+            "Write tests that fail when the cache is removed or when invalidation is skipped",
+            "Test concurrent behaviour with controlled loaders and counters",
+            "Choose between a real Redis instance and an in-memory fake for each test"
+          ],
+          "explanation": "Caching bugs hide because the application still returns correct-looking answers. A test suite must therefore assert the things users cannot see: how many times the source was called, whether stale data survived a write, and what happens when Redis fails.\n\n**Real or fake Redis.** An in-memory fake library is quick and good for simple get and set tests, but fakes can differ from the real server, particularly for Lua scripts, expiry timing and cluster behaviour. For tests that depend on those, run a real Redis in a container or local process on a throwaway port and flush the database between tests. A sound split is: fast fake for pure logic, real Redis for scripts, locks, TTL and concurrency.\n\n**Test the observable counters.** The pattern is to give the loader a call counter:\n\n```python\nasync def test_second_read_hits_cache(r):\n    calls = 0\n    async def loader():\n        nonlocal calls\n        calls += 1\n        return {\"id\": 1, \"price\": 100}\n\n    first = await get_product_cached(r, 1, loader)\n    second = await get_product_cached(r, 1, loader)\n    assert first == second\n    assert calls == 1                      # fails if caching is removed\n```\n\nA test passes even with the cache deleted if it only compares response bodies, so always assert the counter. Do the same for invalidation:\n\n```python\nasync def test_update_invalidates(r, db):\n    await get_product_cached(r, 1, db.load)\n    await db.update_price(1, 120)\n    await invalidate_product(r, 1)\n    fresh = await get_product_cached(r, 1, db.load)\n    assert fresh[\"price\"] == 120\n```\n\n**Concurrency tests** use `asyncio.gather` with a loader that sleeps, asserting the single-flight code calls it once. **Outage tests** point the client at a closed port and assert a 200 response plus an incremented error counter. **Expiry tests** use very short TTLs such as 200 ms, or inject a clock, instead of sleeping for real minutes.\n\nFinally, apply a **mutation check** to your own tests: temporarily remove the delete in the write path or the lock in the loader and confirm a test fails. A test that cannot fail is documentation, not protection.",
+          "example": {
+            "title": "A test that passed with caching disabled",
+            "body": "In a synthetic code review a reviewer comments out the cache set call in a service, and the whole test suite stays green. The only test compared the JSON from two successive requests, which are identical whether or not caching works. The author adds a database call counter through a fake repository, asserts one call after two requests, adds an invalidation test that updates the price and expects the new value, and a concurrency test with 20 simultaneous requests expecting one loader call. Rerunning the mutation, three tests now fail."
+          },
+          "workedExample": {
+            "title": "Building a regression suite for one endpoint",
+            "steps": [
+              "List behaviours users depend on: faster repeat reads, fresh data after an update, one rebuild under concurrency, graceful behaviour when Redis fails.",
+              "Create a fixture that starts from a flushed test Redis database and a fake repository that counts calls.",
+              "Write one test per behaviour, each asserting a counter or returned value that would change if the behaviour broke.",
+              "Run a mutation check by disabling the invalidation call, then the lock, then the cache set, and confirm each makes a specific test fail.",
+              "Add the suite to CI with a Redis service container so the real-server tests run on every change."
+            ]
+          },
+          "misconception": {
+            "belief": "If the endpoint returns the right data in my tests, the caching must be working.",
+            "correction": "Correct output is exactly what you get with the cache removed. Tests have to assert source call counts, key presence or TTL, and behaviour under concurrency and failure to prove the cache does its job."
+          },
+          "exercise": {
+            "prompt": "Write four tests for your cache-aside code: a repeat read calls the loader once, an update invalidates the entry, 30 concurrent cold reads call the loader once, and a closed Redis port still returns data. Then run the mutation check: remove each protection in turn and record which test fails. Report any protection that no test catches.",
+            "guidance": "Use pytest with pytest-asyncio or an equivalent runner. Use a throwaway Redis database number and flush it per test. For the outage case, set a very short timeout so the test is fast.",
+            "selfCheck": "All four tests pass normally and each mutation breaks at least one named test. Your report lists any uncovered protection and how you would add a test for it."
+          },
+          "checkpoint": [
+            {
+              "question": "Which assertion proves a read was served from the cache?",
+              "choices": [
+                "The response body equals the database row",
+                "The loader call count is still 1 after two reads",
+                "The status code is 200",
+                "The response time is under a second"
+              ],
+              "answer": 1,
+              "explanation": "Bodies and status codes are the same with or without a cache. A source call counter changes if caching stops working."
+            },
+            {
+              "question": "When is a real Redis preferable to an in-memory fake in tests?",
+              "choices": [
+                "Never, fakes are identical",
+                "When testing Lua scripts, TTL behaviour or locks",
+                "Only for string values",
+                "Only for formatting"
+              ],
+              "answer": 1,
+              "explanation": "Fakes may implement scripting, expiry and concurrency semantics differently. Use the real server where those behaviours are the point."
+            },
+            {
+              "question": "What does a mutation check on your tests do?",
+              "choices": [
+                "Randomly edits data",
+                "Removes a protection to confirm some test fails",
+                "Speeds up the suite",
+                "Measures coverage percentage"
+              ],
+              "answer": 1,
+              "explanation": "Temporarily breaking the invalidation or lock proves that a test actually detects the regression. If nothing fails, the protection is untested."
+            }
+          ],
+          "recap": "Test caching through counters and observable behaviour: loader calls, invalidation, single-flight under concurrency and fail-open on outage. Use real Redis where semantics matter and mutate your code to prove tests can fail."
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "latency-from-hit-ratio",
+        "module": "why-and-what-to-cache",
+        "skill": "sw.performance-engineering",
+        "prompt": "A synthetic source query takes 60 ms and a cache lookup takes 2 ms. At an 80% hit ratio, what is the effective read latency, counting the lookup on misses too?",
+        "choices": [
+          "14.0 ms",
+          "12.0 ms",
+          "49.6 ms",
+          "62.0 ms"
+        ],
+        "answer": 0,
+        "explanation": "Hits cost 2 ms and misses cost 2 + 60 = 62 ms: 0.8*2 + 0.2*62 = 1.6 + 12.4 = 14 ms. The 12 ms answer forgets the lookup on a miss."
+      },
+      {
+        "id": "pick-cache-candidate",
+        "module": "why-and-what-to-cache",
+        "skill": "sw.caching",
+        "prompt": "You have four endpoints and time to cache one. Which is the best first candidate?",
+        "choices": [
+          "Per-user cart, changes every few seconds",
+          "A 1 ms primary-key lookup used once a minute",
+          "A 700 ms leaderboard query read 200 times a second that may be 2 minutes old",
+          "An account balance that must be exact after each transfer"
+        ],
+        "answer": 2,
+        "explanation": "The leaderboard is expensive, read-heavy and tolerant of brief staleness. The others are volatile, cheap or require exactness."
+      },
+      {
+        "id": "ttl-after-plain-set",
+        "module": "why-and-what-to-cache",
+        "skill": "sw.backend-development",
+        "prompt": "A cache refresh job runs `SET report:7 payload` on keys originally written with EX 600. Memory grows for weeks. What is the most likely cause?",
+        "choices": [
+          "Redis ignores EX on strings",
+          "The plain SET removed the TTL so keys never expire",
+          "Hashes cannot expire",
+          "SCAN leaks memory"
+        ],
+        "answer": 1,
+        "explanation": "SET without EX or KEEPTTL clears an existing TTL, so refreshed keys persist forever. Always pass the expiry again or use KEEPTTL."
+      },
+      {
+        "id": "stale-after-delete",
+        "module": "cache-aside-and-invalidation",
+        "skill": "sw.caching",
+        "prompt": "A price is updated in the database and the cache key is deleted right after, yet some users see the old price for minutes. Which interleaving explains it?",
+        "choices": [
+          "The delete ran twice",
+          "The TTL was too short",
+          "Redis replayed the old value from AOF",
+          "A reader loaded the old row before the update and wrote it to the cache after the delete"
+        ],
+        "answer": 3,
+        "explanation": "An in-flight reader can repopulate the key with a pre-update value after the delete. TTLs, delayed deletes or version checks bound or prevent this."
+      },
+      {
+        "id": "choose-strategy",
+        "module": "cache-aside-and-invalidation",
+        "skill": "sw.caching",
+        "prompt": "Which dataset is most suitable for TTL-only caching with no explicit invalidation code?",
+        "choices": [
+          "Seat availability during checkout",
+          "A user's permission set right after an admin revokes access",
+          "A list of countries and currencies that changes a few times a year",
+          "A bank balance"
+        ],
+        "answer": 2,
+        "explanation": "Slow-changing reference data tolerates staleness up to the TTL. The others need exactness or immediate revocation."
+      },
+      {
+        "id": "versioned-keys",
+        "module": "cache-aside-and-invalidation",
+        "skill": "sw.backend-development",
+        "prompt": "You add a field to the JSON your service caches and deploy with a rolling update. Old pods still run for minutes. What avoids parsing errors without flushing Redis?",
+        "choices": [
+          "Bump the version segment in the key so new code uses new keys",
+          "Switch the pickle protocol",
+          "Lower maxmemory",
+          "Disable the cache during the deploy permanently"
+        ],
+        "answer": 0,
+        "explanation": "A version segment makes old entries unreachable to new code while old pods keep using their own keys. Old entries expire naturally."
+      },
+      {
+        "id": "stampede-diagnosis",
+        "module": "cache-failure-modes",
+        "skill": "sw.caching",
+        "prompt": "A homepage key expires every 60 seconds and the database CPU spikes each minute with hundreds of identical queries. What is the best targeted fix?",
+        "choices": [
+          "Double the database size",
+          "Switch to a hash",
+          "Remove the TTL entirely",
+          "Single-flight rebuilding with SET NX PX, plus TTL jitter"
+        ],
+        "answer": 3,
+        "explanation": "The spikes are a stampede on one expiring key. A lock lets one caller rebuild while others wait or read the fresh value. A longer TTL only makes spikes rarer."
+      },
+      {
+        "id": "penetration",
+        "module": "cache-failure-modes",
+        "skill": "sw.caching",
+        "prompt": "A scanner requests /products/{random id} for ids that do not exist, and each request reaches the database despite a healthy cache. What is the standard mitigation?",
+        "choices": [
+          "Disable caching on that route",
+          "Negative caching with a short TTL",
+          "Use SCAN before each read",
+          "Persist a longer TTL for hits"
+        ],
+        "answer": 1,
+        "explanation": "Storing a short-lived not-found marker absorbs repeated probes, and a short TTL means newly created items appear soon."
+      },
+      {
+        "id": "redis-outage-behaviour",
+        "module": "cache-failure-modes",
+        "skill": "sw.backend-development",
+        "prompt": "Redis becomes unreachable. Your catalogue endpoint uses it only as a cache and waits 3 seconds on each call before failing. What should you change first?",
+        "choices": [
+          "Return 503 for all reads",
+          "Retry forever",
+          "Use short timeouts and treat errors as misses, adding a circuit breaker",
+          "Remove the database fallback"
+        ],
+        "answer": 2,
+        "explanation": "A cache outage should cost speed, not availability. Short timeouts and a breaker stop every request paying the wait."
+      },
+      {
+        "id": "limiter-race",
+        "module": "redis-beyond-lookups",
+        "skill": "sw.backend-development",
+        "prompt": "A limiter does `INCR key` then `EXPIRE key 60` as separate calls. One day a process is killed between them. What is the consequence?",
+        "choices": [
+          "The key may never expire and the client stays blocked",
+          "The counter resets immediately",
+          "Redis rolls back the INCR",
+          "Nothing, Redis combines commands"
+        ],
+        "answer": 0,
+        "explanation": "Without an atomic increment-and-expire, a crash can leave a counter without a TTL. A Lua script or a bucketed key avoids it."
+      },
+      {
+        "id": "lock-release",
+        "module": "redis-beyond-lookups",
+        "skill": "sw.caching",
+        "prompt": "Worker A's 30 second lock expires while it is still running, and worker B acquires the lock. A finishes and calls an unconditional DEL on the lock key. What happens?",
+        "choices": [
+          "Nothing, DEL fails",
+          "B's lock is deleted, so a third worker could enter",
+          "A's DEL is queued",
+          "Redis restores the lock"
+        ],
+        "answer": 1,
+        "explanation": "An unconditional DEL removes whoever currently holds the key. Use a random token and a compare-and-delete script, and use fencing for hard correctness."
+      },
+      {
+        "id": "eviction-choice",
+        "module": "operating-redis",
+        "skill": "sw.caching",
+        "prompt": "An instance holds both cached pages and background-job entries under allkeys-lru with maxmemory reached. What risk does this create?",
+        "choices": [
+          "Replication breaks",
+          "Redis stops accepting reads",
+          "TTLs are ignored",
+          "Jobs can be evicted like any other key"
+        ],
+        "answer": 3,
+        "explanation": "allkeys policies can evict any key, including job data you cannot recreate. Separate instances or non-evicting settings for important data."
+      },
+      {
+        "id": "failover-loss",
+        "module": "operating-redis",
+        "skill": "sw.backend-development",
+        "prompt": "A primary with one asynchronous replica crashes and the replica is promoted. Users report that data written just before the crash is gone. Why?",
+        "choices": [
+          "Replicas never store data",
+          "AOF is incompatible with replication",
+          "The primary acknowledged writes the replica had not yet received",
+          "Keys expired during promotion"
+        ],
+        "answer": 2,
+        "explanation": "Asynchronous replication acknowledges before replicas have the write, so a failover can lose the latest writes."
+      },
+      {
+        "id": "misleading-ratio",
+        "module": "measure-and-verify",
+        "skill": "sw.performance-engineering",
+        "prompt": "Server-wide keyspace hit ratio is 85%, yet search is as slow as before the cache. What should you do next?",
+        "choices": [
+          "Break hit ratio down by key class in the application and check whether search entries are unique per query",
+          "Conclude the cache works",
+          "Increase maxmemory",
+          "Switch to the AOF"
+        ],
+        "answer": 0,
+        "explanation": "Server-wide ratios hide per-class behaviour. Unique search keys can mean a near-zero hit ratio for that class while other classes carry the average."
+      },
+      {
+        "id": "test-proves-cache",
+        "module": "measure-and-verify",
+        "skill": "sw.backend-development",
+        "prompt": "A test calls an endpoint twice and asserts both bodies are equal. A reviewer disables the cache and the test still passes. What is the best improvement?",
+        "choices": [
+          "Assert the status code",
+          "Count calls to the loader or repository and assert it is 1 after two reads",
+          "Increase test timeouts",
+          "Compare response headers"
+        ],
+        "answer": 1,
+        "explanation": "Equal bodies occur with or without caching. A source call counter proves the second read was served from the cache."
+      }
+    ]
+  },
+  "project": {
+    "title": "Cache layer for a product catalogue API",
+    "brief": "Take a small FastAPI product catalogue backed by SQLite or PostgreSQL (synthetic data of at least 5000 products, with an artificially slow query of about 100 ms) and add a Redis caching layer. Required: cache-aside reads with versioned keys and JSON values, TTL with jitter, delete-on-write invalidation, single-flight protection for a hot ranking endpoint, negative caching for unknown ids, a per-client fixed-window rate limiter implemented with a Lua script, and fail-open behaviour with short timeouts when Redis is down. Set maxmemory and an eviction policy and justify them. Measure cold and warm behaviour with a skewed synthetic workload, and write automated tests for caching, invalidation, concurrency and outage. Constraints: no real user data, no pickle, and every claim about improvement must be backed by your own measurements.",
+    "deliverables": [
+      "A runnable repository with the FastAPI service, Redis integration and instructions to start Redis locally",
+      "A pytest suite covering cache hit, invalidation, single-flight under concurrency, the rate limiter boundary, and Redis-unavailable behaviour, with a note of which mutations each test catches",
+      "A design note with a key table (key pattern, value, TTL, invalidation trigger, worst-case staleness) and a justification of maxmemory, eviction policy and persistence choice",
+      "A measurement report with p50, p95, p99 and hit ratio per key class for cache bypassed, cold and warm runs, including limitations of the experiment"
+    ],
+    "rubric": [
+      {
+        "criterion": "Correctness and failure handling of the caching layer",
+        "weight": 0.3,
+        "excellent": "All required behaviours work: versioned keys, TTL jitter, invalidation, single-flight, negative caching, limiter and fail-open with a circuit breaker. Locks use tokens and compare-and-delete, and errors are counted rather than swallowed.",
+        "adequate": "Cache-aside, TTL and invalidation work and Redis outage does not break reads, but concurrency protection or the limiter has a gap such as a non-atomic increment and expire.",
+        "insufficient": "Caching works only on the happy path, the service errors when Redis is unavailable, or values are serialised with pickle or without versioning."
+      },
+      {
+        "criterion": "Evidence from tests",
+        "weight": 0.25,
+        "excellent": "Tests assert source call counts and invalidation outcomes, include a concurrency test and an outage test, and the mutation notes show each protection is caught by at least one named test.",
+        "adequate": "Tests cover hits and invalidation with call counters but concurrency or outage behaviour is untested, or mutation checks were not run.",
+        "insufficient": "Tests only compare response bodies, so they pass with caching disabled."
+      },
+      {
+        "criterion": "Measurement and interpretation",
+        "weight": 0.25,
+        "excellent": "Reports percentiles and per-class hit ratio for bypassed, cold and warm runs from a skewed workload, states sample size and limits, and draws conclusions that match the data.",
+        "adequate": "Reports hit ratio and averages or percentiles for warm runs only, with limited discussion of what the experiment does not show.",
+        "insufficient": "Claims speedups without numbers, or reports only averages from a single run."
+      },
+      {
+        "criterion": "Design reasoning and operational choices",
+        "weight": 0.2,
+        "excellent": "The key table states staleness bounds that match each dataset, and maxmemory, eviction policy and persistence are justified against what the instance stores, with fail-open or fail-closed decisions explained per feature.",
+        "adequate": "The design note lists keys and TTLs but staleness bounds or the eviction and persistence choices are weakly justified.",
+        "insufficient": "No design note, or settings are chosen without explanation, or data that must be exact is cached without discussion."
+      }
+    ],
+    "skills": [
+      "sw.caching",
+      "sw.backend-development",
+      "sw.performance-engineering"
+    ],
+    "estimatedHours": 8
+  },
+  "simulation": {
+    "title": "Monday morning latency spike on the catalogue API",
+    "scenario": "You are the backend engineer on call for a synthetic retail catalogue. Every day at 09:00 traffic jumps from 200 to 1500 requests per second and p99 latency goes from 150 ms to 6 seconds for about two minutes. Redis was restarted over the weekend for an upgrade and the config was reset: maxmemory is unset, policy is the default noeviction, and the persistence setting was lost. The homepage ranking key has a 60 second TTL and a 1.1 second query. A new marketing scan also requests sequential product ids that do not exist. Support says some prices on product pages are stale by up to ten minutes after a price update. The database can sustain about 400 queries per second.",
+    "tasks": [
+      "Diagnose from the facts which problems are present (cold cache after restart, stampede on the ranking key, penetration from missing ids, possible stale write race, unbounded memory) and name the metric or log line that would confirm each one.",
+      "Write the minimum change set to survive tomorrow at 09:00: single-flight with TTL jitter for the ranking key, short negative caching for missing ids, a database concurrency limit, timeouts and fail-open, and a warm-up script for the hottest keys. Include the key code or pseudocode for each.",
+      "Specify the Redis configuration you will restore (maxmemory, eviction policy, persistence decision) and justify each against the fact that this instance is cache only, and propose how to monitor evicted_keys and memory.",
+      "Explain the stale price report: trace the invalidation path, identify the likely race or missing delete, and propose a fix with an honest worst-case staleness statement for product pages.",
+      "Write a short test plan with the checks you will run in staging before tomorrow, including a cold-start load test and an outage drill, and the numbers that would make you roll back."
+    ],
+    "rubric": [
+      {
+        "criterion": "Diagnosis quality",
+        "weight": 0.3,
+        "excellent": "Correctly links each symptom to a mechanism (cold cache load, stampede, penetration, race, no memory limit) and names a specific confirming metric or log for each.",
+        "adequate": "Identifies the main causes such as the stampede and cold cache but misses one mechanism or gives vague evidence.",
+        "insufficient": "Blames generic slowness, proposes scaling the database only, or ignores the cache mechanisms."
+      },
+      {
+        "criterion": "Fix design and correctness",
+        "weight": 0.35,
+        "excellent": "Fixes are precise and safe: tokened lock with expiry, bounded waiting, jitter, short negative TTL, timeouts with fail-open, concurrency limit and a justified Redis configuration.",
+        "adequate": "Most fixes are sound but one has a flaw such as a lock without expiry or an eviction policy that does not suit the instance.",
+        "insufficient": "Fixes would not prevent the spike, introduce new risks such as an unbounded lock, or leave Redis unconfigured."
+      },
+      {
+        "criterion": "Honesty about staleness and risk",
+        "weight": 0.2,
+        "excellent": "States worst-case staleness numerically, explains the delete-on-write race, and names residual risks and rollback conditions.",
+        "adequate": "Mentions staleness and risk but without numbers or clear rollback conditions.",
+        "insufficient": "Promises no stale data or ignores residual risk."
+      },
+      {
+        "criterion": "Verification plan",
+        "weight": 0.15,
+        "excellent": "Includes cold-start and outage drills with measurable pass and fail thresholds and per-class hit ratio checks.",
+        "adequate": "Plans some load testing but thresholds or outage checks are missing.",
+        "insufficient": "No verification plan, or relies on production traffic as the test."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "Redis documentation",
+      "url": "https://redis.io/docs/latest/",
+      "note": "Official documentation for data types, expiry, eviction, persistence, replication and clustering; confirm defaults and behaviour for your Redis version here."
+    },
+    {
+      "title": "Redis command reference",
+      "url": "https://redis.io/docs/latest/commands/",
+      "note": "Per-command syntax, complexity and version notes for SET options, SCAN, EXPIRE, MEMORY USAGE, SLOWLOG and scripting."
+    },
+    {
+      "title": "redis-py documentation",
+      "url": "https://redis.readthedocs.io/en/stable/",
+      "note": "Reference for the Python client, including the asyncio interface, timeouts, connection pools and script registration."
+    },
+    {
+      "title": "RFC 9111: HTTP Caching",
+      "url": "https://www.rfc-editor.org/rfc/rfc9111",
+      "note": "The standard for HTTP caches, useful for understanding freshness, validation and Cache-Control when caching at the HTTP layer rather than in Redis."
+    },
+    {
+      "title": "How to do distributed locking (Martin Kleppmann)",
+      "url": "https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html",
+      "note": "An analysis of lock expiry, process pauses and fencing tokens, good for judging when a Redis lock is only an efficiency tool."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "system-design"
+  ],
+  "accessibilityNotes": "All content is text first: commands, Python, Lua and expected outputs appear in plain code blocks, and tables are simple with every value written in words or numbers so nothing depends on colour or diagrams. Every exercise can be completed with a keyboard, a terminal and a text editor, using redis-cli or scripts rather than a graphical client. Timelines and sequences are written as numbered text steps. Choose fonts, sizes and themes that suit you and use a screen-reader-friendly terminal if needed.",
+  "reviewVolatility": "medium",
+  "lastReviewed": "2026-10-25"
+}

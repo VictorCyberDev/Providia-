@@ -1,0 +1,1533 @@
+{
+  "slug": "postgresql",
+  "version": "1.0.0",
+  "title": "PostgreSQL",
+  "summary": "Move from writing SQL to running PostgreSQL in production. You will choose types and constraints that make bad data impossible, design composite, partial and covering indexes, read EXPLAIN ANALYZE output and planner statistics, find the queries that really cost you with pg_stat_statements, and reason about MVCC, vacuum, isolation levels, row locks and deadlocks. You will also change live schemas without long locks, take and restore backups with point-in-time recovery, and set up least-privilege roles and sensible connection pooling.",
+  "school": "sw",
+  "cluster": "Python and Backend",
+  "level": "intermediate",
+  "estimatedHours": 16,
+  "audience": "Backend, full-stack and data-engineering developers who already write joins, aggregates and basic transactions in SQL and now need to design, tune, change and operate a PostgreSQL database that real users depend on.",
+  "learnerOutcome": "You can design a PostgreSQL schema with enforced business rules, diagnose and fix slow queries from plans and statistics, prevent concurrency bugs, ship schema changes without outages, and set up backups, roles and connections that survive real failures.",
+  "prerequisites": [
+    "sql-for-developers"
+  ],
+  "prerequisiteKnowledge": "Comfort with SELECT, joins, GROUP BY, basic transactions, primary and foreign keys, and a first look at indexes and EXPLAIN, as taught in SQL for Developers, plus a local PostgreSQL 14 or later installation with psql.",
+  "objectives": [
+    "Choose PostgreSQL column types and constraints, including exclusion constraints and partial unique indexes, that enforce business rules in the schema",
+    "Select and design B-tree, GIN, GiST and BRIN indexes, including composite, partial, expression and covering variants, from concrete query shapes",
+    "Read EXPLAIN (ANALYZE, BUFFERS) output and relate estimate errors to planner statistics",
+    "Identify the most expensive queries with pg_stat_statements and slow-query logging and tune them using before and after evidence",
+    "Explain MVCC, vacuum and autovacuum and diagnose bloat caused by long-running transactions",
+    "Prevent lost updates, write skew and deadlocks using atomic statements, locks, isolation levels and whole-transaction retries",
+    "Plan and run schema changes on live tables using lock timeouts, NOT VALID constraints, concurrent index builds and expand and contract steps",
+    "Set up and verify backups with point-in-time recovery, least-privilege roles and a sound connection pooling strategy"
+  ],
+  "skills": [
+    {
+      "skill": "sw.postgresql-operations",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "sw.sql-querying",
+      "upTo": "assessed"
+    },
+    {
+      "skill": "sw.database-design",
+      "upTo": "practised"
+    }
+  ],
+  "roles": [
+    "backend-engineer",
+    "full-stack-engineer",
+    "software-architect-foundations",
+    "data-engineer-foundations"
+  ],
+  "modules": [
+    {
+      "id": "types-and-constraints",
+      "title": "Types and constraints that PostgreSQL enforces for you",
+      "summary": "PostgreSQL has a richer type system and constraint toolbox than portable SQL. This module shows how to choose types deliberately and push business rules such as no double-booking into the schema.",
+      "lessons": [
+        {
+          "id": "choosing-postgres-types",
+          "title": "Choosing PostgreSQL types on purpose",
+          "minutes": 40,
+          "objectives": [
+            "Choose between text, varchar, numeric, timestamptz, identity and uuid columns and justify each choice",
+            "Explain what timestamptz actually stores and why timestamp without time zone causes disagreement",
+            "Decide when a value belongs in a jsonb column and when it must be a real column"
+          ],
+          "explanation": "PostgreSQL ships with far more types than the portable SQL core, and choosing among them is the cheapest correctness work you will ever do. Every type is a constraint the database enforces on every writer, including scripts you forgot about.\n\n**Text.** In PostgreSQL `text`, `varchar` and `varchar(n)` share one storage format. `varchar(255)` is not smaller or faster than `text`; it only adds a length check. If a limit is a genuine business rule, say so explicitly with `CHECK (char_length(code) <= 12)` so the rule is visible and can be changed with a constraint instead of a type rewrite.\n\n**Time.** Use `timestamptz` for moments. The name misleads: it stores no zone. It stores one absolute instant (normalised to UTC internally) and renders it in the session's `TimeZone` setting. `timestamp` without zone stores a wall-clock reading with no instant attached, so servers in two zones disagree about when a row happened. Use `date` for calendar days and `interval` for durations.\n\n**Numbers.** Money is `numeric(12,2)` or an integer count of minor units. `double precision` is binary floating point and cannot hold 0.10 exactly, so sums drift.\n\n**Keys.** `bigint GENERATED ALWAYS AS IDENTITY` is the standard auto-number. It is backed by a sequence, and sequences are not transactional: a rolled-back insert still consumes a value, so gaps are normal and not a bug. Use `uuid` when ids are minted by clients or several systems. It costs 16 bytes, and random UUIDs scatter inserts across the primary-key B-tree; check whether your version and driver offer a time-ordered generator.\n\n**jsonb.** `jsonb` stores parsed JSON in a binary form. It drops whitespace, keeps only the last of duplicate keys, does not preserve key order, and can be indexed. `json` keeps the original text and is rarely what you want. The trade-off is that a key inside jsonb has no type, no NOT NULL, no foreign key and no statistics worth much. Use jsonb for sparse or externally shaped attributes. Anything you filter, join or constrain in most queries should be a real column.\n\n```sql\nCREATE TABLE devices (\n  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  serial      text NOT NULL UNIQUE CHECK (char_length(serial) BETWEEN 6 AND 20),\n  registered  timestamptz NOT NULL DEFAULT now(),\n  price       numeric(10,2) NOT NULL CHECK (price >= 0),\n  tags        text[] NOT NULL DEFAULT '{}',\n  settings    jsonb NOT NULL DEFAULT '{}'\n);\n```\n\nArrays such as `text[]` suit small tag lists but cannot carry a foreign key on their elements; a junction table can.",
+          "example": {
+            "title": "Reviewing a colleague's migration",
+            "body": "A teammate proposes this table for a delivery service: `created timestamp`, `fee double precision`, `status varchar(255)`, `customer_email jsonb`. Review: `created` should be `timestamptz` so a driver in another zone and the database agree on the instant; `fee` should be `numeric(8,2)` because summing thousands of double values produces results like 1049.9999999999; `status varchar(255)` should be `text` with a CHECK listing allowed values; and `customer_email` is a plain string that is filtered and made unique on every login, so it belongs in a `text NOT NULL` column with a unique index on `lower(customer_email)`, not inside jsonb."
+          },
+          "workedExample": {
+            "title": "Fixing a sloppy table definition in five steps",
+            "steps": [
+              "List every column and how it is used: filtered, joined, displayed only, or free-form extra data.",
+              "Replace timestamp with timestamptz for every column that records an instant, and keep date for calendar-only values such as a birthday.",
+              "Replace floating-point money columns with numeric(12,2) or integer minor units and add a CHECK that the amount is not negative.",
+              "Move any jsonb key that you filter or join on into its own typed column with NOT NULL where the business rule says it is required.",
+              "Add explicit CHECK constraints for status-like text columns and a UNIQUE constraint for natural identifiers such as serial numbers."
+            ]
+          },
+          "misconception": {
+            "belief": "varchar(255) is faster and more compact than text, so I should always cap string columns.",
+            "correction": "In PostgreSQL varchar(n) and text use the same storage and perform the same. The cap only adds a length check, and 255 is a habit from other databases. Use text and add a CHECK with a number that reflects a real rule."
+          },
+          "exercise": {
+            "prompt": "You are given a spec for a gym booking app: member email, joined-at moment, monthly fee in pounds and pence, class capacity, free-form member preferences from a mobile app, and an opening time of day. Write the CREATE TABLE for members and classes with a type for every column and write one sentence defending each type that you chose.",
+            "guidance": "Run your DDL in psql against an empty database. Insert a row with a negative fee and a row with a duplicate email to confirm the constraints reject them. Show the same timestamptz value under SET TIME ZONE 'UTC' and SET TIME ZONE 'Asia/Tokyo'.",
+            "selfCheck": "You used timestamptz for the joined-at moment, numeric or integer minor units for the fee, time (not timestamp) for opening time of day, jsonb only for the preferences, and you can show a rejected insert for each constraint."
+          },
+          "checkpoint": [
+            {
+              "question": "A reporting query on two servers set to different time zones disagrees about which day an order was placed. Which column type most likely caused it?",
+              "choices": [
+                "timestamptz",
+                "timestamp without time zone",
+                "date",
+                "bigint epoch seconds with an index"
+              ],
+              "answer": 1,
+              "explanation": "timestamp without time zone stores a wall-clock reading with no instant attached, so its meaning depends on whoever wrote it. timestamptz stores an absolute instant and is rendered per session, so the instant is the same everywhere."
+            },
+            {
+              "question": "What does the 255 in varchar(255) buy you in PostgreSQL compared with text?",
+              "choices": [
+                "Faster comparisons because the length is fixed",
+                "A smaller on-disk footprint",
+                "Only a length check on inserted values",
+                "Automatic truncation of longer values"
+              ],
+              "answer": 2,
+              "explanation": "Both types are stored the same way. varchar(n) adds a check that rejects longer values; it neither truncates silently nor saves space."
+            },
+            {
+              "question": "An insert into a table with an identity column fails and rolls back. What happens to the identity value it used?",
+              "choices": [
+                "It is returned to the sequence and reused",
+                "It is consumed, so the next row sees a gap",
+                "The sequence is reset to the highest existing id",
+                "The identity column locks until the next vacuum"
+              ],
+              "answer": 1,
+              "explanation": "Sequences are deliberately non-transactional so concurrent inserts never wait on each other. Gaps after rollbacks or crashes are normal; never rely on ids being contiguous."
+            }
+          ],
+          "recap": "Pick types as enforced rules: text plus CHECK for strings, timestamptz for instants, numeric or minor units for money, identity or uuid for keys, and jsonb only for sparse attributes you do not constrain or join on."
+        },
+        {
+          "id": "constraints-beyond-the-basics",
+          "title": "Constraints for rules that primary keys cannot express",
+          "minutes": 45,
+          "objectives": [
+            "Write an exclusion constraint that prevents overlapping ranges for the same resource",
+            "Use partial unique indexes to enforce uniqueness only among rows that match a condition",
+            "Apply DEFERRABLE constraints and generated columns to keep multi-row changes and derived values consistent"
+          ],
+          "explanation": "Suppose two staff try to book the same meeting room for 10:00 to 11:00 at the same moment. An application-level check, \"select existing bookings, insert if none overlap\", has a race: both transactions see no overlap and both insert. The only reliable place for that rule is a constraint, because the database can check it atomically against concurrent writers.\n\nPostgreSQL offers an **exclusion constraint** for exactly this. It generalises UNIQUE: instead of \"no two rows with equal values\", it says \"no two rows for which these operators all return true\". Pair it with a range type such as `tstzrange` and the overlap operator `&&`:\n\n```sql\nCREATE EXTENSION IF NOT EXISTS btree_gist;\n\nCREATE TABLE bookings (\n  id       bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  room_id  integer NOT NULL REFERENCES rooms (id),\n  during   tstzrange NOT NULL,\n  CHECK (NOT isempty(during)),\n  EXCLUDE USING gist (room_id WITH =, during WITH &&)\n);\n```\n\nThe extension `btree_gist` lets a GiST index handle the plain `=` on `room_id`. A default range is half-open, `[start, end)`, so a booking ending at 11:00 does not collide with one starting at 11:00. The losing transaction gets error 23P01, `exclusion_violation`, which your code should translate into \"that slot was just taken\".\n\nA **partial unique index** enforces uniqueness only among rows matching a predicate. \"A customer may have many cancelled subscriptions but one active one\":\n\n```sql\nCREATE UNIQUE INDEX one_active_subscription\n  ON subscriptions (customer_id) WHERE status = 'active';\n```\n\n**Deferrable constraints** are checked at commit instead of after each row. A plain `UNIQUE (list_id, position)` fails while you swap two positions, because the first UPDATE momentarily duplicates a value. Declare it `DEFERRABLE INITIALLY DEFERRED`, or run `SET CONSTRAINTS ... DEFERRED` inside the transaction, and the swap passes as long as the final state is valid. Foreign keys can be deferred too, which helps when inserting two rows that reference each other.\n\nA **generated column** stores a value computed from other columns of the same row, for example `total_cents bigint GENERATED ALWAYS AS (quantity * unit_cents) STORED`. It cannot drift from its inputs and cannot be written directly. The expression may only use immutable functions on that row.\n\nEvery constraint costs write time, mostly in index maintenance, so spend them on rules that would be expensive to get wrong.",
+          "example": {
+            "title": "The double-booked clinic room",
+            "body": "A clinic's app checked availability with a SELECT and then inserted. On a busy Monday two receptionists confirmed Dr Okoye into Room 3 for the same 14:00 slot within a few milliseconds; both inserts succeeded. After adding the exclusion constraint above, the same race produces one success and one `ERROR: conflicting key value violates exclusion constraint \"bookings_room_id_during_excl\"` with SQLSTATE 23P01. The handler catches that code and replies \"slot taken, here are the next three free slots\" instead of a generic 500."
+          },
+          "workedExample": {
+            "title": "Adding a no-overlap rule to an existing bookings table",
+            "steps": [
+              "Confirm existing data is clean by self-joining on room_id where the ranges overlap and the ids differ; fix or archive any pairs found.",
+              "Create the btree_gist extension, which needs sufficient privileges, so plan it with whoever administers the database.",
+              "Add the EXCLUDE USING gist constraint; PostgreSQL builds its index and fails with 23P01 if any overlap remains.",
+              "Insert [10:00,11:00) then [11:00,12:00) for one room and see both succeed, then insert [10:30,11:30) and see it rejected.",
+              "Update the application to catch SQLSTATE 23P01 and return a friendly conflict response, then keep the old pre-check only as a user-interface hint."
+            ]
+          },
+          "misconception": {
+            "belief": "Checking for conflicts with a SELECT before the INSERT is enough, as long as both run inside one transaction.",
+            "correction": "At the default Read Committed level two transactions can both run the check, both see no conflict, and both insert. Only a constraint or a lock enforces the rule atomically; the SELECT is at best a courtesy for friendlier error messages."
+          },
+          "exercise": {
+            "prompt": "Design a table for conference talks where a speaker cannot be scheduled in two talks that overlap in time, and each room can only host one talk at a time. Write the DDL with two exclusion constraints, then write four INSERT statements that prove a legal adjacent pair passes and an overlapping pair fails for both the room rule and the speaker rule.",
+            "guidance": "Use tstzrange for the slot and btree_gist for the equality parts. Remember the half-open range convention when you pick boundary times. Capture the exact error text and SQLSTATE of each rejected insert in your notes.",
+            "selfCheck": "Both constraints exist, the adjacent talks succeed, each overlapping insert is rejected with 23P01, and you can explain why [10:00,11:00) and [11:00,12:00) do not overlap."
+          },
+          "checkpoint": [
+            {
+              "question": "Why does a plain UNIQUE (list_id, position) constraint make swapping two items' positions fail in two UPDATE statements?",
+              "choices": [
+                "UNIQUE constraints cannot be updated",
+                "It is checked after each row, and the first UPDATE momentarily creates a duplicate",
+                "The transaction needs SERIALIZABLE isolation",
+                "Generated columns block the update"
+              ],
+              "answer": 1,
+              "explanation": "A non-deferrable unique constraint is checked as each row changes. Declaring it DEFERRABLE INITIALLY DEFERRED moves the check to commit, when the swapped state is valid."
+            },
+            {
+              "question": "Which SQLSTATE do you catch when an exclusion constraint rejects an overlapping booking?",
+              "choices": [
+                "23505 unique_violation",
+                "23503 foreign_key_violation",
+                "23P01 exclusion_violation",
+                "40001 serialization_failure"
+              ],
+              "answer": 2,
+              "explanation": "Exclusion constraints raise 23P01. 23505 is for UNIQUE, 23503 for foreign keys, and 40001 belongs to isolation conflicts, not to constraints."
+            },
+            {
+              "question": "You need 'at most one active subscription per customer, any number of cancelled ones'. What is the most direct tool?",
+              "choices": [
+                "A UNIQUE (customer_id, status) constraint",
+                "A partial unique index on customer_id WHERE status = 'active'",
+                "A CHECK constraint comparing counts",
+                "A generated column holding the status"
+              ],
+              "answer": 1,
+              "explanation": "UNIQUE (customer_id, status) would also forbid two cancelled rows. A partial unique index restricts uniqueness to rows matching the predicate; CHECK constraints see only one row and cannot count others."
+            }
+          ],
+          "recap": "When a rule involves several rows, such as no overlap or one active per customer, state it as an exclusion constraint, partial unique index or deferrable constraint so the database enforces it atomically under concurrency."
+        }
+      ]
+    },
+    {
+      "id": "indexes-in-postgresql",
+      "title": "Indexes in PostgreSQL",
+      "summary": "PostgreSQL offers several index families and index features that go well beyond a plain B-tree. This module covers when each fits and how to design composite, partial and covering indexes without wasting writes.",
+      "lessons": [
+        {
+          "id": "index-families",
+          "title": "The five index families and what each is for",
+          "minutes": 45,
+          "objectives": [
+            "Match a query shape to B-tree, hash, GIN, GiST or BRIN and explain the match",
+            "Write a GIN index and a jsonb containment query that can use it",
+            "Explain why BRIN is tiny but only works when physical order tracks the column"
+          ],
+          "explanation": "When you run `CREATE INDEX` without options you get a B-tree, which is right most of the time. PostgreSQL has other families, and the skill is matching the structure to the question the query asks.\n\n**B-tree** keeps keys sorted. It serves equality, ranges (`<`, `BETWEEN`), `ORDER BY` without a sort step, and prefix `LIKE 'abc%'` under the right collation or operator class. **Hash** answers equality only. It is crash-safe since version 10 but rarely beats a B-tree, so reach for it only with a measured reason.\n\n**GIN** (generalised inverted index) maps each element to the rows that contain it, like the index at the back of a book. It fits \"contains\" questions: array membership, `jsonb` containment, and full-text search on `tsvector`. Reads are fast; writes are slower because one row can touch many index entries. PostgreSQL batches that cost with a pending list that vacuum flushes.\n\n**GiST** is a framework for balanced trees over data that is not simply ordered: ranges, geometry, nearest-neighbour search and exclusion constraints. **BRIN** (block range index) stores only a summary, for instance the min and max, for each run of table pages. It can be hundreds of times smaller than a B-tree. But it only helps when physical row order correlates with the column, as with an append-only `created_at`. On a table where values are scattered, every block range overlaps the search value and BRIN skips almost nothing.\n\n```sql\n-- containment on jsonb: the @> operator is what GIN accelerates\nCREATE INDEX devices_settings_gin ON devices USING gin (settings);\nSELECT id FROM devices WHERE settings @> '{\"firmware\": \"2.4\"}';\n\n-- a huge append-only log\nCREATE INDEX logs_created_brin ON logs USING brin (created_at);\n```\n\nBe precise with jsonb operators. `settings ->> 'firmware' = '2.4'` extracts text and compares it; the default GIN index does not support that form, so it will not be used. Either rewrite it as `@>` or build a B-tree on the expression `(settings ->> 'firmware')`. The default operator class `jsonb_ops` also supports `?` (key exists); `jsonb_path_ops` is smaller and faster for `@>` but does not support key-exists.\n\nWhatever you choose, check with `EXPLAIN`: the planner decides whether an index is used, and a tiny table will correctly ignore all of them.",
+          "example": {
+            "title": "Tagging search on a support-ticket table",
+            "body": "A help desk stores `labels text[]` such as `{billing,urgent}`. The query `SELECT id FROM tickets WHERE labels @> ARRAY['urgent']` scans 4 million rows. After `CREATE INDEX tickets_labels_gin ON tickets USING gin (labels);` EXPLAIN shows a Bitmap Index Scan on `tickets_labels_gin`. A B-tree on `labels` would index whole arrays and could not answer element containment. For the 900-million-row `ticket_events` table, filtered mostly by recent `created_at`, the team uses a BRIN index because rows are appended in time order and the index stays a few megabytes."
+          },
+          "misconception": {
+            "belief": "Indexing a jsonb column with GIN makes every query on its keys fast.",
+            "correction": "A GIN index on jsonb only accelerates the operators in its operator class, mainly @> and, for jsonb_ops, key-exists. A query using settings ->> 'k' = 'v' needs a B-tree on that expression or must be rewritten as containment."
+          },
+          "exercise": {
+            "prompt": "Create a table readings(sensor_id int, taken_at timestamptz, meta jsonb) and load 500,000 synthetic rows using generate_series, with taken_at increasing and meta like {\"unit\":\"C\",\"site\":\"north\"}. For each of these queries pick an index family, create it, and compare EXPLAIN before and after: meta @> '{\"site\":\"north\"}'; taken_at in the last day; sensor_id = 42.",
+            "guidance": "Run ANALYZE readings after loading. Use EXPLAIN (ANALYZE, BUFFERS). Also compare index sizes with SELECT pg_size_pretty(pg_relation_size('index_name')) for a BRIN and a B-tree on taken_at, and note which queries the planner still answers with a sequential scan and why.",
+            "selfCheck": "You used GIN for the containment query, BRIN or B-tree for the time range, B-tree for sensor_id, can show the BRIN is far smaller, and can explain any case where the planner still preferred a sequential scan."
+          },
+          "checkpoint": [
+            {
+              "question": "Which index family is the natural choice for finding rows whose text[] column contains a given element?",
+              "choices": [
+                "B-tree",
+                "Hash",
+                "GIN",
+                "BRIN"
+              ],
+              "answer": 2,
+              "explanation": "GIN is an inverted index from element to rows, built for containment on arrays, jsonb and tsvector. B-tree and hash index whole values, and BRIN needs physical correlation."
+            },
+            {
+              "question": "A 600 GB table has created_at values assigned in insertion order and never updated. What best describes a BRIN index on created_at?",
+              "choices": [
+                "Very small and effective for range filters",
+                "Large, because it stores every row pointer",
+                "Useless, since BRIN works only on text",
+                "Only usable for equality lookups"
+              ],
+              "answer": 0,
+              "explanation": "BRIN stores a summary per block range, so it is tiny, and with naturally ordered data most ranges can be skipped for a time-range filter."
+            },
+            {
+              "question": "You have a GIN index on jsonb column settings. Which query can use it?",
+              "choices": [
+                "WHERE settings ->> 'firmware' = '2.4'",
+                "WHERE settings @> '{\"firmware\": \"2.4\"}'",
+                "WHERE length(settings::text) > 40",
+                "WHERE settings -> 'firmware' IS NOT NULL ORDER BY id"
+              ],
+              "answer": 1,
+              "explanation": "@> containment is the operator the default GIN operator class supports. Extracting with ->> or casting to text produces an expression the index knows nothing about."
+            }
+          ],
+          "recap": "Choose the index structure from the question: B-tree for ordering and ranges, GIN for contains, GiST for ranges and geometry, BRIN for huge naturally ordered tables, and always confirm with EXPLAIN."
+        },
+        {
+          "id": "composite-partial-covering-indexes",
+          "title": "Designing composite, partial, expression and covering indexes",
+          "minutes": 50,
+          "objectives": [
+            "Order the columns of a composite index to match equality and range predicates",
+            "Create partial and expression indexes that match a query's predicate exactly",
+            "Use INCLUDE to enable an index-only scan and explain the role of the visibility map",
+            "Weigh the write cost of an index against the reads it speeds up"
+          ],
+          "explanation": "An index design starts from a real query, written out with its WHERE and ORDER BY. Consider orders for a shop: the hot query is \"this customer's paid orders, newest first\".\n\n**Column order in a composite B-tree.** The index `(customer_id, placed_at DESC)` is sorted by customer, then by time within each customer. It can answer `customer_id = 42` and also hand rows back already ordered by `placed_at`, so `ORDER BY placed_at DESC LIMIT 20` needs no sort. The rule of thumb is equality columns first, then the range or sort column. The same index is poor for `WHERE placed_at > ...` alone because the leading column is not constrained; do not assume the planner can skip it, and verify on your version.\n\n**Partial indexes** include only rows matching a predicate. If 98 percent of orders are `shipped` and the hot path reads `pending` ones, `CREATE INDEX orders_pending ON orders (placed_at) WHERE status = 'pending'` is tiny and cheap to maintain. The query must include a condition the planner can prove implies the predicate, so write `status = 'pending'` literally.\n\n**Expression indexes** index a computed value. `WHERE lower(email) = 'ada@example.com'` cannot use a plain index on `email`, but `CREATE UNIQUE INDEX users_email_lower ON users (lower(email))` serves it, and doubles as a case-insensitive uniqueness rule. The query must use the same expression.\n\n**Covering indexes** let the engine skip the table. `CREATE INDEX orders_cust_cover ON orders (customer_id, placed_at DESC) INCLUDE (total_cents)` stores `total_cents` as a payload in the leaf entries, not as a search key. If a query only reads indexed columns, the planner can choose an **Index Only Scan**. But PostgreSQL still has to confirm each row is visible to your snapshot, and it does that through the **visibility map**, which vacuum maintains. On a table with lots of recent changes, an index-only scan may still visit the heap; the `Heap Fetches` figure in EXPLAIN tells you.\n\nA related trick: `SELECT DISTINCT ON (customer_id) id, placed_at FROM orders ORDER BY customer_id, placed_at DESC` returns each customer's latest order and is well served by the same composite index.\n\n**Cost.** Each index must be updated on every insert and on any update that touches its columns, and it occupies cache. Check `pg_stat_user_indexes.idx_scan` over a representative period and drop indexes that are never used.",
+          "example": {
+            "title": "Making the order-history page fast",
+            "body": "The page runs `SELECT id, placed_at, total_cents FROM orders WHERE customer_id = $1 AND status = 'paid' ORDER BY placed_at DESC LIMIT 20`. Version one used `CREATE INDEX ON orders (customer_id)` and then sorted thousands of rows per heavy customer. Version two: `CREATE INDEX orders_paid_history ON orders (customer_id, placed_at DESC) INCLUDE (total_cents) WHERE status = 'paid';`. The plan becomes an Index Only Scan with no Sort node, reads 20 index entries, and the index excludes cancelled and pending rows so it stays small."
+          },
+          "workedExample": {
+            "title": "Designing one index from a query",
+            "steps": [
+              "Write the exact query with its filters, sort and the columns it returns, and note how often it runs and with which parameter values.",
+              "Put the equality columns first in the key, then the column used for range or ORDER BY, matching the sort direction.",
+              "If the query always includes a constant condition such as status = 'paid', move it into a WHERE clause on the index to shrink it.",
+              "Add the remaining selected columns with INCLUDE only if that enables an index-only scan, since wide payloads inflate the index.",
+              "Create it with CREATE INDEX CONCURRENTLY on a live system, rerun EXPLAIN (ANALYZE, BUFFERS), and check Heap Fetches and the write overhead before keeping it."
+            ]
+          },
+          "misconception": {
+            "belief": "A multicolumn index on (a, b) is just as good for queries on b alone as for queries on a, because both columns are indexed.",
+            "correction": "A composite B-tree is sorted by a first, then b within each a. Without a condition on the leading column the search cannot narrow down by b, so the planner usually scans the whole index or the table. Design for the queries you actually run, or add a separate index."
+          },
+          "exercise": {
+            "prompt": "Using an orders table of at least 200,000 synthetic rows (customer_id between 1 and 5,000, status mostly 'shipped', placed_at spread over a year), design indexes for these three queries: latest 10 orders for a customer; all 'pending' orders older than one hour; and lookup by lower(email) on a users table. Show EXPLAIN (ANALYZE, BUFFERS) before and after each index.",
+            "guidance": "Create the indexes one at a time and compare. For the first query try (customer_id, placed_at DESC); for the second try a partial index; for the third use a unique expression index. Finish by querying pg_stat_user_indexes and pg_relation_size to list size and use of each index.",
+            "selfCheck": "Each plan changes to the intended node (no Sort for query one, a small partial index for query two, an index scan on the expression for query three), and you can state the write cost each index adds."
+          },
+          "checkpoint": [
+            {
+              "question": "For WHERE customer_id = $1 ORDER BY placed_at DESC LIMIT 20, which index avoids both a scan of many rows and a sort?",
+              "choices": [
+                "(placed_at, customer_id)",
+                "(customer_id, placed_at DESC)",
+                "(customer_id) only",
+                "A hash index on customer_id"
+              ],
+              "answer": 1,
+              "explanation": "Equality column first, then the sort column. Rows for one customer are already in time order inside the index, so the limit stops early. A hash index cannot return ordered rows."
+            },
+            {
+              "question": "An Index Only Scan shows a large Heap Fetches count. What is the most likely explanation?",
+              "choices": [
+                "The index is corrupt",
+                "Many pages are not marked all-visible in the visibility map, so rows must be checked in the table",
+                "The query returned too few rows",
+                "INCLUDE columns are ignored"
+              ],
+              "answer": 1,
+              "explanation": "Index-only scans depend on the visibility map, which vacuum maintains. Recently changed pages are not all-visible, so PostgreSQL visits the heap to check row visibility."
+            },
+            {
+              "question": "Your query filters WHERE lower(email) = $1 but you only have a B-tree on email. What happens?",
+              "choices": [
+                "The index is used because lower() is cheap",
+                "PostgreSQL rewrites the query to match the index",
+                "The index cannot be used; an index on lower(email) is needed",
+                "It works only under SERIALIZABLE isolation"
+              ],
+              "answer": 2,
+              "explanation": "An index can only help when the query uses the indexed expression. Create an expression index on lower(email), which can also be unique to make emails case-insensitively unique."
+            }
+          ],
+          "recap": "Design each index from a concrete query: equality columns then range or sort, a partial predicate to shrink it, an expression to match the filter, and INCLUDE for index-only scans, while remembering that each index taxes every write."
+        }
+      ]
+    },
+    {
+      "id": "plans-statistics-and-slow-queries",
+      "title": "Plans, statistics and finding slow queries",
+      "summary": "Learn to read EXPLAIN ANALYZE output node by node, understand how planner statistics cause bad plans, and locate the queries that cost the most using pg_stat_statements and logs.",
+      "lessons": [
+        {
+          "id": "reading-explain-analyze",
+          "title": "Reading EXPLAIN (ANALYZE, BUFFERS) node by node",
+          "minutes": 50,
+          "objectives": [
+            "Distinguish estimated from actual rows, time and loops in a plan node",
+            "Identify sequential, index, index-only and bitmap scans and the three join methods",
+            "Run EXPLAIN ANALYZE on a write statement without keeping its changes"
+          ],
+          "explanation": "`EXPLAIN` prints the plan the optimiser chose and its estimates. `EXPLAIN ANALYZE` also executes the statement and adds measured values. Always add `BUFFERS` so you see how many 8 kB pages came from cache (`shared hit`) and how many were read in (`read`).\n\nRead a plan as a tree, innermost and most indented nodes first. Each node shows `cost=startup..total` in arbitrary planner units, an estimated `rows`, and, with ANALYZE, `actual time=first..last`, real `rows` and `loops`. Two traps: times and rows are **per loop**, so a node with `actual time=0.5..0.5 loops=2000` consumed about a second; and cost units are not milliseconds.\n\nThe most valuable comparison is estimated rows against actual rows. A gap of 10x or more means the planner chose with a wrong picture, which is the root of most bad plans (the next lesson covers why).\n\nScan nodes: **Seq Scan** reads the whole table; **Index Scan** walks the index and fetches heap rows; **Index Only Scan** may skip the heap; **Bitmap Index Scan plus Bitmap Heap Scan** collects matching page locations first and then reads pages in physical order, which suits medium selectivity. Join nodes: **Nested Loop** runs the inner side once per outer row (great for few outer rows with an indexed inner); **Hash Join** builds a hash table from one side (good for large unsorted inputs); **Merge Join** merges two sorted inputs. Lines such as `Rows Removed by Filter: 410` reveal work thrown away after fetching.\n\n```text\n-- synthetic example output, abbreviated\nBitmap Heap Scan on orders  (cost=12.4..640.1 rows=35 width=64)\n                            (actual time=0.31..2.9 rows=3120 loops=1)\n  Recheck Cond: (customer_id = 4821)\n  Filter: (status = 'paid'::text)\n  Rows Removed by Filter: 410\n  Buffers: shared hit=1650 read=340\n  ->  Bitmap Index Scan on orders_customer_id_idx\n        (cost=0.00..12.4 rows=1200 width=0) (actual time=0.2..0.2 rows=3530 loops=1)\nExecution Time: 3.4 ms\n```\n\nHere the planner expected 35 rows and got 3,120, a 90x error. `ANALYZE` actually runs the statement, so for `UPDATE`, `DELETE` or `INSERT` wrap it: `BEGIN; EXPLAIN (ANALYZE, BUFFERS) UPDATE ...; ROLLBACK;`. Plain `EXPLAIN` of a slow statement is safe because it does not run it.",
+          "example": {
+            "title": "A plan that looks fast but is not",
+            "body": "A developer sees `Nested Loop ... (actual time=0.04..0.05 rows=1 loops=1)` on top, with an inner `Index Scan on line_items (actual time=0.02..0.03 rows=3 loops=48000)`. Each inner call is 0.03 ms, which looks trivial, but 48,000 loops multiply to about 1.4 seconds of that node alone. The fix was to give the planner a way to aggregate line items once and hash join, instead of probing per order. The lesson is to multiply per-loop time by loops before judging a node."
+          },
+          "workedExample": {
+            "title": "Diagnosing a slow query from its plan",
+            "steps": [
+              "Run EXPLAIN (ANALYZE, BUFFERS) on the real statement with real parameter values, inside BEGIN and ROLLBACK if it writes.",
+              "Find the node with the largest actual time after multiplying by loops, ignoring parents that merely include their children's time.",
+              "Compare estimated rows with actual rows at that node and its neighbours to see whether a bad estimate led the planner astray.",
+              "Check scan type, Rows Removed by Filter and Buffers read to decide whether an index, a rewritten predicate or fresher statistics is needed.",
+              "Apply one change, rerun with the same inputs, and compare both the plan shape and Execution Time before making a second change."
+            ]
+          },
+          "misconception": {
+            "belief": "A Seq Scan in a plan always means a missing index and should be fixed.",
+            "correction": "Reading most of a table sequentially is often the fastest plan, for example when a filter matches a large share of rows or the table is tiny. Judge by actual time, buffers and row estimates, not by node name."
+          },
+          "exercise": {
+            "prompt": "Create a table events(id, user_id, kind, created_at) with 300,000 synthetic rows. Run EXPLAIN (ANALYZE, BUFFERS) on SELECT count(*) FROM events WHERE user_id = 7 AND kind = 'login', before and after creating an index on (user_id, kind). Copy both plans into a text file and annotate each node with estimated rows, actual rows, loops and what it tells you.",
+            "guidance": "Run ANALYZE events first so statistics are fresh. Then try a query with a very common kind value and no user_id filter to see the planner prefer a sequential scan. Note the Execution Time of each plan and the Buffers line.",
+            "selfCheck": "Your annotations separate estimated from actual rows, identify scan types by name, multiply per-loop time by loops where relevant, and explain why the planner chose a sequential scan for the unselective query."
+          },
+          "checkpoint": [
+            {
+              "question": "A node reports actual time=0.5..0.5 rows=1 loops=2000. Roughly how much time did the node take in total?",
+              "choices": [
+                "0.5 ms",
+                "About 1 second",
+                "2000 seconds",
+                "It cannot be known from the plan"
+              ],
+              "answer": 1,
+              "explanation": "Actual time and rows are averages per loop, so total time is about 0.5 ms times 2000 loops, which is 1000 ms."
+            },
+            {
+              "question": "You want the measured plan of an UPDATE without changing data. What do you do?",
+              "choices": [
+                "Use plain EXPLAIN because ANALYZE is read-only",
+                "BEGIN; EXPLAIN (ANALYZE) UPDATE ...; ROLLBACK;",
+                "Run it with LIMIT 1",
+                "Set default_transaction_read_only on the database"
+              ],
+              "answer": 1,
+              "explanation": "EXPLAIN ANALYZE executes the statement, so its writes happen. Wrapping it in a transaction you roll back gives real measurements without keeping the changes."
+            },
+            {
+              "question": "Estimated rows=35 but actual rows=3120 at a scan node. What does this most strongly suggest?",
+              "choices": [
+                "The disk is slow",
+                "The planner's statistics do not describe the data, so later join and scan choices may be wrong",
+                "The query used too much memory",
+                "An index is missing on every column"
+              ],
+              "answer": 1,
+              "explanation": "A large estimate error means the optimiser reasoned from the wrong row counts, and downstream decisions such as join method and join order depend on them."
+            }
+          ],
+          "recap": "Read plans innermost first, multiply per-loop figures by loops, compare estimated with actual rows to find the wrong assumption, and protect your data by wrapping EXPLAIN ANALYZE on writes in a rolled-back transaction."
+        },
+        {
+          "id": "planner-statistics",
+          "title": "Planner statistics and why estimates go wrong",
+          "minutes": 40,
+          "objectives": [
+            "Explain how ANALYZE, pg_stats and autovacuum keep row estimates current",
+            "Inspect n_distinct, most_common_vals and correlation for a column",
+            "Create extended statistics when two correlated columns produce bad estimates"
+          ],
+          "explanation": "The planner never looks at your data when it plans a query. It consults **statistics**, summaries gathered by `ANALYZE`, and from them guesses how many rows each condition will match. Wrong guesses become wrong plans, so statistics are an operational concern, not just an internal detail.\n\n`ANALYZE` samples the table and stores, per column, the fraction of NULLs, an estimate of distinct values (`n_distinct`), the most common values with their frequencies, a histogram of the rest, and `correlation`, which measures how closely physical order follows value order. You can read them in the view `pg_stats`. Autovacuum normally runs `ANALYZE` after enough rows change, but a bulk load, a big delete or a new table can leave estimates stale until you run `ANALYZE tablename;` yourself.\n\n```sql\nSELECT attname, n_distinct, null_frac, most_common_vals, correlation\nFROM pg_stats\nWHERE tablename = 'orders' AND attname IN ('status', 'customer_id');\n```\n\nThe planner treats multiple conditions as independent by default: it multiplies selectivities. If `city = 'Lagos'` matches 5 percent and `country = 'NG'` matches 8 percent, it expects 0.4 percent for both together, but if every Lagos row is in Nigeria the true answer is 5 percent, twelve times more. Create **extended statistics** to teach it:\n\n```sql\nCREATE STATISTICS addr_city_country (dependencies, ndistinct)\n  ON city, country FROM addresses;\nANALYZE addresses;\n```\n\nFor a skewed column where default sampling misses rare but important values, raise detail for that column with `ALTER TABLE orders ALTER COLUMN status SET STATISTICS 500;` followed by `ANALYZE`. The global default is `default_statistics_target`, 100 unless changed, and larger values cost more planning and analyze time.\n\nAlso remember that statistics describe the column, not the value you pass. With a prepared statement, PostgreSQL may use a generic plan after several executions; a parameter that is rare in one call and common in the next can then get the wrong plan. If a query is fast in psql with a literal and slow from the application, compare the plans produced with parameters.\n\nNever edit statistics by hand. Fix inputs: fresh `ANALYZE`, extended statistics, a higher target, or rewrite the predicate.",
+          "example": {
+            "title": "The shipping-zone estimate",
+            "body": "A logistics table `parcels(zone, depot)` has depot 'D17' always in zone 'EAST'. The query `WHERE zone = 'EAST' AND depot = 'D17'` was estimated at 120 rows (about 0.3 percent after multiplying) but returned 41,000. The planner picked a nested loop into a large table and ran for 30 seconds. After `CREATE STATISTICS parcels_zone_depot (dependencies) ON zone, depot FROM parcels; ANALYZE parcels;` the estimate was about 40,000, the planner chose a hash join, and the query dropped below a second."
+          },
+          "workedExample": {
+            "title": "Checking whether stale statistics caused a slow plan",
+            "steps": [
+              "Read the plan and find a node whose estimated rows differ from actual rows by 10x or more.",
+              "Query pg_stat_user_tables for last_analyze, last_autoanalyze and n_mod_since_analyze to see how stale the table's statistics are.",
+              "Run ANALYZE on the table and rerun EXPLAIN (ANALYZE); if estimates are now close, the cause was staleness and autovacuum settings may need tuning.",
+              "If the gap remains and the filter uses two related columns, create extended statistics on them and analyze again.",
+              "If one skewed column is still misestimated, raise its statistics target, analyze, and compare the plan once more."
+            ]
+          },
+          "misconception": {
+            "belief": "If a query is slow I should force an index with hints or settings, because the planner clearly cannot be trusted.",
+            "correction": "The planner is usually reasoning correctly from bad inputs. PostgreSQL has no query hints by design; the durable fix is to correct the inputs through ANALYZE, extended statistics, better indexes or a rewritten query."
+          },
+          "exercise": {
+            "prompt": "Build a table people(city text, country text) with 200,000 synthetic rows where each city belongs to exactly one country and there are 50 cities across 10 countries. Run EXPLAIN on a query filtering both columns, record estimated versus actual rows, create extended statistics on (city, country) with dependencies, run ANALYZE, and compare again.",
+            "guidance": "Use generate_series with modulo arithmetic to assign cities and derive the country from the city number. Use plain EXPLAIN ANALYZE to read actual rows. Also read the row from pg_stats_ext or pg_statistic_ext to confirm the object exists.",
+            "selfCheck": "You recorded estimates before and after, the estimate moves much closer to the actual count after the extended statistics, and you can explain the independence assumption that caused the first error."
+          },
+          "checkpoint": [
+            {
+              "question": "Why does the planner underestimate WHERE city = 'Lagos' AND country = 'NG' when the two columns are strongly related?",
+              "choices": [
+                "It ignores the second condition",
+                "It multiplies the two selectivities as if they were independent",
+                "It reads the entire table to count",
+                "It uses the index correlation value"
+              ],
+              "answer": 1,
+              "explanation": "By default conditions on different columns are assumed independent, so selectivities multiply and correlated columns are underestimated. Extended statistics with dependencies fix that."
+            },
+            {
+              "question": "After loading 5 million rows into a fresh table, queries run with strange plans. What is the cheapest first step?",
+              "choices": [
+                "Run ANALYZE on the table",
+                "Run VACUUM FULL",
+                "Drop all indexes",
+                "Increase max_connections"
+              ],
+              "answer": 0,
+              "explanation": "A fresh bulk load leaves the planner with no or outdated statistics. ANALYZE is quick and cheap; autovacuum would get there eventually, but explicit analysis fixes it now."
+            },
+            {
+              "question": "What does the correlation figure in pg_stats describe?",
+              "choices": [
+                "How closely two columns relate to each other",
+                "How closely the physical row order follows the column's value order",
+                "How many NULLs the column has",
+                "The number of distinct values"
+              ],
+              "answer": 1,
+              "explanation": "correlation compares physical order with logical order for a single column. It matters for range scans and for whether BRIN indexes would work."
+            }
+          ],
+          "recap": "The planner plans from statistics, not data: keep ANALYZE current after bulk changes, read pg_stats to see what it believes, and use extended statistics or targets when correlated or skewed columns mislead it."
+        },
+        {
+          "id": "finding-the-expensive-queries",
+          "title": "Finding the queries that deserve tuning",
+          "minutes": 40,
+          "objectives": [
+            "Enable pg_stat_statements and rank statements by total time, mean time and calls",
+            "Configure log_min_duration_statement and auto_explain to capture slow executions",
+            "Choose which query to tune first by total cost rather than by the single slowest run"
+          ],
+          "explanation": "Tuning the query somebody complained about is a good way to waste a week. The statements that cost you most are often fast individually and enormous in aggregate: a 2 ms query run 50 million times a day uses more database time than a 40 second report run once.\n\nThe standard tool is the **`pg_stat_statements`** extension. It normalises statements, replacing literals with `$1`, `$2`, and keeps counters per distinct statement. It must be loaded at server start, which is a restart on a self-managed server and a parameter-group change on most managed services, and then created in the database:\n\n```text\n# postgresql.conf\nshared_preload_libraries = 'pg_stat_statements'\n```\n\n```sql\nCREATE EXTENSION IF NOT EXISTS pg_stat_statements;\n\nSELECT calls,\n       round(total_exec_time::numeric, 0) AS total_ms,\n       round(mean_exec_time::numeric, 2)  AS mean_ms,\n       rows,\n       left(query, 70) AS query\nFROM pg_stat_statements\nORDER BY total_exec_time DESC\nLIMIT 10;\n```\n\n(Column names `total_exec_time` and `mean_exec_time` apply to recent versions; older versions used `total_time`. Confirm in the docs for your version.) Sort three ways: by `total_exec_time` to find where time goes, by `mean_exec_time` to find individually slow statements, and by `calls` to find chatty code, which often reveals N+1 patterns from an ORM. Counters accumulate until you call `pg_stat_statements_reset()`, so reset before a measurement window to avoid mixing old history.\n\nThe extension tells you what is expensive, not why. For the why, capture plans. Setting `log_min_duration_statement = '500ms'` writes every statement slower than that to the server log with its duration. The `auto_explain` module, with `auto_explain.log_min_duration`, logs the actual plan of slow executions as they happen, including parameter values that made them slow, which is hard to reproduce by hand.\n\nBefore you tune, check that the figure is real. A statement whose time is dominated by waiting for a lock needs a concurrency fix, not an index; compare `wait_event` in `pg_stat_activity` while it runs. Record the baseline numbers, make one change, wait a comparable window, and compare.\n\nPick targets by multiplying frequency by cost, and stop when the top few statements no longer dominate total time.",
+          "example": {
+            "title": "Choosing between three candidates",
+            "body": "After a Monday reset, the top of pg_stat_statements shows: (A) a nightly export with calls=1, mean_ms=42,000, total 42 s; (B) `SELECT ... FROM sessions WHERE token = $1` with calls=9,200,000, mean_ms=0.9, total about 8,280 s; (C) `SELECT * FROM products WHERE id = $1` with calls=3,100,000 and mean_ms=0.05, total 155 s. Support complained about A, but B consumes 200 times more database time. B turns out to be a sequential-looking lookup missing an index on `token`; fixing it frees far more capacity than rewriting the export."
+          },
+          "workedExample": {
+            "title": "Running a tuning round from evidence",
+            "steps": [
+              "Enable pg_stat_statements, reset its counters, and let representative traffic run for a fixed window such as one business day.",
+              "List the top ten statements by total_exec_time and note calls, mean time and rows returned for each.",
+              "Pick the statement with the largest share of total time that you can plausibly change, and reproduce it with realistic parameter values.",
+              "Capture its plan with EXPLAIN (ANALYZE, BUFFERS) and apply the smallest change such as an index, a rewritten predicate or fresher statistics.",
+              "Run another equal window, compare the same statement's total and mean time, and record before and after numbers in the change notes."
+            ]
+          },
+          "misconception": {
+            "belief": "The slowest single query in the log is the one I should fix first.",
+            "correction": "Slowest per run is not the same as most expensive overall. Rank by total time (calls times mean time) and check whether the slow run is rare, because a cheap query repeated millions of times usually dominates load."
+          },
+          "exercise": {
+            "prompt": "Enable pg_stat_statements on a local PostgreSQL instance, reset it, then run a script that executes one slow report query once and a fast lookup query 20,000 times with different ids. Produce a ranking by total time, by mean time and by calls, and write a paragraph on which statement you would tune first and why.",
+            "guidance": "If you cannot restart your server, use a throwaway local instance or container where you control postgresql.conf. Use psql with \\watch or a shell loop to repeat the fast query, or use pgbench with a custom script file for the repetition.",
+            "selfCheck": "Your three rankings differ, you identify the highest total-time statement as the first target with numbers to support it, and you explain how the log_min_duration_statement would miss it."
+          },
+          "checkpoint": [
+            {
+              "question": "A statement averages 0.9 ms but is called 9 million times a day. Another averages 40 seconds and runs once. Which uses more database time?",
+              "choices": [
+                "The 40 second statement, always",
+                "The 0.9 ms statement, about 8,100 seconds in total",
+                "They are equal",
+                "pg_stat_statements cannot say"
+              ],
+              "answer": 1,
+              "explanation": "Total cost is calls times mean time: 9,000,000 x 0.9 ms is 8,100 seconds, far above 40 seconds. Rank by total time to find where capacity goes."
+            },
+            {
+              "question": "What does enabling pg_stat_statements require beyond CREATE EXTENSION?",
+              "choices": [
+                "Nothing, it works immediately",
+                "Adding it to shared_preload_libraries and restarting the server",
+                "Setting fsync to off",
+                "Granting superuser to the application role"
+              ],
+              "answer": 1,
+              "explanation": "The module collects counters in shared memory and must be loaded at server start through shared_preload_libraries; CREATE EXTENSION then exposes the view in a database."
+            },
+            {
+              "question": "A query is slow only for one customer's parameter value and fast in your tests. Which tool is best for catching its real plan?",
+              "choices": [
+                "pg_stat_statements_reset()",
+                "auto_explain with a duration threshold",
+                "VACUUM FULL",
+                "Lowering shared_buffers"
+              ],
+              "answer": 1,
+              "explanation": "auto_explain logs the actual plan of executions that exceed a threshold, including those that were slow because of specific parameter values that you could not guess."
+            }
+          ],
+          "recap": "Find the expensive statements with pg_stat_statements ranked by total time, capture real plans with log_min_duration_statement and auto_explain, and tune by evidence with before and after numbers."
+        }
+      ]
+    },
+    {
+      "id": "mvcc-and-concurrency",
+      "title": "MVCC, isolation and locking",
+      "summary": "PostgreSQL lets readers and writers work concurrently by keeping multiple row versions. This module explains the mechanism, what vacuum must do about it, how isolation levels behave and how locks, queues and deadlocks show up in production.",
+      "lessons": [
+        {
+          "id": "mvcc-and-vacuum",
+          "title": "Row versions, dead tuples and why vacuum exists",
+          "minutes": 45,
+          "objectives": [
+            "Describe how UPDATE and DELETE create and retire row versions using xmin and xmax",
+            "Explain how a long-running transaction prevents vacuum from reclaiming space",
+            "Calculate when autovacuum will trigger on a large table and adjust it per table"
+          ],
+          "explanation": "Most databases face a conflict: readers want a stable picture, writers want to change it. PostgreSQL resolves it with **multiversion concurrency control (MVCC)**. A row is never edited in place. An `UPDATE` writes a new row version (a **tuple**) and marks the old one as ended by the updating transaction; a `DELETE` just marks the current version as ended. Every tuple carries hidden columns: `xmin`, the id of the transaction that created it, and `xmax`, the one that ended it. Each statement or transaction gets a snapshot and sees exactly the versions that were committed when the snapshot was taken, so readers never block writers and writers never block readers.\n\n```sql\nSELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;\nUPDATE accounts SET balance = balance - 100 WHERE id = 1;\nSELECT ctid, xmin, xmax, balance FROM accounts WHERE id = 1;  -- new ctid, new xmin\n```\n\nThe price is **dead tuples**: old versions nobody can see any more. They still occupy pages and index entries until **vacuum** removes them. Plain `VACUUM` marks the space reusable within the table and updates the visibility map and free-space map; it does not normally return disk space to the operating system. `VACUUM FULL` rewrites the table into a new file and does shrink it, but takes an ACCESS EXCLUSIVE lock for the duration, so it is a maintenance-window tool. Autovacuum runs vacuum and analyze in the background.\n\nVacuum can only remove a version that no current snapshot could still need. That is why **one long-running transaction hurts the whole database**: a report left open for six hours, or a session stuck `idle in transaction`, holds back the horizon, and dead tuples pile up in every table it could theoretically read. The result is table and index bloat, slower scans, and eventually a vacuum that works hard and removes nothing.\n\nAutovacuum starts on a table when dead tuples exceed `autovacuum_vacuum_threshold + autovacuum_vacuum_scale_factor * reltuples`. Defaults are 50 and 0.2. On a table of 100 million rows that means about 20 million dead rows before vacuum runs, which is far too late for a hot table. You can tighten it per table:\n\n```sql\nALTER TABLE events SET (autovacuum_vacuum_scale_factor = 0.01,\n                        autovacuum_vacuum_threshold = 10000);\n```\n\nOne more reason vacuum matters: transaction ids are 32-bit and wrap around, so vacuum also **freezes** old tuples. Neglecting it long enough forces PostgreSQL into protective shutdown behaviour, which is why monitoring vacuum is not optional.",
+          "example": {
+            "title": "The table that kept growing",
+            "body": "A 40 GB `jobs` table held only 200,000 live rows because workers updated each row several times. `pg_stat_user_tables` showed `n_dead_tup = 31,000,000` and a `last_autovacuum` of three days ago. Autovacuum had started but kept finishing without freeing much, because a BI tool held a transaction open for days. Querying `pg_stat_activity` found the session with `state = 'idle in transaction'` and `xact_start` three days old. After the session was terminated and the BI tool configured with a timeout, the next vacuum cleared the backlog, and per-table settings were lowered so vacuum would run after about 10,000 changes."
+          },
+          "workedExample": {
+            "title": "Investigating suspected bloat",
+            "steps": [
+              "Query pg_stat_user_tables ordered by n_dead_tup to find tables with a large dead-tuple backlog and check last_autovacuum.",
+              "Query pg_stat_activity for the oldest xact_start and any state of idle in transaction, since they cap what vacuum can remove.",
+              "Compare table size from pg_total_relation_size with live row count times typical row width to confirm the table is oversized.",
+              "End or fix the offending long transaction, then run VACUUM (VERBOSE) on the table and read how many dead row versions were removed.",
+              "Set per-table autovacuum parameters if the default scale factor is too lax for the table's size, and set idle_in_transaction_session_timeout for the application role."
+            ]
+          },
+          "misconception": {
+            "belief": "DELETE frees disk space immediately, and VACUUM shrinks the file back to a small size.",
+            "correction": "DELETE only marks row versions as ended. Plain VACUUM makes the space reusable inside the table but usually leaves the file size alone; only VACUUM FULL or a table rewrite returns space to the operating system, at the cost of an exclusive lock."
+          },
+          "exercise": {
+            "prompt": "In a scratch database, create a table with 100,000 rows, then in one session run BEGIN; SELECT count(*) FROM t; and leave it open. In a second session run UPDATE t SET v = v + 1 five times, then VACUUM (VERBOSE) t, and note how many dead row versions could not be removed. Then commit the first session, vacuum again and compare.",
+            "guidance": "Use pg_stat_user_tables to read n_dead_tup before and after each vacuum, and SELECT pg_size_pretty(pg_relation_size('t')) to see the file size. Use REPEATABLE READ in the first session (BEGIN ISOLATION LEVEL REPEATABLE READ) so the snapshot is certain to be held.",
+            "selfCheck": "The first vacuum reports dead tuples that cannot yet be removed due to the open transaction, the second removes them, and you can explain why the file size did not shrink in either case."
+          },
+          "checkpoint": [
+            {
+              "question": "What does an UPDATE do to the old row version in PostgreSQL?",
+              "choices": [
+                "Overwrites it in place",
+                "Leaves it, ends it with the updater's xmax, and writes a new version",
+                "Moves it to a separate undo log",
+                "Deletes it immediately"
+              ],
+              "answer": 1,
+              "explanation": "PostgreSQL keeps old versions in the table so concurrent snapshots can still see them. Later, vacuum removes versions that no snapshot needs."
+            },
+            {
+              "question": "VACUUM keeps running on a bloated table but removes few dead tuples. What should you check first?",
+              "choices": [
+                "Whether a long-running or idle in transaction session is holding back the oldest snapshot",
+                "Whether the table has too many columns",
+                "Whether the disk uses SSDs",
+                "Whether text columns are indexed"
+              ],
+              "answer": 0,
+              "explanation": "Vacuum can only remove versions invisible to every snapshot. An old open transaction pins the horizon, so look at pg_stat_activity for the oldest xact_start."
+            },
+            {
+              "question": "A table has 50 million rows and default autovacuum settings. About how many dead tuples accumulate before autovacuum triggers?",
+              "choices": [
+                "About 50",
+                "About 10 thousand",
+                "About 10 million",
+                "About 50 million"
+              ],
+              "answer": 2,
+              "explanation": "Threshold plus scale factor times rows: 50 + 0.2 x 50,000,000 is about 10 million. On large hot tables you lower the scale factor per table."
+            }
+          ],
+          "recap": "MVCC keeps old row versions so readers and writers do not block each other; vacuum reclaims them only when no snapshot needs them, so watch dead tuples, long transactions and per-table autovacuum thresholds."
+        },
+        {
+          "id": "isolation-levels-and-anomalies",
+          "title": "Isolation levels, lost updates and write skew",
+          "minutes": 50,
+          "objectives": [
+            "Predict what two concurrent transactions see under Read Committed, Repeatable Read and Serializable",
+            "Prevent a lost update with an atomic UPDATE expression or SELECT FOR UPDATE",
+            "Write application retry logic for serialization failures and deadlocks"
+          ],
+          "explanation": "You already know a transaction groups statements. What a transaction sees of other people's concurrent work depends on its **isolation level**, and PostgreSQL implements three distinct behaviours: Read Committed, Repeatable Read and Serializable. (Read Uncommitted is accepted but behaves as Read Committed.)\n\n**Read Committed** is the default. Each *statement* gets a fresh snapshot, so two identical SELECTs in one transaction can return different results if someone commits between them. **Repeatable Read** takes one snapshot at the first statement and keeps it for the whole transaction, so reads are stable and, in PostgreSQL, phantom rows do not appear either. **Serializable** goes further and uses predicate tracking to abort any transaction whose outcome could not match some one-at-a-time ordering.\n\nThe classic bug is the **lost update**. Two sessions read a balance of 500, both compute 500 - 100 in the application, and both write 400. Fixes, from simplest: push the arithmetic into the statement, `UPDATE accounts SET balance = balance - 100 WHERE id = 1 AND balance >= 100`, where the second transaction waits for the first one's row lock and then re-evaluates against the new value; or lock explicitly with `SELECT ... FOR UPDATE` before reading. Under Repeatable Read, a second writer of a row already changed since its snapshot is aborted with `40001`.\n\nA subtler failure is **write skew**. A hospital rule says at least one doctor must stay on call. Alice and Bob are both on call. Each transaction checks `SELECT count(*) FROM on_call` and sees 2, then each sets their own row off. They touch different rows, so row locks never conflict, and both commit: nobody is on call. Repeatable Read does not stop it; Serializable does, by aborting one of the two.\n\nSerializable and Repeatable Read therefore require the application to **retry**. Both raise SQLSTATE `40001` (serialization_failure), and deadlocks raise `40P01`. Wrap the whole transaction, not the single statement, in a retry loop:\n\n```python\nimport random, time\nimport psycopg\nfrom psycopg import errors\n\ndef run_serializable(conninfo, work, attempts=5):\n    for n in range(attempts):\n        try:\n            with psycopg.connect(conninfo) as conn:\n                conn.isolation_level = psycopg.IsolationLevel.SERIALIZABLE\n                with conn.transaction():\n                    return work(conn)\n        except (errors.SerializationFailure, errors.DeadlockDetected):\n            time.sleep(random.uniform(0, 0.05 * 2 ** n))\n    raise RuntimeError(\"gave up after repeated serialization failures\")\n```\n\nThe callback must be safe to run more than once, so it must not send emails or charge cards inside the transaction.",
+          "example": {
+            "title": "Two clerks, one stock count",
+            "body": "Stock for item 88 is 3. Clerk A's code does `SELECT stock` (3), subtracts 2 in Python and `UPDATE items SET stock = 1`. Clerk B concurrently does the same with 2 and writes `stock = 1`. Five units were sold from three. The repaired statement is `UPDATE items SET stock = stock - $1 WHERE id = 88 AND stock >= $1`, followed by a check of the affected row count: when it is 0 the code reports \"insufficient stock\". Run concurrently, B's statement waits for A's row lock, rereads stock = 1, fails the `stock >= 2` test and updates nothing."
+          },
+          "workedExample": {
+            "title": "Reproducing and preventing write skew",
+            "steps": [
+              "Create on_call(doctor text primary key, on_duty boolean) with Alice and Bob both true, and open two psql sessions.",
+              "In both sessions BEGIN ISOLATION LEVEL REPEATABLE READ and run SELECT count(*) FROM on_call WHERE on_duty; each sees 2.",
+              "In session one set Alice off, in session two set Bob off, then commit both; the count is now 0, proving Repeatable Read allows write skew.",
+              "Reset the data and repeat with BEGIN ISOLATION LEVEL SERIALIZABLE; one of the commits fails with SQLSTATE 40001.",
+              "Wrap the transaction in a retry loop so the failed one reruns, sees only one doctor on call, and correctly refuses to go off duty."
+            ]
+          },
+          "misconception": {
+            "belief": "If every statement in my transaction is atomic and I use BEGIN and COMMIT, then concurrent transactions cannot produce wrong totals.",
+            "correction": "Atomicity means all-or-nothing, not safe interleaving. At Read Committed two transactions can read the same old value and overwrite each other. You still need atomic UPDATE expressions, row locks or a stricter isolation level, with retries."
+          },
+          "exercise": {
+            "prompt": "Implement a transfer function that moves money between two accounts, and write a test script that runs 50 concurrent transfers in both directions between the same two accounts. First write the naive read-then-write version and show the final total is wrong or can go negative; then fix it with an atomic UPDATE with a balance guard and consistent ordering, and finally add a SERIALIZABLE variant with a retry loop.",
+            "guidance": "Use threads or asyncio with one connection per worker. Make the check query the sum of all balances after the run, which should equal the starting total. Count how many retries the Serializable variant needed and log SQLSTATE values rather than error text.",
+            "selfCheck": "The naive version shows a wrong total in at least some runs, both fixed versions always preserve the total and never go negative, and you can explain why retry logic must wrap the whole transaction."
+          },
+          "checkpoint": [
+            {
+              "question": "Under Read Committed, a transaction runs the same SELECT twice and gets different rows. Why?",
+              "choices": [
+                "The database is corrupt",
+                "Each statement takes a new snapshot, so it sees commits made in between",
+                "Indexes were rebuilt",
+                "Autovacuum removed rows"
+              ],
+              "answer": 1,
+              "explanation": "Read Committed takes a fresh snapshot per statement. Repeatable Read and Serializable keep one snapshot for the whole transaction."
+            },
+            {
+              "question": "Two doctors each check that at least two are on call, then each sets their own row off, and both commit at Repeatable Read. What is this anomaly called?",
+              "choices": [
+                "Dirty read",
+                "Lost update",
+                "Write skew",
+                "Deadlock"
+              ],
+              "answer": 2,
+              "explanation": "Each transaction wrote a different row, so no row conflict occurred, but together they broke an invariant based on what they read. Serializable isolation detects this pattern."
+            },
+            {
+              "question": "Your service gets SQLSTATE 40001 from a SERIALIZABLE transaction. What is the correct handling?",
+              "choices": [
+                "Treat as a fatal bug and return 500",
+                "Retry the entire transaction, usually with backoff and a limit",
+                "Retry only the failing statement",
+                "Lower the isolation level silently"
+              ],
+              "answer": 1,
+              "explanation": "40001 means the transaction could not be serialized and is expected under contention. The whole transaction must be rerun, because its earlier reads may now be stale."
+            }
+          ],
+          "recap": "Isolation controls what each transaction sees: use atomic UPDATE expressions or FOR UPDATE for lost updates, Serializable for invariants spanning rows, and always retry whole transactions on 40001 and 40P01."
+        },
+        {
+          "id": "locks-queues-and-deadlocks",
+          "title": "Row locks, job queues and deadlocks in practice",
+          "minutes": 45,
+          "objectives": [
+            "Use FOR UPDATE SKIP LOCKED to build a safe multi-worker job queue",
+            "Diagnose a blocked query with pg_stat_activity and pg_blocking_pids",
+            "Prevent deadlocks by acquiring locks in a consistent order and bound waits with timeouts"
+          ],
+          "explanation": "Locks are how PostgreSQL makes concurrent writers take turns. A plain `UPDATE` or `DELETE` takes a row lock on each row it changes, held until the transaction ends. `SELECT ... FOR UPDATE` takes the same lock without changing the row, which is how you say \"I will decide based on this row, so nobody else may change it meanwhile\". Variants matter: `FOR NO KEY UPDATE` does not block foreign-key checks from other tables, and `FOR SHARE` blocks writers but allows other sharers.\n\nWhen a lock is unavailable the default is to wait, quietly and possibly forever. Three options change that: `NOWAIT` fails immediately; `SKIP LOCKED` quietly skips rows locked by others; and the session settings `lock_timeout`, `statement_timeout` and `idle_in_transaction_session_timeout` put upper bounds on waiting.\n\n`SKIP LOCKED` is the right tool for a **work queue** table with several workers, since each takes a different row and none wait:\n\n```sql\nWITH next_job AS (\n  SELECT id FROM jobs\n  WHERE status = 'queued'\n  ORDER BY id\n  FOR UPDATE SKIP LOCKED\n  LIMIT 1\n)\nUPDATE jobs j\nSET status = 'running', started_at = now()\nFROM next_job\nWHERE j.id = next_job.id\nRETURNING j.id, j.payload;\n```\n\nBecause the claim and the status change are one statement, a crashed worker's transaction rolls back and the job returns to the queue. The trade-off is that the queue is no longer strictly ordered under concurrency, and a job needs a separate lease or heartbeat if work outlives the claiming transaction.\n\nA **deadlock** occurs when transaction 1 holds row A and waits for B while transaction 2 holds B and waits for A. After `deadlock_timeout` (1 second by default) PostgreSQL detects the cycle and aborts one transaction with `40P01`. You cannot configure deadlocks away; you reduce them by always touching rows in the same order (for example `ORDER BY id` before updating a batch), keeping transactions short, and retrying on `40P01`.\n\nWhen something is stuck, ask the database who is blocking whom:\n\n```sql\nSELECT pid, pg_blocking_pids(pid) AS blocked_by,\n       wait_event_type, state, left(query, 60) AS query\nFROM pg_stat_activity\nWHERE cardinality(pg_blocking_pids(pid)) > 0;\n```\n\nFollow the `blocked_by` pids to the root. It is often a session `idle in transaction` that took a lock and never finished. Then fix the cause in the application rather than reaching straight for `pg_terminate_backend`.",
+          "example": {
+            "title": "Bulk price update meets checkout",
+            "body": "Two jobs update `products`: a nightly price import runs `UPDATE products SET price = ... WHERE sku IN (...)` over 5,000 skus in file order, while a repricing tool does the same in a different order. Every few nights PostgreSQL logs `ERROR: deadlock detected` with `DETAIL: Process 3141 waits for ShareLock on transaction 9120; blocked by process 3142`. The fix was to sort the skus in both jobs (`ORDER BY sku` in a locking SELECT before updating), after which the lock graph can no longer contain a cycle, and to add a retry on 40P01 for rare other cases."
+          },
+          "workedExample": {
+            "title": "Tracing a blocked checkout to its root cause",
+            "steps": [
+              "Run the pg_blocking_pids query against pg_stat_activity and note each waiting pid with its blocker list.",
+              "Follow blocked_by pids until you reach a session that is not itself waiting; that is the root blocker.",
+              "Inspect the root session's state, xact_start and query: idle in transaction with an old xact_start suggests application code that forgot to commit.",
+              "As an immediate remedy ask the owner to end it or, if justified, run pg_terminate_backend on that pid and record why.",
+              "Add idle_in_transaction_session_timeout and lock_timeout for that application role and fix the code path that held the transaction open."
+            ]
+          },
+          "misconception": {
+            "belief": "Deadlocks mean the database is badly configured, and the right fix is to tune a setting.",
+            "correction": "Deadlocks come from the pattern of access in the application: two transactions taking the same locks in opposite orders. PostgreSQL resolves them by aborting one with 40P01; you remove them by consistent lock ordering, shorter transactions and retries."
+          },
+          "exercise": {
+            "prompt": "Write a worker script that claims jobs with FOR UPDATE SKIP LOCKED and run three copies against a jobs table with 1,000 queued rows. Then reproduce a deadlock deliberately with two psql sessions updating rows 1 and 2 in opposite orders, capture the log message, and make the two sessions order their updates consistently so it disappears.",
+            "guidance": "Have each worker print the ids it claims and verify afterwards that no id was claimed twice and all 1,000 were processed. For the deadlock, use BEGIN in both sessions and alternate the statements by hand; note that the loser receives SQLSTATE 40P01 after about one second.",
+            "selfCheck": "No job is claimed twice and none is lost, you can show the deadlock error and its DETAIL lines, and the re-ordered version runs without any deadlock."
+          },
+          "checkpoint": [
+            {
+              "question": "Three workers poll a jobs table. What does adding FOR UPDATE SKIP LOCKED to the claiming SELECT achieve?",
+              "choices": [
+                "Workers queue behind each other for the first row",
+                "Each worker claims a different unlocked row without waiting",
+                "Jobs are processed in strict global order",
+                "Locks are released immediately after the SELECT"
+              ],
+              "answer": 1,
+              "explanation": "SKIP LOCKED passes over rows another transaction already holds locked, so workers proceed in parallel on different rows. The trade-off is that strict ordering is lost."
+            },
+            {
+              "question": "Transaction 1 updates row A then B; transaction 2 updates B then A. What most effectively prevents the resulting deadlocks?",
+              "choices": [
+                "Raising max_connections",
+                "Having both transactions update rows in the same order",
+                "Using longer transactions",
+                "Disabling autovacuum"
+              ],
+              "answer": 1,
+              "explanation": "Deadlock needs a cycle in the wait graph. A consistent order means one transaction always waits for the other, so no cycle forms."
+            },
+            {
+              "question": "pg_blocking_pids shows that your slow query waits on pid 412, which is idle in transaction. What is the likely root cause?",
+              "choices": [
+                "An index is missing",
+                "Application code opened a transaction, took a lock and did not commit or roll back",
+                "The planner statistics are stale",
+                "The disk is full"
+              ],
+              "answer": 1,
+              "explanation": "A session idle in transaction is holding its locks while doing nothing. The remedy lives in the application, backed by idle_in_transaction_session_timeout as a safety net."
+            }
+          ],
+          "recap": "Make writers take turns deliberately: FOR UPDATE for read-then-decide, SKIP LOCKED for queues, consistent ordering against deadlocks, and timeouts plus pg_blocking_pids to bound and diagnose waits."
+        }
+      ]
+    },
+    {
+      "id": "safe-schema-changes",
+      "title": "Changing a live schema safely",
+      "summary": "Schema changes take locks that can queue every other query behind them. This module teaches which DDL is cheap and which rewrites or blocks, and how to split risky changes into safe steps with backfills.",
+      "lessons": [
+        {
+          "id": "lock-aware-ddl",
+          "title": "Which DDL blocks, which rewrites, and how to do it politely",
+          "minutes": 50,
+          "objectives": [
+            "Explain why an ALTER TABLE waiting for a lock can stall every later query on that table",
+            "Apply lock_timeout with retries to schema changes on busy tables",
+            "Add NOT NULL, foreign keys and indexes with the NOT VALID, VALIDATE and CONCURRENTLY patterns"
+          ],
+          "explanation": "A migration that runs in 80 ms on your laptop can take a production site down for minutes. Not because the change is slow, but because of how it queues for locks.\n\nEvery statement takes a table lock. `SELECT` takes ACCESS SHARE, normal writes take ROW EXCLUSIVE, and many forms of `ALTER TABLE` need **ACCESS EXCLUSIVE**, which conflicts with everything, including plain reads. If one long query is running, your `ALTER TABLE` must wait for it. And while it waits, it sits in the lock queue, so every new query that arrives behind it also waits. One long report plus one innocent migration can freeze all traffic to the table. The defence is to give the migration a short patience and retry:\n\n```sql\nSET lock_timeout = '3s';\nALTER TABLE orders ADD COLUMN currency text NOT NULL DEFAULT 'GBP';\n```\n\nIf the lock is not granted within three seconds, the statement fails and the queue drains. Your deploy tool retries later.\n\nKnow which operations are cheap. Adding a column with a constant default has avoided a table rewrite since PostgreSQL 11; a volatile default (a function such as `random()`) rewrites the table. Most `ALTER COLUMN ... TYPE` changes rewrite the table under ACCESS EXCLUSIVE. A plain `CREATE INDEX` blocks writes for its duration. So use the staged forms:\n\n```sql\n-- index without blocking writes (cannot run inside a transaction block)\nCREATE INDEX CONCURRENTLY orders_placed_at_idx ON orders (placed_at);\n\n-- foreign key: add instantly, validate with a weaker lock\nALTER TABLE orders ADD CONSTRAINT orders_customer_fk\n  FOREIGN KEY (customer_id) REFERENCES customers (id) NOT VALID;\nALTER TABLE orders VALIDATE CONSTRAINT orders_customer_fk;\n\n-- NOT NULL without a long exclusive scan (PostgreSQL 12 and later)\nALTER TABLE orders ADD CONSTRAINT orders_ref_nn CHECK (ref IS NOT NULL) NOT VALID;\nALTER TABLE orders VALIDATE CONSTRAINT orders_ref_nn;\nALTER TABLE orders ALTER COLUMN ref SET NOT NULL;\nALTER TABLE orders DROP CONSTRAINT orders_ref_nn;\n```\n\n`NOT VALID` enforces the rule for new writes immediately and skips checking old rows; `VALIDATE CONSTRAINT` then scans existing rows while allowing normal reads and writes. After validation, `SET NOT NULL` can trust the check and skip its own scan.\n\n`CREATE INDEX CONCURRENTLY` takes longer and can fail midway, leaving an `INVALID` index that still costs write time; list them in `pg_index` where `indisvalid` is false, drop and retry. Always test migrations against a production-sized copy, because a table with ten rows hides every one of these problems.",
+          "example": {
+            "title": "Adding a required column on a 90-million-row table",
+            "body": "The team must add `orders.ref text NOT NULL`, populated from a legacy field. A naive `ALTER TABLE orders ADD COLUMN ref text NOT NULL` fails because existing rows have no value. Their staged plan: (1) `ADD COLUMN ref text` nullable, instant, under `lock_timeout = '3s'`; (2) deploy code that writes ref on every new order; (3) backfill old rows in batches of 5,000 outside one big transaction; (4) add `CHECK (ref IS NOT NULL) NOT VALID`, then VALIDATE; (5) `SET NOT NULL` and drop the check. At no step is the table locked exclusively for more than a moment."
+          },
+          "workedExample": {
+            "title": "Adding a foreign key to a busy table safely",
+            "steps": [
+              "Set lock_timeout to a few seconds in the migration session so a blocked ALTER fails fast instead of queueing everything behind it.",
+              "Run ALTER TABLE ... ADD CONSTRAINT ... FOREIGN KEY ... NOT VALID, which takes only brief locks and checks new writes immediately.",
+              "Find existing violations with a LEFT JOIN to the parent where the parent id IS NULL and fix or remove those rows.",
+              "Run ALTER TABLE ... VALIDATE CONSTRAINT, which scans existing rows while allowing normal reads and writes.",
+              "Verify in pg_constraint that convalidated is true, and add an index on the referencing column if deletes on the parent are slow."
+            ]
+          },
+          "misconception": {
+            "belief": "If a migration only takes milliseconds when it runs, it is safe to run at any time of day.",
+            "correction": "The statement may be fast once it has the lock, but acquiring an ACCESS EXCLUSIVE lock can wait behind a long query, and all later queries queue behind it. Safety depends on lock waiting, so use lock_timeout, retries and a test against realistic traffic."
+          },
+          "exercise": {
+            "prompt": "On a scratch table with 2 million rows, run a long query in session one (SELECT pg_sleep(60) inside a transaction that reads the table). In session two run ALTER TABLE t ADD COLUMN x int without a timeout, then in session three try a simple SELECT on t and observe it hang. Repeat the ALTER with SET lock_timeout = '2s' and show how the other sessions are unaffected.",
+            "guidance": "Use pg_stat_activity in a fourth session to see the wait_event values, and pg_locks joined to pg_stat_activity to display granted and waiting locks. Finish by writing the staged sequence for adding NOT NULL to an existing column, with SQL for each step.",
+            "selfCheck": "You can show the plain SELECT blocked behind the waiting ALTER, show it unblocked after lock_timeout aborts the ALTER, and your NOT NULL sequence uses CHECK NOT VALID, VALIDATE, SET NOT NULL and a drop of the check."
+          },
+          "checkpoint": [
+            {
+              "question": "An ALTER TABLE needing ACCESS EXCLUSIVE waits behind a long SELECT. What happens to new queries arriving on that table?",
+              "choices": [
+                "They run normally",
+                "They queue behind the waiting ALTER",
+                "They are rejected immediately",
+                "They skip the lock"
+              ],
+              "answer": 1,
+              "explanation": "Lock requests are queued in order. New queries conflict with the waiting ACCESS EXCLUSIVE request, so they wait too, which is how a harmless migration causes an outage."
+            },
+            {
+              "question": "Which statement is the safe way to build an index on a live, write-heavy table?",
+              "choices": [
+                "CREATE INDEX inside a BEGIN block",
+                "CREATE INDEX CONCURRENTLY outside a transaction block",
+                "VACUUM FULL then CREATE INDEX",
+                "CREATE UNLOGGED INDEX"
+              ],
+              "answer": 1,
+              "explanation": "CONCURRENTLY builds the index without blocking writes for its duration; it cannot run inside a transaction block, and a failed build can leave an INVALID index to drop and retry."
+            },
+            {
+              "question": "What does ADD CONSTRAINT ... NOT VALID do?",
+              "choices": [
+                "Disables the constraint permanently",
+                "Enforces it on new and changed rows but skips checking existing rows until VALIDATE",
+                "Checks existing rows under ACCESS EXCLUSIVE",
+                "Makes the constraint deferrable"
+              ],
+              "answer": 1,
+              "explanation": "NOT VALID lets you add the constraint with only brief locks and protects future writes. VALIDATE CONSTRAINT checks the existing rows later with a weaker lock."
+            }
+          ],
+          "recap": "Treat every ALTER as a lock request: cap waiting with lock_timeout, avoid rewrites, and stage NOT NULL, foreign keys and indexes with NOT VALID, VALIDATE and CONCURRENTLY."
+        },
+        {
+          "id": "expand-contract-and-backfills",
+          "title": "Expand and contract: renames, backfills and rollbacks",
+          "minutes": 45,
+          "objectives": [
+            "Plan a column rename or type change as expand, migrate and contract steps across deploys",
+            "Write a batched backfill that commits per batch and can resume after interruption",
+            "Decide which migration steps are transactional and how to roll each one back"
+          ],
+          "explanation": "Renaming a column looks like one harmless statement, `ALTER TABLE users RENAME COLUMN full_name TO display_name`, but during a deploy both old and new application versions run against the same database for some minutes. The rename instantly breaks whichever version expects the other name. The durable pattern is **expand, migrate, contract**: make changes that both application versions tolerate, move the data, and only later remove what is no longer used.\n\nApplied to the rename: (1) **expand**, add `display_name text` as a nullable column; (2) deploy code that writes both columns and reads `COALESCE(display_name, full_name)`; (3) **backfill** old rows; (4) switch reads to `display_name` only and deploy; (5) stop writing `full_name`; (6) **contract**, drop `full_name` in a later release, once nothing references it. Every step is reversible until the last.\n\nA backfill must not be one giant `UPDATE`. One statement over 50 million rows holds locks and one transaction for a long time, creates enormous WAL and dead-tuple volume, and, if it fails at 95 percent, rolls back everything. Instead, work in small keyed batches that each commit:\n\n```python\nimport psycopg\n\ndef backfill(conninfo, batch=5000):\n    last_id = 0\n    with psycopg.connect(conninfo, autocommit=True) as conn:\n        while True:\n            row = conn.execute(\n                \"\"\"WITH b AS (\n                     SELECT id FROM users\n                     WHERE id > %s AND display_name IS NULL\n                     ORDER BY id LIMIT %s)\n                   UPDATE users u SET display_name = u.full_name\n                   FROM b WHERE u.id = b.id\n                   RETURNING u.id\"\"\", (last_id, batch)).fetchall()\n            if not row:\n                break\n            last_id = max(r[0] for r in row)\n```\n\nBecause it keys on `id` and the `IS NULL` filter, it is safe to stop and restart, and it can be paused if replication lag or load rises. Sleep briefly between batches on a busy system, and run `VACUUM` afterwards, since the backfill created one dead tuple per row.\n\nKnow what rolls back. PostgreSQL has **transactional DDL**: wrapping `BEGIN; ALTER ...; ALTER ...; COMMIT;` makes the whole group atomic, and a failed step undoes the earlier ones. Exceptions are `CREATE INDEX CONCURRENTLY` and other statements that cannot run inside a transaction block, and data you have already committed in batches. Write the rollback for each step before running it: dropping the new column is easy; restoring dropped data is only possible from backup.",
+          "example": {
+            "title": "Changing price from integer to numeric",
+            "body": "A `products.price` column stores whole pounds as `integer`, and the business now needs pence. `ALTER COLUMN price TYPE numeric(10,2)` would rewrite the table under an exclusive lock. The team instead adds `price_pence integer`, deploys code that writes both and reads pence when present, backfills `price_pence = price * 100` in id batches of 10,000 with a 200 ms pause, validates with `SELECT count(*) FROM products WHERE price_pence IS NULL OR price_pence <> price * 100`, switches reads, and drops the old column two releases later. The table lock was never held longer than a moment."
+          },
+          "workedExample": {
+            "title": "Planning a risky change in reversible steps",
+            "steps": [
+              "Write down every reader and writer of the column, including reports and background jobs, and which application versions will run during the deploy.",
+              "Design an expand step that adds the new structure without removing the old one, and confirm that old code keeps working with it.",
+              "Deploy dual-write code, then run a resumable batched backfill and verify with a query that counts rows where old and new values disagree.",
+              "Switch reads to the new structure, watch error rates and queries for at least one full business cycle, and keep the old structure meanwhile as an escape hatch.",
+              "Contract by dropping the old column or table in a separate later release, after taking a backup, and record the rollback boundary in the change notes."
+            ]
+          },
+          "misconception": {
+            "belief": "Putting the whole migration inside one transaction means I can always undo everything if it goes wrong.",
+            "correction": "Only the DDL and DML inside that single transaction roll back, and long transactions create their own locking and bloat problems. Statements such as CREATE INDEX CONCURRENTLY cannot be in a transaction, and batches you committed stay committed. Plan reversible steps instead."
+          },
+          "exercise": {
+            "prompt": "You must split users.full_name into first_name and last_name on a 20-million-row table while the app stays online. Write the complete expand, migrate and contract plan as numbered steps with the SQL for each, including a batched backfill script, a verification query, and the rollback for every step. State which steps can be wrapped in a transaction and which cannot.",
+            "guidance": "Assume the old application keeps writing full_name until deploy two. Decide what the interim read logic is, how new rows get both representations, and how you detect rows whose names fail to split. Try the backfill on a 200,000-row copy and report the batch time.",
+            "selfCheck": "No step requires old and new code to match exactly, the backfill is resumable, a verification query proves the data matches before the old column is dropped, and each step names its own rollback."
+          },
+          "checkpoint": [
+            {
+              "question": "Why is ALTER TABLE ... RENAME COLUMN risky during a rolling deploy?",
+              "choices": [
+                "It rewrites the table",
+                "Old application versions still use the old name and fail instantly",
+                "It disables indexes",
+                "It requires superuser"
+              ],
+              "answer": 1,
+              "explanation": "The rename is instant but not backward compatible: the moment it runs, any running code that uses the old name breaks. Expand and contract avoids that window."
+            },
+            {
+              "question": "What is the main reason to backfill in small committed batches rather than one UPDATE?",
+              "choices": [
+                "PostgreSQL forbids updating more than 10,000 rows",
+                "One huge transaction holds locks, bloats WAL and tables, and rolls back everything on failure",
+                "Batches make indexes unnecessary",
+                "It avoids needing a WHERE clause"
+              ],
+              "answer": 1,
+              "explanation": "Small batches limit lock time and dead-tuple spikes, let replicas keep up, and make the job resumable instead of all-or-nothing."
+            },
+            {
+              "question": "Which operation cannot be undone by ROLLBACK even though you wrapped your migration in BEGIN and COMMIT?",
+              "choices": [
+                "ALTER TABLE ADD COLUMN",
+                "UPDATE inside the same transaction",
+                "A batch that you already committed in a separate transaction",
+                "DROP INDEX inside the transaction"
+              ],
+              "answer": 2,
+              "explanation": "A rollback only affects the current uncommitted transaction. Batches committed earlier stay, and some commands such as CREATE INDEX CONCURRENTLY cannot run in a transaction at all."
+            }
+          ],
+          "recap": "Make schema changes in reversible expand, migrate and contract steps, backfill in resumable committed batches, and know exactly what a rollback can and cannot undo."
+        }
+      ]
+    },
+    {
+      "id": "operating-postgresql",
+      "title": "Operating PostgreSQL: backups, access and connections",
+      "summary": "A database you cannot restore, secure or connect to reliably is not production-ready. This module covers logical and physical backups with point-in-time recovery, least-privilege roles, and connection management with pooling.",
+      "lessons": [
+        {
+          "id": "backups-and-point-in-time-recovery",
+          "title": "Backups, WAL archiving and point-in-time recovery",
+          "minutes": 50,
+          "objectives": [
+            "Distinguish logical backups with pg_dump from physical backups with pg_basebackup and WAL archiving",
+            "Describe the steps of a point-in-time recovery to a target moment",
+            "Define RPO and RTO for a service and verify them with a restore drill"
+          ],
+          "explanation": "The only backup you have is one you have restored. Before choosing tools, state two numbers: the **recovery point objective (RPO)**, how much recent data you can afford to lose, and the **recovery time objective (RTO)**, how long the service can stay down. They decide the design.\n\n**Logical backups** with `pg_dump` export a consistent snapshot of one database as SQL or an archive, taken without blocking writers. They are portable across versions and let you restore a single table, which makes them good for migrations and small databases. They are slow to restore at large sizes, they capture only the moment the dump started, and they do not include cluster-wide objects such as roles; use `pg_dumpall --globals-only` for those.\n\n```text\npg_dump --format=custom --file=shop.dump \"postgresql://backup_user@db.internal/shop\"\ncreatedb shop_restore\npg_restore --dbname=shop_restore --jobs=4 --no-owner shop.dump\npg_dumpall --globals-only > globals.sql\n```\n\n**Physical backups** copy the data directory. `pg_basebackup` takes a consistent copy of the whole cluster while it runs. Combined with **WAL archiving**, which continuously copies the write-ahead log segments to separate storage, it enables **point-in-time recovery (PITR)**: restore the base backup, then replay archived WAL up to any chosen moment, such as one minute before someone ran a destructive statement. WAL archiving gives an RPO of seconds to minutes instead of hours.\n\nA PITR sequence: restore the base backup into an empty data directory; configure `restore_command` to fetch archived WAL; set a target such as `recovery_target_time = '2026-10-20 14:29:00+00'`; create an empty `recovery.signal` file; start the server and let it replay; then check the data and promote it. Whole-cluster restore means you may extract just the damaged table from the recovered copy and load it into production.\n\nTwo traps are common. First, **replication is not backup**: a standby faithfully replays `DROP TABLE` within seconds, so you need backups that go back in time. Second, **untested backups fail**: missing WAL segments, wrong permissions, unrecorded encryption keys. Production setups usually use a maintained tool such as pgBackRest or WAL-G, or a managed service's built-in feature, but verify its retention and run a restore drill on a schedule, timing it against your RTO.",
+          "example": {
+            "title": "The DELETE without a WHERE clause",
+            "body": "At 14:31 UTC a support script runs `DELETE FROM invoices` on production by mistake. The team has a nightly base backup and continuous WAL archiving, so RPO is under a minute. They restore the latest base backup to a separate server, set `recovery_target_time = '2026-10-20 14:30:30+00'`, replay WAL and stop on arrival. They confirm `SELECT count(*) FROM invoices` matches the expected figure, `pg_dump --table=invoices` the table, and load it into production alongside the new invoices created since. Total downtime for the invoicing feature was about 40 minutes, within the 1 hour RTO stated in the runbook. The names and times in this example are synthetic."
+          },
+          "workedExample": {
+            "title": "Running a restore drill",
+            "steps": [
+              "Pick a recent backup and provision an isolated server or container that has no route to production and has enough disk for the data directory.",
+              "Restore the base backup, configure restore_command and a recovery target, create recovery.signal, start PostgreSQL and watch the log for the replay finishing.",
+              "Run application-level checks such as row counts for key tables, the latest created_at, and a sample of known records, rather than only checking that the server starts.",
+              "Record the wall-clock time from start to a usable database and compare it with the stated RTO, and the age of the newest recovered data against the stated RPO.",
+              "Write down every surprise, such as a missing key, a permission error or a slow download, fix the runbook, and schedule the drill to repeat."
+            ]
+          },
+          "misconception": {
+            "belief": "We run a streaming replica, so we already have backups.",
+            "correction": "A replica copies every change, including mistakes, within moments. A dropped table or bad UPDATE appears on the standby too. Replicas protect against hardware failure; backups with retention and point-in-time recovery protect against human error and corruption."
+          },
+          "exercise": {
+            "prompt": "On a local PostgreSQL instance, take a pg_dump in custom format of a small database, create a fresh database and restore it with pg_restore, then verify row counts against the source. Then write a one-page recovery runbook for a fictional shop database stating RPO of 5 minutes and RTO of 1 hour, listing the backup types needed to meet those numbers, where backups are stored, who can restore them, and how often you drill.",
+            "guidance": "If you can, also experiment with pg_basebackup and a local archive directory to try a PITR to a chosen time; otherwise describe each step precisely. Include in the runbook how you would recover just one table, and what you would check before declaring success.",
+            "selfCheck": "The restored database matches the source counts, the runbook names backup types that can plausibly meet a 5 minute RPO (WAL archiving), includes a restore drill schedule, and distinguishes replication from backup."
+          },
+          "checkpoint": [
+            {
+              "question": "Your RPO is 2 minutes. Which approach can plausibly meet it?",
+              "choices": [
+                "Nightly pg_dump only",
+                "Weekly pg_basebackup only",
+                "Base backups plus continuous WAL archiving",
+                "A manual copy of the data directory each morning"
+              ],
+              "answer": 2,
+              "explanation": "Only continuous WAL archiving captures changes between base backups, giving recovery to within seconds or minutes. Nightly or weekly snapshots lose everything since the last one."
+            },
+            {
+              "question": "Why is a streaming replica not a substitute for backups?",
+              "choices": [
+                "Replicas are always out of date by hours",
+                "It replays destructive statements such as DROP TABLE too",
+                "Replicas cannot be promoted",
+                "Replication needs pg_dump"
+              ],
+              "answer": 1,
+              "explanation": "A replica reproduces what the primary does, including mistakes. Only backups with retention let you go back to before the mistake."
+            },
+            {
+              "question": "What does setting recovery_target_time during recovery do?",
+              "choices": [
+                "Schedules the next backup",
+                "Replays archived WAL only up to that moment, then stops recovery",
+                "Deletes WAL older than that time",
+                "Changes the server time zone"
+              ],
+              "answer": 1,
+              "explanation": "Point-in-time recovery replays WAL from the base backup until the chosen target and stops there, giving you the database as it was just before the mistake."
+            }
+          ],
+          "recap": "Set RPO and RTO first, use pg_dump for portable logical copies and base backups plus WAL archiving for point-in-time recovery, remember replication is not backup, and prove it all with timed restore drills."
+        },
+        {
+          "id": "roles-and-privileges",
+          "title": "Roles, privileges and least-privilege access",
+          "minutes": 40,
+          "objectives": [
+            "Create separate owner, application and read-only roles with the minimum grants each needs",
+            "Use default privileges so new tables inherit the right access",
+            "Explain how pg_hba.conf and password authentication fit with role privileges"
+          ],
+          "explanation": "PostgreSQL has one concept for users and groups: the **role**. A role can own objects, hold privileges, and optionally be allowed to log in. The most common production mistake is also the simplest: the application connects as the same powerful role that owns the schema, or even as a superuser. A single SQL injection or leaked connection string then means the attacker can drop tables, read every schema and read files the server can see.\n\nA sound minimum is three roles. A **migrator** (owner) role runs schema changes and owns objects. An **application** role does the day-to-day reads and writes. A **read-only** role serves analysts and dashboards. The application role gets data privileges, not ownership and not DDL:\n\n```sql\nCREATE ROLE app_rw LOGIN PASSWORD :'app_password';\nREVOKE ALL ON DATABASE shop FROM PUBLIC;\nGRANT CONNECT ON DATABASE shop TO app_rw;\nGRANT USAGE ON SCHEMA public TO app_rw;\nGRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_rw;\nGRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_rw;\n\nALTER DEFAULT PRIVILEGES FOR ROLE migrator IN SCHEMA public\n  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_rw;\nALTER DEFAULT PRIVILEGES FOR ROLE migrator IN SCHEMA public\n  GRANT USAGE, SELECT ON SEQUENCES TO app_rw;\n```\n\n(Here `:'app_password'` is a psql variable so the secret stays out of the script; never commit passwords.) The two key details: `GRANT ... ON ALL TABLES` only covers tables that exist now, so `ALTER DEFAULT PRIVILEGES` is what makes future tables work, and it applies only to objects created by the named role, `migrator` in this case. A frequent outage is a new table that the app cannot read because nobody granted access after a migration. Another is the missing `USAGE` on sequences, which makes inserts into identity or serial columns fail with permission denied.\n\nRoles can be members of other roles. Create a `NOLOGIN` role such as `readonly` holding privileges, grant it to individual people, and revoking one membership removes their access cleanly.\n\nTwo layers decide whether a connection succeeds. `pg_hba.conf` selects, by address, database and role, which authentication method is allowed, preferably `scram-sha-256` with TLS for remote connections. After login, privileges decide what the role can do. For tenant-level separation inside tables, look into row-level security in the official docs, which adds per-row policies on top of grants.\n\nRecent versions no longer let every user create objects in the `public` schema by default, but check your version and revoke `CREATE` on `public` from `PUBLIC` explicitly if unsure.",
+          "example": {
+            "title": "The dashboard that must not write",
+            "body": "A product analyst needs ad-hoc access to the shop database. Giving her the application credentials would let a typo run `DELETE FROM orders`. Instead the DBA creates `CREATE ROLE readonly NOLOGIN;`, grants `CONNECT`, `USAGE` on schema public and `SELECT ON ALL TABLES`, adds `ALTER DEFAULT PRIVILEGES FOR ROLE migrator ... GRANT SELECT ON TABLES TO readonly`, then `CREATE ROLE amina LOGIN PASSWORD ...; GRANT readonly TO amina;`. When Amina leaves the team the DBA runs `REVOKE readonly FROM amina; DROP ROLE amina;` after reassigning ownership, and nothing else needs touching. The names are synthetic."
+          },
+          "misconception": {
+            "belief": "Running GRANT SELECT ON ALL TABLES IN SCHEMA public once gives the role access to all current and future tables.",
+            "correction": "That grant covers only tables that exist at that moment. Future tables need ALTER DEFAULT PRIVILEGES for the role that creates them, or a grant step in each migration. Otherwise the next deploy ships a table the application cannot read."
+          },
+          "exercise": {
+            "prompt": "In a scratch database create roles migrator, app_rw and readonly. As migrator create a table and a sequence-backed identity column; grant app_rw read-write and readonly select using the minimum privileges, set default privileges, then as migrator create a second table. Prove by connecting as each role that app_rw can insert but cannot DROP or ALTER, and readonly can select but cannot insert.",
+            "guidance": "Use SET ROLE or separate psql connections to test each role. Check privileges with \\dp in psql or the information_schema.role_table_grants view. Include a test showing the failure when USAGE on the sequence is missing, then fix it.",
+            "selfCheck": "Every positive and negative test behaves as expected with the exact permission denied errors captured, the second table is accessible without extra grants, and the app role has no ownership or DDL rights."
+          },
+          "checkpoint": [
+            {
+              "question": "Why should the application not connect as the role that owns the schema or as a superuser?",
+              "choices": [
+                "It slows down queries",
+                "A bug or injection could then drop or alter anything",
+                "Owners cannot run SELECT",
+                "Superusers cannot open transactions"
+              ],
+              "answer": 1,
+              "explanation": "Least privilege limits the blast radius. An application role with only the data privileges it needs cannot alter schema or read unrelated data even if it is compromised."
+            },
+            {
+              "question": "A new table created by migrator cannot be read by app_rw even though you granted SELECT ON ALL TABLES last month. What was missing?",
+              "choices": [
+                "A VACUUM",
+                "ALTER DEFAULT PRIVILEGES for objects created by migrator",
+                "A larger max_connections",
+                "A superuser password"
+              ],
+              "answer": 1,
+              "explanation": "GRANT ON ALL TABLES affects existing tables only. Default privileges define what future objects created by a particular role will automatically grant."
+            },
+            {
+              "question": "Inserts into a table with an identity column fail with permission denied for sequence for app_rw. What is the likely fix?",
+              "choices": [
+                "Grant USAGE on the sequence to app_rw",
+                "Grant SUPERUSER to app_rw",
+                "Switch the column to text",
+                "Disable the identity column"
+              ],
+              "answer": 0,
+              "explanation": "Identity and serial columns draw values from a sequence, and the inserting role needs USAGE on it. Include sequences in your grants and default privileges."
+            }
+          ],
+          "recap": "Split owner, application and read-only roles, grant only what each needs, use default privileges for future tables and sequences, and keep authentication in pg_hba.conf strong and separate from privilege design."
+        },
+        {
+          "id": "connections-pooling-and-activity",
+          "title": "Connections, pooling and watching pg_stat_activity",
+          "minutes": 45,
+          "objectives": [
+            "Calculate whether application pool sizes fit within max_connections",
+            "Explain which session features break under transaction-level pooling",
+            "Use pg_stat_activity and timeouts to find and limit idle-in-transaction and long-running sessions"
+          ],
+          "explanation": "PostgreSQL starts one operating-system process for every client connection. That makes each connection a real cost in memory and scheduling, and it is why `max_connections` defaults to a modest number, typically 100, and why raising it into the thousands rarely helps. A common failure is arithmetic: ten application instances, each with a pool of 20 connections, ask for 200 connections from a server limited to 100. At deploy time, when old and new instances overlap, it is worse. Clients receive `FATAL: sorry, too many clients already`, often at the worst moment.\n\nSize pools deliberately. Total demand is instances x pool size, plus migration tools, cron jobs, monitoring and a few reserved superuser slots (`superuser_reserved_connections`). Many databases perform best with far fewer active queries than cores times a small factor; extra connections mostly queue. A smaller application pool, with requests waiting briefly in the app, is usually healthier than a large one.\n\nA **connection pooler** such as PgBouncer sits between application and database, multiplexing many client connections onto a small set of server connections. Its modes differ in what they preserve: in **session** pooling a client keeps one server connection until it disconnects, so little benefit but full compatibility; in **transaction** pooling a server connection is lent only for one transaction. Transaction pooling gives the big reduction, but anything tied to the session breaks, because the next transaction may run on a different server connection: `SET` without `LOCAL`, session-level advisory locks, `LISTEN`, temporary tables and, depending on version and configuration, protocol-level prepared statements. Check your pooler's current documentation for what it supports.\n\nWatch live activity with `pg_stat_activity`:\n\n```sql\nSELECT pid, usename, state, now() - xact_start AS xact_age,\n       wait_event_type, wait_event, left(query, 60) AS query\nFROM pg_stat_activity\nWHERE state <> 'idle' AND pid <> pg_backend_pid()\nORDER BY xact_start NULLS LAST;\n```\n\n`state = 'idle in transaction'` is the dangerous one: an open transaction holding locks and an old snapshot while the application does something else, often an HTTP call. Defend the server with timeouts per role: `ALTER ROLE app_rw SET idle_in_transaction_session_timeout = '30s';` and a `statement_timeout` that fits your slowest legitimate query. These turn silent pile-ups into visible, retryable errors.\n\nFinally, set `application_name` in each service's connection string, so that `pg_stat_activity` shows which service owns each session.",
+          "example": {
+            "title": "Too many clients at deploy time",
+            "body": "A service runs 8 replicas with a pool of 15 each, 120 connections in steady state against `max_connections = 100`. It only worked because replicas were usually idle. During a rolling deploy, 8 new replicas started before old ones stopped, and the app logged `too many clients already`. The team set each pool to 8 (64 total, 128 during a surge, still over), then put PgBouncer in transaction mode in front with 40 server connections. They found that a feature using `SET statement_timeout` without `LOCAL` and a session advisory lock misbehaved through the pooler, and moved both to transaction-local equivalents (`SET LOCAL`, `pg_advisory_xact_lock`)."
+          },
+          "misconception": {
+            "belief": "If the database refuses connections, the fix is to raise max_connections to a much higher number.",
+            "correction": "Each connection is a process with memory cost, and more concurrent active queries usually means more contention, not more throughput. First size the application pools, remove idle connections and consider a pooler; raise the limit only with memory and workload evidence."
+          },
+          "exercise": {
+            "prompt": "A system has 6 API instances (pool 25), 3 worker instances (pool 10), a nightly cron job (5 connections), monitoring (2 connections), and max_connections = 100 with 3 reserved for superusers. Calculate steady-state and rolling-deploy demand, identify the problem, and propose a revised design with new pool sizes and optional PgBouncer settings. Then write the SQL to list idle in transaction sessions older than one minute and the ALTER ROLE statements that set timeouts.",
+            "guidance": "Show the arithmetic explicitly including the deploy overlap, where the API instance count may double briefly. List at least three application features that would break under transaction pooling and how you would change each. Test your monitoring SQL against a local database with a deliberately abandoned transaction.",
+            "selfCheck": "Your arithmetic shows demand above the available 97 connections in at least one scenario, your design brings it safely below with headroom, your SQL finds the abandoned transaction, and your list of broken features includes session-level SET and advisory locks."
+          },
+          "checkpoint": [
+            {
+              "question": "Why does PostgreSQL treat connections as expensive?",
+              "choices": [
+                "Each connection uses one operating-system process and its memory",
+                "Connections are limited by licence",
+                "Each connection locks one table",
+                "Connections cannot be reused"
+              ],
+              "answer": 0,
+              "explanation": "PostgreSQL forks a backend process per connection, so many connections cost memory and scheduling, which is why pooling and modest limits are standard practice."
+            },
+            {
+              "question": "Which feature is most likely to misbehave when you move to transaction-level pooling?",
+              "choices": [
+                "A plain SELECT inside a transaction",
+                "SET statement_timeout executed once at session start",
+                "INSERT with RETURNING",
+                "COMMIT"
+              ],
+              "answer": 1,
+              "explanation": "A session-level SET applies to one server connection, but transaction pooling may give the next transaction a different one. Use SET LOCAL inside the transaction instead."
+            },
+            {
+              "question": "A session shows state = 'idle in transaction' for two hours. What is the best systemic protection?",
+              "choices": [
+                "Restart the database each night",
+                "Set idle_in_transaction_session_timeout for the application role",
+                "Increase work_mem",
+                "Convert all tables to unlogged"
+              ],
+              "answer": 1,
+              "explanation": "A timeout ends sessions that sit in an open transaction, releasing locks and letting vacuum progress. It does not replace fixing the code but contains the damage."
+            }
+          ],
+          "recap": "Treat connections as a scarce, process-backed resource: do the pool arithmetic including deploys, pool with awareness of session features, observe through pg_stat_activity, and bound bad behaviour with role-level timeouts."
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "double-booking-rule",
+        "module": "types-and-constraints",
+        "skill": "sw.database-design",
+        "prompt": "Two receptionists occasionally confirm the same clinic room for overlapping times, even though the app checks for conflicts before inserting. You want the database to make double-booking impossible. What do you add?",
+        "choices": [
+          "A UNIQUE constraint on (room_id, start_time)",
+          "A CHECK constraint comparing the new row with other bookings",
+          "An exclusion constraint on (room_id WITH =, during WITH &&) using a tstzrange column and btree_gist",
+          "A faster SELECT in the pre-check using a BRIN index"
+        ],
+        "answer": 2,
+        "explanation": "Only a constraint evaluated atomically against concurrent writers closes the race. UNIQUE on start_time misses overlaps with different start times, CHECK sees only its own row, and a faster pre-check is still a check-then-insert race."
+      },
+      {
+        "id": "timestamp-choice",
+        "module": "types-and-constraints",
+        "skill": "sw.database-design",
+        "prompt": "Which column definition best records the exact moment a payment was captured, for a system whose servers and users span several time zones?",
+        "choices": [
+          "captured_at timestamptz NOT NULL DEFAULT now()",
+          "captured_at timestamp NOT NULL",
+          "captured_at text NOT NULL",
+          "captured_at date NOT NULL"
+        ],
+        "answer": 0,
+        "explanation": "timestamptz stores an absolute instant and renders it per session time zone. timestamp without zone is a wall-clock reading with no instant, text cannot be compared or ranged safely, and date loses the time of day."
+      },
+      {
+        "id": "swap-positions",
+        "module": "types-and-constraints",
+        "skill": "sw.sql-querying",
+        "prompt": "A playlist table has UNIQUE (playlist_id, position). Swapping two tracks with two UPDATE statements in one transaction fails with a unique violation on the first statement. What is the correct fix?",
+        "choices": [
+          "Run the transaction at SERIALIZABLE isolation",
+          "Declare the constraint DEFERRABLE INITIALLY DEFERRED so it is checked at commit",
+          "Drop the constraint and rely on application code",
+          "Change position to a text column"
+        ],
+        "answer": 1,
+        "explanation": "A non-deferrable unique constraint is checked per row, and the first UPDATE momentarily duplicates a position. Deferring the check to commit allows the final state, which is valid. Isolation level does not change when uniqueness is checked."
+      },
+      {
+        "id": "history-page-index",
+        "module": "indexes-in-postgresql",
+        "skill": "sw.database-design",
+        "prompt": "The order-history page runs: WHERE customer_id = $1 AND status = 'paid' ORDER BY placed_at DESC LIMIT 20. The table has 80 million rows, and 95 percent of orders are paid. Which index gives the best plan?",
+        "choices": [
+          "(placed_at) alone",
+          "(status, customer_id, placed_at) because status is the most selective",
+          "A hash index on customer_id",
+          "(customer_id, placed_at DESC) possibly with INCLUDE for returned columns"
+        ],
+        "answer": 3,
+        "explanation": "Equality on customer_id then ordering by placed_at lets rows come out in order with an early stop. status matches 95 percent of rows so it adds little as a leading column, a plain placed_at index scans the whole table in time order, and hash cannot give ordered rows."
+      },
+      {
+        "id": "jsonb-containment",
+        "module": "indexes-in-postgresql",
+        "skill": "sw.sql-querying",
+        "prompt": "devices.settings is jsonb with a GIN index (default operator class). Which WHERE clause can use that index to find devices whose settings include the pair firmware = 2.4?",
+        "choices": [
+          "settings ->> 'firmware' = '2.4'",
+          "settings @> '{\"firmware\": \"2.4\"}'",
+          "settings::text LIKE '%2.4%'",
+          "length(settings::text) < 100"
+        ],
+        "answer": 1,
+        "explanation": "@> containment is supported by the GIN operator class. Extracting text with ->> or casting the whole value to text yields expressions the index does not know, so those fall back to scanning unless you add a B-tree on the expression."
+      },
+      {
+        "id": "brin-scattered",
+        "module": "indexes-in-postgresql",
+        "skill": "sw.postgresql-operations",
+        "prompt": "A team adds a BRIN index on customer_id of a 500 million row events table whose rows arrive interleaved from all customers. The index is tiny but EXPLAIN shows queries for one customer still read most of the table. Why?",
+        "choices": [
+          "BRIN indexes only support text columns",
+          "BRIN cannot be used on tables larger than memory",
+          "Customer ids are scattered across all blocks, so almost every block range overlaps any search value and BRIN skips little",
+          "The index must be rebuilt every night to work"
+        ],
+        "answer": 2,
+        "explanation": "BRIN stores min and max per block range, so it only prunes when physical order follows the column, such as an append-only timestamp. With scattered customer ids every range contains many customers."
+      },
+      {
+        "id": "misestimate-response",
+        "module": "plans-statistics-and-slow-queries",
+        "skill": "sw.postgresql-operations",
+        "prompt": "EXPLAIN (ANALYZE) of a query on 5 million rows shows a filter node estimated at 40 rows that returned 38,000, and a nested loop was chosen because of it. The table was bulk-loaded this morning. What is the best first action?",
+        "choices": [
+          "Run ANALYZE on the table and re-check the plan, then consider extended statistics if the filter combines correlated columns",
+          "Add an index on every column in the filter",
+          "Increase max_connections",
+          "Edit pg_statistic by hand to the correct numbers"
+        ],
+        "answer": 0,
+        "explanation": "A bulk load leaves statistics stale, and the planner chooses from estimates. ANALYZE is cheap and addresses the cause; indexes would not fix the wrong estimate, and hand-editing statistics is unsupported and fragile."
+      },
+      {
+        "id": "loops-arithmetic",
+        "module": "plans-statistics-and-slow-queries",
+        "skill": "sw.sql-querying",
+        "prompt": "An inner Index Scan node shows actual time=0.80..0.82 rows=3 loops=500. The Execution Time at the top is 430 ms. Roughly how much of that does this node account for?",
+        "choices": [
+          "About 0.8 ms, the figure shown",
+          "About 1.6 ms, because it returned 3 rows",
+          "None of it, because inner nodes are not timed",
+          "About 400 ms, because the per-loop time is multiplied by the 500 loops"
+        ],
+        "answer": 3,
+        "explanation": "Actual time and rows are per loop. 0.8 ms times 500 loops is about 400 ms, so this node dominates the query even though each call looks trivial."
+      },
+      {
+        "id": "which-statement-first",
+        "module": "plans-statistics-and-slow-queries",
+        "skill": "sw.postgresql-operations",
+        "prompt": "After a representative day, pg_stat_statements shows: statement A, 1 call, mean 38 s; statement B, 6 million calls, mean 1.2 ms; statement C, 200 calls, mean 900 ms. Which should you investigate first to reduce overall database load?",
+        "choices": [
+          "Statement A, because it is the slowest single execution",
+          "Statement C, because 900 ms is the median",
+          "Statement B, because calls times mean is about 7,200 seconds, the largest total",
+          "None, because only log_min_duration_statement can rank queries"
+        ],
+        "answer": 2,
+        "explanation": "Load is calls times mean time: A is 38 s, C is 180 s and B is 7,200 s. Ranking by total_exec_time finds where capacity is spent, which is not always the slowest single run."
+      },
+      {
+        "id": "vacuum-cannot-clean",
+        "module": "mvcc-and-concurrency",
+        "skill": "sw.postgresql-operations",
+        "prompt": "A hot table has 25 million dead tuples. Autovacuum runs repeatedly but dead tuples barely fall. pg_stat_activity shows a session in state idle in transaction with xact_start three days ago. What is happening and what do you do?",
+        "choices": [
+          "Autovacuum is disabled; run VACUUM FULL during business hours",
+          "That open snapshot prevents vacuum from removing versions it could still see; end the session and set idle_in_transaction_session_timeout",
+          "The table needs more columns indexed",
+          "The table must be dropped and recreated"
+        ],
+        "answer": 1,
+        "explanation": "Vacuum can only remove row versions invisible to every snapshot, so an ancient transaction pins the horizon. Fix the session and its cause, then vacuum can proceed; VACUUM FULL would not help while the snapshot exists and takes an exclusive lock."
+      },
+      {
+        "id": "stock-lost-update",
+        "module": "mvcc-and-concurrency",
+        "skill": "sw.sql-querying",
+        "prompt": "Two checkout requests read stock = 3 for the same item, each subtracts its own quantity in application code and writes the result back at Read Committed. Stock ends higher than it should. Which change fixes it most directly?",
+        "choices": [
+          "UPDATE items SET stock = stock - $1 WHERE id = $2 AND stock >= $1, then check the affected row count",
+          "Wrap the read and write in BEGIN and COMMIT only",
+          "Add a UNIQUE constraint on stock",
+          "Lower the isolation level to Read Uncommitted"
+        ],
+        "answer": 0,
+        "explanation": "Doing the arithmetic in one statement makes the second transaction wait for the row lock and re-evaluate against the new value, and the guard prevents overselling. A plain transaction does not stop two reads of the same old value."
+      },
+      {
+        "id": "job-queue-claiming",
+        "module": "mvcc-and-concurrency",
+        "skill": "sw.sql-querying",
+        "prompt": "Four workers poll a jobs table with SELECT ... WHERE status = 'queued' ORDER BY id LIMIT 1 FOR UPDATE. Throughput does not improve with more workers because they all wait on the same first row. What is the best change?",
+        "choices": [
+          "Add NOWAIT and treat the error as a crash",
+          "Raise deadlock_timeout to 30 seconds",
+          "Remove the ORDER BY and the LIMIT",
+          "Add SKIP LOCKED so each worker claims a different unlocked row"
+        ],
+        "answer": 3,
+        "explanation": "FOR UPDATE alone makes workers queue on the head row. SKIP LOCKED passes over rows locked by others so workers proceed in parallel, at the cost of strict ordering. Removing LIMIT would make each worker try to lock everything."
+      },
+      {
+        "id": "on-call-write-skew",
+        "module": "mvcc-and-concurrency",
+        "skill": "sw.postgresql-operations",
+        "prompt": "A rule requires at least one doctor on call. Two transactions each check that two doctors are on call and then each update a different row to set their own doctor off; both commit at Repeatable Read, leaving none on call. What prevents this?",
+        "choices": [
+          "Switch to Read Committed",
+          "Run the transaction at SERIALIZABLE and retry on SQLSTATE 40001",
+          "Add an index on the on_duty column",
+          "Run VACUUM before each transaction"
+        ],
+        "answer": 1,
+        "explanation": "This is write skew: different rows are written, so row locks do not conflict. Serializable isolation detects the dangerous pattern and aborts one transaction, which the application must retry."
+      },
+      {
+        "id": "alter-queue-outage",
+        "module": "safe-schema-changes",
+        "skill": "sw.postgresql-operations",
+        "prompt": "At 10:05 a deploy runs ALTER TABLE orders ADD COLUMN note text on a busy table. It takes milliseconds in tests, but in production the whole orders API freezes for two minutes. A long report query had been running. What explains this and what is the prevention?",
+        "choices": [
+          "Adding a column always rewrites the table; avoid ALTER entirely",
+          "The report query corrupted the table; run REINDEX",
+          "The ALTER waited for ACCESS EXCLUSIVE behind the report and everything else queued behind it; set lock_timeout and retry the migration",
+          "PostgreSQL disables all queries during every ALTER"
+        ],
+        "answer": 2,
+        "explanation": "The statement is cheap once granted, but its lock request is queued, and later queries queue behind it. A short lock_timeout makes the migration fail fast and retry when the table is quiet."
+      },
+      {
+        "id": "staged-not-null",
+        "module": "safe-schema-changes",
+        "skill": "sw.postgresql-operations",
+        "prompt": "You must make orders.ref NOT NULL on a 90 million row table in production, and the column has been fully backfilled. Which sequence avoids a long exclusive scan?",
+        "choices": [
+          "ADD CONSTRAINT CHECK (ref IS NOT NULL) NOT VALID, VALIDATE CONSTRAINT, then SET NOT NULL and drop the check",
+          "ALTER COLUMN ref SET NOT NULL directly at peak traffic",
+          "CREATE INDEX on ref then SET NOT NULL",
+          "Drop the column and recreate it with NOT NULL"
+        ],
+        "answer": 0,
+        "explanation": "A validated CHECK lets SET NOT NULL skip its own table scan on recent versions, while VALIDATE scans with a lock that allows normal reads and writes. A direct SET NOT NULL scans under ACCESS EXCLUSIVE."
+      },
+      {
+        "id": "rename-column-deploy",
+        "module": "safe-schema-changes",
+        "skill": "sw.postgresql-operations",
+        "prompt": "Your rolling deploy runs old and new application versions together for ten minutes. You need to rename users.full_name to display_name. Which plan is safe?",
+        "choices": [
+          "Run RENAME COLUMN just before deploying the new version",
+          "Rename inside a transaction so it can be rolled back by clients",
+          "Create a view and drop the table",
+          "Add display_name, deploy code that writes both, backfill in batches, switch reads, then drop full_name in a later release"
+        ],
+        "answer": 3,
+        "explanation": "A direct rename instantly breaks whichever version expects the other name. Expand, migrate and contract keeps both versions working and each step reversible until the final drop."
+      },
+      {
+        "id": "meet-rpo",
+        "module": "operating-postgresql",
+        "skill": "sw.postgresql-operations",
+        "prompt": "A service states an RPO of 5 minutes and an RTO of 1 hour. Nightly pg_dump is its only backup. Which statement is accurate?",
+        "choices": [
+          "It meets both, because pg_dump is consistent",
+          "It cannot meet the RPO; add base backups with continuous WAL archiving and rehearse a timed restore",
+          "It meets the RPO but not the RTO",
+          "A streaming replica alone would satisfy both"
+        ],
+        "answer": 1,
+        "explanation": "A nightly dump can lose up to a day of data. WAL archiving with base backups allows recovery to a recent moment, and only a drill shows whether the restore fits within the RTO. A replica copies mistakes and is not a backup."
+      },
+      {
+        "id": "default-privileges-gap",
+        "module": "operating-postgresql",
+        "skill": "sw.postgresql-operations",
+        "prompt": "After a deploy, the application fails with permission denied for table invoices, a table created by the migrator role in that release. Last quarter you ran GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_rw. What should you change for the long term?",
+        "choices": [
+          "Make app_rw a superuser",
+          "Run the GRANT again manually after every outage and do nothing else",
+          "Set ALTER DEFAULT PRIVILEGES FOR ROLE migrator so future tables grant the app role its privileges automatically",
+          "Move all tables into the pg_catalog schema"
+        ],
+        "answer": 2,
+        "explanation": "ON ALL TABLES covers only existing tables. Default privileges define the grants for later objects created by the migrator, so new tables arrive with correct access, without widening the app role."
+      },
+      {
+        "id": "pool-arithmetic",
+        "module": "operating-postgresql",
+        "skill": "sw.postgresql-operations",
+        "prompt": "max_connections is 100 with 3 reserved. An API runs 5 instances with a pool of 30 each, and during deploys up to 8 instances overlap. Clients see too many clients already during deploys. What is the most appropriate correction?",
+        "choices": [
+          "Reduce per-instance pool sizes so peak instances times pool fits well under 97, and consider a pooler such as PgBouncer",
+          "Raise max_connections to 5000 without checking memory",
+          "Increase the deploy overlap so more instances run",
+          "Disable idle_in_transaction_session_timeout"
+        ],
+        "answer": 0,
+        "explanation": "Peak demand is 8 x 30 = 240, far over 97. Smaller pools, fewer concurrent active queries and possibly a transaction-mode pooler fix the cause; huge max_connections increases memory use and contention."
+      },
+      {
+        "id": "restore-missing-logins",
+        "module": "operating-postgresql",
+        "skill": "sw.postgresql-operations",
+        "prompt": "You restore a pg_dump of the shop database onto a new server. Tables and data are present, but the application's login role does not exist and queries fail to authenticate. Why, and what would have prevented it?",
+        "choices": [
+          "pg_dump never includes table data",
+          "Roles are stored only in the application, not in PostgreSQL",
+          "pg_restore deletes roles for security",
+          "pg_dump of one database does not include cluster-wide roles; also take pg_dumpall --globals-only and restore it first"
+        ],
+        "answer": 3,
+        "explanation": "Roles are cluster-level objects outside any single database's dump. Dump them with pg_dumpall --globals-only (or recreate them from your provisioning code) and restore them before the data."
+      }
+    ]
+  },
+  "project": {
+    "title": "Operate a booking database end to end",
+    "brief": "Build and operate a PostgreSQL database for a small meeting-room and equipment booking service, using synthetic data only. Design the schema with deliberate types and constraints, including a database-level rule that prevents overlapping bookings for the same room. Load at least 300,000 synthetic bookings, then find and fix three slow queries using EXPLAIN (ANALYZE, BUFFERS) and pg_stat_statements, keeping before and after evidence. Demonstrate one lost-update bug and one deadlock with two sessions and fix both. Write and run a lock-aware, staged migration that adds a required column to the large table without long exclusive locks. Finally create least-privilege roles, take a backup, restore it into a second database or server, and verify it. Work on PostgreSQL 14 or later, state your exact version, and confirm any version-specific behaviour in the official documentation.",
+    "deliverables": [
+      "schema.sql with typed columns, CHECK, UNIQUE and EXCLUDE constraints, plus a data-generation script that loads at least 300,000 synthetic bookings",
+      "tuning-report.md showing three slow queries, each with pg_stat_statements evidence, EXPLAIN (ANALYZE, BUFFERS) before and after, the change made, and one index you decided not to create with reasons",
+      "concurrency-lab.md with scripts and captured output reproducing a lost update and a deadlock, the fixes applied, and a retry wrapper for SQLSTATE 40001 and 40P01",
+      "migration-plan.md and migration.sql staging a NOT NULL column addition with lock_timeout, a batched resumable backfill, NOT VALID and VALIDATE steps, and a rollback for each step",
+      "ops-runbook.md covering roles and grants, the backup method, a timed restore drill with verification queries, and stated RPO and RTO values"
+    ],
+    "rubric": [
+      {
+        "criterion": "Schema and constraint design",
+        "weight": 0.2,
+        "excellent": "Types are justified, the exclusion constraint demonstrably rejects overlapping bookings and accepts adjacent ones, and other business rules sit in the schema with tests showing each rejection.",
+        "adequate": "Mostly sensible types and constraints with the no-overlap rule present, but some rules remain only in application code or few rejections are demonstrated.",
+        "insufficient": "Weak or float-based types, no database-level overlap protection, or constraints that are untested or incorrect."
+      },
+      {
+        "criterion": "Query tuning with evidence",
+        "weight": 0.25,
+        "excellent": "Three queries are selected by total cost from pg_stat_statements, each with before and after plans correctly interpreted, a justified index design and an index consciously rejected.",
+        "adequate": "Queries are improved with before and after plans, but selection is by guesswork, plan interpretation is partly wrong, or index trade-offs are not discussed.",
+        "insufficient": "Claims of speedups without plans, indexes added without checking they are used, or misreading of estimates, loops or scan types."
+      },
+      {
+        "criterion": "Concurrency correctness",
+        "weight": 0.2,
+        "excellent": "Both bugs are reproduced reliably with captured output, fixes are correct (atomic guards, lock ordering, retries on whole transactions), and a final check shows invariants hold under load.",
+        "adequate": "Bugs are reproduced and fixed, but the retry logic is incomplete or the invariant check is shallow.",
+        "insufficient": "Bugs are not reproduced, fixes are incorrect, or retries wrap single statements instead of whole transactions."
+      },
+      {
+        "criterion": "Safe migration practice",
+        "weight": 0.2,
+        "excellent": "Staged migration uses lock_timeout, NOT VALID with VALIDATE, a resumable batched backfill and a rollback per step, and is tested against the large table with measured lock and batch times.",
+        "adequate": "Staged approach with most safeguards but some steps lack rollbacks, or timings are not measured on the large table.",
+        "insufficient": "A single blocking ALTER, a one-shot UPDATE over all rows, or no rollback plan."
+      },
+      {
+        "criterion": "Operations: access, backup and restore",
+        "weight": 0.15,
+        "excellent": "Least-privilege roles are tested positively and negatively, the backup is actually restored and verified with queries, and RPO and RTO are stated and compared with a measured drill time.",
+        "adequate": "Roles and backup exist and a restore was done, but verification is thin or RPO and RTO are not tied to measurements.",
+        "insufficient": "The app uses an owner or superuser role, the backup was never restored, or replication is presented as a backup."
+      }
+    ],
+    "skills": [
+      "sw.postgresql-operations",
+      "sw.sql-querying",
+      "sw.database-design"
+    ],
+    "estimatedHours": 7
+  },
+  "simulation": {
+    "title": "Friday incident: slow checkout and a blocked release",
+    "scenario": "You are the on-call backend engineer for a booking service. At 15:40 on a Friday the checkout page times out for some users, and the dashboard shows the database connection pool at 100 percent. Meanwhile a release engineer reports that tonight's migration, adding a column to the large bookings table, has been stuck for 12 minutes. You can connect with a monitoring role to a staging copy of production data, and you have approval to run read-only diagnostics on production. All names and data are synthetic. Your teammates need a clear written status in 30 minutes, and you must leave a runbook note so the next on-call can repeat your steps.",
+    "tasks": [
+      "Write the pg_stat_activity and pg_blocking_pids queries you would run first, explain how you would trace the chain of waiting sessions to a root blocker, and say which session states and timestamps you would look for.",
+      "Explain why a stuck ALTER TABLE could be causing the checkout timeouts, describe the lock queue behaviour in your own words, and propose the immediate mitigation and the permanent change to the migration with lock_timeout and retry.",
+      "Rank the next three investigations using pg_stat_statements and EXPLAIN (ANALYZE, BUFFERS) on a slow checkout statement, and state what evidence would show that stale statistics, a missing index or lock waits is the cause.",
+      "Write the incident note: what you saw, what you changed and why, what you deliberately did not do such as raising max_connections, and three follow-up actions with owners such as idle_in_transaction_session_timeout and pool sizing."
+    ],
+    "rubric": [
+      {
+        "criterion": "Diagnostic method",
+        "weight": 0.3,
+        "excellent": "Uses pg_stat_activity and pg_blocking_pids correctly, follows the chain to the root blocker, distinguishes waiting from running work and cites specific fields and values.",
+        "adequate": "Finds the blocked sessions but the root-cause reasoning skips steps or relies on assumptions without evidence.",
+        "insufficient": "Guesses at causes, restarts services first, or proposes terminating sessions without identifying the blocker."
+      },
+      {
+        "criterion": "Lock and migration reasoning",
+        "weight": 0.3,
+        "excellent": "Correctly explains ACCESS EXCLUSIVE queueing, proposes immediate and permanent fixes with lock_timeout, retries and staged DDL, and states risks of terminating a backend.",
+        "adequate": "Identifies the migration as a cause and proposes lock_timeout but explains the queue behaviour imprecisely.",
+        "insufficient": "Misattributes the problem to table size or hardware, or proposes a migration without any lock safeguards."
+      },
+      {
+        "criterion": "Evidence-based prioritisation",
+        "weight": 0.2,
+        "excellent": "Ranks work by total cost and likelihood, specifies what each result would prove, and avoids changes that only mask the problem.",
+        "adequate": "Reasonable order of checks but missing criteria to tell the causes apart.",
+        "insufficient": "Lists unrelated tweaks or changes settings without a hypothesis."
+      },
+      {
+        "criterion": "Communication and runbook quality",
+        "weight": 0.2,
+        "excellent": "Status is clear and honest about unknowns, steps are repeatable by another engineer, and follow-ups are specific and owned.",
+        "adequate": "Understandable note but some steps are vague or follow-ups lack owners.",
+        "insufficient": "Disorganised or overconfident note that another engineer could not act on."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "PostgreSQL documentation",
+      "url": "https://www.postgresql.org/docs/current/",
+      "note": "The official manual: use it to confirm syntax, defaults and version differences for indexes, EXPLAIN, MVCC, locking, backup and every setting named in this course."
+    },
+    {
+      "title": "PostgreSQL: Concurrency Control",
+      "url": "https://www.postgresql.org/docs/current/mvcc.html",
+      "note": "Official chapter on MVCC, transaction isolation levels, explicit locking and serialization failure handling, the basis of the concurrency module."
+    },
+    {
+      "title": "PostgreSQL: Backup and Restore",
+      "url": "https://www.postgresql.org/docs/current/backup.html",
+      "note": "Official chapter covering pg_dump, file system level backups and continuous archiving with point-in-time recovery."
+    },
+    {
+      "title": "PostgreSQL: Routine Vacuuming",
+      "url": "https://www.postgresql.org/docs/current/routine-vacuuming.html",
+      "note": "Explains dead tuples, autovacuum parameters, transaction id wraparound and freezing in the maintainers' own words."
+    },
+    {
+      "title": "Use The Index, Luke",
+      "url": "https://use-the-index-luke.com/",
+      "note": "A free, vendor-neutral guide to SQL indexing by Markus Winand, good for deepening the composite index and sorting ideas."
+    },
+    {
+      "title": "PgBouncer documentation",
+      "url": "https://www.pgbouncer.org/",
+      "note": "Official pages for the widely used pooler: pool modes, configuration and the list of features that do not work in transaction pooling."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "performance-engineering"
+  ],
+  "accessibilityNotes": "All teaching content is text-first: SQL, shell commands and EXPLAIN output are given as plain text in code blocks that screen readers can read and learners can copy, and no meaning is carried by colour or images. Every exercise can be completed from the keyboard with psql and a text editor, so no mouse-only tools are required. Plans and results are described in prose as well as shown, and timings in lessons are guides that learners may extend.",
+  "reviewVolatility": "low",
+  "lastReviewed": "2026-10-25"
+}

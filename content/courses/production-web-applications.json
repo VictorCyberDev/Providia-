@@ -1,0 +1,1308 @@
+{
+  "slug": "production-web-applications",
+  "version": "1.0.0",
+  "title": "Production Web Applications",
+  "summary": "Take a working full-stack web application and make it fit to run for real users. You will validate configuration at startup, add liveness and readiness probes and graceful shutdown, build a risk-based test suite with real-database integration tests and a small trustworthy browser suite, ship schema and feature changes without downtime, measure performance in the field and fix server latency, protect capacity with timeouts, bounded retries and rate limits, and define logs, metrics, service level objectives, alerts and an incident process. Every lesson uses runnable TypeScript, SQL or configuration and ends with a task you can check yourself.",
+  "school": "sw",
+  "cluster": "Web Engineering",
+  "level": "advanced",
+  "estimatedHours": 24,
+  "audience": "Developers who have built a full-stack Next.js and SQL application and now need to deploy, change and operate it for real users, including engineers moving toward backend, full-stack, DevOps or architecture roles.",
+  "learnerOutcome": "You can take a full-stack web application from working on your machine to operable in production: you can justify what to test and at which layer, ship a schema change without downtime, measure and improve real-user performance, set reliability objectives with alerts, and run and review an incident.",
+  "prerequisites": [
+    "full-stack-next-js",
+    "ci-cd"
+  ],
+  "prerequisiteKnowledge": "You can build a full-stack Next.js application with a SQL database and authentication, write TypeScript, use the command line and Git, and read a CI pipeline that builds, tests and deploys. Docker and cloud platform basics help but are not required.",
+  "objectives": [
+    "Validate configuration and secrets at startup and explain what is fixed at build time and what is read at runtime",
+    "Implement liveness and readiness probes and a graceful shutdown that drains in-flight requests",
+    "Choose tests by the failure they would catch, and write unit, real-database integration and end-to-end tests that stay deterministic",
+    "Ship a schema change and a new feature to a live system using expand and contract migrations and feature flags",
+    "Measure real-user performance at the 75th percentile, find server latency with Server-Timing, remove N+1 queries and cache without leaking private data",
+    "Protect capacity with timeouts, bounded jittered retries, idempotency keys and rate limits",
+    "Emit structured logs, RED metrics and traces, and define service level objectives, error budgets and burn-rate alerts",
+    "Lead the first minutes of an incident and write a blameless review with owned, verifiable actions"
+  ],
+  "skills": [
+    {
+      "skill": "sw.full-stack-development",
+      "upTo": "assessed"
+    },
+    {
+      "skill": "sw.production-reliability",
+      "upTo": "practised"
+    },
+    {
+      "skill": "sw.software-testing",
+      "upTo": "assessed"
+    },
+    {
+      "skill": "sw.web-performance",
+      "upTo": "assessed"
+    }
+  ],
+  "roles": [
+    "backend-engineer",
+    "full-stack-engineer",
+    "frontend-engineer",
+    "devops-engineer",
+    "security-engineer-foundations",
+    "software-architect-foundations",
+    "data-engineer-foundations"
+  ],
+  "modules": [
+    {
+      "id": "configuration-and-runtime-contract",
+      "title": "Configuration and the runtime contract",
+      "summary": "How a web application receives its configuration and secrets, and how it tells the platform whether it is alive, ready for traffic, or shutting down.",
+      "lessons": [
+        {
+          "id": "validated-configuration",
+          "title": "Configuration as a validated input",
+          "minutes": 45,
+          "objectives": [
+            "Separate configuration, secrets and code, and explain why one build artifact should run in every environment",
+            "Write a typed configuration module that validates the environment at startup and fails with a readable message",
+            "Distinguish values read at runtime from values inlined into the client bundle at build time"
+          ],
+          "explanation": "A deployed application is the same code given different inputs: a different database in staging than in production, a different session secret, a different log level. Those inputs are **configuration**, and the discipline is to keep them out of the code and out of the build. If you rebuild per environment, the thing you tested in staging is not the thing that runs in production. Build one artifact, promote it, and let the environment supply the differences. The Twelve-Factor guidance popularised environment variables for this because they are language-neutral and hard to commit by accident.\n\n**Secrets** are configuration whose exposure causes harm: database credentials, signing keys, API tokens. They need extra rules. They never appear in the repository, in logs, in error messages or in client bundles, and they must be replaceable without a code change, so that rotation after a leak is a deployment of new values rather than a rewrite.\n\nThe common failure is reading `process.env.X` in forty places. A missing variable then surfaces as `undefined` deep inside a request, perhaps hours after the deploy, as a confusing error for one unlucky user. The fix is to treat the environment as untrusted input, like a request body: parse it once, at startup, with a schema, and refuse to boot if it is wrong.\n\n```ts\n// src/config.ts  (server-only module)\nimport { z } from \"zod\";\n\nconst schema = z.object({\n  NODE_ENV: z.enum([\"development\", \"test\", \"production\"]),\n  DATABASE_URL: z.string().url(),\n  SESSION_SECRET: z.string().min(32),\n  PICKUP_CODE_TTL_MINUTES: z.coerce.number().int().positive().default(30),\n  LOG_LEVEL: z.enum([\"debug\", \"info\", \"warn\", \"error\"]).default(\"info\"),\n});\n\nconst result = schema.safeParse(process.env);\nif (!result.success) {\n  const problems = result.error.issues.map((i) => `${i.path.join(\".\")}: ${i.message}`);\n  console.error(\"Invalid configuration:\\n\" + problems.join(\"\\n\"));\n  process.exit(1);\n}\nexport const config = Object.freeze(result.data);\n```\n\nNote what the error prints: variable names and rules, never values. Failing at boot is the point: the platform sees the new version never became healthy and keeps the old one serving.\n\nOne trap is specific to frameworks that bundle for the browser. Variables exposed to client code, such as those with a `NEXT_PUBLIC_` prefix in Next.js, are substituted into the JavaScript at **build time**. Changing them in the running environment does nothing, and building once for all environments silently bakes in the wrong value. Anything that must differ per environment should be read on the server at runtime, or served to the client through an endpoint. Confirm current behaviour in your framework's documentation.",
+          "example": {
+            "title": "The secret that was only 12 characters long",
+            "body": "Synthetic scenario. The Parcelly team adds a session-signing secret to staging and sets it to a short placeholder, 'changeme-123'. Without validation, the app boots, sessions work, and nobody notices. A month later the same placeholder is copied into production. With the schema above, `SESSION_SECRET: z.string().min(32)` makes the staging deploy fail immediately with 'SESSION_SECRET: String must contain at least 32 character(s)'. The deploy pipeline reports an unhealthy release, the previous version keeps serving, and the engineer fixes the value in minutes. The same schema also catches a typo such as `DATABASE_URL=postgres//db.internal/parcelly` (missing colon), which would otherwise fail on the first query after boot."
+          },
+          "workedExample": {
+            "title": "Consolidating scattered environment reads",
+            "steps": [
+              "Search the codebase for every `process.env.` reference and list the variable names, noting which are required, which have safe defaults and which are secrets.",
+              "Write the zod schema with one field per variable, using `.default()` only where a default is safe in production, and coerce numeric strings explicitly.",
+              "Export one frozen `config` object and replace each `process.env.X` read with `config.X`, so a typo becomes a TypeScript error instead of `undefined`.",
+              "Add a lint rule or review check that forbids `process.env` outside the config module, and add a `.env.example` listing names with fake values.",
+              "Run the app with one variable deleted and confirm it exits non-zero with a message that names the variable and does not print any secret value."
+            ]
+          },
+          "misconception": {
+            "belief": "Putting secrets in a .env file that is listed in .gitignore is enough to keep them safe.",
+            "correction": "A gitignored file only prevents one accidental commit route. Secrets also leak through logs, error pages, client bundles, CI output and shared screenshots, and a file on a laptop is not a rotation plan. Treat every secret as replaceable, keep it out of build output, never log it, and have a tested way to rotate it."
+          },
+          "exercise": {
+            "prompt": "Given a service that reads DATABASE_URL, REDIS_URL, STRIPE_KEY (secret), FEATURE_PICKUP_QR (true/false) and PORT (a number, default 3000), write the zod schema and config module. Then write three short test cases: all values valid, STRIPE_KEY missing, and FEATURE_PICKUP_QR set to the string 'yes'. Decide for each variable whether it is safe to default.",
+            "guidance": "Remember that environment variables are always strings, so booleans need explicit parsing such as z.enum(['true','false']).transform(v => v === 'true'). Secrets and connection strings should have no default in production. For tests, parse a plain object rather than mutating process.env.",
+            "selfCheck": "STRIPE_KEY and the URLs have no defaults. 'yes' is rejected rather than treated as truthy. The failure output names variables but never prints a value. PORT is a number after parsing. Your schema is exercised by calling safeParse on an object, so tests do not leak state between cases."
+          },
+          "checkpoint": [
+            {
+              "question": "A teammate wants to build separate Docker images for staging and production so each can bake in its own settings. What is the main problem?",
+              "choices": [
+                "Docker images cannot contain environment-specific files",
+                "The artifact that passed staging tests is no longer the artifact that runs in production",
+                "Two images always double the storage bill beyond what is acceptable",
+                "Build tools refuse to read different settings in the same repository"
+              ],
+              "answer": 1,
+              "explanation": "Promoting one artifact means the code you verified is exactly the code you run. Per-environment builds reintroduce the gap between what was tested and what was deployed; the environment should supply differences at runtime."
+            },
+            {
+              "question": "The app boots with SESSION_SECRET unset and users start receiving random 500 errors an hour later. Which design change most directly prevents this?",
+              "choices": [
+                "Validate all configuration with a schema at startup and exit if it is invalid",
+                "Wrap every request handler in a try/catch that returns a friendly message",
+                "Move the secret into a variable with a NEXT_PUBLIC_ prefix",
+                "Restart the process every hour so it reloads the environment"
+              ],
+              "answer": 0,
+              "explanation": "Failing at boot turns a late, scattered, user-visible failure into an immediate failed deployment that never receives traffic. Catching errors per request hides the cause, and a NEXT_PUBLIC_ prefix would publish the secret to browsers."
+            },
+            {
+              "question": "You change a NEXT_PUBLIC_ variable in the production environment settings and restart the server, but browsers still show the old value. Why?",
+              "choices": [
+                "The browser caches environment variables for 24 hours",
+                "Restarting the server resets variables to their defaults",
+                "Client code can only read variables with uppercase names",
+                "Such variables are substituted into the client bundle at build time, so a rebuild is needed"
+              ],
+              "answer": 3,
+              "explanation": "Public variables are inlined during the build, so the running environment cannot change what was already compiled into the JavaScript. Values that vary per environment should be read on the server at runtime."
+            }
+          ],
+          "recap": "Configuration is untrusted input that differs per environment. Build once, parse the environment with a schema at startup, fail fast with readable messages that never print secret values, centralise reads in one module, and remember that browser-exposed variables are fixed at build time."
+        },
+        {
+          "id": "health-checks-and-graceful-shutdown",
+          "title": "Health endpoints and graceful shutdown",
+          "minutes": 50,
+          "objectives": [
+            "Explain the different questions answered by liveness and readiness checks and what each should test",
+            "Implement a readiness endpoint with a bounded timeout that reflects shutdown state",
+            "Write a SIGTERM handler that stops accepting work, drains in-flight requests and closes connections"
+          ],
+          "explanation": "Platforms that run your app, whether container orchestrators, load balancers or process managers, cannot read your logs to learn how you are doing. They ask two blunt questions over HTTP, and the answers drive real decisions.\n\n**Liveness** asks: is this process wedged beyond recovery? A failing answer means kill and restart it. **Readiness** asks: should this instance receive traffic right now? A failing answer means take it out of rotation but leave it running. Mixing these up causes some of the most embarrassing outages. If the liveness check queries the database and the database has a five-minute blip, every instance fails liveness at once and gets restarted, turning a dependency slowdown into a full outage with a cold-start stampede afterwards. Keep liveness trivially cheap: the event loop can answer. Put dependency checks in readiness, and give them a short timeout so a hung database cannot hang the check.\n\n```ts\n// app/api/ready/route.ts\nimport { pool } from \"@/db\";\nimport { isShuttingDown } from \"@/lifecycle\";\n\nconst withTimeout = <T,>(p: Promise<T>, ms: number) =>\n  Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(new Error(\"timeout\")), ms))]);\n\nexport async function GET() {\n  if (isShuttingDown()) return Response.json({ status: \"draining\" }, { status: 503 });\n  try {\n    await withTimeout(pool.query(\"SELECT 1\"), 500);\n    return Response.json({ status: \"ready\" });\n  } catch {\n    return Response.json({ status: \"not_ready\" }, { status: 503 });\n  }\n}\n```\n\nThe second half of the contract is leaving politely. On a deploy, the platform sends `SIGTERM`, waits a grace period (often around thirty seconds, but confirm your platform's value), then sends `SIGKILL`. If your process simply dies on `SIGTERM`, requests in flight are cut off and users see errors on every release. A graceful shutdown does four things in order: flip readiness to failing so no new traffic arrives, stop accepting new connections, let current requests finish, then close pooled resources and exit.\n\n```ts\nlet shuttingDown = false;\nexport const isShuttingDown = () => shuttingDown;\n\nprocess.on(\"SIGTERM\", () => {\n  shuttingDown = true;\n  const force = setTimeout(() => process.exit(1), 25_000);\n  force.unref();\n  server.close(async () => {\n    await pool.end();\n    process.exit(0);\n  });\n});\n```\n\nThe forced exit must be shorter than the platform's grace period, or `SIGKILL` arrives first and your cleanup is moot. Serverless platforms manage lifecycle differently, so check what your host guarantees.",
+          "example": {
+            "title": "Why the Tuesday deploy produced a burst of 502s",
+            "body": "Synthetic scenario. Parcelly runs four instances behind a load balancer. The deploy replaces them one at a time. Each old instance receives SIGTERM and exits instantly, because no handler exists. The load balancer needs about ten seconds of failing health checks to notice, and in that window it keeps routing about a quarter of traffic to a dead instance, so users see 502 responses on every release. After adding the handler, the old instance fails readiness immediately, the balancer stops sending it new requests, requests already running (typically under two seconds here) finish, and the process exits with code 0 after roughly three seconds. The release log shows zero 5xx responses during the roll. The team also moved the database query out of the liveness endpoint after realising a database failover would have restarted all four instances together."
+          },
+          "workedExample": {
+            "title": "Adding the lifecycle contract to an existing service",
+            "steps": [
+              "Add a /health (liveness) route that returns 200 without touching any dependency, and verify it still responds while a database call is deliberately blocked.",
+              "Add a /ready route that checks the database with a 500 ms timeout and returns 503 on failure or when the shutdown flag is set.",
+              "Register a SIGTERM handler that sets the flag, calls server.close, waits for the pool to end and exits, with an unref'd forced-exit timer shorter than the platform grace period.",
+              "Start the server, begin a request that sleeps three seconds, send SIGTERM, and confirm the request completes with 200 and the process then exits with code 0.",
+              "Configure the platform to use /health for liveness and /ready for readiness, and record the probe intervals and failure thresholds next to the config."
+            ]
+          },
+          "misconception": {
+            "belief": "A health check should verify everything the app depends on, so a single deep /health endpoint is the safest design.",
+            "correction": "A deep check used for liveness lets a dependency outage trigger restarts of healthy processes, which makes recovery slower. Use a shallow liveness probe, a bounded dependency check for readiness, and keep deeper diagnostics on a separate endpoint for humans and dashboards."
+          },
+          "exercise": {
+            "prompt": "Parcelly's database is replaced during a maintenance window and rejects connections for 90 seconds. Describe, for each of two designs, what the platform does: (A) one /health endpoint that runs SELECT 1 and is used for both probes, (B) separate shallow liveness and bounded readiness probes. Then write the readiness handler for design B including the shutdown flag.",
+            "guidance": "Trace the sequence of probe failures, then which action each probe type triggers: restart for liveness, removal from rotation for readiness. Think about what happens to in-flight requests that do not need the database, and what happens when the database returns.",
+            "selfCheck": "For A you predict all instances restart repeatedly and recover slowly after the database returns. For B you predict instances stay running, leave rotation, and rejoin when queries succeed. Your handler has a timeout well under the probe timeout and returns 503 when draining."
+          },
+          "checkpoint": [
+            {
+              "question": "Which behaviour is most appropriate for a readiness probe when the database is unreachable?",
+              "choices": [
+                "Return 200 because the process itself is fine",
+                "Call process.exit so the platform restarts it",
+                "Return 503 so the instance stops receiving traffic, without restarting the process",
+                "Retry the query for 60 seconds before answering"
+              ],
+              "answer": 2,
+              "explanation": "Readiness controls traffic routing. Failing it removes the instance from rotation and lets it rejoin automatically when the dependency returns. Hanging for a minute would exceed probe timeouts and still look like a failure."
+            },
+            {
+              "question": "A service receives SIGTERM and exits immediately with no handler. What do users most likely see during a rolling deploy?",
+              "choices": [
+                "Nothing, because load balancers know in advance which instance will stop",
+                "A burst of failed requests as in-flight and newly routed requests hit a dying instance",
+                "Slower page loads for exactly one second",
+                "Logged-out sessions for all users"
+              ],
+              "answer": 1,
+              "explanation": "Without draining, in-flight requests are cut off and the balancer continues routing to the instance until health checks fail. A graceful handler removes the instance from rotation first and lets work finish."
+            },
+            {
+              "question": "Your forced-exit timer is 40 seconds but the platform sends SIGKILL after 30 seconds. What is the consequence?",
+              "choices": [
+                "SIGKILL ends the process first, so cleanup after 30 seconds never runs",
+                "The process exits at 40 seconds as intended",
+                "The platform extends its grace period to match",
+                "The pool closes twice"
+              ],
+              "answer": 0,
+              "explanation": "The platform's grace period is the real deadline. Your timer must be shorter, leaving time for the process to exit cleanly before SIGKILL, which cannot be caught or delayed."
+            }
+          ],
+          "recap": "Liveness asks whether to restart, readiness asks whether to send traffic, and conflating them turns dependency blips into outages. Fail readiness first when draining, stop accepting connections, finish in-flight work, close resources, and keep your forced exit inside the platform's grace period."
+        }
+      ]
+    },
+    {
+      "id": "testing-what-matters",
+      "title": "Testing what matters",
+      "summary": "Choosing tests by risk, testing against real infrastructure where mocks would hide failures, and keeping end-to-end tests few, isolated and trustworthy.",
+      "lessons": [
+        {
+          "id": "choosing-tests-by-risk",
+          "title": "Choosing tests by the failure they would catch",
+          "minutes": 45,
+          "objectives": [
+            "Select a test layer for a piece of behaviour by weighing what failure it catches against its cost",
+            "Write a unit test with an injected clock that covers a boundary condition",
+            "Identify a test that would still pass if the behaviour were broken and rewrite it"
+          ],
+          "explanation": "Coverage percentages measure which lines ran, not whether anything would notice if they were wrong. A better question for each test is: **what specific failure would make this go red?** If you cannot name one, the test is decoration, and it will still cost you every time you change the code.\n\nWeb applications have several layers, and each layer is good at catching a different failure.\n\n| Layer | Catches | Cost and weakness |\n| --- | --- | --- |\n| Unit (pure functions) | Wrong logic, off-by-one, boundary errors | Cheap and fast; blind to wiring and SQL |\n| Integration (handler plus real database) | Bad queries, constraint violations, transaction mistakes, validation wiring | Slower; needs infrastructure |\n| End-to-end (real browser) | Broken journeys, missing buttons, broken deploy configuration | Slowest and most fragile; few are affordable |\n\nPut the logic that has many branches in pure functions so you can test it cheaply, and use heavier layers for the seams. Pure functions are easy when time and randomness are parameters rather than hidden globals. A function that calls `new Date()` inside can only be tested by luck or by faking global time; a function that receives `now` can be tested at any instant, including the boundary where bugs live.\n\n```ts\n// pickup-code.ts\nexport type Code = { issuedAt: Date; ttlMinutes: number };\n\nexport function isCodeValid(code: Code, now: Date): boolean {\n  const expiresAt = code.issuedAt.getTime() + code.ttlMinutes * 60_000;\n  return now.getTime() < expiresAt;\n}\n```\n\n```ts\n// pickup-code.test.ts\nimport { describe, it, expect } from \"vitest\";\nimport { isCodeValid } from \"./pickup-code\";\n\ndescribe(\"isCodeValid\", () => {\n  const code = { issuedAt: new Date(\"2026-03-02T10:00:00Z\"), ttlMinutes: 30 };\n  it(\"accepts one second before expiry\", () => {\n    expect(isCodeValid(code, new Date(\"2026-03-02T10:29:59Z\"))).toBe(true);\n  });\n  it(\"rejects exactly at expiry\", () => {\n    expect(isCodeValid(code, new Date(\"2026-03-02T10:30:00Z\"))).toBe(false);\n  });\n});\n```\n\nThe most common false-confidence pattern is **mocking the thing you claim to test**. If a test replaces the database module with a stub returning a canned row, then asserts the handler returned that row, it proves the stub works. A quick audit tool is to imagine a small deliberate bug, such as changing `<` to `<=` above, and ask which tests fail. If none, you have found a gap that mutation-style thinking exposes better than any coverage report.\n\nFinally, tests are a budget. Every slow or flaky test taxes every developer and teaches the team to ignore red builds. Prefer many fast tests on logic, a moderate number against real storage, and a handful on critical journeys.",
+          "example": {
+            "title": "The test that could not fail",
+            "body": "Synthetic scenario. A Parcelly handler `reserveLocker` calls `db.insertReservation` and returns the result. The existing test mocks `db.insertReservation` to return `{ id: 7 }` and asserts the handler returns `{ id: 7 }`. Mutation check: delete the line that checks whether the locker is already taken, and the test still passes. It never touches the rule it is named after. The replacement is two tests. A pure function `canReserve(locker, now)` is tested at three boundaries (free, taken, taken but expired). A separate integration test inserts two reservations for the same locker into a real test database and asserts that the second returns 409 and that exactly one row exists. After the rewrite, removing the check turns the integration test red. The mock-based test is deleted because its only effect was to inflate the coverage number."
+          },
+          "misconception": {
+            "belief": "A high coverage percentage means the code is well tested.",
+            "correction": "Coverage only shows that lines executed. A test with no meaningful assertion, or one that mocks the behaviour under test, executes lines while verifying nothing. Judge a test by whether a realistic bug would make it fail, and use coverage only to find code that no test reaches at all."
+          },
+          "exercise": {
+            "prompt": "For a function `shippingCost(weightKg, zone, isMember)` with rules: zone 'local' costs 3.00 up to 2 kg and 5.00 above; zone 'national' costs 8.00 flat; members get 20% off national only. Write a vitest table of at least six cases chosen by boundary and rule rather than at random, then deliberately introduce two small bugs (change > to >= at the weight boundary, and apply the discount to local) and confirm your tests catch both.",
+            "guidance": "Test exactly 2 kg and just above it. Include a member and non-member for each zone. Use it.each so the rule table is readable. After each deliberate bug, run the suite and see which case fails; if none does, add a case until one does, then restore the code.",
+            "selfCheck": "Your cases include weight exactly 2 kg and 2.01 kg, a national member and non-member, and a local member. Both injected bugs turn at least one test red. Each test name states the rule, not the implementation. No test reads the system clock or uses random data."
+          },
+          "checkpoint": [
+            {
+              "question": "A test mocks the repository to return a fixed user and asserts the service returns that user. Removing the permission check from the service does not fail it. What does this tell you?",
+              "choices": [
+                "The permission check is probably unnecessary",
+                "Coverage must be below 50 percent",
+                "Mocks are always better than real databases",
+                "The test does not exercise the permission rule, so it gives false confidence about it"
+              ],
+              "answer": 3,
+              "explanation": "A test is only useful if a realistic bug can make it fail. Here the stub dictates the outcome, so the rule under discussion is never evaluated."
+            },
+            {
+              "question": "Why does passing `now` as a parameter make time-dependent logic easier to test?",
+              "choices": [
+                "It makes the function run faster in production",
+                "It removes the need for any assertions",
+                "You can test any instant, including exact boundaries, without faking global time",
+                "It guarantees the system clock is correct"
+              ],
+              "answer": 2,
+              "explanation": "When time is an input, a test chooses the instant. Hidden calls to the clock force tests to depend on when they run or to patch globals."
+            },
+            {
+              "question": "You have budget for only a few slow tests. Which choice reflects sound prioritisation?",
+              "choices": [
+                "Write an end-to-end test for every function",
+                "Cover the critical user journeys end-to-end and push branching logic into fast unit tests",
+                "Avoid all integration tests because they need a database",
+                "Test only getters and setters since they are simplest"
+              ],
+              "answer": 1,
+              "explanation": "Fast tests should absorb the many-branch logic. The few expensive tests should protect the journeys whose failure would hurt most, such as sign-in and the main transaction."
+            }
+          ],
+          "recap": "Ask what failure a test would catch. Put branching logic in pure functions with time and randomness injected, use heavier layers for seams, verify tests by imagining a small bug, and never trust a test that mocks the rule it is named after."
+        },
+        {
+          "id": "integration-tests-with-a-real-database",
+          "title": "Integration tests against a real database",
+          "minutes": 55,
+          "objectives": [
+            "Set up a repeatable integration test that resets a dedicated test database before each case",
+            "Assert both the HTTP response and the stored state for a request that violates a constraint",
+            "Add a guard that prevents the reset from ever running against a non-test database"
+          ],
+          "explanation": "Many serious bugs in web applications live in the space between your code and your database: a query that returns the wrong rows, a unique constraint that fires with an error your handler does not translate, a transaction that commits half its work. A test that replaces the database with a stub cannot see any of them. The remedy is an **integration test**: call the real handler, against a real Postgres instance (or whichever engine you ship), and check what actually ended up stored.\n\nThe workable pattern has three parts. First, a dedicated database that is disposable, created from your actual migrations so the schema matches production, often started from a container in CI and locally. Second, a clean slate before every test so tests do not depend on order. Third, tests that go through the same entry point real traffic uses, such as a route handler receiving a standard `Request`, rather than calling an internal helper.\n\n```ts\n// tests/integration/reservations.test.ts\nimport { beforeAll, beforeEach, afterAll, it, expect } from \"vitest\";\nimport { pool } from \"@/db\";\nimport { POST } from \"@/app/api/reservations/route\";\nimport { sessionCookieFor } from \"../helpers/session\";\n\nbeforeAll(() => {\n  const name = new URL(process.env.DATABASE_URL!).pathname;\n  if (!name.endsWith(\"_test\")) throw new Error(`Refusing to reset ${name}`);\n});\n\nbeforeEach(async () => {\n  await pool.query(\"TRUNCATE reservations, lockers, users RESTART IDENTITY CASCADE\");\n  await pool.query(\"INSERT INTO users (email) VALUES ('ana@example.test')\");\n  await pool.query(\"INSERT INTO lockers (label) VALUES ('A1')\");\n});\nafterAll(() => pool.end());\n\nconst reserve = () =>\n  POST(new Request(\"http://test/api/reservations\", {\n    method: \"POST\",\n    headers: { \"content-type\": \"application/json\", cookie: sessionCookieFor(1) },\n    body: JSON.stringify({ lockerId: 1 }),\n  }));\n\nit(\"returns 409 for a taken locker and stores only one row\", async () => {\n  expect((await reserve()).status).toBe(201);\n  expect((await reserve()).status).toBe(409);\n  const { rows } = await pool.query(\"SELECT count(*)::int AS n FROM reservations WHERE locker_id = 1\");\n  expect(rows[0].n).toBe(1);\n});\n```\n\nNotice the guard in `beforeAll`: a `TRUNCATE` aimed at the wrong connection string is a career-limiting event, so the test refuses to run unless the database name ends in `_test`. Notice also that the test asserts the stored state, not only the status code, because a handler can return the right code while leaving a stray row.\n\nTrade-offs deserve honesty. These tests take longer than unit tests, so keep the set focused on queries, constraints and transactions. Running test files in parallel against one database causes interference; either run database tests serially or give each worker its own database or schema. Truncating tables is simple and fast enough for small suites; wrapping each test in a rolled-back transaction is faster but fails when the code under test opens its own transactions.",
+          "example": {
+            "title": "The constraint nobody translated",
+            "body": "Synthetic scenario. Parcelly has a UNIQUE index on reservations(locker_id) WHERE status = 'active'. The handler inserts, and when two members click Reserve within the same second, the second insert raises PostgreSQL error code 23505. The handler has no catch for it, so the member sees a generic 500 page. A mock-based unit test never reveals this, because the stub never raises. The integration test above sends two requests, expects 201 then 409, and fails on the first run with 500. The fix catches error code 23505 and maps it to a 409 with a message the interface can show ('That locker was just taken'). The test now also documents the rule: exactly one active reservation per locker. When someone later drops the partial index in a refactor, the final row-count assertion fails because two rows are stored, even if the handler had still returned plausible status codes."
+          },
+          "workedExample": {
+            "title": "Standing up the first integration test",
+            "steps": [
+              "Create a database whose name ends in _test, apply the real migrations to it, and expose its URL to tests through a TEST DATABASE_URL in the test environment only.",
+              "Add a beforeAll guard that throws unless the connection's database name ends in _test, so a misconfigured URL cannot be truncated.",
+              "Write a beforeEach that truncates the application tables with RESTART IDENTITY CASCADE and inserts the minimal rows the scenario needs.",
+              "Call the route handler with a real Request object, including the same cookie or header the application expects, and assert the status and response body.",
+              "Query the database directly to assert the stored state, then break the code on purpose (remove the 23505 handling) and confirm the test fails with the 500 you expect."
+            ]
+          },
+          "misconception": {
+            "belief": "Integration tests with a real database are too slow and brittle, so mocking the data layer is the professional choice.",
+            "correction": "Mocking trades away exactly the failures that hurt in production: wrong SQL, constraint behaviour and transaction handling. Real-database tests are slower than unit tests, but a focused set that resets state cleanly and runs in CI is stable and catches bugs mocks cannot. Use mocks at the boundary you do not own, such as a third-party payment API."
+          },
+          "exercise": {
+            "prompt": "Write an integration test for cancelling a reservation: DELETE /api/reservations/:id must succeed for the owner, return 404 for another member, and free the locker so it can be reserved again. Use two users and one locker, and assert both response codes and the final row count and locker status in the database. Include the _test database guard.",
+            "guidance": "Insert two users and a reservation owned by the first. Build requests with different session cookies. After the owner's cancel, call the reserve handler again and expect 201. Remember to assert stored state with a direct query, not only the status code.",
+            "selfCheck": "The owner receives 204 or 200, the other member receives 404 (not 403, to avoid revealing the record exists), and the reservation count drops to zero. The locker can be reserved again. The test fails if you remove the ownership filter from the DELETE statement."
+          },
+          "checkpoint": [
+            {
+              "question": "Why can a test that stubs the database module not detect a missing translation of PostgreSQL error 23505?",
+              "choices": [
+                "The stub never raises the real error, so the handler's error path is never exercised",
+                "Stubs are not allowed to throw",
+                "Error 23505 only appears in production configuration",
+                "Unique constraints are checked in the browser"
+              ],
+              "answer": 0,
+              "explanation": "A stub returns whatever you scripted. Only a real database enforces the unique constraint and raises the real error code, which exposes whether the handler handles it."
+            },
+            {
+              "question": "What is the purpose of refusing to run when the database name does not end in _test?",
+              "choices": [
+                "To make queries run faster in tests",
+                "To satisfy a PostgreSQL naming requirement",
+                "To let tests run in parallel safely",
+                "To prevent a TRUNCATE from destroying data in a development or production database"
+              ],
+              "answer": 3,
+              "explanation": "Test resets are destructive. A cheap guard on the connection string turns a catastrophic misconfiguration into an immediate, harmless test failure."
+            },
+            {
+              "question": "Test files run in parallel and share one database, and results vary between runs. What is a sound fix?",
+              "choices": [
+                "Add random sleeps before each assertion",
+                "Remove the beforeEach cleanup",
+                "Run database tests serially or give each worker its own database or schema",
+                "Mock the connection pool in those files only"
+              ],
+              "answer": 2,
+              "explanation": "Concurrent tests that truncate and insert into the same tables interfere with each other. Isolation, not delays, makes results deterministic."
+            }
+          ],
+          "recap": "Test the seam between code and database with the real engine, a disposable database built from real migrations, a clean slate per test and a guard against destructive resets. Assert both the response and the stored state, and keep mocks for services you do not control."
+        },
+        {
+          "id": "end-to-end-tests-without-flakiness",
+          "title": "End-to-end tests that stay trustworthy",
+          "minutes": 50,
+          "objectives": [
+            "Write a browser test that locates elements by accessible role and relies on automatic waiting",
+            "Diagnose a flaky test by classifying its cause as timing, shared state, order dependence or environment",
+            "Configure retries and traces so failures in CI can be inspected without hiding real defects"
+          ],
+          "explanation": "An end-to-end test drives a real browser against a running copy of your application. It is the only layer that notices that the Reserve button vanished because of a bad CSS import, or that the deployed build cannot reach its API. It is also the layer most likely to become a nuisance, because a test that fails one run in twenty trains people to rerun and ignore red builds. The work is mostly about removing sources of nondeterminism.\n\nFour causes account for most **flaky tests**. Timing: the test clicks before the page is ready, so authors add fixed `sleep` calls that are either too short or wastefully long. Shared state: two tests use the same account or record, so one changes what the other sees. Order dependence: a test passes only because an earlier test created its data. Environment: a third-party script, animation or clock difference behaves differently under load.\n\nModern tools address timing by **auto-waiting**: actions wait until an element is attached, visible and enabled, and assertions retry until they pass or time out. Use these instead of sleeps. Locate elements the way a user or assistive technology would, by role and accessible name, so tests survive markup changes and double as a check that the interface is accessible.\n\n```ts\n// e2e/reserve.spec.ts\nimport { test, expect } from \"@playwright/test\";\n\ntest(\"member reserves a free locker and sees the pickup code\", async ({ page }) => {\n  await page.goto(\"/lockers\");\n  await page.getByRole(\"button\", { name: \"Reserve locker A1\" }).click();\n  await expect(page.getByRole(\"status\")).toContainText(\"Pickup code\");\n  await page.getByRole(\"link\", { name: \"My reservations\" }).click();\n  await expect(page.getByRole(\"listitem\").filter({ hasText: \"A1\" })).toBeVisible();\n});\n```\n\n```ts\n// playwright.config.ts (excerpt)\nimport { defineConfig } from \"@playwright/test\";\nexport default defineConfig({\n  retries: process.env.CI ? 1 : 0,\n  use: { baseURL: \"http://localhost:3000\", trace: \"on-first-retry\" },\n  webServer: { command: \"npm run start\", url: \"http://localhost:3000/api/ready\" },\n});\n```\n\nRetries are a diagnostic, not a cure. One CI retry with a recorded trace lets you see what happened on the failing attempt, but a test that passes only on retry should be reported as flaky and fixed, not tolerated. Create fresh data for each test, for example a new user with a unique email, so tests can run in any order and in parallel. Wait for the application's readiness endpoint before starting, which reuses the contract from the first module.\n\nKeep this suite small: sign-in, the core transaction, and one failure path. Each added test multiplies maintenance, so anything that logic or integration tests can verify should live there.",
+          "example": {
+            "title": "Triage of a test that fails one run in ten",
+            "body": "Synthetic scenario. The Parcelly test 'member sees the pickup code' fails about one CI run in ten with 'element not found: .toast-success'. The author first adds `await page.waitForTimeout(2000)`, which reduces failures to one in thirty but adds two seconds to every run. Triage instead: the trace from the failed retry shows the toast appeared and disappeared before the assertion, because it auto-dismisses after 1.5 seconds and the locator matched a CSS class. Cause: timing plus a brittle selector. The fix removes the sleep, locates `getByRole('status')` (the toast already has role status for screen readers) and asserts as soon as it appears; the product team also extends dismissal to be accessible. A second tier of the same flake was shared state: two tests reserved locker A1 in parallel. Each test now creates its own locker through a fixture, and the failures stop."
+          },
+          "misconception": {
+            "belief": "If an end-to-end test fails intermittently, adding retries or longer waits is a fair way to make the suite reliable.",
+            "correction": "Retries and sleeps hide the cause and slow every run. Intermittent failures have specific causes: timing, shared data, order dependence or environment. Capture a trace, classify the cause, and fix it, for example with auto-waiting assertions, role-based locators and per-test data. Keep one retry only to gather evidence."
+          },
+          "exercise": {
+            "prompt": "Write a Playwright test for a sign-in form with fields Email and Password and a button Sign in, expecting a heading 'My reservations' after success and an alert containing 'Invalid credentials' after a wrong password. Create a unique email per test using a helper, use only role and label locators, and use no fixed waits. Then list three ways your test could still be flaky and how you would detect each.",
+            "guidance": "Use getByLabel for fields and getByRole for the button, heading and alert. Generate email with a counter or random suffix and seed the user through an API call or database helper before the browser starts. For flakiness ideas, think of rate limits on repeated sign-ins, session cookie leftovers between tests, and slow cold starts.",
+            "selfCheck": "No waitForTimeout appears. Locators are role or label based. Each test creates its own user. Your flakiness list names concrete causes (shared account, rate limiting, leftover cookies) and each has a way to detect it, such as running the file with repeat-each or inspecting a trace."
+          },
+          "checkpoint": [
+            {
+              "question": "A test clicks a button, then calls `waitForTimeout(3000)` before checking the result. What is the most important weakness?",
+              "choices": [
+                "It prevents the test from running in CI",
+                "It is slow when the page is quick and still fails when the page is slower than expected",
+                "It makes assertions run before the click",
+                "It disables the browser's accessibility tree"
+              ],
+              "answer": 1,
+              "explanation": "Fixed waits guess at timing. Auto-waiting assertions proceed as soon as the condition holds and fail only if it never does, which is both faster and more reliable."
+            },
+            {
+              "question": "Two tests both reserve the same seeded locker, and results differ with parallel execution. Which cause category is this?",
+              "choices": [
+                "Shared state between tests",
+                "Browser rendering differences",
+                "A slow network connection",
+                "Incorrect use of auto-waiting"
+              ],
+              "answer": 0,
+              "explanation": "When tests mutate the same record, outcomes depend on interleaving. Giving each test its own data removes the interaction."
+            },
+            {
+              "question": "Why locate a button with getByRole('button', { name: ... }) instead of a CSS class?",
+              "choices": [
+                "Class selectors are not supported by browsers",
+                "Role locators bypass auto-waiting",
+                "It makes the test run without a browser",
+                "It matches how users and assistive technology find it and survives styling changes"
+              ],
+              "answer": 3,
+              "explanation": "Role and name are tied to behaviour and accessibility rather than to styling, so refactors of CSS do not break the test, and a missing accessible name shows up as a failing locator."
+            }
+          ],
+          "recap": "End-to-end tests are expensive, so keep few and make them deterministic: auto-waiting assertions, role-based locators, fresh data per test, a trace on retry for evidence, and diagnosis by cause rather than by adding sleeps or retries."
+        }
+      ]
+    },
+    {
+      "id": "changing-a-live-system-safely",
+      "title": "Changing a live system safely",
+      "summary": "Shipping schema and behaviour changes to software that is serving traffic: compatible migrations in several steps, and separating deploying code from releasing it.",
+      "lessons": [
+        {
+          "id": "expand-and-contract-migrations",
+          "title": "Expand and contract: migrations that survive a rolling deploy",
+          "minutes": 55,
+          "objectives": [
+            "Explain why a rename or drop in one step breaks old application versions during a rolling deploy",
+            "Sequence a column change as expand, dual-write, backfill, switch reads and contract",
+            "Apply PostgreSQL techniques that avoid long locks: NOT VALID constraints, concurrent indexes and a lock timeout"
+          ],
+          "explanation": "During a deploy there is a window when old and new versions of your code run side by side, both talking to one database. A migration that is correct for the new code can be fatal for the old. Rename `reservations.code` to `pickup_code` in a single migration, and every request served by an old instance that still selects `code` fails until the roll finishes. Rollback is worse: the old code cannot return because the column it needs is gone.\n\nThe cure is the **expand and contract** pattern: change the schema in compatible steps, each safe for both versions that may be running.\n\n1. **Expand.** Add the new structure without removing the old. Old code ignores it.\n2. **Dual-write.** Deploy code that writes both the old and new columns, still reading the old.\n3. **Backfill.** Copy existing rows to the new column in small batches.\n4. **Switch reads.** Deploy code that reads the new column; keep writing both so rollback is still safe.\n5. **Contract.** Once nothing reads or writes the old column, drop it in a later release.\n\nEach step is its own deploy, and each can be reversed by redeploying the previous version.\n\n```sql\n-- step 1: expand (fast; adds a nullable column)\nSET lock_timeout = '3s';\nALTER TABLE reservations ADD COLUMN pickup_code text;\n\n-- step 3: backfill in batches, repeated until 0 rows updated\nUPDATE reservations SET pickup_code = code\nWHERE id IN (SELECT id FROM reservations WHERE pickup_code IS NULL ORDER BY id LIMIT 5000);\n\n-- before step 5: enforce without a long table lock\nALTER TABLE reservations\n  ADD CONSTRAINT pickup_code_present CHECK (pickup_code IS NOT NULL) NOT VALID;\nALTER TABLE reservations VALIDATE CONSTRAINT pickup_code_present;\n\n-- index for the new read path, run outside a transaction block\nCREATE INDEX CONCURRENTLY reservations_pickup_code_idx ON reservations (pickup_code);\n```\n\nEach line reflects a lock concern. `ALTER TABLE` needs a brief strong lock, and if a long query is holding the table, your statement waits and everything behind it queues too, so set a `lock_timeout` and retry rather than stalling traffic. Adding a `CHECK` as `NOT VALID` skips the full-table scan under the strong lock; `VALIDATE CONSTRAINT` then scans with a weaker lock that permits reads and writes. A plain `CREATE INDEX` blocks writes while it builds, so use `CONCURRENTLY`, which cannot run inside a transaction, so tell your migration tool not to wrap that file. Backfilling in batches avoids one huge transaction that bloats the table and holds locks. Always confirm exact lock behaviour for your PostgreSQL version in the official documentation.\n\nThe price of this discipline is time: one change becomes four or five releases. Pay it for tables that matter and traffic you cannot pause.",
+          "example": {
+            "title": "Renaming a column on a table of 4 million rows",
+            "body": "Synthetic scenario. Parcelly's reservations table has 4 million rows and serves requests continuously. The naive plan is one migration: ALTER TABLE reservations RENAME COLUMN code TO pickup_code. Run during a rolling deploy with four instances, the first migrated database instantly breaks the two old instances still running, producing errors on every query that selects code for several minutes. The expand and contract plan runs over a week. Monday: add nullable pickup_code. Tuesday: deploy code writing both columns. Wednesday: backfill 4 million rows at 5,000 per batch, about 800 batches, pausing briefly between batches to leave capacity. Thursday: add the NOT VALID check, validate, create the index concurrently, then deploy code reading pickup_code while still writing both. Following week, after a day of clean metrics, drop the old column. At every point the previous release could be redeployed without errors."
+          },
+          "workedExample": {
+            "title": "Sequencing a change from nullable to NOT NULL",
+            "steps": [
+              "Add the new column as nullable with no default so the ALTER completes instantly, using a lock timeout and retrying if it cannot acquire the lock.",
+              "Deploy application code that writes the new column on every insert and update, and check that new rows are populated before touching old ones.",
+              "Backfill existing rows in batches of a few thousand, committing between batches, and monitor replication lag and query latency while it runs.",
+              "Add a CHECK (column IS NOT NULL) constraint as NOT VALID, then run VALIDATE CONSTRAINT so existing rows are verified without blocking reads or writes.",
+              "Only after the constraint is validated and the application only reads the new column, schedule the contract migration that drops the old column in a separate release."
+            ]
+          },
+          "misconception": {
+            "belief": "If the migration runs before the new code is deployed, there is no risk to the old code.",
+            "correction": "Ordering helps only if the change is backward compatible. A rename or drop breaks the old version the moment it runs, and any rollback of the application will meet a schema it cannot use. Make every migration safe for both the previous and next application versions, then remove old structures in a later release."
+          },
+          "exercise": {
+            "prompt": "Parcelly wants to split users.full_name into first_name and last_name (both required) on a table with 2 million rows. Write the sequence of releases as a numbered plan. For each release give the SQL or code change, what the previous version can still do, and the check you run before moving on. Include one step that avoids a long lock and say how you would roll back after release 3.",
+            "guidance": "Start with nullable columns. Dual-write by splitting the name in application code. Backfill with a batched UPDATE. Use NOT VALID constraints. Keep full_name until the final contract release. Rollback after release 3 should simply redeploy the previous version because both representations are still maintained.",
+            "selfCheck": "No release removes something the previous version needs. There are at least five distinct steps, with a batched backfill and a validated constraint. Rollback after release 3 requires no data repair. You identified how names that do not split cleanly (single names) will be handled before enforcing NOT NULL."
+          },
+          "checkpoint": [
+            {
+              "question": "A single migration renames a column while four old instances are still serving traffic. What happens?",
+              "choices": [
+                "Nothing, because the database aliases the old name automatically",
+                "The migration waits until all old instances stop by itself",
+                "Queries from old instances that reference the old name fail until they are replaced",
+                "Only new instances are affected"
+              ],
+              "answer": 2,
+              "explanation": "The database applies the rename immediately. Old code that still uses the previous name fails, and rolling back the code does not restore the column."
+            },
+            {
+              "question": "Why add a CHECK constraint with NOT VALID and then VALIDATE it?",
+              "choices": [
+                "NOT VALID disables the constraint permanently",
+                "It avoids a long scan under a strong lock while still verifying existing rows",
+                "VALIDATE rewrites the table to a new file",
+                "It lets you skip the backfill"
+              ],
+              "answer": 1,
+              "explanation": "NOT VALID enforces the rule for new writes without scanning old rows under a heavy lock. VALIDATE then checks existing rows with a lock that permits normal reads and writes."
+            },
+            {
+              "question": "When is it safe to drop the old column?",
+              "choices": [
+                "After no running version reads or writes it, in a separate later release",
+                "Immediately after the backfill finishes",
+                "As soon as the new column has an index",
+                "Whenever the migration tool reports success"
+              ],
+              "answer": 0,
+              "explanation": "The contract step is the only irreversible one. Wait until traffic and rollback targets no longer depend on the old column, and keep it a distinct release so you can pause before it."
+            }
+          ],
+          "recap": "A live database serves old and new code at once, so every migration must be compatible with both. Expand, dual-write, backfill in batches, switch reads, then contract in a later release, using lock timeouts, NOT VALID constraints and concurrent indexes to keep locks short."
+        },
+        {
+          "id": "feature-flags-and-progressive-delivery",
+          "title": "Feature flags and progressive delivery",
+          "minutes": 45,
+          "objectives": [
+            "Distinguish deploying code from releasing a feature and name the main kinds of flag",
+            "Implement a deterministic percentage rollout keyed on a stable identifier",
+            "Define the metrics, thresholds and fallback behaviour that govern a staged rollout and its removal"
+          ],
+          "explanation": "Deploying means a new build is running. Releasing means users experience the new behaviour. Treating them as one event makes every deploy a gamble, because the only way to undo a bad feature is to deploy again under pressure. A **feature flag** is a conditional in the code, controlled by data you can change at runtime, that separates the two. Code ships dark; exposure is dialled separately.\n\nFlags come in different kinds with different lifespans. A **release flag** hides unfinished or risky work and should be removed within weeks. An **operational flag**, or kill switch, lets you disable an expensive or fragile feature during an incident and may live for years. A **permission flag** gates a capability to a plan or group. An **experiment flag** splits traffic to compare outcomes. Naming the kind tells you when to delete it.\n\nA percentage rollout must be **deterministic**: the same user must see the same experience on every request, otherwise a feature flickers on and off during a session. Hash a stable identifier together with the flag name, and compare the result to the threshold. Including the flag name stops the same users from always landing in the first cohort of every rollout.\n\n```ts\nimport { createHash } from \"node:crypto\";\n\nexport function inRollout(flag: string, userId: string, percent: number): boolean {\n  if (percent <= 0) return false;\n  if (percent >= 100) return true;\n  const bucket = createHash(\"sha256\").update(`${flag}:${userId}`).digest().readUInt32BE(0) % 10_000;\n  return bucket < percent * 100;\n}\n\n// usage\nconst useNewPickupFlow = inRollout(\"new-pickup-flow\", session.userId, flags.get(\"new-pickup-flow\", 0));\n```\n\nRaising `percent` from 5 to 25 only adds users, because those already below 5 percent remain below 25. That keeps early adopters on the new path.\n\nProgressive delivery adds judgement: decide before starting what you will watch and what stops the rollout. For example: proceed from 5 to 25 percent if the error rate for flagged users is not higher than for the rest and p75 latency has not risen beyond an agreed margin, after enough traffic for the comparison to mean something. Write the rollback as one action: set the flag to 0.\n\nDesign for failure. If the flag service is unreachable, evaluation should return a safe, documented default, usually the old behaviour, and never block the request. Test both branches, because the unexercised side rots. Flags carry a debt: each one doubles the paths through the code, so record an owner and a removal date, and delete the flag and the dead branch once the rollout is complete.",
+          "example": {
+            "title": "Rolling out a new pickup flow to 5 percent",
+            "body": "Synthetic scenario. Parcelly rewrites the pickup flow to support QR codes. The team deploys on Monday with flag new-pickup-flow at 0 percent, so nothing changes for users. On Tuesday they set 5 percent, which on a base of 20,000 weekly active members is about 1,000 people. They compare the flagged cohort with the rest on three signals: pickup completion rate, 5xx responses on the pickup route, and p75 latency. After a day, completion is equal and errors are flat, so they move to 25 percent. On Wednesday a spike of timeouts appears for flagged users only, traced to an unindexed query. They set the flag to 0, and the symptoms stop within a minute, with no deploy. The fix ships behind the same flag on Thursday. After two clean weeks at 100 percent the flag is removed from the code, and the removal pull request deletes the old pickup code path too."
+          },
+          "misconception": {
+            "belief": "A feature flag makes risky changes safe, so tested code behind a flag needs no further care.",
+            "correction": "A flag only changes how quickly you can turn behaviour off. It does not protect migrations, shared data writes or side effects that already happened while the flag was on. You still need monitoring that would reveal harm, a defined stop condition, tests for both branches, and a plan to delete the flag so it does not become permanent complexity."
+          },
+          "exercise": {
+            "prompt": "Parcelly will replace its email reminder sender with a new provider. Design the rollout using flags: name the flag(s) and their kind, choose a bucketing identifier and explain why, write the staged percentages with the metrics and thresholds that gate each step, specify the fallback if the flag store is down, and state the removal criteria and owner. Then write a small test proving that a user who is in at 10 percent is still in at 50 percent.",
+            "guidance": "Think about whether the unit of exposure is the user or the email. Remember reminders already sent cannot be unsent, so choose conservative early stages and a gate such as bounce rate and delivery failures. Your test loops over many user ids and asserts monotonic inclusion.",
+            "selfCheck": "The flag has a named kind and an owner with a removal date. Bucketing uses a stable user id plus the flag name. Each stage has a measurable gate and a one-step rollback. The failure default is the old sender. The monotonicity test checks many ids, not one."
+          },
+          "checkpoint": [
+            {
+              "question": "What does hashing `flag:userId` achieve compared with picking a random number on each request?",
+              "choices": [
+                "It encrypts the user id for storage",
+                "It guarantees exactly the target percentage of users",
+                "It removes the need to monitor errors",
+                "A user gets a consistent experience across requests during a rollout"
+              ],
+              "answer": 3,
+              "explanation": "A random draw per request makes behaviour flicker. A deterministic hash assigns each user to a stable bucket, and the hash only approximates the target percentage across a large population."
+            },
+            {
+              "question": "The flag service is unreachable and every flag lookup throws. What should a well-designed evaluation do?",
+              "choices": [
+                "Fail the request so the problem is visible",
+                "Enable every flag to keep the application working",
+                "Return a documented safe default, normally the existing behaviour, without failing the request",
+                "Wait until the service recovers"
+              ],
+              "answer": 2,
+              "explanation": "Flag infrastructure must not become a single point of failure. A predictable fallback keeps requests flowing, and the old path is usually the one that was already proven in production."
+            },
+            {
+              "question": "Which flag is most likely to stay in the codebase long term?",
+              "choices": [
+                "A release flag for a finished UI redesign",
+                "An operational kill switch for an expensive feature",
+                "An experiment flag whose test has concluded",
+                "A flag for hiding a feature before launch day"
+              ],
+              "answer": 1,
+              "explanation": "Kill switches provide a standing incident control. Release and experiment flags are temporary and become debt once their purpose ends."
+            }
+          ],
+          "recap": "Deploying and releasing are separate decisions. Use flags of known kinds, bucket deterministically on a stable id, decide gates and a one-step rollback before exposing users, define a safe failure default, test both paths, and remove release flags promptly."
+        }
+      ]
+    },
+    {
+      "id": "performance-and-capacity-in-production",
+      "title": "Performance and capacity in production",
+      "summary": "Measuring what real users experience, finding server-side latency, using caches without leaking data, and protecting capacity with timeouts, bounded retries and rate limits.",
+      "lessons": [
+        {
+          "id": "field-measurement-and-budgets",
+          "title": "Field measurement and performance budgets",
+          "minutes": 50,
+          "objectives": [
+            "Collect Core Web Vitals from real users and aggregate them at the 75th percentile per route pattern",
+            "Compute a percentile from a small sample by hand and explain why averages mislead",
+            "Define a bundle-size budget and enforce it as a failing step in a CI pipeline"
+          ],
+          "explanation": "A performance test on your laptop answers a narrow question: how fast is this page on this machine, on this network, right now? Users arrive on mid-range phones, congested networks and distant regions. **Field data**, collected from real visits (real user monitoring, RUM), shows what they experienced. **Lab data** from controlled runs is still valuable for debugging because it is repeatable. Use field data to decide what to fix and lab tools to find out why.\n\nThe user-centred metrics are the Core Web Vitals: Largest Contentful Paint (loading), Interaction to Next Paint (responsiveness) and Cumulative Layout Shift (visual stability). Google's published guidance treats a page as good when the 75th percentile of visits meets LCP at or below 2.5 seconds, INP at or below 200 milliseconds and CLS at or below 0.1; confirm current thresholds on web.dev. The **75th percentile** means three quarters of visits were at least that good. Averages hide the slow tail, which is where frustrated users live, and one extreme value can swing a mean.\n\nCollecting them takes a few lines with the `web-vitals` library:\n\n```ts\nimport { onLCP, onINP, onCLS, type Metric } from \"web-vitals\";\n\nfunction report(m: Metric) {\n  const body = JSON.stringify({ name: m.name, value: m.value, id: m.id, route: window.__routePattern });\n  if (!navigator.sendBeacon(\"/api/vitals\", body)) {\n    fetch(\"/api/vitals\", { method: \"POST\", body, keepalive: true });\n  }\n}\nonLCP(report); onINP(report); onCLS(report);\n```\n\nSend the route **pattern** (`/lockers/[id]`), not the raw path, or you will create millions of distinct series. Aggregate on the server:\n\n```sql\nSELECT route,\n       percentile_cont(0.75) WITHIN GROUP (ORDER BY value) AS p75_ms,\n       count(*) AS samples\nFROM vitals\nWHERE name = 'LCP' AND ts > now() - interval '7 days'\nGROUP BY route\nHAVING count(*) >= 100;\n```\n\nThe `HAVING` clause matters: a percentile from ten samples is noise.\n\nA **performance budget** turns intent into a gate. Pick a limit such as 170 KB of compressed JavaScript for the main route, measure it in CI after the build, and fail the pipeline when it is exceeded, so regressions are caught when one pull request causes them, not six months later. Budgets should be set from measurement and revisited deliberately; an unexplained increase should need an explicit sign-off rather than a quietly raised number.",
+          "example": {
+            "title": "Mean 2.3 seconds, p75 3.2 seconds",
+            "body": "Synthetic data. Ten LCP samples (seconds) for /lockers/[id]: 1.1, 1.2, 1.2, 1.4, 1.5, 1.7, 2.1, 3.6, 4.4, 5.0. The mean is the sum 23.2 divided by 10, so 2.32 seconds, which looks near the 2.5 target. For the 75th percentile with linear interpolation, the position is 0.75 x (10 - 1) = 6.75 counting from index 0, between the 7th value (2.1 at index 6) and the 8th (3.6 at index 7); interpolating gives 2.1 + 0.75 x (3.6 - 2.1) = 3.225 seconds. That exceeds 2.5, so the route fails even though the mean passes. Segmenting the samples by device shows all three values above 3.5 seconds came from phones on slow connections. The team takes that to a lab run with throttling, finds a 600 KB hero image served uncompressed, and fixes it. They also set a CI budget so the image-heavy bundle cannot regress unnoticed."
+          },
+          "misconception": {
+            "belief": "If the Lighthouse score on my machine is green, real users are getting a fast site.",
+            "correction": "A lab run measures one device and network under fixed conditions. Real users vary widely, and some metrics such as INP only exist in the field because they depend on actual interactions. Use field percentiles to judge user experience and lab runs to diagnose causes and to guard against regressions."
+          },
+          "exercise": {
+            "prompt": "Given these synthetic INP values in milliseconds for one route: 90, 110, 120, 130, 150, 160, 190, 240, 380, 620, compute the mean and the 75th percentile using linear interpolation, state whether the route meets the 200 ms guideline, and explain which number you would report and why. Then write a CI script step that fails the build if the compressed size of the main JavaScript bundle exceeds 170 KB.",
+            "guidance": "Sort the values, compute the position 0.75 x (n - 1), and interpolate between neighbouring values. For the script, gzip each built file in the main chunk set, sum the byte sizes, compare to 170 x 1024 and exit non-zero with a message listing the largest files.",
+            "selfCheck": "Mean is 219 ms and the p75 is 227.5 ms by your interpolation (position 6.75 between 190 and 240), so the route does not meet the guideline at p75. You explain that the tail drives frustration. The script returns a non-zero exit code and prints which files contribute most."
+          },
+          "checkpoint": [
+            {
+              "question": "A route's mean LCP is 2.2 seconds and its p75 is 3.1 seconds. What is the better summary of user experience under the usual guidance?",
+              "choices": [
+                "The route fails, because the 75th percentile is above the 2.5 second target",
+                "The route passes, because the mean is under 2.5 seconds",
+                "The result is meaningless because percentiles cannot be computed from samples",
+                "The route passes if the best run is under 2.5 seconds"
+              ],
+              "answer": 0,
+              "explanation": "Averages blur the slow tail. The guideline judges the 75th percentile so that most visits, not just typical ones, meet the target."
+            },
+            {
+              "question": "Why report the route pattern such as /lockers/[id] rather than the raw URL?",
+              "choices": [
+                "Raw URLs are not allowed in a POST body",
+                "Patterns load faster in the browser",
+                "Percentiles can only be computed on strings",
+                "Raw URLs create huge numbers of distinct series, making aggregation useless and storage costly"
+              ],
+              "answer": 3,
+              "explanation": "Grouping must collapse similar pages. Identifiers in paths explode cardinality, so no group ever has enough samples to be meaningful."
+            },
+            {
+              "question": "What is the primary benefit of a bundle-size budget enforced in CI?",
+              "choices": [
+                "It makes the bundle smaller automatically",
+                "It replaces field measurement",
+                "A regression is caught in the pull request that caused it",
+                "It guarantees good Core Web Vitals"
+              ],
+              "answer": 2,
+              "explanation": "A failing budget attributes the cost to a single change at the moment it is cheapest to fix. It does not shrink the bundle or guarantee real-user results, which still need field data."
+            }
+          ],
+          "recap": "Judge speed with field percentiles, using lab runs for diagnosis. Collect vitals with a beacon, group by route pattern, report p75 with enough samples, and enforce a measured bundle budget in CI so regressions are caught in the change that caused them."
+        },
+        {
+          "id": "server-latency-and-caching",
+          "title": "Server latency, N+1 queries and safe caching",
+          "minutes": 55,
+          "objectives": [
+            "Break a slow request into stages using the Server-Timing header and identify the dominant stage",
+            "Replace a loop of per-row queries with one batched query and compute the saving",
+            "Choose Cache-Control directives for hashed assets, public pages and personalised responses without leaking private data"
+          ],
+          "explanation": "When a page is slow, guessing wastes days. Measure where the time goes. The `Server-Timing` response header lets a server report stage durations that browser developer tools display next to the network timeline, so you see whether a request spent its time in the database, in a downstream API or in rendering.\n\n```ts\nconst t0 = performance.now();\nconst reservations = await listReservations(userId);\nconst t1 = performance.now();\nconst html = await render(reservations);\nconst t2 = performance.now();\nreturn new Response(html, {\n  headers: { \"Server-Timing\": `db;dur=${(t1 - t0).toFixed(1)}, render;dur=${(t2 - t1).toFixed(1)}` },\n});\n```\n\nThe most common database finding in a web app is the **N+1 query**: one query fetches a list, then the code runs one more query per row. Each query costs a network round trip even when the SQL itself is trivial, so cost grows with list length.\n\n```ts\n// N+1: 1 + 50 queries\nfor (const r of reservations) {\n  r.locker = (await pool.query(\"SELECT * FROM lockers WHERE id = $1\", [r.locker_id])).rows[0];\n}\n\n// batched: 2 queries\nconst ids = [...new Set(reservations.map((r) => r.locker_id))];\nconst { rows } = await pool.query(\"SELECT * FROM lockers WHERE id = ANY($1::int[])\", [ids]);\nconst byId = new Map(rows.map((l) => [l.id, l]));\nfor (const r of reservations) r.locker = byId.get(r.locker_id);\n```\n\nA join achieves the same in one query. Confirm the plan with `EXPLAIN ANALYZE` and check that the columns you filter on have indexes.\n\nCaching avoids work, and the trade-off is staleness and privacy. The `Cache-Control` header tells browsers and shared caches what they may reuse. Fingerprinted build assets, whose filenames change when content changes, are safe to cache for a year: `public, max-age=31536000, immutable`. A public page that tolerates slight staleness can use `public, s-maxage=60, stale-while-revalidate=300`, which lets a shared cache serve a response for 60 seconds and then serve a stale copy while refreshing it in the background, within five minutes.\n\nThe dangerous case is a personalised response cached by a shared cache: user A's page served to user B. Mark such responses `private` or `no-store`, and use `Vary` when the same URL produces different representations, for example per `Accept-Language`. Never rely on a cache to enforce access control. Finally, remember the old joke: invalidation is hard. Prefer short lifetimes and versioned URLs over elaborate purge systems until measurement says you need more.",
+          "example": {
+            "title": "The reservations page that took 480 ms",
+            "body": "Synthetic scenario. Parcelly's My reservations page shows 50 reservations, each with locker details. The Server-Timing header reads db;dur=410, render;dur=35. The database stage dominates. Logging shows 51 queries per request. With about 8 ms per round trip between the app and the database, 50 extra queries cost roughly 400 ms, which matches. Replacing the loop with one ANY query leaves 2 round trips, about 16 ms plus execution, so the db stage drops to roughly 20 ms and the request to about 60 ms. The team then considers caching the page for 60 seconds with s-maxage. They discover the response contains the member's name and pickup codes, so a shared cache would show one member's codes to another. They set Cache-Control: private, no-store for that route and instead cache the public locker list page, which is the same for everyone, with s-maxage=60 and stale-while-revalidate."
+          },
+          "workedExample": {
+            "title": "Finding and fixing an N+1 pattern",
+            "steps": [
+              "Add Server-Timing around the data and render stages of the slow route, reload with developer tools open, and read which stage dominates.",
+              "Enable query logging or a request-scoped query counter, load the page with a realistic list size, and note the number of statements executed.",
+              "Locate the loop that issues a query per row, and rewrite it as one query using ANY with an id array, or a JOIN, mapping rows back by id.",
+              "Run EXPLAIN ANALYZE on the new query and confirm the lookup uses an index on the filtered column rather than a sequential scan.",
+              "Re-measure with the same list size, record before and after statement counts and timings, and add a test asserting the statement count does not grow with list length."
+            ]
+          },
+          "misconception": {
+            "belief": "Caching is a safe, free speed-up that should be added to any slow endpoint.",
+            "correction": "A cache trades freshness and sometimes privacy for speed. Responses containing user-specific data must never be stored by shared caches, stale data must be acceptable to the product, and invalidation has to be designed. Fix algorithmic problems such as N+1 first, then cache deliberately with explicit lifetimes and the right visibility directive."
+          },
+          "exercise": {
+            "prompt": "A route returns 200 lockers with their current reservation and the member's display name, using one query for lockers and two more queries per locker. (1) Compute the number of queries and, at 6 ms per round trip, the minimum time spent on round trips. (2) Rewrite it as at most three queries. (3) Specify Cache-Control for the response in two variants: a public availability map (no member data) and the version containing display names, with a one-line justification for each.",
+            "guidance": "Queries are 1 + 2 x 200 = 401. Batch the reservations and members with ANY or JOINs. For caching, ask whether the representation is identical for all visitors, and whether it could expose personal data if shared.",
+            "selfCheck": "You computed 401 queries and about 2,406 ms of round trips. Your rewrite has no query inside a loop. The public map uses public with s-maxage and stale-while-revalidate, and the personalised version uses private or no-store. You stated that caching does not replace fixing the N+1."
+          },
+          "checkpoint": [
+            {
+              "question": "A list page runs 1 query for the list and 1 query for each of 40 rows. How many round trips occur, and what is the standard fix?",
+              "choices": [
+                "40; add a cache header",
+                "41; fetch the related rows in one batched query or a JOIN",
+                "41; run the 40 queries in a larger transaction",
+                "2; this is already optimal"
+              ],
+              "answer": 1,
+              "explanation": "One list query plus 40 per-row queries is 41 round trips. Batching or joining reduces it to one or two regardless of list length. A transaction does not remove round trips."
+            },
+            {
+              "question": "Which header is appropriate for a response that contains a member's pickup codes?",
+              "choices": [
+                "Cache-Control: private, no-store",
+                "Cache-Control: public, s-maxage=3600",
+                "Cache-Control: public, max-age=31536000, immutable",
+                "Cache-Control: s-maxage=60, stale-while-revalidate=300"
+              ],
+              "answer": 0,
+              "explanation": "Private data must not be stored by shared caches. The other options let an intermediary cache and serve the response to other users."
+            },
+            {
+              "question": "Why is `public, max-age=31536000, immutable` safe for /_assets/app.3f9c2a.js?",
+              "choices": [
+                "Browsers ignore max-age for JavaScript files",
+                "Immutable files are never downloaded at all",
+                "Hashes make files smaller",
+                "The filename changes whenever the content changes, so a stale copy can never be requested"
+              ],
+              "answer": 3,
+              "explanation": "Fingerprinting means a new release produces a new URL. The old URL always maps to the same content, so a long lifetime cannot serve outdated code under the same address."
+            }
+          ],
+          "recap": "Locate time before optimising, using Server-Timing and query counts. Replace per-row queries with batches or joins, then cache with explicit lifetimes: long and immutable for fingerprinted assets, short with stale-while-revalidate for public pages, private or no-store for personalised responses."
+        },
+        {
+          "id": "timeouts-retries-and-rate-limits",
+          "title": "Timeouts, retries and rate limits",
+          "minutes": 50,
+          "objectives": [
+            "Set an explicit timeout on every outbound call and explain what happens to capacity when one is missing",
+            "Implement retries with exponential backoff and jitter limited to safe, idempotent operations",
+            "Calculate retry amplification across layers and design a rate limit that returns 429 with Retry-After"
+          ],
+          "explanation": "Capacity problems usually begin with one slow dependency. If your handler calls a payment or email provider with no timeout and that provider starts taking 60 seconds, each request holds a connection and memory for 60 seconds. Concurrency climbs, the pool is exhausted, and your whole application stalls because of one slow call. Rule one: **every outbound call has an explicit timeout**, chosen from the user's patience and the dependency's normal latency, and usually a few seconds at most.\n\nRule two: retry carefully. Transient failures such as a dropped connection or a 503 often succeed on a second try, but naive retries make outages worse. Wait using **exponential backoff with jitter**: delays grow geometrically and are randomised, so a thousand clients do not retry in lockstep.\n\n```ts\nconst sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));\n\nexport async function getWithRetry(url: string, attempts = 3, timeoutMs = 2000): Promise<Response> {\n  for (let i = 0; i < attempts; i++) {\n    try {\n      const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });\n      if (res.status !== 429 && res.status < 500) return res;\n    } catch {\n      /* timeout or network error: fall through to retry */\n    }\n    if (i < attempts - 1) await sleep(Math.random() * Math.min(1000 * 2 ** i, 8000));\n  }\n  throw new Error(\"upstream unavailable\");\n}\n```\n\nOnly retry operations that are **idempotent**, meaning that repeating them has the same effect as doing them once. A GET is. A POST that charges a card is not, unless you send an idempotency key that lets the server recognise the repeat. Retrying a non-idempotent write can double-charge a customer.\n\nRetries also **amplify load**. If a browser retries 3 times, calling an API that retries 3 times, which calls a database client that retries 3 times, one user action can generate up to 27 database attempts exactly when the database is struggling. Retry at one layer, cap the attempts, and consider a budget, such as allowing retries only for a small fraction of traffic.\n\nProtect your own service with a **rate limit**, which caps how often a client may call. A token bucket holds up to a burst capacity of tokens refilled at a steady rate; each request spends one. When empty, respond with status 429 (Too Many Requests) and a `Retry-After` header stating how many seconds to wait, so well-behaved clients back off rather than hammer. Choose the key deliberately: per user for signed-in routes, per IP for sign-in attempts, and remember that many users can share one IP address.",
+          "example": {
+            "title": "27 attempts from one click",
+            "body": "Synthetic scenario. Parcelly's browser code retries failed reservation requests 3 times. The API route retries its call to the locker-controller service 3 times. The controller client library retries its socket connection 3 times. The controller degrades and answers in 8 seconds instead of 200 ms. One member click now produces up to 3 x 3 x 3 = 27 attempts, each holding a connection for the full wait since there is no timeout at the API layer. With 500 active members clicking, the controller receives several thousand requests a minute, and the application pool saturates, so even the unrelated pages fail. The fix keeps retries only at the API layer with 2 attempts, sets a 1.5 second timeout, uses an idempotency key (the reservation request id) so a repeated POST cannot reserve two lockers, and adds a per-user rate limit of 5 reservation attempts per minute that returns 429 with Retry-After: 12."
+          },
+          "misconception": {
+            "belief": "Retrying failed requests always makes a system more reliable.",
+            "correction": "Retries help only for transient faults and idempotent operations. Against an overloaded dependency they multiply load, across layers they compound, and for non-idempotent writes they can duplicate effects. Use timeouts, bounded attempts with jittered backoff, retries at a single layer and idempotency keys for writes."
+          },
+          "exercise": {
+            "prompt": "Your checkout handler calls a payment API (POST /charges) and an address-validation API (GET /validate). Write the policy for each: timeout, whether to retry and how many times, how you make the POST safe to repeat, and what the user sees on final failure. Then implement a token bucket in TypeScript with capacity 5 and refill of 1 token every 12 seconds, keyed by user id, returning allowed or the seconds to wait.",
+            "guidance": "GET is idempotent; POST /charges needs an idempotency key generated once per checkout attempt and reused across retries. Keep the bucket in memory for the exercise but note it will not be shared across instances; production would use a shared store. Compute wait as the time until the next token.",
+            "selfCheck": "GET has a short timeout and bounded jittered retries. The POST either does not retry automatically or retries only with an idempotency key. Your bucket refills by elapsed time rather than a timer per user, caps at capacity, and returns a positive wait when empty. You noted the multi-instance limitation."
+          },
+          "checkpoint": [
+            {
+              "question": "A handler calls a partner API without a timeout and the partner begins responding in 60 seconds. What is the most likely effect on your service?",
+              "choices": [
+                "Only the partner-related route is affected because requests are independent",
+                "Nothing, because the platform enforces a timeout automatically",
+                "Requests pile up holding connections until the pool is exhausted and unrelated routes fail",
+                "Responses become faster because of connection reuse"
+              ],
+              "answer": 2,
+              "explanation": "Slow calls hold shared resources such as connections and memory. Without a timeout, one slow dependency can starve the entire application."
+            },
+            {
+              "question": "Why is jitter added to exponential backoff?",
+              "choices": [
+                "To make each delay shorter than the previous one",
+                "So many clients do not retry at the same moments and create synchronized waves",
+                "To guarantee the request eventually succeeds",
+                "To avoid needing a maximum attempt count"
+              ],
+              "answer": 1,
+              "explanation": "Synchronised retries produce repeated spikes. Randomising delays spreads load, though attempt caps are still needed."
+            },
+            {
+              "question": "Three layers each retry up to 3 times. Under failure, how many attempts can the deepest dependency receive for one user action?",
+              "choices": [
+                "27",
+                "9",
+                "6",
+                "3"
+              ],
+              "answer": 0,
+              "explanation": "Attempts multiply across layers: 3 x 3 x 3 = 27. This is why retries should be centralised and bounded."
+            }
+          ],
+          "recap": "Give every outbound call a timeout, retry only idempotent work with bounded, jittered backoff at one layer, use idempotency keys for writes, account for amplification, and protect your own capacity with keyed rate limits that answer 429 and Retry-After."
+        }
+      ]
+    },
+    {
+      "id": "observability-and-incident-response",
+      "title": "Observability and incident response",
+      "summary": "Making a running application explain itself through logs, metrics and traces, turning user-facing reliability into measurable objectives, and responding to and learning from failures.",
+      "lessons": [
+        {
+          "id": "logs-metrics-and-traces",
+          "title": "Logs, metrics and traces that answer questions",
+          "minutes": 50,
+          "objectives": [
+            "Emit structured JSON logs with a request id and without secrets or personal data",
+            "Pick the right signal (log, metric or trace) for a given debugging question",
+            "Define request rate, error rate and duration metrics while avoiding high-cardinality labels"
+          ],
+          "explanation": "When production misbehaves you cannot attach a debugger, so you depend on what the system chose to record beforehand. Three kinds of signal answer different questions.\n\n**Logs** are discrete events with detail: \"reservation 8812 rejected, locker already taken\". They answer \"what happened to this request?\" **Metrics** are numbers aggregated over time: requests per second, error fraction, latency percentiles. They answer \"is something wrong, and since when?\" cheaply, because they do not grow with traffic. **Traces** follow one request across services as a tree of timed spans, answering \"where did the time go?\" when a request touches several components. You need all three, used in that order: a metric alerts, a trace localises, logs explain.\n\nFree-text logs are hard to query. Emit one JSON object per line so a log system can filter by field, and attach a **request id** to every line so the whole story of one request can be retrieved. Accept an incoming id from a trusted proxy or create one, return it in a response header, and pass it to downstream calls.\n\n```ts\ntype Level = \"debug\" | \"info\" | \"warn\" | \"error\";\n\nexport function log(level: Level, msg: string, fields: Record<string, unknown> = {}) {\n  console.log(JSON.stringify({ ts: new Date().toISOString(), level, msg, ...fields }));\n}\n\nexport function handle(req: Request) {\n  const requestId = req.headers.get(\"x-request-id\") ?? crypto.randomUUID();\n  const started = performance.now();\n  log(\"info\", \"request.start\", { requestId, method: req.method, route: \"/api/reservations\" });\n  // ... handle the request, then:\n  log(\"info\", \"request.end\", { requestId, status: 409, durationMs: Math.round(performance.now() - started) });\n}\n```\n\nA sample line reads `{\"ts\":\"2026-03-02T10:15:04.211Z\",\"level\":\"info\",\"msg\":\"request.end\",\"requestId\":\"9f1c...\",\"status\":409,\"durationMs\":14}`. Never log passwords, tokens, full card numbers or whole request bodies; log identifiers and outcomes. Treat logs as data with its own retention and access rules, especially where they contain personal data.\n\nFor metrics, the **RED** method gives a good starting set for any request-driven service: **R**ate (requests per second), **E**rrors (failed fraction) and **D**uration (a latency histogram, from which you read percentiles). Label them with route pattern and status class. Do not label by user id, request id or raw URL: every distinct label value creates a new time series, and this **cardinality** explosion makes metrics systems slow and expensive.\n\nFor traces, the W3C Trace Context standard defines a `traceparent` header that carries the trace id between services, and OpenTelemetry offers vendor-neutral instrumentation. Tooling changes quickly, so consult the current OpenTelemetry documentation for setup.",
+          "example": {
+            "title": "One slow reservation, three signals",
+            "body": "Synthetic scenario. At 10:12 the latency graph for POST /api/reservations shows p95 rising from 180 ms to 2.4 seconds. That is the metric: it says something is wrong and since when. A trace of a slow request shows a 2.1 second span named 'locker-controller.unlock', a downstream call; the application's own spans total 90 ms. That localises the delay. The logs for that trace's request id (found by searching the id from the trace) show three lines with level warn: 'controller.timeout attempt=1', 'attempt=2', then 'request.end status=504 durationMs=2310'. The cause is now readable: the controller dependency is timing out and the retry policy is adding delay. Without the request id, the engineer would have had to guess which log lines belonged to the slow request among thousands per minute, and without a route-labelled metric the problem might have been noticed only after complaints."
+          },
+          "misconception": {
+            "belief": "More logging always makes a system easier to debug, so log everything including request bodies.",
+            "correction": "Volume without structure buries signal, costs money, and logging bodies can store passwords, tokens and personal data where more people can read them. Log structured events with identifiers and outcomes, add a request id, use metrics for aggregates and traces for timing, and keep sensitive values out entirely."
+          },
+          "exercise": {
+            "prompt": "Write a small `withRequestLogging(handler)` wrapper in TypeScript that reads or creates x-request-id, logs request.start and request.end as JSON with route pattern, status and duration, copies the id into the response header, and logs an error line with the id and the error message (but not the request body) if the handler throws before re-throwing. Then choose label sets for a request-duration histogram and justify two labels you rejected.",
+            "guidance": "Use try/catch/finally so the end line is logged on both paths, and clone the response or set the header on the object you return. For labels, think about which values have a small fixed set, and which grow with users or ids.",
+            "selfCheck": "Both success and failure paths log with the same request id and a duration. The response contains the id header. The error log has no body, headers with credentials or cookies. Labels include route pattern and status class; you rejected user id and raw path because of unbounded cardinality."
+          },
+          "checkpoint": [
+            {
+              "question": "Latency has jumped for one route and you want to know which downstream call is responsible. Which signal is best suited?",
+              "choices": [
+                "A counter of total requests",
+                "A log line with the word error",
+                "The server's CPU graph",
+                "A distributed trace showing timed spans for the request"
+              ],
+              "answer": 3,
+              "explanation": "Traces break one request into timed spans across components, so the slow span stands out. Counters and CPU graphs do not attribute time to a call."
+            },
+            {
+              "question": "Why is labelling a metric with user id a problem?",
+              "choices": [
+                "Metrics cannot contain numbers from users",
+                "It reveals the user's password",
+                "Each distinct value creates a new time series, which explodes cost and slows queries",
+                "Labels may only be added to logs"
+              ],
+              "answer": 2,
+              "explanation": "Metrics systems store a series per label combination. Unbounded values such as user ids create unbounded series, which is the cardinality problem."
+            },
+            {
+              "question": "What is the main value of a request id on every log line?",
+              "choices": [
+                "It encrypts the log file",
+                "It lets you retrieve every event belonging to one request",
+                "It reduces the number of log lines",
+                "It replaces the need for metrics"
+              ],
+              "answer": 1,
+              "explanation": "Without a shared id, lines from concurrent requests interleave and cannot be reliably tied together. With one, a single search reconstructs the story."
+            }
+          ],
+          "recap": "Metrics detect, traces localise, logs explain. Emit structured JSON logs with a request id and no secrets, use RED metrics with bounded labels, and propagate trace context across services using standard tooling."
+        },
+        {
+          "id": "slos-error-budgets-and-alerts",
+          "title": "Service level objectives, error budgets and alerting",
+          "minutes": 55,
+          "objectives": [
+            "Define a service level indicator as good events over valid events and set a service level objective for it",
+            "Calculate an error budget in failed requests or minutes and how much an incident consumed",
+            "Compute a burn rate and decide whether a symptom-based alert should page a person"
+          ],
+          "explanation": "\"The site should be fast and reliable\" cannot be tested, alerted on or traded against feature work. Reliability engineering starts by making it a number.\n\nA **service level indicator (SLI)** is a measurement of one aspect of user experience, defined as a ratio: good events divided by valid events. For an API, \"good\" might be a response with status below 500 in under 1 second; \"valid\" excludes requests you do not own, such as ones blocked by your own rate limiter. A **service level objective (SLO)** is the target for that ratio over a window, for example 99.9 percent of valid requests good over 30 days. A **service level agreement** is a contract with consequences; an SLO is an internal goal, and the two should not be confused.\n\nThe key idea is the **error budget**: 100 percent minus the SLO. At 99.9 percent, 0.1 percent of requests may fail. Over 30 days of 3,000,000 requests that is 3,000 bad requests; in time terms, 30 x 24 x 60 = 43,200 minutes, and 0.1 percent of that is 43.2 minutes of total outage. A budget changes the conversation. While plenty remains, ship features and take reasonable risks. When it is nearly spent, slow down and invest in reliability. An SLO of 100 percent is a mistake: it is unattainable, and it forbids all change.\n\nAlert on the budget, not on every blip. The **burn rate** is the observed error rate divided by the budget fraction. With a 0.1 percent budget, an observed error rate of 1.44 percent gives a burn rate of 14.4. At that speed, a 30-day budget lasts about 2 days, and one hour at that rate consumes 14.4 / 720 = 2 percent of the monthly budget (720 hours in 30 days). A common approach pages a person for fast burns over short windows and creates a ticket for slow burns over long ones, often requiring a short and a long window to agree, which reduces false pages. Thresholds should be tuned to your service; see the Google SRE workbook for the reasoning.\n\n```text\nSLI   = count(status < 500 AND duration < 1s) / count(valid requests)\nSLO   = 99.9% over rolling 30 days\npage  = burn rate >= 14.4 over 1h AND over 5m\nticket= burn rate >= 1   over 3d AND over 6h\n```\n\nAlert on **symptoms users feel** (error ratio, latency), not on causes such as high CPU. A busy CPU with healthy requests needs no one awake; a failing checkout with calm CPUs does. Every page should link to a runbook with first checks and mitigation steps.",
+          "example": {
+            "title": "A 40-minute incident against a 30-day budget",
+            "body": "Synthetic numbers. Parcelly sets an SLO of 99.9 percent of reservation requests good over 30 days. Normal volume is 100,000 requests per day, so the monthly volume is 3,000,000 and the budget is 3,000 bad requests, or 100 per day. On day 12 a bad deploy causes 8 percent of requests to fail for 40 minutes. At that hour of day traffic is roughly 5,000 requests per hour, so 40 minutes carries about 3,333 requests, and 8 percent is about 267 failures. Budget consumed by the incident: 267 / 3,000, about 9 percent. Earlier incidents this month used 1,900 failures, so the total is about 2,167 failed requests, 72 percent of the budget at 40 percent of the window elapsed. The team decides to pause two risky launches this week and spend the time on a rollback check in the deploy pipeline. The alert that paged them saw a burn rate of 80 (8 percent divided by 0.1 percent) within five minutes."
+          },
+          "workedExample": {
+            "title": "Setting an SLO and a paging rule from scratch",
+            "steps": [
+              "Pick the user journey that matters, such as completing a reservation, and define good events precisely, for example status below 500 and a response under 1 second.",
+              "Measure the current ratio over the past 30 days from real traffic, and set the first SLO slightly below what you actually achieve rather than at an aspirational figure.",
+              "Convert the SLO into an error budget in both requests and minutes so everyone can see what a given incident costs.",
+              "Write alerts as burn rates with a short and a long window, deciding which burn rates page a person and which open a ticket.",
+              "Attach a runbook to each page with first checks, how to roll back or disable a flag, and who to escalate to, then review alerts that fired without action."
+            ]
+          },
+          "misconception": {
+            "belief": "The best service level objective is as close to 100 percent as possible.",
+            "correction": "Each extra nine multiplies cost and slows change, and a target of 100 percent leaves no budget for deploys, dependencies that fail or planned maintenance. Choose an SLO from what users need and what you can sustain, and spend the remaining budget deliberately on shipping."
+          },
+          "exercise": {
+            "prompt": "An internal API serves 1,200,000 requests in 30 days with an SLO of 99.5 percent good. (1) Compute the error budget in requests. (2) A one-hour incident fails 12 percent of the 2,000 requests received in that hour; compute the failures and the budget fraction consumed. (3) Compute the burn rate during the incident. (4) Decide whether a rule of burn rate at least 14.4 over 1 hour would have paged, and explain what you would change if it paged too often on small spikes.",
+            "guidance": "Budget fraction is 0.5 percent. Burn rate is the observed error rate divided by the budget fraction. Compare the result with 14.4. For noisy alerts, consider requiring both a long and a short window, raising the minimum request volume, or tracking different thresholds for different severities.",
+            "selfCheck": "Budget is 6,000 requests. Incident failures are 240, consuming 4 percent of the budget. Burn rate is 12 / 0.5 = 24, so it exceeds 14.4 and would page. Your noise-reduction idea is specific and does not mean raising the SLO or ignoring users."
+          },
+          "checkpoint": [
+            {
+              "question": "An SLO is 99.9 percent over 30 days. Roughly how much total outage does the error budget allow?",
+              "choices": [
+                "About 43 minutes",
+                "About 4.3 minutes",
+                "About 7 hours",
+                "About 10 hours"
+              ],
+              "answer": 0,
+              "explanation": "0.1 percent of 43,200 minutes is 43.2 minutes. Real budgets are consumed by partial failures too, so the figure is an equivalent, not a promise of how outages occur."
+            },
+            {
+              "question": "Error rate is 2 percent, and the SLO is 99.9 percent. What is the burn rate?",
+              "choices": [
+                "2",
+                "0.02",
+                "200",
+                "20"
+              ],
+              "answer": 3,
+              "explanation": "Burn rate is the observed error rate divided by the budget fraction: 2 percent divided by 0.1 percent equals 20, so the budget is consumed twenty times faster than sustainable."
+            },
+            {
+              "question": "Which alert is better aligned with user impact?",
+              "choices": [
+                "CPU is above 80 percent for 5 minutes",
+                "Disk usage increased by 1 GB today",
+                "Error ratio on checkout requests exceeds the burn-rate threshold",
+                "A deployment finished"
+              ],
+              "answer": 2,
+              "explanation": "Symptom alerts fire when users are harmed. Resource metrics are often useful for diagnosis but frequently fire with no user impact."
+            }
+          ],
+          "recap": "Define an SLI as good over valid events, set an SLO from user needs, turn it into an error budget, alert on burn rate over paired windows, and page only on user-visible symptoms with a runbook attached."
+        },
+        {
+          "id": "incident-response-and-blameless-review",
+          "title": "Incident response and the blameless review",
+          "minutes": 50,
+          "objectives": [
+            "Prioritise mitigation over diagnosis and name the fastest safe mitigation options for a web application",
+            "Assign incident roles and write a status update that separates known facts from hypotheses",
+            "Write a blameless review with a timeline, contributing factors and owned, verifiable action items"
+          ],
+          "explanation": "When an alert fires and users are failing, the goal is not to understand the bug. It is to **stop the harm**. Diagnosis can wait until the bleeding stops, and the options for stopping it are usually quick and reversible: roll back the latest deploy, set a feature flag to zero, disable an expensive feature with a kill switch, scale up, or shed load with a stricter rate limit. This is why the earlier modules matter. Compatible migrations make rollback possible; flags make mitigation a data change; a readiness probe takes bad instances out of rotation.\n\nEven a small team benefits from named roles, which can be held by one person in a tiny incident but should stay distinct as thinking tasks. The **incident commander** coordinates and decides, and does not dig through logs. **Investigators** work on diagnosis. A **communicator** writes updates to stakeholders and users. Without a commander, five people try the same fix at once; without a communicator, the commander is interrupted every five minutes.\n\nUpdates should be short, regular and honest. Separate what you know from what you suspect, and say when the next update arrives.\n\n```text\n[14:20 UTC] Update 2 - Reservation failures\nImpact: about 8% of reservation requests returning errors since 14:02. Pickup and sign-in unaffected.\nKnown: errors began within one minute of release 2026-03-02.4.\nSuspected: new locker query failing under load (not confirmed).\nAction: rolling back to release .3; expect completion by 14:30.\nNext update: 14:40 or sooner if status changes.\n```\n\nAfter service returns, run a **blameless review** within a few days. Blameless does not mean no accountability. It means assuming that people acted sensibly with the information they had, and looking for how the system made the mistake easy and the detection slow. People hide mistakes when punished, and hidden mistakes recur. A good review has a timeline with timestamps, impact in terms of the SLO, contributing factors (plural, since incidents rarely have a single root cause), what went well, and **action items** that are specific, owned and checkable, such as \"add a staging test that runs the locker query with 10,000 rows (owner: Sam, due: 14 March)\". \"Be more careful\" is not an action item.\n\nKeep a log during the incident: timestamps of actions taken and observations, because memory reorders events within hours.",
+          "example": {
+            "title": "A review excerpt from a synthetic incident",
+            "body": "Synthetic scenario. Release .4 of Parcelly adds a query that joins reservations to lockers without an index on lockers.zone. In staging, with 200 rows, it runs in 3 ms. In production, with 600,000 rows, it takes 1.8 seconds, the connection pool saturates, and 8 percent of reservation requests fail from 14:02. The on-call engineer receives a burn-rate page at 14:07, acts as incident commander, and decides to roll back at 14:12 rather than search for the cause. Service recovers at 14:26. Contributing factors listed in the review: staging data volume is three orders of magnitude smaller than production; the deploy pipeline has no automatic rollback on error-rate increase; the new query lacked an EXPLAIN review. Action items: add a performance check using a production-sized dataset (owner: Priya, due in two weeks); add an automatic rollback gate on 5xx rate (owner: Marcus, due in three weeks). Impact: about 267 failed requests, 9 percent of the monthly error budget."
+          },
+          "workedExample": {
+            "title": "Running the first fifteen minutes of an incident",
+            "steps": [
+              "Acknowledge the page, state in the incident channel that you are the commander, and note the start time and the user-visible symptom in the incident log.",
+              "Check what changed recently, such as a deploy, a flag change or a dependency status, because most incidents follow a change, and choose the quickest reversible mitigation.",
+              "Apply the mitigation, such as rolling back or setting the flag to zero, and verify with the same metric that alerted, not with a feeling that things look better.",
+              "Post a status update with impact, known facts, suspected causes, current action and the time of the next update, and repeat on that schedule.",
+              "Once the metric is stable, declare the incident mitigated, preserve logs and traces, and schedule the blameless review within a few days."
+            ]
+          },
+          "misconception": {
+            "belief": "A good incident response finds the root cause before changing anything, otherwise the problem will come back.",
+            "correction": "During an incident the priority is restoring service by the fastest safe, reversible action. Diagnosis continues afterwards using preserved evidence. Most incidents also have several contributing factors rather than one root cause, so the review should look for ways to make the system more forgiving."
+          },
+          "exercise": {
+            "prompt": "Write a one-page review for this synthetic incident: at 09:40 members cannot sign in. Sign-in errors began at 09:31 after a config change to SESSION_SECRET rotation shipped at 09:30. The on-call engineer spent 20 minutes reading authentication code before someone noticed the config change. Rollback of the config took 4 minutes. Include a timeline, impact statement, at least three contributing factors, what went well, and four action items that are specific, owned and checkable. Avoid naming anyone as the cause.",
+            "guidance": "Contributing factors can include detection delay, lack of config validation or a canary for rotation, the absence of a change log visible to on-call, and the lack of a runbook entry. Phrase each action so someone could verify it was done. Use role names or placeholders rather than blame.",
+            "selfCheck": "The timeline has timestamps. Impact is expressed in time and users or requests. Factors address the system (validation, visibility, process), not an individual. Each action item has an owner role, a due date and a way to verify completion. At least one item shortens detection and one prevents recurrence."
+          },
+          "checkpoint": [
+            {
+              "question": "Errors began right after a release and users are failing. What is the best first move?",
+              "choices": [
+                "Read the new code until the cause is found before touching anything",
+                "Roll back or disable the new behaviour, then investigate with preserved evidence",
+                "Wait ten minutes to see whether it fixes itself",
+                "Scale every service to maximum"
+              ],
+              "answer": 1,
+              "explanation": "Reversible mitigation stops harm quickly. Diagnosis is safer and calmer after users are no longer failing, and logs and traces are still available."
+            },
+            {
+              "question": "Which is a well-formed action item from a review?",
+              "choices": [
+                "Add an automatic rollback when the 5xx rate exceeds 2 percent for 3 minutes, owner Marcus, due 21 March",
+                "Everyone should be more careful with config changes",
+                "Improve monitoring",
+                "Avoid deploying on Fridays"
+              ],
+              "answer": 0,
+              "explanation": "A good action is specific, owned, dated and verifiable. Vague intentions cannot be checked and rarely change the system."
+            },
+            {
+              "question": "Why is the review described as blameless?",
+              "choices": [
+                "Because nobody is responsible for anything",
+                "Because mistakes by juniors do not matter",
+                "Because logs cannot identify who deployed",
+                "People act reasonably with the information they have, and hiding mistakes makes recurrence more likely"
+              ],
+              "answer": 3,
+              "explanation": "Blameless reviews focus on how the system made an error easy and slow to detect. They keep accountability for action items while encouraging honest reporting."
+            }
+          ],
+          "recap": "In an incident, stop the harm first with fast reversible actions, split commander, investigator and communicator roles, report known facts separately from suspicions, then hold a blameless review that yields owned, checkable action items."
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "config-build-time-value",
+        "module": "configuration-and-runtime-contract",
+        "skill": "sw.full-stack-development",
+        "prompt": "Parcelly's production site calls the staging API after a release. The team set NEXT_PUBLIC_API_URL correctly in the production environment settings, but the container image was built once in CI with the staging value. What is the best explanation and fix?",
+        "choices": [
+          "Public variables are inlined into the client bundle at build time, so the staging value was baked in; supply the value at runtime from the server or build with the correct value",
+          "The production environment ignores variables whose names are uppercase, so rename the variable",
+          "Browsers cache environment variables, so ask users to clear cookies",
+          "The container needs more memory to load the new value"
+        ],
+        "answer": 0,
+        "explanation": "Variables exposed to the browser are substituted during the build, so changing the runtime environment later has no effect on the compiled JavaScript. Values that differ by environment should be read on the server or fetched at runtime."
+      },
+      {
+        "id": "liveness-checks-database",
+        "module": "configuration-and-runtime-contract",
+        "skill": "sw.production-reliability",
+        "prompt": "A service uses one /health endpoint that runs a database query, and the platform uses it as the liveness probe. During a 90 second database failover all four instances are restarted repeatedly and recovery takes ten minutes. What change addresses the cause?",
+        "choices": [
+          "Increase the number of instances to eight",
+          "Make liveness a cheap process check, and move the bounded database check to a readiness probe",
+          "Remove health checks entirely so nothing restarts",
+          "Make the database query slower so it times out later"
+        ],
+        "answer": 1,
+        "explanation": "Failing liveness triggers restarts, which turns a dependency problem into a full outage. Readiness removes an instance from rotation without killing it, which is the correct response to a dependency failure."
+      },
+      {
+        "id": "config-logging-secrets",
+        "module": "configuration-and-runtime-contract",
+        "skill": "sw.full-stack-development",
+        "prompt": "Which approach to startup configuration validation is best?",
+        "choices": [
+          "Read process.env wherever needed and handle undefined at the point of use",
+          "Print the full environment on failure so operators can compare values",
+          "Parse the environment with a schema once at boot, print variable names and rules for failures, and never print the values",
+          "Fall back to development defaults when a production secret is missing"
+        ],
+        "answer": 2,
+        "explanation": "Central validation fails fast before traffic arrives and gives readable errors. Printing values leaks secrets, and silent defaults can run production with insecure settings."
+      },
+      {
+        "id": "test-without-permission-rule",
+        "module": "testing-what-matters",
+        "skill": "sw.software-testing",
+        "prompt": "A service test stubs the repository and asserts that the handler returns the stubbed record. A developer deletes the ownership check from the handler, and the whole suite stays green. What is the best next step?",
+        "choices": [
+          "Raise the coverage threshold to 90 percent",
+          "Mock the ownership function as well so the test is more isolated",
+          "Add a snapshot of the handler's output to the same test",
+          "Add an integration test that requests another member's record against a real database and expects a 404, and delete the stub-only test if it adds no value"
+        ],
+        "answer": 3,
+        "explanation": "The failing scenario must be exercised: a request from a non-owner. Coverage and extra mocks do not make the test sensitive to the rule, while a real-data test fails when the rule is removed."
+      },
+      {
+        "id": "test-db-name-guard",
+        "module": "testing-what-matters",
+        "skill": "sw.software-testing",
+        "prompt": "Why does an integration test suite that truncates tables check the database name before running?",
+        "choices": [
+          "PostgreSQL only allows TRUNCATE on databases ending in _test",
+          "A misconfigured URL would otherwise let the destructive reset wipe a development or production database",
+          "It makes the truncate run faster",
+          "It lets tests share one database safely in parallel"
+        ],
+        "answer": 1,
+        "explanation": "Reset code is destructive by design. A simple guard converts a configuration mistake into an immediate test failure instead of data loss."
+      },
+      {
+        "id": "e2e-shared-account",
+        "module": "testing-what-matters",
+        "skill": "sw.software-testing",
+        "prompt": "Two Playwright tests sign in with the same seeded account and reserve locker A1. In CI they run in parallel and one of them fails about a third of the time. What is the most appropriate fix?",
+        "choices": [
+          "Create a fresh user and locker per test so the tests share no state",
+          "Add a three second sleep before each click",
+          "Retry each test five times",
+          "Run the suite on a faster CI machine"
+        ],
+        "answer": 0,
+        "explanation": "Shared mutable data makes outcomes depend on interleaving. Isolation addresses the cause, whereas sleeps and retries hide it and slow the suite."
+      },
+      {
+        "id": "migration-rename-first-step",
+        "module": "changing-a-live-system-safely",
+        "skill": "sw.full-stack-development",
+        "prompt": "You must rename a column that all running instances select, on a table that cannot be taken offline. Which first release is safe?",
+        "choices": [
+          "Rename the column and deploy the new code in the same minute",
+          "Drop the old column and recreate it under the new name",
+          "Add a NOT NULL constraint on the new column before backfilling",
+          "Add the new column as nullable and keep the old one, then deploy code that writes both"
+        ],
+        "answer": 3,
+        "explanation": "Only an additive change is compatible with the old version still running. A rename, drop or immediate NOT NULL breaks old instances or rejects existing rows, and none can be rolled back by redeploying code."
+      },
+      {
+        "id": "rollout-consistency",
+        "module": "changing-a-live-system-safely",
+        "skill": "sw.production-reliability",
+        "prompt": "A rollout hashes the flag name and user id into a bucket from 0 to 9,999 and enables the feature when the bucket is below percent x 100. What property does raising the percentage from 10 to 30 have?",
+        "choices": [
+          "A new random set of users is chosen so exposure is fair",
+          "Users enabled at 10 percent are switched off",
+          "Everyone enabled at 10 percent stays enabled, and more users are added",
+          "Exactly 30 percent of users are guaranteed to see the feature"
+        ],
+        "answer": 2,
+        "explanation": "A deterministic threshold on a stable bucket is monotonic. The hash only approximates the target proportion over many users, and it keeps early users on the new path."
+      },
+      {
+        "id": "flag-first-response",
+        "module": "changing-a-live-system-safely",
+        "skill": "sw.production-reliability",
+        "prompt": "A new checkout flow is enabled for 25 percent of users. Five minutes later the error rate for flagged users is 6 percent against 0.2 percent for everyone else. What is the best first action?",
+        "choices": [
+          "Continue to 50 percent to collect more data",
+          "Keep the flag at 25 percent while the team reads the code",
+          "Set the flag to 0 percent, confirm the error rate recovers, then investigate",
+          "Deploy a rewrite of the flow immediately"
+        ],
+        "answer": 2,
+        "explanation": "The flag exists to make mitigation instant and reversible. Compare against the unflagged group, stop the harm, and diagnose afterwards with evidence preserved."
+      },
+      {
+        "id": "p75-vs-mean",
+        "module": "performance-and-capacity-in-production",
+        "skill": "sw.web-performance",
+        "prompt": "Synthetic INP samples in milliseconds for one route are 80, 100, 120, 180 and 900. Using linear interpolation, the 75th percentile is 180 ms. The team's mean is 276 ms. Under the guideline of 200 ms at the 75th percentile, what is the most defensible conclusion?",
+        "choices": [
+          "The route fails because the mean is above 200 ms",
+          "The route meets the 200 ms guideline at p75, but five samples are too few to trust, and the 900 ms outlier deserves investigation",
+          "The route passes with certainty because the median is below 200 ms",
+          "Percentiles cannot be computed from fewer than ten samples at all"
+        ],
+        "answer": 1,
+        "explanation": "The guideline is judged on the 75th percentile, which is 180 here. The mean is skewed by the outlier. With only five samples the conclusion is weak, so collect more data and examine the slow case."
+      },
+      {
+        "id": "cache-personalised-response",
+        "module": "performance-and-capacity-in-production",
+        "skill": "sw.web-performance",
+        "prompt": "A developer adds Cache-Control: public, s-maxage=300 to /api/me/reservations to speed it up. The response contains pickup codes for the signed-in member. What is the risk?",
+        "choices": [
+          "A shared cache could serve one member's pickup codes to another member",
+          "The browser will refuse to parse the response",
+          "The header only affects images and ignores JSON",
+          "The database will cache the query for 300 seconds and run out of memory"
+        ],
+        "answer": 0,
+        "explanation": "Shared caches key on the URL unless told otherwise, so a public lifetime on personalised data can expose it. Such responses should be private or no-store."
+      },
+      {
+        "id": "payment-retry-idempotency",
+        "module": "performance-and-capacity-in-production",
+        "skill": "sw.full-stack-development",
+        "prompt": "A checkout handler calls POST /charges on a payment provider. The call sometimes times out after 2 seconds even though the provider may have processed it. What is the safest way to allow a retry?",
+        "choices": [
+          "Retry immediately in a tight loop until a response arrives",
+          "Never set a timeout on payment calls",
+          "Retry only if the HTTP method is changed to GET",
+          "Send a client-generated idempotency key with every attempt so the provider treats repeats as one charge"
+        ],
+        "answer": 3,
+        "explanation": "A timeout does not tell you whether the write happened. An idempotency key lets the server recognise a repeat of the same operation, so the retry cannot double-charge."
+      },
+      {
+        "id": "error-budget-consumption",
+        "module": "observability-and-incident-response",
+        "skill": "sw.production-reliability",
+        "prompt": "An API has an SLO of 99.9 percent good requests over 30 days and receives 2,000,000 requests in the window. An incident causes 1,200 failed requests. What fraction of the error budget does it consume?",
+        "choices": [
+          "6 percent",
+          "60 percent",
+          "0.06 percent",
+          "120 percent"
+        ],
+        "answer": 1,
+        "explanation": "The budget is 0.1 percent of 2,000,000, which is 2,000 failed requests. 1,200 divided by 2,000 is 60 percent."
+      },
+      {
+        "id": "alert-on-symptoms",
+        "module": "observability-and-incident-response",
+        "skill": "sw.production-reliability",
+        "prompt": "Which on-call paging rule most closely follows good alerting practice?",
+        "choices": [
+          "Page whenever any instance's CPU exceeds 70 percent",
+          "Page on every single 500 response",
+          "Page when checkout error ratio burns the error budget at a high rate over both a short and a long window",
+          "Page when a deployment starts"
+        ],
+        "answer": 2,
+        "explanation": "Paging should reflect user-visible symptoms and budget consumption, with two windows to cut false alarms. Resource thresholds and single errors generate noise without telling you users are harmed."
+      },
+      {
+        "id": "incident-first-action",
+        "module": "observability-and-incident-response",
+        "skill": "sw.production-reliability",
+        "prompt": "Ten minutes after a release, the error-rate alert fires, and the engineer on call suspects a slow query. Which sequence best matches sound incident practice?",
+        "choices": [
+          "Roll back or switch off the change, verify the error rate recovers, preserve logs and traces, then diagnose the query",
+          "Profile the query in production until the exact cause is confirmed, then decide what to do",
+          "Wait for the next scheduled release to fix it",
+          "Restart all instances twice to clear any state"
+        ],
+        "answer": 0,
+        "explanation": "Mitigation comes first because it limits user harm quickly and reversibly. Evidence remains available, so diagnosis can proceed with less pressure."
+      },
+      {
+        "id": "logs-request-id",
+        "module": "observability-and-incident-response",
+        "skill": "sw.full-stack-development",
+        "prompt": "Logs from 300 concurrent requests are interleaved. Which practice most directly lets you reconstruct what happened to one failing request?",
+        "choices": [
+          "Write all logs in a single large text paragraph per minute",
+          "Log only errors and drop all informational lines",
+          "Include the full request body in each line to identify it",
+          "Emit structured JSON log lines that each carry the same request id and return it in a response header"
+        ],
+        "answer": 3,
+        "explanation": "A shared request id turns interleaved lines into a searchable story, and exposing it in a response header lets users or support quote it. Full bodies risk storing sensitive data."
+      }
+    ]
+  },
+  "project": {
+    "title": "Production-readiness pass for a booking application",
+    "brief": "Take a full-stack Next.js and PostgreSQL application you built in the previous course (or the synthetic Parcelly locker-reservation app used in the lessons, with users, lockers and reservations tables and a reserve route) and make it ready for real users. Work on a branch and keep every change reviewable. Constraints: no secrets in the repository or logs, no downtime-causing migration, no test that sleeps for a fixed time, and every claim about performance or reliability must be backed by a measurement or a calculation shown in your write-up. Inputs: the application code, a disposable test database, a CI configuration you can edit, and at least a week of synthetic or local traffic numbers you create for the SLO calculation. Produce the changes plus a short operations document that a new on-call engineer could use.",
+    "deliverables": [
+      "A validated configuration module, liveness and readiness endpoints, and a SIGTERM handler, with a recorded demonstration that an in-flight request completes during shutdown",
+      "A test suite containing unit tests for branching logic, at least three real-database integration tests including a constraint failure, and two end-to-end tests that use role-based locators and per-test data, plus the CI step that runs them",
+      "A zero-downtime migration plan with SQL and application changes for one real schema change (for example splitting a column), written as numbered releases with a rollback note for each",
+      "A performance report with before-and-after measurements for one slow route (query count, Server-Timing stages, and a field or throttled lab metric), a bundle-size budget enforced in CI, and Cache-Control decisions for three routes",
+      "An operations document with a logging and metrics plan, an SLO with error budget arithmetic, two burn-rate alert rules, a runbook for the main alert, and a blameless review of a rehearsed or synthetic incident"
+    ],
+    "rubric": [
+      {
+        "criterion": "Runtime contract and configuration",
+        "weight": 0.2,
+        "excellent": "Configuration is validated at boot with clear messages that never print secret values; liveness is shallow, readiness is bounded and reflects draining; a recorded test shows an in-flight request finishing after SIGTERM and the forced exit is shorter than the stated grace period.",
+        "adequate": "Configuration is validated and probes exist, but liveness touches a dependency or shutdown behaviour is described rather than demonstrated.",
+        "insufficient": "Environment variables are read ad hoc, probes are missing or deep checks are used for liveness, or secrets appear in output or the repository."
+      },
+      {
+        "criterion": "Test strategy and quality",
+        "weight": 0.25,
+        "excellent": "Tests are chosen by failure caught and the write-up names the risk each one covers; integration tests use a guarded real database and assert stored state; end-to-end tests have no fixed waits and use isolated data; the author shows that removing a rule makes a test fail.",
+        "adequate": "A reasonable mix of tests exists and passes in CI, but some tests mock the behaviour they claim to verify or the end-to-end tests share data.",
+        "insufficient": "Tests mostly stub the code under test, assert nothing meaningful, depend on order or sleeps, or are not run in CI."
+      },
+      {
+        "criterion": "Safe change delivery",
+        "weight": 0.2,
+        "excellent": "The migration plan is compatible with old and new versions at every release, uses batched backfill, NOT VALID constraints and concurrent indexes with lock timeouts where relevant, and each step has a verification check and a rollback note; the contract step is separate.",
+        "adequate": "The plan is staged and mostly compatible, but one step risks a long lock or rollback after a middle release is unclear.",
+        "insufficient": "The plan relies on a single migration that renames or drops structures in use, or has no rollback reasoning."
+      },
+      {
+        "criterion": "Performance and capacity evidence",
+        "weight": 0.2,
+        "excellent": "Measurements identify the dominant stage with Server-Timing, show the query count dropping, report percentiles with enough samples, enforce a budget in CI, and cache decisions distinguish public from private responses; timeouts and retry policy are set with idempotency for writes.",
+        "adequate": "Improvements are measured but percentiles are replaced by averages, or the caching choices are correct without justification.",
+        "insufficient": "Claims of speed-ups are unmeasured, personalised responses can be cached publicly, or outbound calls have no timeouts."
+      },
+      {
+        "criterion": "Reliability and operations documentation",
+        "weight": 0.15,
+        "excellent": "The SLI is precisely defined, budget arithmetic is correct in requests and minutes, alerts are burn-rate based on symptoms with paired windows, the runbook leads with mitigation, and the review is blameless with specific owned dated actions.",
+        "adequate": "SLO and alerts are defined and roughly correct, but the runbook is generic or action items lack owners or dates.",
+        "insufficient": "Objectives are vague, alerts are on resource usage only, or the review assigns blame or has no actionable items."
+      }
+    ],
+    "skills": [
+      "sw.full-stack-development",
+      "sw.production-reliability",
+      "sw.software-testing",
+      "sw.web-performance"
+    ],
+    "estimatedHours": 12
+  },
+  "simulation": {
+    "title": "Saturday morning slowdown after a release",
+    "scenario": "You are the on-call engineer for Parcelly, a synthetic locker-reservation product with about 20,000 weekly active members, four application instances and one PostgreSQL database. Friday evening a release (.4) shipped a new reservations page and a migration that renamed reservations.code to pickup_code in one step. At 08:05 on Saturday your burn-rate alert for the 99.9 percent reservation SLO fires: 8 percent of reservation requests are failing and p95 latency is 2.4 seconds. The release did not use a feature flag. Logs show timeouts from the locker-controller service and some 500 responses from queries referencing the column code. Staging holds 200 rows while production holds 600,000. A teammate suggests retrying failed requests three times at every layer to smooth over the problem. The product owner wants an update in ten minutes and a review on Monday.",
+    "tasks": [
+      "Decide and justify your first mitigation action, naming the safest reversible options available to you and why the migration complicates rollback; then write the 08:15 status update separating known facts from suspicions and giving the time of the next update.",
+      "Evaluate the teammate's proposal to retry three times at every layer by computing the attempt amplification, stating what it would do to the controller and the pool, and proposing a better policy with a timeout, one retry layer, jittered backoff and idempotency for the reservation write.",
+      "Write the compatible multi-release plan that should have been used for the column rename, including the expand step, dual-write, backfill, read switch and contract, and say which release you would deploy right now to stop the 500 responses.",
+      "Compute the error budget consumed if 8 percent of 5,000 requests per hour fail for 90 minutes against a monthly budget of 3,000 failed requests, and propose two preventive changes (for example a production-sized performance check and an automatic rollback gate), each with an owner role, due date and verification method."
+    ],
+    "rubric": [
+      {
+        "criterion": "Mitigation and communication",
+        "weight": 0.3,
+        "excellent": "Chooses a fast reversible mitigation, recognises that the rename prevents a plain code rollback and selects a safe alternative (such as re-adding the old column or redeploying compatible code), and writes a status update with impact, facts, suspicions, action and next update time.",
+        "adequate": "Chooses a reasonable mitigation and sends an update, but mixes facts with guesses or overlooks the migration's effect on rollback.",
+        "insufficient": "Starts with open-ended diagnosis, proposes risky changes, or gives no update."
+      },
+      {
+        "criterion": "Technical analysis of retries and capacity",
+        "weight": 0.25,
+        "excellent": "Computes 27 worst-case attempts, explains pool exhaustion and the effect on the controller, and proposes a bounded, jittered, single-layer policy with timeouts and idempotency keys.",
+        "adequate": "Identifies amplification but gives an incomplete policy or omits idempotency for the write.",
+        "insufficient": "Endorses blanket retries or does not analyse their effect on load."
+      },
+      {
+        "criterion": "Migration and prevention planning",
+        "weight": 0.25,
+        "excellent": "Gives a correct five-step compatible plan and names the release to deploy now; prevention items are specific, owned, dated and verifiable.",
+        "adequate": "The plan is mostly correct but omits batching, validation or the separate contract step; actions lack owners or dates.",
+        "insufficient": "The plan repeats a one-step rename or the actions are vague."
+      },
+      {
+        "criterion": "Budget arithmetic",
+        "weight": 0.2,
+        "excellent": "Computes about 600 failures (5,000 x 1.5 hours x 8 percent) and a 20 percent budget consumption, and states the assumption about traffic.",
+        "adequate": "Arithmetic is mostly right with a minor slip, or the assumption is not stated.",
+        "insufficient": "Arithmetic is wrong or absent."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "The Twelve-Factor App",
+      "url": "https://12factor.net/",
+      "note": "A concise statement of principles for deployable web applications, including config in the environment, disposability and logs as event streams; useful background for the configuration and shutdown lessons."
+    },
+    {
+      "title": "PostgreSQL documentation",
+      "url": "https://www.postgresql.org/docs/current/",
+      "note": "Official reference for locking behaviour, ALTER TABLE, CREATE INDEX CONCURRENTLY, constraints and EXPLAIN; confirm lock levels and syntax for your installed version here."
+    },
+    {
+      "title": "Playwright documentation",
+      "url": "https://playwright.dev/docs/intro",
+      "note": "Official guide to browser testing, locators, auto-waiting assertions, retries and traces, used for the end-to-end lesson."
+    },
+    {
+      "title": "web.dev: Web Vitals",
+      "url": "https://web.dev/articles/vitals",
+      "note": "Definitions of Core Web Vitals, the measurement guidance and the current thresholds; check it for any changes to metrics or limits."
+    },
+    {
+      "title": "Google SRE books",
+      "url": "https://sre.google/books/",
+      "note": "Free online books on service level objectives, error budgets, alerting on SLOs, incident response and blameless postmortems, which underpin the final module."
+    },
+    {
+      "title": "OpenTelemetry documentation",
+      "url": "https://opentelemetry.io/docs/",
+      "note": "Vendor-neutral documentation for traces, metrics and logs instrumentation, including context propagation; consult it for current setup instructions."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "devops-and-production-reliability"
+  ],
+  "accessibilityNotes": "All lessons are text-first: code, SQL, logs and configuration appear as plain text in fenced blocks that screen readers can read line by line, and tables have header rows and are explained in prose. No concept depends on colour or on a diagram alone, and numeric examples show every step in words. Exercises and the project can be completed with a keyboard and terminal only, and the end-to-end lesson teaches role-based locators, which double as a check that interfaces expose accessible names. Examples use synthetic data and there are no timed activities.",
+  "reviewVolatility": "medium",
+  "lastReviewed": "2026-10-25"
+}

@@ -1,0 +1,1272 @@
+{
+  "slug": "authentication-and-authorization",
+  "version": "1.0.0",
+  "title": "Authentication and Authorization",
+  "summary": "Learn to build the sign-in and permission layer of a web application that holds up under attack. You will separate identity from permission, store passwords with slow salted hashes, run server-side sessions with correct cookie attributes, verify tokens properly, implement the OAuth code flow with PKCE and OpenID Connect, and enforce object-level and tenant-level authorization from a single deny-by-default policy. You finish by hardening recovery and abuse paths and proving the rules with a test matrix, then secure a small multi-tenant API end to end.",
+  "school": "sw",
+  "cluster": "Web Engineering",
+  "level": "intermediate",
+  "estimatedHours": 12,
+  "audience": "Developers who have built or consumed REST APIs and now need to add or review sign-in, sessions, tokens and permission checks, including aspiring backend, full-stack and security engineers.",
+  "learnerOutcome": "Design, implement and test a complete authentication and authorization layer for a multi-tenant web API, and review someone else's design for the common flaws in sessions, tokens, OAuth flows and access control.",
+  "prerequisites": [
+    "rest-api-development"
+  ],
+  "prerequisiteKnowledge": "You can read HTTP requests and responses, build and test a REST API with status codes and validation (as in the REST API Development course), and write basic Python and SQL.",
+  "objectives": [
+    "Separate authentication from authorization and place each check on the server at the right layer",
+    "Store and verify passwords with salted slow hashes, and design login errors that do not leak account existence",
+    "Implement server-side sessions with rotation, timeouts, safe cookie attributes and CSRF defences",
+    "Verify JWTs correctly and design access tokens, rotating refresh tokens and API keys",
+    "Implement the OAuth 2.0 authorization code flow with PKCE and validate OpenID Connect ID tokens",
+    "Enforce deny-by-default policy, object-level and tenant-level authorization and allow-listed writes",
+    "Design MFA, recovery, rate limiting and audit logging, and prove the rules with a negative-heavy test matrix"
+  ],
+  "skills": [
+    {
+      "skill": "sw.authentication-authorization",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "sw.application-security",
+      "upTo": "practised"
+    },
+    {
+      "skill": "sw.backend-development",
+      "upTo": "practised"
+    }
+  ],
+  "roles": [
+    "backend-engineer",
+    "full-stack-engineer",
+    "security-engineer-foundations",
+    "software-architect-foundations"
+  ],
+  "modules": [
+    {
+      "id": "identity-and-trust",
+      "title": "Identity, credentials and trust boundaries",
+      "summary": "Separates proving who a caller is from deciding what they may do, then builds the first half correctly: storing and checking passwords without leaking information to attackers.",
+      "lessons": [
+        {
+          "id": "who-you-are-versus-what-you-may-do",
+          "title": "Authentication, authorization and where each decision lives",
+          "minutes": 40,
+          "objectives": [
+            "Distinguish authentication from authorization in a request trace and name the component that makes each decision",
+            "Classify a request outcome as 401, 403 or 404 and justify the choice",
+            "Identify at least three places in a web stack where an authorization check can be missing"
+          ],
+          "explanation": "Every protected request answers three separate questions. **Who is making this request?** (identification: the caller claims an identity, such as a username). **Is the claim true?** (authentication: the server verifies evidence, called credentials). **May this identity do this action to this resource?** (authorization). Bugs appear when code merges the questions, for example by treating \"has a valid login\" as \"may see anything\".\n\nAuthentication evidence falls into three families: something you know (password, PIN), something you have (a phone running an authenticator app, a hardware key) and something you are (a fingerprint checked by a device). Combining two different families is multi-factor authentication; two passwords are still one factor. Authentication produces a **principal**: the server-side object representing the caller, for example `{user_id: 17, tenant_id: 4}`. Everything after that point uses the principal, never raw request fields claiming to be one.\n\nAuthorization takes three inputs: the principal, the action and the resource. The classic mistake is to authorize on only two, checking \"may editors edit notes?\" but not \"is this editor allowed to edit *this* note?\". The second is object-level authorization and it is where most real breaches of access control occur.\n\nWhere should checks live? Enforce them on the server, as close to the data as practical. A hidden button is a usability choice, not a control, because attackers send requests directly. A sound structure has a thin authentication layer that builds the principal once (middleware or a dependency), and authorization called from the code that loads the resource, so no route can reach data without passing it.\n\n```python\ndef delete_note(principal: Principal, note_id: int) -> None:\n    note = notes.get(note_id)             # 1. load the resource\n    if note is None or note.tenant_id != principal.tenant_id:\n        raise NotFound()                  # 2. do not reveal other tenants' ids\n    if not policy.can(principal, \"note:delete\", note):\n        raise Forbidden()                 # 3. known caller, action refused\n    notes.delete(note)\n```\n\nAdopt **deny by default**: a route with no declared rule is refused, not allowed. Three failure modes recur: a check present on the web route but absent on the background job or second endpoint that reaches the same data; trusting an identifier supplied by the client (`user_id` in the body); and caching an allow decision beyond the moment permissions change. Fail closed on errors too: if the policy lookup throws, return a refusal, not access.",
+          "example": {
+            "title": "Tracing three requests to a note-sharing API",
+            "body": "Synthetic service: `DELETE /notes/42`. Alice is user 17 in tenant 4 and owns note 42. Bob is user 23 in tenant 4 and has only read access to it. Mallory is user 90 in tenant 9.\n\nRequest A has no cookie. Authentication cannot build a principal, so the server answers `401 Unauthorized` with a `WWW-Authenticate` header or a login redirect. Authorization never runs.\n\nRequest B carries Bob's valid session. Authentication succeeds (principal 23/4). The note is loaded, it belongs to tenant 4, and the policy says readers cannot delete. The server answers `403 Forbidden`: Bob is known, the action is refused, and he may already know the note exists.\n\nRequest C carries Mallory's valid session. The note belongs to tenant 4, not 9. Answering 403 would confirm that note 42 exists in some other tenant, so the service answers `404 Not Found`, exactly as it would for an id that does not exist at all.\n\nAll three failures happened at different layers, and each decision used a different input: no credential, insufficient role, wrong tenant."
+          },
+          "workedExample": {
+            "title": "Placing the checks for PUT /notes/42",
+            "steps": [
+              "Authenticate: read the session cookie, look up the session, and build a principal with user id and tenant id; if none exists, stop with 401.",
+              "Validate the path and body shape (id is an integer, fields are allowed) so later logic works on trusted types.",
+              "Load note 42 using a query that includes the principal's tenant id, so another tenant's note is indistinguishable from a missing one; if absent, return 404.",
+              "Ask the policy whether this principal may perform note:update on this note; if not, return 403.",
+              "Apply the change using fields from an allow-list, then write an audit entry naming the principal and note."
+            ]
+          },
+          "misconception": {
+            "belief": "Authentication proves a user's role, so after sign-in the app can trust what the client says about who they are and what they may do.",
+            "correction": "Sign-in proves only that the caller holds valid credentials. Role, tenant and ownership must come from server-side records or verified signed claims, never from request bodies, hidden fields or client-editable storage. A client that sends `role=admin` is making a claim, not presenting evidence."
+          },
+          "exercise": {
+            "prompt": "Take a small API you know (or this one: GET /notes, POST /notes, GET/PUT/DELETE /notes/{id}, GET /admin/users). Build a table with one row per route and columns: authentication required?, who may call it, which resource-level check applies, and the status code returned to an anonymous caller, to a caller of the wrong role and to a caller from another tenant.",
+            "guidance": "Fill the table before looking at any code. Mark every cell where the answer depends on the specific note rather than the user's role. Then pick one route and write the three or four lines of pseudocode that perform the checks in order.",
+            "selfCheck": "Your table has no route marked 'public' by accident, every route with an {id} has a resource-level check, other-tenant callers receive the same response as for a missing id, and the pseudocode loads the resource before authorizing it."
+          },
+          "checkpoint": [
+            {
+              "question": "A request arrives with a valid session cookie for Bob, but the policy forbids Bob from deleting the note he named. Which response matches the model taught here?",
+              "choices": [
+                "403 Forbidden, because the caller is authenticated but the action is refused",
+                "401 Unauthorized, because the request was not successful",
+                "200 OK with an empty body, to avoid revealing anything",
+                "400 Bad Request, because Bob sent an invalid action"
+              ],
+              "answer": 0,
+              "explanation": "Authentication succeeded, so 401 would wrongly tell the client to log in again. The failure is an authorization decision, which is 403 (or 404 when the resource's existence must stay hidden)."
+            },
+            {
+              "question": "Which input is most often missing when a developer writes only 'role-based' checks?",
+              "choices": [
+                "The HTTP method",
+                "The user's display name",
+                "The specific resource being acted on",
+                "The TLS version"
+              ],
+              "answer": 2,
+              "explanation": "A role says what kind of user you are, not whether this particular record is yours. Without the resource, any editor could edit any record: the object-level check is what stops it."
+            },
+            {
+              "question": "A web page hides the 'Delete' button from non-admins. What does this achieve for security?",
+              "choices": [
+                "It prevents non-admins from calling the delete endpoint",
+                "Nothing on its own, since the server must still refuse the request",
+                "It is equivalent to an authorization check on the server",
+                "It makes deny-by-default unnecessary"
+              ],
+              "answer": 1,
+              "explanation": "Attackers do not use your UI; they send HTTP directly. Hiding the button improves usability, but only a server-side check is a control."
+            }
+          ],
+          "recap": "Authentication builds a principal from verified evidence; authorization takes principal, action and resource and decides. Enforce both on the server, load the resource before authorizing, deny by default, and choose 401, 403 or 404 by which decision failed and by what the answer would reveal."
+        },
+        {
+          "id": "storing-and-checking-passwords",
+          "title": "Passwords at rest: slow hashes, salts and uniform failures",
+          "minutes": 45,
+          "objectives": [
+            "Explain why a fast hash such as SHA-256 is unsuitable for password storage and name two suitable alternatives",
+            "Write a hash-and-verify routine with a per-password salt and constant-time comparison",
+            "Design login error handling that does not reveal whether an account exists"
+          ],
+          "explanation": "Passwords are the one secret you must verify without being able to recover them. A database leak is assumed in the design: if attackers copy the user table, the stored values should force them to guess each password one slow attempt at a time.\n\nA general hash such as SHA-256 is designed to be fast, so modern hardware can test billions of guesses per second against a stolen table. A **password hash** (also called a key-derivation function) is deliberately expensive, with a tunable cost in time and, for modern designs, memory: **Argon2id**, **scrypt**, **bcrypt** and **PBKDF2** are the usual options. Check the OWASP Password Storage Cheat Sheet for current parameters rather than copying numbers from a tutorial; recommendations move as hardware improves.\n\nA **salt** is a random value generated per password and stored beside the hash. It guarantees two users with the same password get different hashes and defeats precomputed tables, so attackers must attack each row separately. A salt is not secret. A **pepper** is a secret key kept outside the database (in a secrets manager) and mixed in, so a database-only leak is less useful; it adds operational work and is optional.\n\n```python\nimport hashlib, hmac, os\n\ndef hash_password(password: str) -> str:\n    salt = os.urandom(16)\n    # demonstration cost only: take real parameters from current OWASP guidance\n    key = hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32)\n    return f\"scrypt$14$8$1${salt.hex()}${key.hex()}\"\n\ndef verify_password(password: str, stored: str) -> bool:\n    _, log_n, r, p, salt_hex, key_hex = stored.split(\"$\")\n    key = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt_hex),\n                         n=2**int(log_n), r=int(r), p=int(p), dklen=32)\n    return hmac.compare_digest(key, bytes.fromhex(key_hex))\n```\n\nStoring the parameters inside the string lets you raise the cost later and **rehash on successful login**. `hmac.compare_digest` compares in constant time so the answer does not leak through timing. In production, prefer a maintained library such as `argon2-cffi` over hand-rolled formats.\n\nLogin handling leaks too. Returning \"no such user\" versus \"wrong password\" lets attackers enumerate accounts; return one message for both. Timing leaks the same fact: if unknown users skip hashing, they answer faster, so hash a dummy value when the account is missing. Password policy guidance (NIST SP 800-63B, verify the current revision) favours length, screening against known-breached passwords and allowing password managers (paste and long passphrases) over composition rules and forced periodic changes.",
+          "example": {
+            "title": "A login handler that closes three leaks",
+            "body": "Synthetic registration for `sam@example.test`: the server hashes the password with a fresh 16-byte salt and stores one string in `users.password_hash`. Two users who both choose `correct horse battery staple` get different stored values because the salts differ.\n\nLogin handler:\n\n```python\nDUMMY = hash_password(\"not-a-real-password\")   # computed once at startup\n\ndef login(email: str, password: str):\n    user = users.find_by_email(email.strip().lower())\n    stored = user.password_hash if user else DUMMY\n    ok = verify_password(password, stored)      # always does the slow work\n    if not (user and ok):\n        audit.log(\"login_failed\", email_hash=sha256(email))   # no password logged\n        raise AuthError(\"Email or password is incorrect\")     # one message, one status\n    return start_session(user)\n```\n\nClosed leaks: the message and status are identical for unknown and wrong; the dummy hash makes timing similar; the log records the failure without the submitted password, which users often mistype into the email field."
+          },
+          "workedExample": {
+            "title": "Upgrading old hashes without forcing a reset",
+            "steps": [
+              "Add the algorithm and parameters to each stored string (or detect them from the library's format) so you can tell old from new.",
+              "On every successful login, after verify_password returns true, check whether the stored parameters are weaker than the current policy.",
+              "If weaker, compute a fresh hash of the plaintext you hold for this request, using a new salt and current parameters, and update the row inside the same request.",
+              "Monitor how many rows remain on the old scheme; for dormant accounts, decide a date after which a password reset is required instead.",
+              "Never log or keep the plaintext after the request completes."
+            ]
+          },
+          "misconception": {
+            "belief": "Hashing a password with SHA-256 and a salt is secure enough, because SHA-256 cannot be reversed.",
+            "correction": "Not being reversible is irrelevant: attackers do not reverse the hash, they guess candidates and hash each one. SHA-256 is fast, so guessing is cheap even with salts. Password storage needs a deliberately slow, tunable function such as Argon2id, scrypt or bcrypt."
+          },
+          "exercise": {
+            "prompt": "Using the hash_password and verify_password functions above in a scratch file, register two users with the same password, print both stored strings and confirm they differ. Then time ten verifications at the current parameters and record the average. Finally change n to 2**16 and compare.",
+            "guidance": "Do not log passwords while experimenting. Note that raising n raises both time and memory. Write two sentences stating what cost you would choose for a login endpoint that must still answer in a fraction of a second, and where you would look up current parameter advice.",
+            "selfCheck": "You observed different strings for the same password, a measurable timing change when n increased, a rule that you re-check parameters against OWASP guidance rather than copying them, and a note that hashes should be upgraded on next successful login."
+          },
+          "checkpoint": [
+            {
+              "question": "Why is a per-password salt stored in the clear, next to the hash, still useful?",
+              "choices": [
+                "It encrypts the hash so only the server can read it",
+                "It forces attackers to crack each password separately and blocks precomputed tables",
+                "It makes a weak password strong enough to resist guessing",
+                "It removes the need for a slow hash function"
+              ],
+              "answer": 1,
+              "explanation": "A salt is not a secret key. Its job is uniqueness: identical passwords produce different hashes and no table can be reused across rows. It does not slow each guess, which is why a slow hash is still required."
+            },
+            {
+              "question": "A login endpoint returns 'unknown email' for missing accounts and 'wrong password' otherwise. What is the main problem?",
+              "choices": [
+                "It lets an attacker enumerate which emails have accounts",
+                "It violates the HTTP specification",
+                "It makes passwords easier to hash",
+                "It prevents the server from rehashing"
+              ],
+              "answer": 0,
+              "explanation": "Distinct messages (or distinct timings) confirm account existence, which fuels targeted phishing and credential stuffing. Use one generic message and equalise work."
+            },
+            {
+              "question": "Which statement about comparing the computed hash to the stored one is correct?",
+              "choices": [
+                "Use == because both values are secret",
+                "Compare only the first 8 bytes for speed",
+                "Use a constant-time comparison so timing does not leak how many leading bytes matched",
+                "Compare after converting both to integers"
+              ],
+              "answer": 2,
+              "explanation": "Ordinary equality may return as soon as a byte differs, creating a measurable timing side channel. hmac.compare_digest (or the library's own verify) removes it."
+            }
+          ],
+          "recap": "Store passwords only as salted outputs of a slow, tunable password hash with parameters recorded alongside, compare in constant time, upgrade hashes on login, and make failures uniform in message, status and timing."
+        }
+      ]
+    },
+    {
+      "id": "sessions-and-cookies",
+      "title": "Sessions, cookies and request forgery",
+      "summary": "Covers how a server remembers a signed-in browser: generating and storing session identifiers, setting cookie attributes safely, ending sessions, and defending against cross-site request forgery.",
+      "lessons": [
+        {
+          "id": "server-side-sessions",
+          "title": "Server-side sessions and cookie attributes",
+          "minutes": 45,
+          "objectives": [
+            "Generate, store and look up an unguessable session identifier safely",
+            "Write a Set-Cookie header with attributes that match a stated threat",
+            "Implement login rotation, idle and absolute timeouts and server-side logout"
+          ],
+          "explanation": "HTTP is stateless, so after a successful login the server needs a way to recognise the same browser on the next request. The classic answer is a **session**: the server creates a random identifier, remembers on its side who it belongs to, and gives the browser the identifier in a cookie. The identifier is a **bearer credential**: whoever presents it is treated as the user, so it must be unguessable and protected like a password.\n\nGenerate it from a cryptographically secure source, with at least 128 bits of entropy; 256 bits is comfortable. In Python, `secrets.token_urlsafe(32)` gives 256 bits. Never derive it from a user id, a timestamp or a counter. Store the **hash** of the identifier (SHA-256 is fine here, since the input is already high-entropy) in your session table, so someone who reads the table cannot replay the sessions.\n\n```text\nSet-Cookie: __Host-sid=Xk3...; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=28800\n```\n\nEach attribute answers a threat:\n\n| Attribute | Effect | Threat addressed |\n|---|---|---|\n| `Secure` | sent only over HTTPS | passive network capture |\n| `HttpOnly` | invisible to JavaScript | session theft by injected script |\n| `SameSite=Lax` | withheld on most cross-site sub-requests | cross-site request forgery |\n| `Path=/`, no `Domain` | host-only scope | sibling subdomains setting or reading it |\n| `Max-Age` | browser-side lifetime | long-lived stale cookies |\n\nThe `__Host-` name prefix makes browsers reject the cookie unless it is `Secure`, has `Path=/` and has no `Domain`, a useful guard against subdomain overwrite. The server must still enforce lifetime itself: keep a **last-seen time** for an idle timeout (for example 30 minutes without activity) and a **created time** for an absolute timeout (for example 8 hours), because the browser's lifetime is only a hint the client controls.\n\nThree lifecycle rules matter most. **Rotate on login and on privilege change**: issue a new identifier after authentication, otherwise an attacker who planted a known identifier beforehand (session fixation) inherits the signed-in session. **Delete server-side on logout**: clearing the cookie alone leaves a stolen copy valid. **Revoke on password change**: delete the user's other sessions, so a stolen session does not survive the cure.\n\nThe trade-off against stateless tokens is a lookup per request in exchange for instant revocation and simple semantics, which is why sessions remain the sensible default for browser-based applications.",
+          "example": {
+            "title": "A session table and the matching logout",
+            "body": "Synthetic schema and flow for a small web app:\n\n```sql\nCREATE TABLE sessions (\n  id_hash      BYTEA PRIMARY KEY,         -- sha256 of the cookie value\n  user_id      BIGINT NOT NULL REFERENCES users(id),\n  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),\n  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now()\n);\n```\n\nOn login the server runs `raw = secrets.token_urlsafe(32)`, inserts `sha256(raw)`, and responds with `Set-Cookie: __Host-sid=<raw>; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=28800`.\n\nOn each request it computes `sha256(cookie)`, loads the row, and rejects the session if `now() - last_seen_at > 30 minutes` or `now() - created_at > 8 hours`; otherwise it updates `last_seen_at` (often at most once a minute to limit writes).\n\nLogout runs `DELETE FROM sessions WHERE id_hash = $1` and also replies `Set-Cookie: __Host-sid=; Path=/; Secure; HttpOnly; Max-Age=0`. If an attacker copied the cookie earlier, the deleted row makes it worthless, which clearing the browser copy alone would not."
+          },
+          "workedExample": {
+            "title": "Reading a request's session safely",
+            "steps": [
+              "Take the raw cookie value from the request; if missing or malformed (wrong length or characters), treat the caller as anonymous.",
+              "Compute the SHA-256 of the value and look it up by that hash, never by the raw string, so timing and logs do not involve the secret.",
+              "Check created_at against the absolute timeout and last_seen_at against the idle timeout, and delete the row if either is exceeded.",
+              "Load the user and confirm the account is still active; a disabled user must lose access immediately.",
+              "Update last_seen_at, then return the principal to the rest of the request pipeline."
+            ]
+          },
+          "misconception": {
+            "belief": "Logging out removes the cookie from the browser, so the session is over.",
+            "correction": "The cookie is only a pointer. If the server keeps the session record, anyone holding a copy of the identifier (from malware, a proxy log or a shared machine) can still use it. Logout must delete or invalidate the server-side record; clearing the cookie is the courtesy."
+          },
+          "exercise": {
+            "prompt": "Write the Set-Cookie header, the sessions table and the lookup logic for an application that has an admin area. Choose idle and absolute timeouts for ordinary users and shorter ones for admins, then list what the server does on login, on password change and on logout.",
+            "guidance": "Include the attributes you chose and one sentence of justification for each. Decide where session creation happens relative to authentication, so that the identifier is new after login. State what you store (the hash, not the raw value).",
+            "selfCheck": "Your design rotates the identifier at login, stores only a hash, enforces both timeouts on the server, deletes rows on logout, revokes other sessions after a password change, and gives a threat for every cookie attribute."
+          },
+          "checkpoint": [
+            {
+              "question": "An attacker emails a victim a link that sets a known session id before the victim logs in. After the victim signs in, the attacker uses that same id. Which defence prevents this session fixation?",
+              "choices": [
+                "Add HttpOnly to the cookie",
+                "Lengthen the idle timeout",
+                "Hash the identifier in the database",
+                "Issue a new session identifier at login"
+              ],
+              "answer": 3,
+              "explanation": "Fixation relies on the identifier surviving the privilege change. Rotating at login makes the planted value useless. HttpOnly and hashing address different threats."
+            },
+            {
+              "question": "Which cookie attribute stops injected JavaScript from reading the session identifier?",
+              "choices": [
+                "HttpOnly",
+                "Secure",
+                "SameSite=Strict",
+                "Path=/"
+              ],
+              "answer": 0,
+              "explanation": "HttpOnly hides the cookie from document.cookie. Secure concerns transport, SameSite concerns cross-site sending, and Path concerns scope. Note that injected script can still make requests that carry the cookie."
+            },
+            {
+              "question": "Why enforce an absolute session lifetime on the server when the cookie already has Max-Age?",
+              "choices": [
+                "Max-Age is ignored by every modern browser",
+                "Absolute lifetimes make sessions faster to look up",
+                "The client controls its own cookie storage, so the server cannot rely on the browser expiring it",
+                "Cookies cannot carry expiry information"
+              ],
+              "answer": 2,
+              "explanation": "A stolen cookie value can be replayed from any client with any claimed expiry. Only a server-side check of created_at is authoritative."
+            }
+          ],
+          "recap": "A session is a server-side record addressed by an unguessable bearer identifier; protect the cookie with attributes matched to threats, rotate on login, enforce lifetimes yourself, and make logout and password change delete server-side state."
+        },
+        {
+          "id": "csrf-and-cross-site-requests",
+          "title": "Cross-site request forgery and its defences",
+          "minutes": 40,
+          "objectives": [
+            "Explain how a forged cross-site request rides on an existing cookie",
+            "Choose between SameSite, a CSRF token and an Origin check for a given endpoint",
+            "Explain why CORS settings and CSRF defences are different controls"
+          ],
+          "explanation": "Browsers attach cookies to a request based on the destination, not on which page triggered it. If you are signed in to `bank.example` and then open a page on `evil.example` containing a hidden form that posts to `https://bank.example/transfer`, the browser may attach your session cookie. The bank sees a valid session and a well-formed request. This is **cross-site request forgery (CSRF)**: the attacker cannot read the response, but can cause a state-changing action.\n\nDefences come in layers.\n\n**SameSite cookies.** With `SameSite=Lax`, modern browsers withhold the cookie on cross-site sub-requests and on cross-site POSTs, sending it only on top-level navigations that use safe methods such as GET. `Strict` withholds it on all cross-site requests, including a user clicking a link in an email, which can feel like being logged out. `None` (requires `Secure`) sends it everywhere and brings the full CSRF exposure back. Browser defaults have varied over time, so set the attribute explicitly.\n\n**Safe methods stay safe.** Lax relies on GET being read-only. A `GET /delete?id=5` endpoint defeats it, and violates HTTP semantics too.\n\n**Anti-forgery tokens.** The server issues a random token tied to the session and requires it in a custom header or hidden field of each state-changing request. A cross-site page cannot read it because of the same-origin policy, so it cannot supply it.\n\n**Origin checking.** Verify that the `Origin` header (or `Sec-Fetch-Site: same-origin`) on unsafe requests matches your site, and reject otherwise. It is cheap and is often combined with SameSite as defence in depth.\n\n```python\ndef check_origin(request) -> None:\n    if request.method in {\"POST\", \"PUT\", \"PATCH\", \"DELETE\"}:\n        origin = request.headers.get(\"origin\")\n        if origin is not None and origin != \"https://app.example.test\":\n            raise Forbidden(\"cross-origin request\")\n```\n\nTwo clarifications prevent common errors. **CORS is not a CSRF defence.** CORS controls which sites may *read* responses; a forged form post is a simple request that is sent regardless. Permissive CORS (`Access-Control-Allow-Origin` reflecting any origin with credentials) is its own vulnerability. And **XSS defeats CSRF protection**: script running in your origin can read the token and call your API as the user, so CSRF defences assume you also prevent XSS. APIs that authenticate only with an `Authorization` header that the browser does not attach automatically are not exposed to classic CSRF, which is one reason header-based tokens are attractive.",
+          "example": {
+            "title": "Forging a password-change request, and the layers that stop it",
+            "body": "Synthetic app at `https://app.example.test` with endpoint `POST /account/email`, body `email=new@example.test`, authenticated by session cookie. Attacker page:\n\n```html\n<form action=\"https://app.example.test/account/email\" method=\"post\">\n  <input type=\"hidden\" name=\"email\" value=\"attacker@evil.test\">\n</form>\n<script>document.forms[0].submit()</script>\n```\n\nWith no defence and a cookie lacking SameSite, a victim visiting the page changes their email to the attacker's, and the attacker then triggers a password reset. Layer by layer: `SameSite=Lax` stops the browser attaching the cookie to this cross-site POST; the Origin check sees `Origin: https://evil.test` and returns 403 even if a browser ignored SameSite; a per-session token in the form `_csrf` is missing from the forged body, so the request is refused. Any one layer would have stopped this scenario, and the three together tolerate a mistake in one of them."
+          },
+          "misconception": {
+            "belief": "My API allows only my own front-end origin in its CORS settings, so cross-site forgery cannot happen.",
+            "correction": "CORS governs whether a foreign page may read a response; it does not prevent the browser from sending simple requests such as form posts, and the side effect happens before any CORS check is relevant. Use SameSite cookies, tokens or Origin checks for CSRF, and treat CORS as a separate read-access policy."
+          },
+          "exercise": {
+            "prompt": "For each of these four endpoints in a synthetic app, decide which CSRF defence(s) apply and why: (1) POST /login, (2) POST /transfer authenticated by session cookie, (3) GET /export/csv authenticated by session cookie, (4) POST /api/v1/orders authenticated by a Bearer header sent by JavaScript. Then write the Origin check as a function and list three test requests, including one with a missing Origin header.",
+            "guidance": "Think about what the attacker can cause versus what they can read. Consider that login CSRF forces a victim into the attacker's account. Decide what your function does when Origin is absent (older clients, same-site navigations) and write down the risk of each choice.",
+            "selfCheck": "You identified that the cookie-authenticated POST needs defences, that the Bearer-header API is not exposed to classic CSRF, that GET must remain side-effect free, and that your tests cover a matching Origin, a foreign Origin and an absent one."
+          },
+          "checkpoint": [
+            {
+              "question": "Which request is SameSite=Lax most likely to protect?",
+              "choices": [
+                "A cross-site auto-submitted POST form",
+                "A user clicking a link to your site from an email",
+                "A same-site fetch from your own page",
+                "A request from your own server to your database"
+              ],
+              "answer": 0,
+              "explanation": "Lax withholds cookies on cross-site POSTs and sub-requests, while top-level GET navigations (like clicking a link) still carry them, so users stay signed in."
+            },
+            {
+              "question": "A team sets Access-Control-Allow-Origin to only their own domain and removes CSRF tokens. What is wrong?",
+              "choices": [
+                "Nothing; CORS blocks all cross-site requests",
+                "CORS headers make cookies HttpOnly",
+                "CORS does not stop a cross-site form post from being sent and acted on",
+                "Tokens are required only for GET requests"
+              ],
+              "answer": 2,
+              "explanation": "CORS restricts reading responses in a cross-origin script. A form post is sent regardless, so the state change occurs. Another mechanism is needed."
+            },
+            {
+              "question": "Why does an XSS vulnerability undermine CSRF tokens?",
+              "choices": [
+                "Tokens are stored in HttpOnly cookies that XSS clears",
+                "Injected script runs in your origin, so it can read the token and make valid requests",
+                "XSS disables the SameSite attribute",
+                "XSS changes the user's password hash"
+              ],
+              "answer": 1,
+              "explanation": "Same-origin script is trusted by the browser to read pages and call your endpoints. The token protects against other origins, not against code running in yours."
+            }
+          ],
+          "recap": "Cookies travel with requests whichever site triggers them, so state-changing endpoints need explicit defences: explicit SameSite, safe GET semantics, tokens or Origin checks, with CORS understood as a separate read-control and XSS prevention treated as a prerequisite."
+        }
+      ]
+    },
+    {
+      "id": "tokens-and-api-credentials",
+      "title": "Tokens and API credentials",
+      "summary": "Explains signed tokens, what verifying one really requires, how access and refresh tokens trade lifetime against revocability, and how to issue API keys that survive a database leak.",
+      "lessons": [
+        {
+          "id": "jwt-structure-and-verification",
+          "title": "Reading and verifying a JSON Web Token",
+          "minutes": 45,
+          "objectives": [
+            "Decode the three parts of a JWT and state which are signed and which are secret",
+            "Write verification code that pins algorithms and checks issuer, audience and expiry",
+            "Explain two classic JWT verification failures and how code prevents them"
+          ],
+          "explanation": "A **JSON Web Token (JWT)** in its common signed form is three base64url-encoded parts separated by dots: a header, a payload of claims and a signature. The header names the algorithm and optionally a key id; the payload carries claims such as `sub` (subject), `iss` (issuer), `aud` (audience), `exp` (expiry) and `iat` (issued at); the signature covers the first two parts. The critical fact: a signed JWT is **encoded, not encrypted**. Anyone who holds it can read the claims, so never put secrets or sensitive personal data in one.\n\n```json\n{ \"alg\": \"RS256\", \"kid\": \"2026-10-key\" }\n{ \"iss\": \"https://id.example.test\", \"sub\": \"user_17\", \"aud\": \"notes-api\",\n  \"exp\": 1793000000, \"scope\": \"notes:read notes:write\" }\n```\n\nThe signature proves two things: the claims were not altered, and someone holding the signing key issued them. Two key models exist. **Symmetric** (HS256) uses one shared secret for signing and verifying, so every verifier could also forge tokens. **Asymmetric** (RS256, ES256, EdDSA) signs with a private key and verifies with a public key, so many services can verify without being able to issue. Prefer asymmetric when more than one service verifies.\n\nVerification is a checklist, not a single call. A server must: parse safely; **accept only algorithms it expects** (an allow-list, never trusting the header's `alg`); fetch the key for the `kid` from a trusted source; verify the signature; then check `exp` (and `nbf` if used), that `iss` is the issuer it trusts and that `aud` includes itself. Skipping the audience check lets a token minted for service A be replayed to service B.\n\nTwo historic failures illustrate why. In the **`alg: none`** problem, libraries once accepted unsigned tokens when the header said so. In the **algorithm confusion** problem, a server expecting RS256 was tricked into verifying an HS256 token using its own public key as the HMAC secret. Both vanish when you pass an explicit algorithm list and use well-maintained libraries. RFC 8725 collects these best practices.\n\n```python\nimport jwt  # PyJWT 2.x\n\ndef verify_access_token(token: str, public_key) -> dict:\n    return jwt.decode(\n        token, public_key,\n        algorithms=[\"RS256\"],\n        issuer=\"https://id.example.test\",\n        audience=\"notes-api\",\n        options={\"require\": [\"exp\", \"iss\", \"aud\", \"sub\"]},\n        leeway=30,   # seconds of tolerated clock skew\n    )\n```\n\nConfirm library details in its current documentation, since defaults differ between libraries and versions. Treat any exception as authentication failure and return 401, without echoing the library's message to the client.",
+          "example": {
+            "title": "Why a valid-looking token is rejected",
+            "body": "Synthetic situation: two services, `notes-api` and `billing-api`, both trust `https://id.example.test`. The identity provider issues a token for `notes-api` with `aud: \"notes-api\"` and `scope: \"notes:read\"`.\n\nA malicious notes-api operator, or a compromised log, obtains the token and sends it to `billing-api`. The signature is valid and the token has not expired. Without an audience check, `billing-api` would accept it as long as the `scope` or `sub` looked acceptable. With `audience=\"billing-api\"` in the decode call, verification raises an invalid-audience error, and the request gets 401.\n\nA second case: the same token arrives with its header edited to `\"alg\": \"none\"` and the signature removed. A decode call with `algorithms=[\"RS256\"]` refuses it before looking at claims.\n\nThird case: a token with `exp` 20 seconds in the past on a server whose clock runs 10 seconds ahead. With `leeway=30` it is accepted; with no leeway it is rejected. Leeway should stay small because every second extends the life of a stolen token."
+          },
+          "workedExample": {
+            "title": "Verifying a bearer token on one request",
+            "steps": [
+              "Extract the token from the Authorization header, requiring the Bearer scheme; if absent or malformed, respond 401 with a WWW-Authenticate header.",
+              "Decode only the unverified header to read kid, never alg for decisions, and look the key up in your trusted key set; unknown kid means reject.",
+              "Call the library with an explicit algorithm allow-list, the expected issuer and audience and the required claims.",
+              "Map the verified claims to a principal (subject, scopes), then separately check that the principal's scopes cover the requested action.",
+              "On any exception return 401 with a fixed message and log the exception type and kid, not the token."
+            ]
+          },
+          "misconception": {
+            "belief": "A JWT is encrypted, so I can safely store the user's email, address and role details inside it.",
+            "correction": "A standard signed JWT only guarantees integrity: the payload is base64url text that anyone can decode. Keep claims minimal and non-sensitive, treat the token itself as a bearer secret, and keep the sensitive details on the server. Encrypted tokens (JWE) are a different format with their own complexity."
+          },
+          "exercise": {
+            "prompt": "Write a verify function for a service called reports-api that trusts an issuer you invent, accepts ES256 only, and requires exp, iss, aud and sub. Then write four test tokens described in words (expired, wrong audience, wrong issuer, algorithm none) and state what each should produce.",
+            "guidance": "You do not need a running identity provider: describe the tokens or generate them with a local test key. Decide how you will load the verification key and what happens when the `kid` is unknown. State which log fields you will record on failure and which you will keep out of the response.",
+            "selfCheck": "Your function passes an explicit algorithm list, requires the four claims, rejects all four bad tokens with 401, does not trust the header's alg, and returns a generic message while logging a specific reason."
+          },
+          "checkpoint": [
+            {
+              "question": "Which part of a signed JWT is confidential to the holder?",
+              "choices": [
+                "None of it; the payload is only encoded, so anyone with the token can read the claims",
+                "The payload, because it is signed",
+                "The header, because it names the key",
+                "The signature, which hides the payload"
+              ],
+              "answer": 0,
+              "explanation": "Signing gives integrity, not secrecy. Treat the whole token as a bearer credential and keep sensitive data out of its claims."
+            },
+            {
+              "question": "Service B verifies a token's signature and expiry but never checks aud. What attack does this enable?",
+              "choices": [
+                "The token's signature can be forged",
+                "A token issued for service A can be replayed against service B",
+                "The token can be decrypted",
+                "The token's expiry can be extended"
+              ],
+              "answer": 1,
+              "explanation": "The audience claim binds a token to its intended recipient. Without checking it, any service the issuer serves can have its tokens reused elsewhere."
+            },
+            {
+              "question": "Why should the verifier pass an explicit list of allowed algorithms rather than read alg from the token header?",
+              "choices": [
+                "The header is always encrypted",
+                "Allowed algorithms speed up base64 decoding",
+                "The header is attacker-controlled and could request none or switch to a symmetric algorithm",
+                "Libraries cannot read headers"
+              ],
+              "answer": 2,
+              "explanation": "Trusting the header lets an attacker choose how their own token is checked. Pinning algorithms closes both the none and the algorithm-confusion attacks."
+            }
+          ],
+          "recap": "A JWT is signed text, so verification means pinning the algorithm, using the right key, and checking expiry, issuer and audience; never treat its payload as secret, and keep verification inside a maintained library."
+        },
+        {
+          "id": "access-refresh-and-api-keys",
+          "title": "Short-lived access tokens, refresh rotation and API keys",
+          "minutes": 45,
+          "objectives": [
+            "Explain the revocation problem of stateless tokens and how short lifetimes and refresh tokens address it",
+            "Design refresh-token rotation with reuse detection",
+            "Store and verify API keys so that a database leak does not expose them"
+          ],
+          "explanation": "A stateless token is valid until it expires; the verifier does not ask anyone. That is its strength (no lookup, easy scaling across services) and its weakness: there is no switch to turn off one stolen token. The standard compromise has two credentials. A **short-lived access token** (minutes) goes with every API call. A **refresh token** (days or weeks) is held more carefully and is exchanged at the identity service for a new access token. Banning a user then takes effect within one access-token lifetime, because refresh will be refused.\n\nRefresh tokens are the high-value secret, so harden them. **Rotation** means every use returns a new refresh token and invalidates the old one. **Reuse detection** adds that if an already-used token is presented again, one of two parties holds a copy, so the server revokes the whole token family and forces a fresh login. Store only hashes of refresh tokens, exactly as with sessions.\n\n```python\ndef refresh(presented: str):\n    row = tokens.find(sha256(presented))\n    if row is None:\n        raise AuthError()\n    if row.used_at is not None:                # replay: someone copied it\n        tokens.revoke_family(row.family_id)\n        raise AuthError()\n    tokens.mark_used(row.id)\n    new = issue_refresh(row.user_id, family_id=row.family_id)\n    return issue_access(row.user_id), new\n```\n\nWhere does a browser keep these? Memory only is safest against theft but is lost on reload. `localStorage` is readable by any injected script. An `HttpOnly`, `Secure`, `SameSite` cookie limits script access but brings CSRF back into scope, so you choose which risk you manage. For a browser app talking to its own back end, plain sessions (previous module) are usually simpler than any token scheme; tokens earn their place for mobile clients, third-party API access and service-to-service calls.\n\n**API keys** identify a program rather than a person. Generate them from a secure random source, show them once, and store only a hash plus a non-secret **prefix** that lets users recognise and support staff find a key. Give keys scopes, owners, last-used timestamps and an expiry or rotation story. The verification step is a lookup by prefix followed by a constant-time hash comparison.\n\n```text\nkey shown once:  nk_live_9f2c1e_<32 random url-safe characters>\nstored:          prefix=nk_live_9f2c1e   hash=sha256(full key)   scopes=[notes:read]\n```\n\nBecause key material is high-entropy, a fast hash is acceptable here, unlike passwords.",
+          "example": {
+            "title": "A stolen refresh token meets reuse detection",
+            "body": "Synthetic timeline for user 17 on a mobile app.\n\n09:00 The app signs in and receives access token A1 (15 minutes) and refresh token R1.\n09:10 Malware copies R1 from backup storage.\n09:14 The app refreshes with R1 and receives A2 and R2; R1 is marked used.\n09:20 The attacker presents R1. The server finds `used_at` set, which a legitimate client would never do, so it revokes every token in family F1 (R2 included) and returns 401.\n09:21 The real app tries R2 and is refused, so it shows the sign-in screen. The user signs in again with a password and, if configured, a second factor; the attacker has no way to continue.\n\nCost: one inconvenience for the user. Benefit: the stolen copy gave the attacker at most an access token's remaining life (until about 09:29 for A2) instead of weeks. If the attacker had refreshed first at 09:12, the legitimate app would have hit the reuse check instead, with the same family-wide revocation, so detection works whichever party is second."
+          },
+          "misconception": {
+            "belief": "Because JWTs are stateless, we never need to store anything on the server, and logging a user out or banning them is simple.",
+            "correction": "Statelessness is exactly what makes revocation hard: a token stays valid until it expires. Production systems either keep access tokens very short and control refresh tokens server-side, or add a deny-list or version check, which reintroduces state. Choose the lifetime and the revocation mechanism deliberately."
+          },
+          "exercise": {
+            "prompt": "A team is choosing credentials for three clients: a server-rendered web app, a native mobile app and a partner's nightly batch job reading data. For each, choose sessions, access plus refresh tokens or an API key, and write the lifetime, storage location and revocation method. Then write the schema of an api_keys table.",
+            "guidance": "Use the trade-offs from the lesson: revocation speed, theft surface, who holds the secret, and the failure mode if it leaks. For the table, include prefix, hash, owner, scopes, created, last-used and expiry columns, and say what you display in the admin UI.",
+            "selfCheck": "Your choices differ by client with stated reasons, the keys table stores no raw secret, rotation or expiry is addressed, and you can describe what happens within one hour if each credential is stolen."
+          },
+          "checkpoint": [
+            {
+              "question": "What does refresh-token reuse detection do when an old token is presented again?",
+              "choices": [
+                "Issues another access token silently",
+                "Extends the old token by an hour",
+                "Treats it as theft and revokes the whole token family",
+                "Ignores the request but keeps the family active"
+              ],
+              "answer": 2,
+              "explanation": "A legitimately rotating client never re-presents a used token. Seeing one proves two holders exist, so the safe response is to cut off all descendants and re-authenticate."
+            },
+            {
+              "question": "A database backup containing the api_keys table leaks. Which storage design limits the damage?",
+              "choices": [
+                "Only a hash of each key plus a non-secret prefix is stored",
+                "Keys are stored encrypted with a key kept in the same table",
+                "Keys are stored in plaintext for easy support",
+                "Keys are stored as base64 of the raw value"
+              ],
+              "answer": 0,
+              "explanation": "Hashing means the leaked rows cannot be used as credentials. Base64 is an encoding, and encryption with a key beside the data adds nothing against someone who got the backup."
+            },
+            {
+              "question": "An access token lives 24 hours, and a user is banned at noon. When does the ban take effect for requests already holding a token?",
+              "choices": [
+                "Immediately, since the token knows the ban",
+                "Not until the token expires, unless the verifier also checks server-side state",
+                "At the next refresh request, always within a minute",
+                "Never, since tokens cannot expire"
+              ],
+              "answer": 1,
+              "explanation": "A stateless verifier cannot see the ban. Short lifetimes shrink the window, and a deny-list or user-version check closes it at the cost of a lookup."
+            }
+          ],
+          "recap": "Pair short access tokens with rotating, hashed refresh tokens and reuse detection; match the credential type to the client; and store API keys as hashes with prefixes, scopes and expiry so leaks and departures are survivable."
+        }
+      ]
+    },
+    {
+      "id": "oauth-and-openid-connect",
+      "title": "OAuth 2.0 and OpenID Connect",
+      "summary": "Explains delegated access and federated sign-in: the authorization code flow with PKCE, what each parameter defends against, how OpenID Connect adds identity, and the account-linking mistakes that cause takeovers.",
+      "lessons": [
+        {
+          "id": "oauth-code-flow-with-pkce",
+          "title": "The authorization code flow with PKCE",
+          "minutes": 50,
+          "objectives": [
+            "Name the four OAuth roles and sketch the authorization code flow step by step",
+            "Explain what state, PKCE and exact redirect URI matching each prevent",
+            "Generate a PKCE verifier and challenge and construct an authorization request"
+          ],
+          "explanation": "OAuth 2.0 (RFC 6749) answers a delegation problem: how can a user let an application act on their data at another service without giving it their password? It names four roles. The **resource owner** is the user. The **client** is the application asking for access. The **authorization server** authenticates the user and issues tokens. The **resource server** is the API that accepts the tokens. Note what OAuth is not: it standardises *authorization of a client*, and by itself says nothing reliable about who the user is. That is the next lesson.\n\nIn the **authorization code flow** the browser is sent to the authorization server, the user signs in and approves, and the server redirects back to the client with a short-lived, single-use **code**. The client's back end (or a public client such as a mobile app) then exchanges the code for tokens in a direct request. Putting only a code in the redirect keeps tokens out of browser URLs and history.\n\nThree parameters turn the flow from \"works\" into \"safe\".\n\n**`redirect_uri` exact matching.** The authorization server must compare the requested redirect URI to a pre-registered one, character for character. Prefix or wildcard matching lets attackers steer the code to a page they control.\n\n**`state`.** The client creates a random value, stores it in the user's session and sends it in the request. On return it must match, which defeats login CSRF where an attacker feeds a victim a callback carrying the attacker's code.\n\n**PKCE (RFC 7636).** The client generates a random `code_verifier`, sends only its hash as `code_challenge` in the first request, and reveals the verifier at the token exchange. If an attacker steals the code from a redirect, they cannot redeem it without the verifier. Current security guidance recommends PKCE for all clients, not only public ones.\n\n```python\nimport base64, hashlib, secrets, urllib.parse\n\nverifier  = secrets.token_urlsafe(64)                      # 86 characters, within 43-128\nchallenge = base64.urlsafe_b64encode(\n    hashlib.sha256(verifier.encode(\"ascii\")).digest()).rstrip(b\"=\").decode()\nstate     = secrets.token_urlsafe(24)\n\nparams = {\"response_type\": \"code\", \"client_id\": \"notes-web\",\n          \"redirect_uri\": \"https://app.example.test/callback\",\n          \"scope\": \"openid profile\", \"state\": state,\n          \"code_challenge\": challenge, \"code_challenge_method\": \"S256\"}\nurl = \"https://id.example.test/authorize?\" + urllib.parse.urlencode(params)\n```\n\nThe **implicit grant**, which returned tokens directly in the URL fragment, is discouraged by current best practice because tokens leak through browser history and referrers. Confirm the latest recommendations in the OAuth security best current practice document and your provider's docs.",
+          "example": {
+            "title": "Following one code from authorize request to token",
+            "body": "Synthetic walk-through for a note app signing in via a provider.\n\n1. User clicks Sign in. The app creates `state=S1` and a verifier/challenge pair, stores both in the server session, and redirects the browser to `/authorize` with `code_challenge=H(verifier)`.\n2. The provider authenticates the user, shows a consent screen listing the requested scopes, and redirects to `https://app.example.test/callback?code=abc123&state=S1`.\n3. The callback handler compares `state` with the stored `S1`; a mismatch ends the flow with an error page.\n4. The app posts directly to the provider's token endpoint: `grant_type=authorization_code`, `code=abc123`, the same `redirect_uri`, the `code_verifier`, and its client authentication if it is a confidential client.\n5. The provider recomputes `H(code_verifier)`, finds it equals the stored challenge, burns the code and returns tokens.\n\nAttack replay: if malware on the device captured `abc123` from the redirect, step 4 fails for the attacker, who lacks the verifier. If the app had registered a loose redirect pattern such as `https://app.example.test/*`, a page like `/open-redirect?to=https://evil.test` could have delivered the code to an attacker; exact matching removes the opening."
+          },
+          "workedExample": {
+            "title": "Handling the OAuth callback step by step",
+            "steps": [
+              "Look up the pending login record by the session, and fail if there is none or it has expired (a few minutes).",
+              "Reject immediately if the query contains an error parameter; show a neutral message and log the provider's code.",
+              "Compare the returned state with the stored one using a constant-time comparison; delete the pending record so it cannot be reused.",
+              "Send the token request server-to-server over TLS with the code, exact redirect URI and the stored code_verifier.",
+              "Validate the response as the next lesson describes, then create a fresh local session, rotating the identifier."
+            ]
+          },
+          "misconception": {
+            "belief": "OAuth is a login protocol: if the provider hands my app an access token, that proves who the user is.",
+            "correction": "An access token says a client may call certain APIs; it is meant for the resource server and its format may be opaque to you. OpenID Connect is the layer that adds a signed ID token and a standard way to learn who authenticated, for whom, and when. Using plain OAuth tokens as proof of identity has led to impersonation bugs."
+          },
+          "exercise": {
+            "prompt": "Write a small script (or pseudocode) that builds the authorization URL above and, in a second function, validates a callback: it takes the returned query string and the stored state, verifies state, rejects a missing code and returns the fields for the token request. Then list four ways the callback could be abused and the line of your code that blocks each.",
+            "guidance": "Use compare_digest for the state comparison. Decide where state and verifier live between the two requests (server-side session rather than client-readable storage). Consider an error parameter returned by the provider and a callback with no state at all.",
+            "selfCheck": "Your callback code rejects state mismatch, missing state, missing code and provider errors; verifier is never sent in the first request; the redirect URI is a constant, not built from request data; and your four abuses map to concrete checks."
+          },
+          "checkpoint": [
+            {
+              "question": "What does PKCE protect against?",
+              "choices": [
+                "An attacker who intercepts the authorization code cannot redeem it without the verifier",
+                "A user choosing a weak password at the provider",
+                "The token endpoint being reachable by HTTP",
+                "Cross-site scripting on the client page"
+              ],
+              "answer": 0,
+              "explanation": "The challenge sent at the start commits the flow to a secret only the legitimate client holds. A stolen code alone becomes useless."
+            },
+            {
+              "question": "A provider lets clients register https://app.example.test/* as a redirect pattern. What is the risk?",
+              "choices": [
+                "Codes become valid for a year",
+                "The state parameter stops working",
+                "PKCE is automatically disabled",
+                "Any path on the host can receive the code, including pages with open redirects"
+              ],
+              "answer": 3,
+              "explanation": "Exact matching is required so the code can reach only the one endpoint designed to handle it. A wildcard turns any redirect bug on the host into a code leak."
+            },
+            {
+              "question": "Why does the client create and later verify a state value?",
+              "choices": [
+                "To encrypt the authorization code",
+                "To make sure the callback belongs to a flow this browser started, defeating login CSRF",
+                "To tell the provider which scopes were approved",
+                "To prove the user's password was correct"
+              ],
+              "answer": 1,
+              "explanation": "Without a match against server-held state, an attacker can deliver their own code to a victim's browser and silently sign the victim into the attacker's account."
+            }
+          ],
+          "recap": "OAuth delegates access: the code flow keeps tokens off the URL, exact redirect URIs keep the code on your endpoint, state ties the callback to your session, and PKCE ties redemption to the party that started the flow."
+        },
+        {
+          "id": "openid-connect-and-account-linking",
+          "title": "OpenID Connect identity and safe account linking",
+          "minutes": 45,
+          "objectives": [
+            "Validate an ID token's issuer, audience, expiry, nonce and signature",
+            "Choose a stable key for linking a provider identity to a local account",
+            "Identify the account takeover that comes from linking on an unverified email"
+          ],
+          "explanation": "**OpenID Connect (OIDC)** is a thin identity layer on top of OAuth 2.0. When the client requests the `openid` scope, the token response includes an **ID token**: a signed JWT whose audience is *the client itself*, asserting who authenticated. The access token, by contrast, is for the API. Mixing them up is a common bug: never send the ID token to a resource server as if it were an access token, and never treat an access token as proof of login.\n\nVerifying an ID token reuses the JWT checklist plus identity-specific checks. The signature must verify against keys published at the provider's JWKS endpoint, discovered from its `.well-known/openid-configuration` document. The `iss` must equal the issuer you configured. The `aud` must contain your `client_id`. The `exp` must be in the future. And the **`nonce`** claim must equal the random value you put in the authorization request and stored in the session, which ties the token to this login attempt and defeats replay.\n\nThe result you care about is the pair **(`iss`, `sub`)**. The `sub` claim is the provider's stable, unique identifier for the user within that issuer. Link local accounts to that pair, not to an email address or display name, because emails change, get reassigned, and, depending on the provider, may be unverified.\n\n```python\ndef find_or_create_user(claims: dict):\n    link = identities.get(issuer=claims[\"iss\"], subject=claims[\"sub\"])\n    if link:\n        return link.user                      # returning user: match on (iss, sub)\n    email_ok = claims.get(\"email_verified\") is True\n    existing = users.find_by_email(claims.get(\"email\")) if email_ok else None\n    if existing:\n        raise NeedsLinkConfirmation(existing)  # require proof of the local account\n    return create_user_and_link(claims, email_ok)\n```\n\nThe dangerous shortcut is \"log the user into whichever local account has this email\". If a provider lets someone register with an email they have not verified, an attacker can claim `victim@example.test` there, sign in to your app via that provider, and be merged into the victim's local account. The reverse happens too: an attacker pre-registers a local account with the victim's email, and the victim later signs in with a provider, ending up in the attacker's account. The defence is the same: link automatically only when the provider asserts the email is verified **and** you trust that provider's assertion, otherwise require the user to prove ownership of the existing account first (sign in locally, then link).\n\nDecide too whether you should do this yourself. A hosted identity provider takes on password storage, MFA and recovery, in exchange for dependency, cost and data-location questions.",
+          "example": {
+            "title": "The merge that hands over an account",
+            "body": "Synthetic scenario: Notes app supports Local sign-up and \"Continue with ExampleID\". Victim Vera has a local account `vera@example.test` with 40 private notes.\n\nAn attacker creates an ExampleID account claiming `vera@example.test`. ExampleID does not verify email addresses at sign-up, and the ID token contains `\"email\": \"vera@example.test\", \"email_verified\": false, \"sub\": \"5521\"`.\n\nVulnerable code does `users.find_by_email(claims[\"email\"])` and logs the attacker into Vera's account. The attacker reads all 40 notes without ever knowing Vera's password.\n\nCorrected behaviour: the lookup is by `(iss, sub)`; no link exists, and `email_verified` is false, so the app creates a brand-new empty account for the attacker, or refuses sign-in until the address is verified through the app's own email loop. If `email_verified` were true from a provider you trust, the app still asks Vera to confirm by signing in to her local account before attaching the new identity, so a compromised or misconfigured provider cannot silently merge accounts."
+          },
+          "misconception": {
+            "belief": "The user's email address is a good primary key for matching provider logins to local accounts, because it is unique and users recognise it.",
+            "correction": "Email addresses are mutable, can be recycled by the mail provider and may be unverified in the token. The stable pair is the issuer plus the subject identifier. Use email only as a hint for the user to confirm, never as automatic proof of identity."
+          },
+          "exercise": {
+            "prompt": "You are given this synthetic ID token payload: iss https://id.example.test, aud notes-web, exp already passed by 90 seconds, nonce 'n-77', sub 'u-3003', email 'dana@example.test', email_verified true. Your app stored nonce 'n-78' for the session. List every check that fails, in the order your code runs them, and what the response is. Then write the linking decision table for four cases: existing link, new verified email matching a local user, new unverified email, and new email with no local match.",
+            "guidance": "Work from the verification checklist in the lesson. For the table, give action, whether the user must prove local ownership, and the audit event recorded for each case.",
+            "selfCheck": "You flagged both the expired token (beyond any small leeway) and the nonce mismatch, you rejected the login without creating a session, and your table never links automatically on unverified email."
+          },
+          "checkpoint": [
+            {
+              "question": "An ID token and an access token arrive from the provider. Which is intended to tell your client who authenticated?",
+              "choices": [
+                "The ID token, whose audience is your client",
+                "The access token, whose audience is the API",
+                "Neither; only the refresh token carries identity",
+                "Both equally, so either can be sent to the API"
+              ],
+              "answer": 0,
+              "explanation": "OIDC's ID token is for the client. Access tokens are for resource servers and may be opaque. Using the wrong one is a recurring cause of impersonation bugs."
+            },
+            {
+              "question": "What is the best database key for linking a provider login to a local user?",
+              "choices": [
+                "The email claim alone",
+                "The user's display name",
+                "The pair of issuer and subject claims",
+                "The ID token's exp value"
+              ],
+              "answer": 2,
+              "explanation": "The subject is stable within an issuer, and the issuer scopes it so identical subs from different providers do not collide. Emails and names change."
+            },
+            {
+              "question": "An attacker signs in via a provider that did not verify their claimed email, and your app auto-merges on email. What is the result?",
+              "choices": [
+                "The attacker's login fails because the nonce differs",
+                "The attacker gains access to the existing local account with that email",
+                "The local user's password is reset",
+                "Nothing, as providers always verify emails"
+              ],
+              "answer": 1,
+              "explanation": "Auto-linking on unverified email converts someone else's unproven claim into control of the real owner's data. Require a verified assertion you trust plus local proof, or create a separate account."
+            },
+            {
+              "question": "Your callback receives a valid, correctly signed ID token whose aud is a different client's id. What should you do?",
+              "choices": [
+                "Accept it since the signature is valid",
+                "Accept it but skip the nonce",
+                "Ask the user to refresh the page",
+                "Reject it, because the token was issued to another application"
+              ],
+              "answer": 3,
+              "explanation": "A signature proves who issued the token, not who it is for. The audience check stops a token minted for another app being replayed into yours."
+            }
+          ],
+          "recap": "OIDC adds a signed ID token for the client; verify issuer, audience, expiry, signature and nonce, key identities on (iss, sub), and require proof of local ownership before attaching a provider identity to an existing account."
+        }
+      ]
+    },
+    {
+      "id": "authorization-design",
+      "title": "Designing and enforcing authorization",
+      "summary": "Moves from roles to resource-level rules: choosing a permission model, centralising the policy, scoping every query to the caller's tenant, and testing that other people's data stays unreachable.",
+      "lessons": [
+        {
+          "id": "permission-models-and-central-policy",
+          "title": "Role-based and attribute-based permissions behind one policy function",
+          "minutes": 45,
+          "objectives": [
+            "Compare role-based, attribute-based and relationship-based access control for a stated requirement",
+            "Implement a single policy function with deny-by-default semantics",
+            "Write a table-driven test that covers allowed, denied and unknown cases"
+          ],
+          "explanation": "Once the principal is known, the application needs a rule language. Three models cover most systems.\n\n**Role-based access control (RBAC)** assigns users to roles and roles to permissions: an `editor` may `note:update`. It is easy to audit and explain, and it fails when rules depend on the data. \"Editors may edit *their own* drafts, managers may approve anything in *their department*\" needs more than roles, and teams that keep adding roles hit **role explosion** (`editor-eu-finance-readonly`). **Attribute-based access control (ABAC)** decides from attributes of the subject, resource, action and context: owner id, department, document status, time of day. **Relationship-based access control** (as in sharing systems) asks whether a path exists between user and resource, such as \"member of the team that owns the folder\". Real systems mix them: roles for coarse capability, attributes and relationships for the object check.\n\nWhatever the model, put the logic in **one place** and call it from everywhere. Scattering `if user.role == \"admin\"` through handlers guarantees that some paths are missed and that changing a rule means a code search. A policy function takes `(principal, action, resource)` and returns a decision.\n\n```python\nfrom dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass Principal:\n    user_id: int\n    tenant_id: int\n    roles: frozenset[str]\n\ndef can(p: Principal, action: str, note=None) -> bool:\n    if action == \"note:create\":\n        return \"editor\" in p.roles or \"admin\" in p.roles\n    if note is None or note.tenant_id != p.tenant_id:\n        return False                                   # unknown or foreign: deny\n    if action == \"note:read\":\n        return True\n    if action == \"note:update\":\n        return note.owner_id == p.user_id or \"admin\" in p.roles\n    if action == \"note:delete\":\n        return \"admin\" in p.roles\n    return False                                       # unknown action: deny\n```\n\nNotice the last line. **Deny by default** means an action nobody wrote a rule for is refused, so a typo in an action string fails safe. Check **permissions, not role names**, in handlers where practical (`can(p, \"note:delete\", note)` rather than `p.roles has admin`), so adding a role means editing the policy, not every call site.\n\nPolicy changes are risky precisely because they are silent. A **table-driven test** lists principals, actions, resources and the expected decision, and runs through all combinations: it documents intent and catches regressions when someone loosens a rule. Include the negative rows (other tenant, anonymous, unknown action), because the dangerous bugs are unexpected grants, not unexpected refusals. Cache decisions only with a short lifetime, as a revoked role must stop working promptly.",
+          "example": {
+            "title": "A policy table that found a loophole",
+            "body": "Synthetic test table for the `can` function above, written before a release:\n\n```python\ncases = [\n  # principal                         action          note(owner,tenant)  expect\n  (P(1, 4, {\"editor\"}),               \"note:update\",  N(owner=1, t=4),    True),\n  (P(2, 4, {\"editor\"}),               \"note:update\",  N(owner=1, t=4),    False),\n  (P(2, 4, {\"admin\"}),                \"note:update\",  N(owner=1, t=4),    True),\n  (P(3, 9, {\"admin\"}),                \"note:update\",  N(owner=1, t=4),    False),  # other tenant\n  (P(1, 4, {\"editor\"}),               \"note:delte\",   N(owner=1, t=4),    False),  # typo action\n  (P(1, 4, set()),                    \"note:create\",  None,               False),\n]\nfor p, a, n, want in cases:\n    assert can(p, a, n) is want, (p, a)\n```\n\nRow four exposed a real bug in an earlier draft: the admin check ran before the tenant comparison, so an admin of tenant 9 could update tenant 4's notes. Moving the tenant guard above the action rules fixed it. Row five proves that unknown strings are refused. The table cost ten minutes to write and would have been a cross-tenant breach in production."
+          },
+          "workedExample": {
+            "title": "Turning a business rule into policy and tests",
+            "steps": [
+              "Write the rule in plain language: 'An editor may update a note they own, or any note in their tenant if they are a team lead.'",
+              "List the attributes the rule needs: note owner, note tenant, principal id, tenant, roles; check they are available without trusting client input.",
+              "Write the guard clauses first: unknown action, missing resource, tenant mismatch each return False.",
+              "Add the positive conditions for owner and team lead, one return per rule so each can be read and tested alone.",
+              "Write rows for owner, non-owner, team lead, foreign-tenant team lead and an unknown action, then run them before touching any handler."
+            ]
+          },
+          "misconception": {
+            "belief": "Role checks are enough: if a user has the editor role then they can edit notes, and that is the permission model.",
+            "correction": "A role answers what kind of user someone is, not whether this record is theirs. Without ownership, tenant or status attributes in the rule, an editor can edit every note in the system. Use roles for broad capability and add object-level conditions in the policy."
+          },
+          "exercise": {
+            "prompt": "Design the policy for a synthetic document system: roles viewer, editor and admin; documents have an owner, a department and a status of draft or published; published documents are read-only except for admins; editors can edit drafts only in their own department; everyone can read published documents in their department. Write the rules as a table, then as a can() function, then add ten test rows including three denials that rely on default deny.",
+            "guidance": "Order your rules so the strictest guards (tenant or department mismatch) come first. Write the table before the code and list the question each row answers. Include an anonymous principal and an unknown action string among your tests.",
+            "selfCheck": "Your function returns False at the end, rejects mismatched departments before role checks, and every denial in your tests is a case you could explain to a product owner in one sentence."
+          },
+          "checkpoint": [
+            {
+              "question": "A team keeps creating roles like 'editor-eu-finance' for every combination. Which approach scales better for rules that depend on data?",
+              "choices": [
+                "Create one more role for each new combination",
+                "Keep a few roles and add attribute or relationship conditions to the policy",
+                "Give everyone the admin role to simplify",
+                "Remove authorization and rely on the UI"
+              ],
+              "answer": 1,
+              "explanation": "Role explosion is a sign the rule depends on attributes such as department or region. Express those as conditions evaluated against the resource and principal."
+            },
+            {
+              "question": "The policy function receives the action string 'note:publish', for which no rule exists. What should it return?",
+              "choices": [
+                "A denial, because unknown actions are refused by default",
+                "An allow, since no rule forbids it",
+                "An allow for admins only",
+                "An exception that crashes the process"
+              ],
+              "answer": 0,
+              "explanation": "Fail-safe defaults mean that gaps in the rules never silently grant access. Returning a clear denial also makes the missing rule visible in logs and tests."
+            },
+            {
+              "question": "Where should authorization logic live in a growing codebase?",
+              "choices": [
+                "Inline in each route handler, tailored to its needs",
+                "Only in the front end, near the buttons",
+                "In one policy module that every handler calls",
+                "In the database migration scripts"
+              ],
+              "answer": 2,
+              "explanation": "Central policy keeps rules consistent, reviewable and testable. Scattered checks diverge, and the one forgotten path becomes the vulnerability."
+            }
+          ],
+          "recap": "Pick the simplest permission model that expresses the data-dependent rules, centralise it in one deny-by-default policy function, check permissions rather than role names, and lock the intent in with a table-driven test including negative cases."
+        },
+        {
+          "id": "object-level-and-tenant-scoping",
+          "title": "Object-level authorization, tenant scoping and mass assignment",
+          "minutes": 50,
+          "objectives": [
+            "Recognise broken object-level authorization in code and in an HTTP trace",
+            "Scope queries so the tenant boundary is enforced in the data access layer",
+            "Prevent privilege escalation through mass assignment with allow-listed fields"
+          ],
+          "explanation": "The most frequent serious access-control flaw in APIs has a plain description: the endpoint authenticates you, then fetches whatever record id you named, without asking whether it is yours. It is called **broken object-level authorization (BOLA)**, or **IDOR** (insecure direct object reference) in older writing. `GET /api/invoices/1042` works for the owner, and also for anyone who changes the number to `1043`.\n\nHard-to-guess identifiers such as UUIDs make enumeration harder, but they are not authorization: ids appear in emails, logs, shared links and referrer headers. Treat them as public. The fix is structural: **every data access path carries the caller's scope**. In a multi-tenant application that means the tenant id is part of the query, not an `if` afterwards.\n\n```python\n# vulnerable: loads first, forgets to check\ninv = db.one(\"SELECT * FROM invoices WHERE id = %s\", [invoice_id])\n\n# scoped: the tenant boundary is part of the lookup\ninv = db.one(\n    \"SELECT * FROM invoices WHERE id = %s AND tenant_id = %s\",\n    [invoice_id, principal.tenant_id],\n)\nif inv is None:\n    raise NotFound()          # same answer for \"missing\" and \"someone else's\"\n```\n\nWrap this in a repository function that *requires* a principal argument, so forgetting the scope is a type error rather than a code review catch. Some databases offer **row-level security**, which pushes the rule into the database as a second line of defence; it complements, not replaces, application checks. **List endpoints** deserve special attention: filter in the query (`WHERE tenant_id = ...`), not after fetching, or counts, pagination and timing will reveal other tenants' data. Also guard **function-level** access: `/admin/users` must check the admin permission itself, because an unlinked URL is not protected.\n\nThe second family is **mass assignment**. If a handler copies the whole request body into a model, an attacker adds fields the form never showed.\n\n```python\nALLOWED = {\"title\", \"body\"}                      # allow-list, not deny-list\npatch = {k: v for k, v in payload.items() if k in ALLOWED}\ndb.execute(\"UPDATE notes SET ... WHERE id = %s AND tenant_id = %s\", [...])\n```\n\nA body of `{\"title\": \"x\", \"owner_id\": 1, \"role\": \"admin\"}` must never reach the update. Use explicit request schemas that list accepted fields and reject unknown ones. Finally, decide your 403 versus 404 policy once and apply it consistently, so response differences cannot be used as an oracle.",
+          "example": {
+            "title": "One request, three leaks",
+            "body": "Synthetic API for a small invoicing product. User Priya (tenant 7) calls `GET /api/invoices?status=open` and gets her 12 invoices. She then tries variations.\n\n1. `GET /api/invoices/1043`, an id belonging to tenant 8. The vulnerable handler returns 200 with the full invoice: object-level failure.\n2. `PATCH /api/invoices/1042` with body `{\"amount\": 90, \"tenant_id\": 8}`. The handler copies fields into the model, so her invoice moves into tenant 8, and she has just damaged someone else's data: mass assignment.\n3. `GET /api/invoices?status=open&limit=50` where the handler loads 50 rows and filters by tenant in Python afterward. Her page shows 12 items, but the `X-Total-Count` header says 340, leaking the size of the whole table.\n\nFixes in order: the scoped query returning 404 for tenant 8's invoice; an allow-list of `amount` and `due_date` with unknown fields answered by 422; and `WHERE tenant_id = 7` inside the list query so the count is computed within scope. After the fixes, Priya's probing yields identical responses whether an id is missing or foreign."
+          },
+          "workedExample": {
+            "title": "Auditing one endpoint for object-level flaws",
+            "steps": [
+              "Read the route and list every identifier it accepts (path, query, body), noting which refer to stored objects.",
+              "For each object access, find the query and check that the caller's tenant or owner is part of it rather than tested afterwards.",
+              "Check the response for derived data such as counts, totals and error text that could describe records outside the caller's scope.",
+              "Check every write for an allow-list of fields and confirm that ownership and role fields cannot be set by the client.",
+              "Write the failing request first (another tenant's id, an extra field), watch it succeed against the old code, then fix and confirm it returns 404 or is ignored."
+            ]
+          },
+          "misconception": {
+            "belief": "Using random UUIDs for record ids means attackers cannot guess other users' records, so we do not need ownership checks.",
+            "correction": "Identifiers leak constantly through emails, shared links, logs, browser history and API responses, and unguessable is not the same as unauthorized. Ownership or tenant checks must hold even when the attacker knows the exact id. Random ids are defence in depth, not access control."
+          },
+          "exercise": {
+            "prompt": "Take a synthetic orders API with GET /orders, GET /orders/{id}, PATCH /orders/{id}, and GET /admin/orders. Write the SQL for each of the first three with tenant scoping, the allow-list for PATCH, and a test matrix of ten requests (two tenants, an admin, an anonymous caller) with the expected status code for each. Include one request that sends an extra owner field.",
+            "guidance": "Make the repository functions take a principal so scope cannot be forgotten. Decide the 403 versus 404 rule and write it in one sentence. In the matrix, include a list request whose total count must not reveal other tenants' orders.",
+            "selfCheck": "No query touches orders without a tenant condition, unknown PATCH fields are rejected or ignored by design, other-tenant access is indistinguishable from missing, and the admin route requires the admin permission itself."
+          },
+          "checkpoint": [
+            {
+              "question": "Which change best fixes a handler that loads an invoice by id and then checks the tenant in Python after other work has run?",
+              "choices": [
+                "Switch invoice ids to UUIDs",
+                "Hide the invoice link in the UI",
+                "Return 500 when the tenant differs",
+                "Add the tenant condition to the lookup so a foreign record is simply not found"
+              ],
+              "answer": 3,
+              "explanation": "Scoping the query makes the safe behaviour the default for every caller of that function. UUIDs and UI changes do not stop a direct request."
+            },
+            {
+              "question": "A PATCH handler copies the whole JSON body onto the model. What is the vulnerability?",
+              "choices": [
+                "SQL injection through the Content-Type header",
+                "Mass assignment: an attacker can set fields such as owner_id or role",
+                "Session fixation",
+                "Cross-site scripting in the response"
+              ],
+              "answer": 1,
+              "explanation": "Fields the client was never meant to control become writable. Use an explicit allow-list or schema, and reject unknown keys."
+            },
+            {
+              "question": "A list endpoint filters by tenant after loading 50 rows, and returns the total count of all rows. What leaks?",
+              "choices": [
+                "The size of other tenants' data, through the count and paging behaviour",
+                "The user's password hash",
+                "The server's TLS key",
+                "Nothing, because filtered rows are not shown"
+              ],
+              "answer": 0,
+              "explanation": "Counts, pagination offsets and timing all derive from unscoped data. Put the scope in the query so every derived value is computed within the tenant."
+            },
+            {
+              "question": "A security review finds the route /admin/export has no link anywhere in the UI. Does this protect it?",
+              "choices": [
+                "Yes, unlinked URLs cannot be discovered",
+                "Yes, if the path is long enough",
+                "No; the server must check the admin permission on that route itself",
+                "Yes, because robots.txt disallows it"
+              ],
+              "answer": 2,
+              "explanation": "URLs are discovered through guessing, leaked logs and scanners. Function-level authorization on the route is the only dependable control."
+            }
+          ],
+          "recap": "Make the tenant or owner part of every query, return the same response for missing and foreign records, allow-list writable fields, and require explicit permission on privileged routes; unguessable ids never replace authorization."
+        }
+      ]
+    },
+    {
+      "id": "hardening-and-operations",
+      "title": "Second factors, recovery, abuse defence and testing",
+      "summary": "Covers the parts that decide whether an auth system holds up in practice: multi-factor authentication, account recovery, rate limiting and credential stuffing, audit logging, and a test suite that proves the rules.",
+      "lessons": [
+        {
+          "id": "mfa-and-account-recovery",
+          "title": "Multi-factor authentication, passkeys and the recovery path",
+          "minutes": 45,
+          "objectives": [
+            "Implement and explain time-based one-time passwords including the drift window and replay guard",
+            "Describe why WebAuthn passkeys resist phishing and when they fit",
+            "Design a password reset and recovery flow that is not weaker than the login it protects"
+          ],
+          "explanation": "A second factor limits the damage of a stolen password. The most widespread is the **time-based one-time password (TOTP, RFC 6238)**. At enrolment the server generates a random secret, shows it once as a QR code, and both sides store it. To log in, the user's app and the server each compute an HMAC over the current 30-second time step and truncate it to six digits.\n\n```python\nimport hmac, hashlib, struct, time\n\ndef totp(secret: bytes, at: float | None = None, step: int = 30, digits: int = 6) -> str:\n    counter = int((time.time() if at is None else at) // step)\n    mac = hmac.new(secret, struct.pack(\">Q\", counter), hashlib.sha1).digest()\n    off = mac[-1] & 0x0F                                   # dynamic truncation\n    code = (struct.unpack(\">I\", mac[off:off + 4])[0] & 0x7FFFFFFF) % 10 ** digits\n    return str(code).zfill(digits)\n\ndef check_totp(secret: bytes, submitted: str, last_used_step: int) -> int | None:\n    now = int(time.time() // 30)\n    for step in (now - 1, now, now + 1):                   # tolerate small clock drift\n        if step > last_used_step and hmac.compare_digest(totp(secret, step * 30), submitted):\n            return step                                    # caller stores it: no replay\n    return None\n```\n\nTwo details matter: accepting the neighbouring steps tolerates clock drift, and recording the last accepted step stops the same code being replayed within its window. Rate-limit attempts, since a six-digit code has only a million values. TOTP codes can still be **phished**: a fake site relays the code in real time.\n\n**WebAuthn passkeys** change the mechanism. The device holds a private key per site; the server stores the public key. At login the browser asks the device to sign a challenge, and the signature is bound to the real site origin, so a look-alike domain gets nothing usable. There is no shared secret to steal from your database. Use a maintained library for the server side, check browser and device support for your audience, and keep a tested fallback.\n\nThe weakest link is usually **recovery**. A reset flow that lets anyone with access to an email inbox bypass your second factor makes the factor decorative. Reset tokens must be random, stored hashed, single-use and short-lived (minutes to an hour); the request response must be identical whether or not the address exists; and completing a reset should end all existing sessions and notify the user. Issue **recovery codes** at MFA enrolment: single-use, high-entropy, stored hashed. Changing the email or MFA setup should itself require recent re-authentication, because those are the attacker's next targets after hijacking a session.",
+          "example": {
+            "title": "A reset flow that was quietly weaker than the login",
+            "body": "Synthetic app: login needs a password plus a TOTP code. The reset flow was built first, as follows: user enters email, app emails a link containing `?uid=17&token=<6 digits>`, the link logs the user in directly.\n\nFindings in review. Six digits means a million possibilities and no attempt limit, so an attacker can brute-force a valid token in minutes. The link signs the user in, which bypasses TOTP altogether. The token was stored in plaintext, so a database read gives instant account access. A \"no account found\" message lets attackers enumerate users. Old sessions stayed valid after the reset.\n\nRedesign: token is `secrets.token_urlsafe(32)`, stored as a hash with a 30-minute expiry and a single use; the page asks for the new password and still requires the second factor (or a recovery code) before creating a session; the request endpoint always replies \"If that address has an account, we have sent a link\"; reset deletes all of the user's sessions and refresh tokens and sends a notification email. The reset path is now at least as strong as the login it replaces."
+          },
+          "workedExample": {
+            "title": "Issuing and consuming a password reset token",
+            "steps": [
+              "On the request, respond with the same generic message whether or not the email exists, and do the remaining work only if it does.",
+              "Create secrets.token_urlsafe(32), store its SHA-256 hash with the user id and an expiry 30 minutes ahead, and email the raw value in a link.",
+              "On the link, look up the hash, reject missing, expired or used tokens, and show the new-password form without creating a session.",
+              "On submit, require the second factor or a recovery code, validate the new password against policy, store its new slow hash and mark the token used.",
+              "Delete all the user's sessions and refresh tokens, write an audit event and send a notification to the account's address."
+            ]
+          },
+          "misconception": {
+            "belief": "Two-factor authentication makes an account secure, so the password reset flow can stay simple.",
+            "correction": "An attacker takes the weakest path. If email-only reset bypasses the second factor, the factor protects nothing against an attacker who controls the inbox or can guess the token. Recovery must demand the same or equivalent proof, and sensitive changes should require fresh authentication."
+          },
+          "exercise": {
+            "prompt": "Write a recovery design for a synthetic app that supports password + TOTP: the schema for reset tokens and recovery codes, the sequence of steps in the reset flow, the message shown for an unknown email, what is invalidated on completion, and the notifications sent. Then write two test cases for the TOTP checker above: a replayed code and a code from the previous step.",
+            "guidance": "State your token lifetime, length and storage. Decide what proves identity at the end of reset if the user lost their phone, and why that is not just a link in an email. For the tests, say what last_used_step must be before and after.",
+            "selfCheck": "Tokens are random, hashed, expiring and single-use; the unknown-email response matches the known one; reset invalidates sessions; the lost-device path uses a recovery code or equivalent; and your TOTP tests show replay refused and drift tolerated."
+          },
+          "checkpoint": [
+            {
+              "question": "Why store the last accepted TOTP time step for each user?",
+              "choices": [
+                "To make the codes longer",
+                "To avoid needing a shared secret",
+                "To refuse a second use of the same code within its validity window",
+                "To log users out every 30 seconds"
+              ],
+              "answer": 2,
+              "explanation": "Codes are valid for a short window, so an observer who sees one could replay it immediately. Remembering the accepted step closes that gap."
+            },
+            {
+              "question": "What property of WebAuthn passkeys makes them resistant to phishing?",
+              "choices": [
+                "The signature is bound to the genuine site origin, so a look-alike domain receives nothing usable",
+                "They are six-digit codes that expire quickly",
+                "They use the user's email address as the secret",
+                "They are stored in the site's cookie"
+              ],
+              "answer": 0,
+              "explanation": "The browser includes the origin in what is signed and the authenticator picks the key by site. A relayed response from a fake domain fails verification, unlike a typed TOTP code."
+            },
+            {
+              "question": "A password reset email contains a link that logs the user straight in. The account has TOTP enabled. What is the weakness?",
+              "choices": [
+                "TOTP codes are too short",
+                "The reset path bypasses the second factor, so it is the weakest link",
+                "Emails cannot contain links",
+                "Sessions cannot be created after a reset"
+              ],
+              "answer": 1,
+              "explanation": "Attackers choose the cheapest route. If email alone defeats the extra factor, the extra factor adds no protection against inbox compromise or token guessing."
+            }
+          ],
+          "recap": "A second factor is only as strong as the recovery path beside it; implement TOTP with drift tolerance and replay protection, prefer phishing-resistant passkeys where they fit, and make resets random, hashed, single-use and equivalent in strength to login."
+        },
+        {
+          "id": "abuse-defence-logging-and-auth-testing",
+          "title": "Rate limits, audit logs and a test suite for auth rules",
+          "minutes": 50,
+          "objectives": [
+            "Design layered throttling for credential stuffing without enabling trivial lockout abuse",
+            "Specify audit events that help an investigation without recording secrets",
+            "Write an authorization test matrix and explain what each class of test protects against"
+          ],
+          "explanation": "Login endpoints face two attack shapes. **Brute force** tries many passwords against one account. **Credential stuffing** tries one known leaked pair per account across many accounts, so each account sees only one or two failures and per-account counters never trigger. Defences must therefore combine several signals.\n\nA sound throttle uses multiple keys: failures per *account* (slows targeted guessing), per *source address* (slows one machine) and a *global* failure rate for the login route (an alarm when a botnet is spread thin). Strict lockout after N failures stops guessing but hands attackers a denial-of-service tool, since anyone can lock out anyone. Prefer **progressive delay** or temporary throttling per account-and-source pair, plus step-up checks (a challenge, a second factor) when risk signals rise. Limits should also protect expensive work, because each password check costs deliberate CPU time. Screening new passwords against known-breached lists and offering MFA reduce the payoff of stuffing most.\n\n**Audit logging** answers \"what happened to this account?\" after an incident. Record security events: sign-in success and failure, password and email changes, MFA enrolment and removal, token and session creation and revocation, permission changes, and authorization denials on sensitive actions. Each entry needs a timestamp, event name, principal (when known), source address, a request id and the target resource. Never write passwords, session ids, tokens, reset links, API keys or one-time codes to logs; log a short hash or key prefix if you need correlation. Protect logs from tampering and set retention with legal and privacy requirements in mind.\n\nYour safety net is a **test suite that treats authorization as a matrix**. Pytest-style parameterised tests make it cheap:\n\n```python\nimport pytest\n\n@pytest.mark.parametrize(\"who, method, path, expected\", [\n    (None,       \"GET\",    \"/notes/42\", 401),   # anonymous\n    (\"alice\",    \"GET\",    \"/notes/42\", 200),   # owner\n    (\"bob\",      \"DELETE\", \"/notes/42\", 403),   # same tenant, read-only\n    (\"mallory\",  \"GET\",    \"/notes/42\", 404),   # other tenant: no existence leak\n    (\"alice\",    \"GET\",    \"/admin/users\", 403),\n])\ndef test_access_matrix(client, who, method, path, expected):\n    resp = client.request(method, path, headers=auth_for(who))\n    assert resp.status_code == expected\n```\n\nBeyond the matrix, test: expired and tampered tokens; session rotation at login; logout truly invalidating the old cookie; reset tokens being single-use; and rate limits triggering. Run the matrix in CI so a refactor that drops a check fails loudly. Keep secrets and signing keys in a secrets manager, not in the repository, and rehearse key rotation before you need it.",
+          "example": {
+            "title": "Reading a stuffing attack from the logs",
+            "body": "Synthetic incident. Monitoring shows `login_failed` events jumping from about 15 per minute to 900 per minute for an hour. Looking deeper: 8,000 different account emails, almost all with exactly one failure, spread over 400 source addresses. Per-account lockout (set at 5 failures) never fired, and a per-address limit of 20 per minute was not breached because each address made only a few attempts.\n\nAlso visible: 31 events of `login_success` immediately following a single `login_failed` for the same account from a previously unseen address: these look like successful stuffing hits.\n\nResponse, in order: enable a global failure-rate alarm and a temporary challenge step on the login route; force a password reset and revoke sessions for the 31 accounts, with notification emails; add breached-password screening for new and changed passwords; promote MFA. Lessons for the design: only multi-signal throttling would have seen this, and the audit log made the investigation possible because it recorded address, result and request id without storing any attempted password."
+          },
+          "workedExample": {
+            "title": "Building the access-control matrix for a new route",
+            "steps": [
+              "List the caller classes: anonymous, expired credential, owner, same-tenant non-owner, other-tenant user, admin.",
+              "For each class decide the expected status (401, 403, 404, 200) from your policy before writing code.",
+              "Create fixtures that make a principal for each class and an object owned by a known user in a known tenant.",
+              "Write one parameterised test over the table and run it against the route; every failing row is either a bug or a wrong expectation to resolve.",
+              "Add rows for tampered input, such as an extra owner_id field, and keep the whole matrix in continuous integration."
+            ]
+          },
+          "misconception": {
+            "belief": "Locking an account after five failed attempts is the standard defence, so credential stuffing is already covered.",
+            "correction": "Stuffing spreads one attempt across thousands of accounts, so per-account counters rarely trigger, while strict lockout lets an attacker deliberately lock out a victim. Combine per-account, per-source and global signals, use throttling or step-up challenges rather than hard lockout alone, and reduce the value of leaked passwords with MFA and breach screening."
+          },
+          "exercise": {
+            "prompt": "Write the audit event schema (fields and event names) for an auth system, list five things that must never appear in a log line, and then write a parameterised access-control test for a synthetic /projects/{id} API with at least eight rows, covering anonymous, owner, same-tenant non-owner, other tenant, admin and an expired token.",
+            "guidance": "For the schema, think about what an investigator needs to reconstruct a takeover. For the tests, decide the expected status for each row before you write the harness, and add one row that sends an extra field to attempt privilege escalation.",
+            "selfCheck": "Your schema includes a request id and source address but no secrets, your never-log list covers passwords, tokens, session ids, reset links and codes, and your matrix includes at least one negative row per class of caller."
+          },
+          "checkpoint": [
+            {
+              "question": "Why can per-account lockout alone fail against credential stuffing?",
+              "choices": [
+                "Lockout always disables logging",
+                "Each account sees only one or two attempts, so no counter reaches the threshold",
+                "Attackers use stronger hashes",
+                "Lockout applies only to administrator accounts"
+              ],
+              "answer": 1,
+              "explanation": "Stuffing distributes attempts across many accounts and addresses. Detection needs global and per-source signals in addition to per-account ones."
+            },
+            {
+              "question": "Which item is acceptable to write in an audit log line?",
+              "choices": [
+                "An event name, request id, user id and source address",
+                "The submitted password for failed logins",
+                "The full password reset link",
+                "The session cookie value"
+              ],
+              "answer": 0,
+              "explanation": "Logs are widely readable and long-lived. Identifiers for correlation are fine; anything usable as a credential is not."
+            },
+            {
+              "question": "A test matrix has only success cases such as owner reading their own note. What is missing?",
+              "choices": [
+                "Nothing; failures cannot be tested",
+                "A check that responses are in JSON",
+                "Negative rows for anonymous, other-tenant and under-privileged callers",
+                "More tests of the same owner request"
+              ],
+              "answer": 2,
+              "explanation": "Authorization bugs are unexpected grants. Only tests asserting denial would catch a refactor that removes a check."
+            }
+          ],
+          "recap": "Throttle on several signals, log security events with identifiers but no secrets, keep keys in a secrets manager, and encode your authorization rules as a negative-heavy test matrix that runs on every change."
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "authn-vs-authz-recall",
+        "module": "identity-and-trust",
+        "skill": "sw.authentication-authorization",
+        "prompt": "Which statement correctly separates authentication from authorization?",
+        "choices": [
+          "Authentication verifies who the caller is; authorization decides whether that caller may perform an action on a resource",
+          "Authentication decides what the caller may do; authorization verifies the password",
+          "They are two names for checking the session cookie",
+          "Authentication happens in the browser; authorization happens in the database only"
+        ],
+        "answer": 0,
+        "explanation": "Authentication produces a verified principal. Authorization then evaluates principal, action and resource. Merging them is how 'logged in' becomes 'allowed to see everything'."
+      },
+      {
+        "id": "status-code-scenario",
+        "module": "identity-and-trust",
+        "skill": "sw.authentication-authorization",
+        "prompt": "A caller from tenant 9 requests GET /notes/42, which belongs to tenant 4. The service wants to avoid revealing that the note exists. Which response should it send?",
+        "choices": [
+          "403 Forbidden with the message 'wrong tenant'",
+          "404 Not Found, identical to the response for a missing id",
+          "200 OK with an empty note",
+          "401 Unauthorized, so the client logs in again"
+        ],
+        "answer": 1,
+        "explanation": "A 403 confirms the record exists. Answering as for a missing id gives the attacker no oracle. 401 is wrong because the caller is already authenticated."
+      },
+      {
+        "id": "password-storage-scenario",
+        "module": "identity-and-trust",
+        "skill": "sw.application-security",
+        "prompt": "A startup stores passwords as SHA-256(salt + password) with a unique salt per user. A leaked table is being attacked with GPUs. What is the weakness?",
+        "choices": [
+          "Unique salts make hashes reversible",
+          "SHA-256 output is too short to store",
+          "SHA-256 is fast, so each guess is cheap even with unique salts; a slow password hash such as Argon2id is needed",
+          "The salt must be the same for every user to work"
+        ],
+        "answer": 2,
+        "explanation": "Salts stop precomputed tables and cross-user reuse, but not fast guessing. Password hashes impose a tunable cost per guess, which is the property that matters here."
+      },
+      {
+        "id": "session-cookie-attributes",
+        "module": "sessions-and-cookies",
+        "skill": "sw.application-security",
+        "prompt": "Which Set-Cookie value best fits a session cookie for a browser application served over HTTPS?",
+        "choices": [
+          "sid=<user id>; Domain=example.test",
+          "sid=<random>; Path=/; SameSite=None",
+          "sid=<random>; Secure; Max-Age=31536000",
+          "__Host-sid=<random>; Path=/; Secure; HttpOnly; SameSite=Lax"
+        ],
+        "answer": 3,
+        "explanation": "The chosen value is unguessable, host-only, HTTPS-only, hidden from script and restricted cross-site. The others use a guessable value, disable CSRF protection or leave out HttpOnly and scoping."
+      },
+      {
+        "id": "session-rotation-scenario",
+        "module": "sessions-and-cookies",
+        "skill": "sw.application-security",
+        "prompt": "Penetration testers show that setting a known session id on a victim's browser and waiting for them to log in gives the tester a signed-in session. What is the correct fix?",
+        "choices": [
+          "Hash the identifier in the cookie jar",
+          "Create a new session identifier at login and discard the pre-login one",
+          "Shorten the idle timeout to one minute",
+          "Move the identifier into the URL"
+        ],
+        "answer": 1,
+        "explanation": "This is session fixation. The attack depends on the identifier surviving authentication, so rotation at privilege change removes it."
+      },
+      {
+        "id": "csrf-defence-scenario",
+        "module": "sessions-and-cookies",
+        "skill": "sw.authentication-authorization",
+        "prompt": "A single-page app calls POST /api/transfer using only an Authorization: Bearer header added by JavaScript from memory. A colleague says it needs a CSRF token like the cookie-based site. What is the most accurate response?",
+        "choices": [
+          "CSRF applies equally because POST is unsafe",
+          "CORS headers alone make it vulnerable",
+          "Classic CSRF does not apply because the browser does not attach the header automatically, though XSS remains a separate threat",
+          "Bearer headers are sent by browsers automatically on form posts"
+        ],
+        "answer": 2,
+        "explanation": "CSRF exploits automatically attached credentials such as cookies. A header set explicitly by your script is not attached to a forged form post. Protecting against XSS still matters, as script can read the token."
+      },
+      {
+        "id": "jwt-verification-scenario",
+        "module": "tokens-and-api-credentials",
+        "skill": "sw.authentication-authorization",
+        "prompt": "Service B decodes a JWT with the library default settings, checks the signature and exp, but not aud. A token issued for Service A reaches B. What happens?",
+        "choices": [
+          "B accepts it, since nothing binds the token to B as audience",
+          "B rejects it because signatures are per service",
+          "B decrypts it and finds the wrong recipient",
+          "The token expires immediately on first reuse"
+        ],
+        "answer": 0,
+        "explanation": "Signature and expiry prove origin and freshness, not intended recipient. Requiring aud closes cross-service replay."
+      },
+      {
+        "id": "jwt-alg-pin",
+        "module": "tokens-and-api-credentials",
+        "skill": "sw.application-security",
+        "prompt": "A verifier reads alg from the token header to choose how to verify. Why is this dangerous?",
+        "choices": [
+          "Headers are encrypted and cannot be read",
+          "An attacker controls the header and can request none or switch to a symmetric algorithm using a public key as secret",
+          "It forces the use of RS256 for every token",
+          "It makes tokens last longer than their exp"
+        ],
+        "answer": 1,
+        "explanation": "These are the alg none and algorithm-confusion attacks described in RFC 8725. Pin the allowed algorithms in code."
+      },
+      {
+        "id": "refresh-reuse-scenario",
+        "module": "tokens-and-api-credentials",
+        "skill": "sw.backend-development",
+        "prompt": "Your auth service logs show a refresh token that was already exchanged is presented a second time from a different address. What should the service do?",
+        "choices": [
+          "Issue a new access token to be friendly",
+          "Ignore it, since the first exchange succeeded",
+          "Extend the token's life to avoid support tickets",
+          "Revoke the whole token family and require a new login"
+        ],
+        "answer": 3,
+        "explanation": "A replay shows two parties hold the token. Revoking the family cuts off both, at the price of one forced login for the real user."
+      },
+      {
+        "id": "oauth-parameters",
+        "module": "oauth-and-openid-connect",
+        "skill": "sw.authentication-authorization",
+        "prompt": "Which pairing of parameter and purpose in the authorization code flow is correct?",
+        "choices": [
+          "code_challenge encrypts the access token",
+          "state ties the callback to the browser session that started the flow",
+          "redirect_uri may safely use a wildcard for convenience",
+          "nonce is the secret used to authenticate the client to the API"
+        ],
+        "answer": 1,
+        "explanation": "state defeats login CSRF. The challenge binds the code to a verifier, redirect URIs must match exactly, and nonce belongs to OIDC ID token replay protection."
+      },
+      {
+        "id": "oidc-linking-scenario",
+        "module": "oauth-and-openid-connect",
+        "skill": "sw.application-security",
+        "prompt": "Your app signs users in with an external provider and finds local accounts by the token's email claim. An attacker registers at the provider with a victim's address, unverified. What happens?",
+        "choices": [
+          "The provider blocks the login automatically",
+          "The attacker receives an error because aud differs",
+          "The attacker is logged into the victim's local account",
+          "The victim's account is deleted"
+        ],
+        "answer": 2,
+        "explanation": "Linking on an unproven email converts a claim into control. Use (iss, sub) as the key and require verified email plus local proof before linking."
+      },
+      {
+        "id": "oidc-validation",
+        "module": "oauth-and-openid-connect",
+        "skill": "sw.authentication-authorization",
+        "prompt": "You receive an ID token from the token endpoint. Which set of checks is required before trusting it as proof of this login?",
+        "choices": [
+          "Signature against the provider's keys, issuer, audience equals your client id, expiry and the nonce you sent",
+          "Only that the token has three dot-separated parts",
+          "Only that the email claim looks valid",
+          "That the access token is longer than 100 characters"
+        ],
+        "answer": 0,
+        "explanation": "ID token validation combines the JWT checklist with the nonce check that ties the token to this authorization request."
+      },
+      {
+        "id": "rbac-vs-abac-scenario",
+        "module": "authorization-design",
+        "skill": "sw.authentication-authorization",
+        "prompt": "Editors may edit only their own drafts, and managers may approve documents in their own department. A team plans to add a role for every combination. What is the better approach?",
+        "choices": [
+          "Create the combination roles and review them yearly",
+          "Keep a small set of roles and evaluate owner and department attributes in the policy",
+          "Give all editors manager rights",
+          "Check ownership in the front end only"
+        ],
+        "answer": 1,
+        "explanation": "The rules depend on attributes of the object, so they are naturally expressed as conditions. Role explosion is the symptom of forcing them into role names."
+      },
+      {
+        "id": "bola-scenario",
+        "module": "authorization-design",
+        "skill": "sw.application-security",
+        "prompt": "An API handler runs SELECT * FROM invoices WHERE id = $1 and returns the row to any signed-in user. The ids are random UUIDs. A tester finds the endpoint vulnerable. Why?",
+        "choices": [
+          "UUIDs are always reversible",
+          "SELECT cannot be used with UUID columns",
+          "Signed-in users cannot call GET endpoints",
+          "Knowing or obtaining an id is enough, because ownership is never checked"
+        ],
+        "answer": 3,
+        "explanation": "Unguessable identifiers are not authorization. The query needs the caller's tenant or owner condition, so a foreign id returns nothing."
+      },
+      {
+        "id": "mfa-recovery-scenario",
+        "module": "hardening-and-operations",
+        "skill": "sw.authentication-authorization",
+        "prompt": "An app requires password plus TOTP to sign in, but its reset flow emails a link that signs the user in directly. What is the main concern?",
+        "choices": [
+          "Recovery bypasses the second factor, so attackers will use it instead of login",
+          "TOTP is always weaker than email",
+          "Links in email expire too quickly",
+          "Reset flows should not send email at all"
+        ],
+        "answer": 0,
+        "explanation": "Attackers use the weakest route. A recovery path must be equivalent in strength to the login it replaces, or the extra factor is decorative."
+      },
+      {
+        "id": "stuffing-defence",
+        "module": "hardening-and-operations",
+        "skill": "sw.backend-development",
+        "prompt": "A login route shows 900 failures per minute spread across 8,000 accounts and 400 addresses, mostly one failure each. Which control would have detected this earliest?",
+        "choices": [
+          "Per-account lockout after five failures",
+          "Longer password hashes",
+          "A global failure-rate alarm combined with per-source throttling",
+          "Disabling HTTPS on the login page"
+        ],
+        "answer": 2,
+        "explanation": "Credential stuffing keeps each account's and address's counters low. Only aggregate signals expose the pattern."
+      }
+    ]
+  },
+  "project": {
+    "title": "Harden a multi-tenant notes API end to end",
+    "brief": "Starting from a small notes API you write (or a minimal FastAPI/Express-style service with an in-memory or SQLite store and synthetic data only), add a complete authentication and authorization layer. Required: registration and login with a slow salted password hash, uniform login errors and a dummy-hash timing guard; server-side sessions stored as hashes with rotation at login, idle and absolute timeouts, safe cookie attributes, Origin checking on unsafe methods and working logout; a single deny-by-default policy function covering roles (viewer, editor, admin) plus owner and tenant rules; tenant-scoped data access for every query including lists and counts; allow-listed PATCH fields; TOTP second factor with replay protection and hashed recovery codes; login throttling and an audit log with no secrets. Constraints: no real personal data, no secrets committed, no copying of provider code you do not understand. Write a one-page threat note naming the attacker goals you addressed and what you left out on purpose.",
+    "deliverables": [
+      "The service source code and a README describing how to run it, the data model (users, sessions, notes, recovery codes, audit events) and the cookie attributes chosen with the threat each one answers",
+      "The policy module and a table-driven access-control test matrix of at least 20 rows covering anonymous, owner, same-tenant non-owner, other-tenant, admin and expired-session callers, including mass-assignment and unknown-action rows",
+      "Tests or a script demonstrating session fixation protection, logout invalidating the old cookie, a replayed TOTP code being refused, and throttling triggering after repeated failures",
+      "A one-page threat note listing assets, attackers, mitigations implemented, residual risks and the decisions you made about 403 versus 404 and lockout versus throttling"
+    ],
+    "rubric": [
+      {
+        "criterion": "Authentication and credential handling",
+        "weight": 0.25,
+        "excellent": "Passwords use a slow salted hash with recorded parameters and rehash on login; errors, status and timing are uniform for unknown and wrong; sessions store hashes, rotate on login, enforce both timeouts and are deleted on logout and password change.",
+        "adequate": "Passwords and sessions are handled safely in the main path, with one gap such as missing absolute timeout, missing rehash or non-uniform timing, and the gap is acknowledged in the threat note.",
+        "insufficient": "Passwords are stored with a fast or unsalted hash, session ids are guessable or stored raw, login errors reveal whether an account exists, or logout leaves the session valid."
+      },
+      {
+        "criterion": "Authorization design and enforcement",
+        "weight": 0.3,
+        "excellent": "One deny-by-default policy is used by every route; every query, list and count is tenant-scoped; PATCH uses an allow-list; other-tenant access is indistinguishable from missing; admin routes check permission themselves.",
+        "adequate": "Policy and scoping cover the main routes and tests pass, but one route or list path duplicates logic, leaks a count or lacks a negative test.",
+        "insufficient": "Checks are role-name conditions scattered through handlers, records are loaded by id without scope, whole request bodies are copied into models, or a foreign tenant can read or change data."
+      },
+      {
+        "criterion": "Second factor, recovery and abuse defence",
+        "weight": 0.2,
+        "excellent": "TOTP tolerates drift and refuses replay; recovery codes and reset tokens are random, hashed, single-use and expiring; throttling uses account and source signals; audit events carry request ids and no secrets.",
+        "adequate": "TOTP and logging work, but recovery or throttling is simpler than recommended, with the trade-off documented.",
+        "insufficient": "The second factor can be bypassed by recovery, codes are replayable, throttling is absent, or secrets, passwords or tokens appear in logs."
+      },
+      {
+        "criterion": "Testing evidence and threat reasoning",
+        "weight": 0.25,
+        "excellent": "The matrix has 20+ rows weighted toward denials, runs automatically, includes tampering cases, and the threat note names attackers, residual risks and justified decisions.",
+        "adequate": "The matrix covers the main caller classes and most denials, and the threat note lists mitigations but gives thin reasoning for trade-offs.",
+        "insufficient": "Tests cover only successful requests, cannot be run by a reviewer, or the threat note restates features without naming attackers or risks."
+      }
+    ],
+    "skills": [
+      "sw.authentication-authorization",
+      "sw.application-security",
+      "sw.backend-development"
+    ],
+    "estimatedHours": 8
+  },
+  "simulation": {
+    "title": "Account takeover report: review a flawed sign-in system",
+    "scenario": "You are the new backend engineer at a small fictional SaaS company that sells team notebooks. Support has forwarded three reports in one week (all data synthetic): a customer says someone changed their account email and read private notebooks; another saw another company's notebook by editing a number in a URL; a third says a former employee still has access after being removed. You have read access to the code and a short brief. Findings from a quick read: sessions are identified by a counter-based id stored raw; logout only clears the browser cookie; the OAuth sign-in matches local accounts by email claim; the notebook route loads by id without checking the tenant; PATCH copies the entire JSON body into the model; the reset email contains a six-digit code with no attempt limit; and the API verifies JWTs with whatever algorithm the header names. Your manager wants a prioritised plan by end of day and one fix delivered this week.",
+    "tasks": [
+      "Map each of the three customer reports to the most likely root cause in the findings list, naming the lesson concept involved and the evidence you would look for in logs to confirm it.",
+      "Rank all seven findings by exploitability and impact, then propose the first three fixes with the exact code or configuration change, the test that proves each fix and any migration or user-communication step it requires.",
+      "Write a short message to the manager that explains the plan in plain language, states what you cannot yet verify, proposes whether to force password resets and session revocation, and lists what you would monitor over the following week."
+    ],
+    "rubric": [
+      {
+        "criterion": "Diagnosis quality",
+        "weight": 0.35,
+        "excellent": "Each report is mapped to a specific root cause (session weakness or reset guessing, missing tenant scope, no server-side revocation) with the right log or data evidence named and alternative explanations considered.",
+        "adequate": "Most reports map correctly, with evidence described in general terms and little consideration of alternatives.",
+        "insufficient": "Reports are matched to the wrong causes, or the diagnosis is a generic list of security best practices with no link to evidence."
+      },
+      {
+        "criterion": "Prioritisation and fixes",
+        "weight": 0.4,
+        "excellent": "Ranking is justified by exploitability and impact; the first three fixes are concrete, correct, each paired with a test, and address migration such as rotating sessions or forcing reset.",
+        "adequate": "Ranking is plausible and fixes are mostly correct but one lacks a test or ignores migration impact.",
+        "insufficient": "Fixes are vague, incorrect, or would leave an exploitable path open, or there is no prioritisation."
+      },
+      {
+        "criterion": "Communication and honesty",
+        "weight": 0.25,
+        "excellent": "The message is clear to a non-specialist, separates verified facts from hypotheses, recommends proportionate user-facing action and sets a monitoring plan.",
+        "adequate": "The message is understandable and complete but blurs facts and assumptions or omits monitoring.",
+        "insufficient": "The message is jargon-heavy, overclaims certainty, hides uncertainty or proposes no user-facing action."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "RFC 6749: The OAuth 2.0 Authorization Framework",
+      "url": "https://datatracker.ietf.org/doc/html/rfc6749",
+      "note": "The core OAuth 2.0 specification; read the roles, the authorization code grant and the security considerations."
+    },
+    {
+      "title": "RFC 7636: Proof Key for Code Exchange by OAuth Public Clients",
+      "url": "https://datatracker.ietf.org/doc/html/rfc7636",
+      "note": "Defines PKCE, including the verifier and challenge construction used in the code flow lesson."
+    },
+    {
+      "title": "RFC 8725: JSON Web Token Best Current Practices",
+      "url": "https://datatracker.ietf.org/doc/html/rfc8725",
+      "note": "Collects the verification rules and known attacks on JWT handling, such as algorithm confusion and missing audience checks."
+    },
+    {
+      "title": "OpenID Connect Core 1.0",
+      "url": "https://openid.net/specs/openid-connect-core-1_0.html",
+      "note": "The specification for ID tokens, claims and the validation steps a client must perform."
+    },
+    {
+      "title": "OWASP Cheat Sheet Series",
+      "url": "https://cheatsheetseries.owasp.org/",
+      "note": "Practical, regularly updated guidance on password storage, session management, CSRF prevention and authorization; check it for current parameters."
+    },
+    {
+      "title": "NIST Digital Identity Guidelines (SP 800-63)",
+      "url": "https://pages.nist.gov/800-63-4/",
+      "note": "Government guidance on authentication assurance, password policy and authenticators; use it to verify current recommendations."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "full-stack-next-js",
+    "application-security"
+  ],
+  "accessibilityNotes": "All lessons are text-first: flows, tables and request traces are written as plain text or Markdown tables with header rows, and code appears in text blocks readable by screen readers and braille displays. No meaning depends on colour alone; status codes, outcomes and decisions are named in words. Every exercise can be completed with a keyboard and a text editor or terminal, with no drawing or mouse-only tools. Diagrams are described in the surrounding sentences, and the project asks learners to apply the same standard to any sign-in screens they build, with labelled inputs, error text announced to assistive technology and no timeouts that cannot be extended.",
+  "reviewVolatility": "medium",
+  "lastReviewed": "2026-10-25"
+}

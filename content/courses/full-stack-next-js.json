@@ -1,0 +1,1609 @@
+{
+  "slug": "full-stack-next-js",
+  "version": "1.0.0",
+  "title": "Full-Stack Next.js",
+  "summary": "Build and reason about complete features in a modern Next.js application: a server-only data layer over PostgreSQL, transactions that protect invariants such as capacity, cached and paginated reads, validated forms with Server Actions, session-based access control checked on every entry point, signed idempotent webhooks, and tests that exercise the real database. You finish able to deliver a feature from browser to table and explain where each rule lives and why.",
+  "school": "sw",
+  "cluster": "Web Engineering",
+  "level": "advanced",
+  "estimatedHours": 30,
+  "audience": "Developers who can already build pages and routes in Next.js, write SQL and understand sign-in concepts, and now need to deliver whole features across browser, server and database with correct data handling, security and tests.",
+  "learnerOutcome": "Deliver a complete, tested feature across the stack: design the data layer, write safe SQL and transactions, build validated forms and cached reads, enforce authorisation on every entry point, and integrate an external event source, while justifying where each piece of logic lives.",
+  "prerequisites": [
+    "next-js",
+    "sql-for-developers",
+    "authentication-and-authorization"
+  ],
+  "prerequisiteKnowledge": "You can build App Router pages, layouts and Client Components; write joins, aggregates and basic transactions in SQL; and explain password hashing, sessions and the difference between authentication and authorisation. This course builds on those and does not re-teach them.",
+  "objectives": [
+    "Structure a Next.js application around a server-only data access layer that returns minimal data transfer objects",
+    "Write parameterised, tenant-scoped SQL and protect invariants with constraints, guarded updates and transactions",
+    "Choose what to cache, for how long and with which tags, and invalidate it correctly after writes",
+    "Build validated forms with Server Actions that return expected errors as data and redirect safely",
+    "Implement database-backed sessions and enforce authentication, tenant scope and permission on every entry point",
+    "Accept signed, idempotent webhooks and keep secrets and internal detail out of browser-visible channels",
+    "Test each layer of a full-stack feature, including concurrency behaviour, against a real database"
+  ],
+  "skills": [
+    {
+      "skill": "sw.full-stack-development",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "sw.nextjs",
+      "upTo": "assessed"
+    },
+    {
+      "skill": "sw.authentication-authorization",
+      "upTo": "practised"
+    },
+    {
+      "skill": "sw.sql-querying",
+      "upTo": "practised"
+    }
+  ],
+  "roles": [
+    "backend-engineer",
+    "full-stack-engineer",
+    "frontend-engineer",
+    "security-engineer-foundations",
+    "data-engineer-foundations"
+  ],
+  "modules": [
+    {
+      "id": "architecture-and-boundaries",
+      "title": "Architecture and boundaries in a full-stack app",
+      "summary": "Decide where each piece of logic lives in a Next.js application: a server-only data access layer that owns the database, and the choice between Server Actions and Route Handlers for changing data.",
+      "lessons": [
+        {
+          "id": "layers-and-the-data-access-layer",
+          "title": "Layers and the data access layer",
+          "minutes": 40,
+          "objectives": [
+            "Place database access behind a server-only data access layer instead of scattering queries through components",
+            "Return minimal data transfer objects from the layer rather than raw database rows",
+            "Explain what 'server-only' protects against and what it does not"
+          ],
+          "explanation": "A Next.js application runs code in three places: the browser, the server while rendering, and the server while handling a request such as a Server Action or a Route Handler. The database is reachable only from the last two. The design question is therefore not where a query can be written, because it can be written almost anywhere on the server, but where it should be written so that every caller obeys the same rules.\n\nThe answer used throughout this course is a **data access layer** (DAL): a folder of modules, for example `src/data/`, that are the only code allowed to import the database client or read the session. Pages, layouts, actions and route handlers call functions such as `listUpcomingClasses()` and never write SQL themselves. Three properties make the layer worth having. It runs only on the server, enforced by importing the `server-only` package at the top of each file, which makes the build fail if a Client Component ever imports it. It performs the authorisation check itself, so a new page cannot forget it. And it returns **data transfer objects** (DTOs): small, explicit shapes containing only what the caller may see.\n\n```ts\n// src/data/classes.ts\nimport \"server-only\";\nimport { cache } from \"react\";\nimport { query } from \"./db\";\nimport { requireSession } from \"./session\";\n\nexport type ClassDTO = { id: string; title: string; startsAt: string; seatsLeft: number };\n\nexport const listUpcomingClasses = cache(async (): Promise<ClassDTO[]> => {\n  const { orgId } = await requireSession();\n  const { rows } = await query<{ id: string; title: string; starts_at: Date; seats_left: number }>(\n    `SELECT id::text, title, starts_at, capacity - booked AS seats_left\n       FROM classes\n      WHERE org_id = $1 AND starts_at > now()\n      ORDER BY starts_at LIMIT 50`,\n    [orgId],\n  );\n  return rows.map((r) => ({ id: r.id, title: r.title, startsAt: r.starts_at.toISOString(), seatsLeft: r.seats_left }));\n});\n```\n\n`cache` from React memoises the function for the duration of one render pass, so five components asking for the same list cause one query. It is not a cross-request cache.\n\nThe layer has limits. `server-only` stops a bundle leak, not a logic flaw: a DAL function that takes a `userId` argument from the caller and trusts it is still insecure. Derive identity inside the layer from the session. The layer also adds indirection, so keep it thin: no rendering, no HTTP concepts, just named operations with checked inputs and safe outputs.",
+          "example": {
+            "title": "A profile page that leaked a password hash",
+            "body": "Synthetic scenario. A developer writes a profile page quickly, querying inside the Server Component:\n\n```tsx\nconst { rows } = await pool.query(\"SELECT * FROM users WHERE id = $1\", [id]);\nreturn <ProfileEditor user={rows[0]} />;   // ProfileEditor is a Client Component\n```\n\n`ProfileEditor` only displays `name` and `email`, but props passed to a Client Component are serialised into the page payload. The row also contains `password_hash`, `is_admin` and `internal_notes`, and all three are now readable in the HTML response by anyone who views source. The fix is a DAL function `getProfileDTO()` that selects three named columns, checks the viewer, and returns `{ name, email }`. The component can no longer receive what the query never returned."
+          },
+          "misconception": {
+            "belief": "Using server-only means the data is safe, because the code cannot reach the browser.",
+            "correction": "server-only only prevents the module from being bundled into client code. It says nothing about who may call the function on the server. Safety still depends on the layer deriving identity from the session and checking permission before it returns data."
+          },
+          "exercise": {
+            "prompt": "Take one page in a project you have (or sketch one) that renders a list of records. Write the DAL module for it: the query with a named column list, a DTO type, the mapping function and the session check. Then write two sentences stating which fields you deliberately left out of the DTO and why.",
+            "guidance": "Start from the columns the UI actually displays, not from the table definition. For every column you omit, ask whether any caller could ever need it; if not, it must not leave the layer. Remember that the identity comes from requireSession(), never from a function argument.",
+            "selfCheck": "Your query names its columns (no SELECT *). The function takes no userId or orgId parameter. The DTO has fewer fields than the table. The file starts with the server-only import. You can name at least one sensitive column that cannot reach the browser through this function."
+          },
+          "checkpoint": [
+            {
+              "question": "A teammate adds `import { listUpcomingClasses } from '@/data/classes'` inside a file marked 'use client'. The DAL file starts with `import \"server-only\"`. What happens?",
+              "choices": [
+                "The function runs in the browser and queries the database directly",
+                "The build fails with an error, because a server-only module was imported into client code",
+                "It works, but Next.js silently strips the database calls",
+                "It works on the server and is only blocked in production builds"
+              ],
+              "answer": 1,
+              "explanation": "The server-only package throws at build time when its module graph is pulled into a client bundle. That is its whole job: it turns a silent data leak into a loud failure during development."
+            },
+            {
+              "question": "Which signature best fits a DAL function that returns the current user's bookings?",
+              "choices": [
+                "getMyBookings(): Promise<BookingDTO[]> that reads the session internally",
+                "getMyBookings(userId: string)",
+                "getMyBookings(session: Session, orgId: string)",
+                "getMyBookings(query: string) where query is SQL supplied by the caller"
+              ],
+              "answer": 0,
+              "explanation": "Identity comes from the session, read inside the layer. Accepting a userId or orgId from the caller lets any caller, including a buggy one, ask for somebody else's data."
+            },
+            {
+              "question": "Five Server Components in one page each call `getClassById('42')`, which is wrapped in React's `cache`. How many database queries run for that render?",
+              "choices": [
+                "Five, because each component runs independently",
+                "Zero, because cache replaces the database",
+                "One per day, because cache stores results across requests",
+                "One per request pass, because cache memoises by arguments within the render"
+              ],
+              "answer": 3,
+              "explanation": "React's cache deduplicates calls with the same arguments during one render pass. It is request-scoped memoisation, not a shared cache across users, which is why it is safe to use with session-dependent data."
+            }
+          ],
+          "recap": "A data access layer is a thin, server-only set of named operations that checks the session, runs the SQL and returns small DTOs. Pages and handlers call it instead of touching the database, so every route inherits the same rules and cannot leak columns it never selected.",
+          "workedExample": {
+            "title": "Moving inline queries into a layer",
+            "steps": [
+              "List every file under app/ that imports the database client or calls cookies() to read a session. Each hit is a candidate for the layer.",
+              "Create src/data/db.ts exporting a single query helper, and add `import \"server-only\"` to it and to every file you create in src/data/.",
+              "Move each query into a named function (listUpcomingClasses, getClassById) that calls requireSession() first and selects named columns instead of SELECT *.",
+              "Define a DTO type per function and map rows to it before returning, converting Dates to ISO strings and bigints to strings.",
+              "Replace the inline queries in pages with calls to the new functions, then grep for the client import again; the only importer should be src/data."
+            ]
+          }
+        },
+        {
+          "id": "choosing-the-mutation-surface",
+          "title": "Choosing between Server Actions and Route Handlers",
+          "minutes": 40,
+          "objectives": [
+            "Choose between a Server Action and a Route Handler for a given feature using who the caller is and what contract it needs",
+            "Describe the HTTP-level behaviour of Server Actions that affects design",
+            "Share one DAL operation between both surfaces so rules are written once"
+          ],
+          "explanation": "Both Server Actions and Route Handlers run your code on the server in response to a request. They differ in who is allowed to be the caller and what promises you make to that caller.\n\nA **Server Action** is an async function marked with `'use server'`. Next.js compiles a reference to it into the client bundle, and invoking it sends a `POST` back to the page's URL. The caller is always your own UI. Three consequences follow. There is no stable public URL or contract, because action identifiers are generated by the build and may change between deployments, so nothing outside your app should depend on them. The client dispatches actions one at a time, so firing three in quick succession serialises them rather than running in parallel. And a single response can carry both the return value and the re-rendered page, which makes actions the most compact way to build forms and buttons.\n\nA **Route Handler** is a `route.ts` file exporting functions named after HTTP methods. It gives you an explicit URL, any method, full control of status codes, headers and body, and a contract that other clients can rely on. Use it when the caller is not your React tree: a payment provider's webhook, a mobile app, a partner integration, a file download or a health check.\n\n| Situation | Surface | Reason |\n| --- | --- | --- |\n| Booking button inside the app | Server Action | Only your UI calls it; page refresh comes free |\n| Provider posts payment events | Route Handler | External caller, signature check, explicit status codes |\n| Mobile app lists bookings | Route Handler (GET) | Stable URL and JSON contract |\n| Public CSV export | Route Handler (GET) | Needs headers and streaming body |\n\nNeither surface is private. An action is a public `POST` endpoint that anyone can call with a crafted request, so each one must authenticate and authorise on its own. Method semantics still matter on handlers: in HTTP, `GET` must be safe and `PUT` and `DELETE` are defined as idempotent, while `POST` is neither, so a retried `POST` may duplicate work unless you add an idempotency key.\n\nThe design rule is that neither surface contains business rules. Both call the same DAL operation, `bookClass(classId)`, which holds the transaction and the permission check. The action adapts FormData to that call and the handler adapts JSON to it.",
+          "example": {
+            "title": "One rule, two doors",
+            "body": "Synthetic scenario. The studio app ships a 'Book' button now, and six weeks later a mobile client appears. The booking rule lives once, in the DAL:\n\n```ts\n// src/data/bookings.ts  (server-only)\nexport async function bookClass(classId: string): Promise<\"booked\" | \"full\" | \"already_booked\"> { /* transaction, see module 2 */ }\n```\n\n```ts\n// app/classes/actions.ts\n\"use server\";\nexport async function bookAction(classId: string) {\n  const result = await bookClass(classId);\n  if (result === \"booked\") updateTag(\"schedule\");\n  return result;\n}\n```\n\n```ts\n// app/api/v1/bookings/route.ts\nexport async function POST(request: Request) {\n  const body = await request.json().catch(() => null);\n  if (!body || typeof body.classId !== \"string\") return Response.json({ error: \"classId required\" }, { status: 400 });\n  const result = await bookClass(body.classId);\n  return Response.json({ result }, { status: result === \"booked\" ? 201 : 409 });\n}\n```\n\nThe mobile client got a 409 contract for free; the web UI keeps its compact action. When the capacity rule changes, one function changes."
+          },
+          "misconception": {
+            "belief": "Server Actions are internal, so they do not need authentication checks like public API routes do.",
+            "correction": "An action is reachable by anyone who can send the same POST, whether or not they ever loaded your page. The compiler hides the implementation from the client bundle, not the endpoint from the network. Authenticate and authorise inside every action."
+          },
+          "exercise": {
+            "prompt": "A teammate proposes exposing the 'cancel booking' Server Action's request format to a partner company so they can cancel bookings programmatically. Write a short reply (5 to 8 sentences) that explains why not, and specify the Route Handler you would offer instead: method, path, request and response bodies, and the status codes for success, unknown booking, and not-allowed.",
+            "guidance": "Cover three points: action identifiers and payload formats are not a stable contract; the partner needs credentials and an explicit error vocabulary; the same DAL function should still serve both doors. Pick the HTTP method deliberately (DELETE on a booking resource is idempotent by definition).",
+            "selfCheck": "Your reply states that action identifiers are not a public contract. You chose a method and path with a reason. You list distinct status codes for success, not found and forbidden. You say that the permission check stays in the shared DAL function."
+          },
+          "checkpoint": [
+            {
+              "question": "An external payment provider needs to notify your app when a charge succeeds. Which surface fits?",
+              "choices": [
+                "A Server Action invoked from the provider's dashboard",
+                "A Client Component with a polling loop",
+                "A Route Handler at a documented URL that verifies the provider's signature",
+                "A layout.tsx that reads the request body"
+              ],
+              "answer": 2,
+              "explanation": "The caller is an external system, so it needs a stable URL, explicit status codes and a verification step. Server Actions are tied to your own UI and carry no public contract."
+            },
+            {
+              "question": "A user double-clicks a button wired to a Server Action three times. How does the Next.js client dispatch the three invocations?",
+              "choices": [
+                "All three run in parallel",
+                "One at a time, in order",
+                "Only the last one runs",
+                "They are merged into one request automatically"
+              ],
+              "answer": 1,
+              "explanation": "Actions are dispatched sequentially per client, which keeps the re-rendered tree consistent with each result. It does not remove the need for server-side protection against duplicates, such as a unique constraint."
+            },
+            {
+              "question": "Where should the rule 'a class cannot exceed its capacity' be implemented when both an action and a mobile API need it?",
+              "choices": [
+                "In one DAL function that both call",
+                "Only in client-side validation",
+                "Duplicated in the action and the route handler",
+                "In proxy.ts, before any handler runs"
+              ],
+              "answer": 0,
+              "explanation": "One shared operation means one place to change and one place to test. Duplicated rules drift, and client-side checks can be bypassed entirely."
+            }
+          ],
+          "recap": "Use Server Actions when the only caller is your own UI and Route Handlers when other systems need a stable URL and status-code contract. Both are public endpoints, so each authenticates, and both delegate business rules to a shared DAL operation.",
+          "workedExample": {
+            "title": "Classifying four features",
+            "steps": [
+              "Write down the caller for each feature: who or what sends the request, and can they be forced to use your UI?",
+              "Feature 1, a 'mark as read' button in your dashboard: the caller is your own React tree, no outside contract is needed, so choose a Server Action.",
+              "Feature 2, an e-invoicing partner that pushes status updates to you: the caller is a third-party system, it needs a documented URL and status codes, so choose a Route Handler with signature verification.",
+              "Feature 3, a nightly job fetching an export: no UI is involved, so a GET Route Handler returning a streamed file with explicit headers fits.",
+              "For every feature, name the DAL function the surface will call and confirm that the permission check lives in the DAL and not in the surface."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-database-layer",
+      "title": "The database layer: connections, queries and transactions",
+      "summary": "Connect Next.js to PostgreSQL safely, evolve the schema with migrations, write parameterised queries that map to typed results, and protect invariants such as capacity with constraints and transactions.",
+      "lessons": [
+        {
+          "id": "connections-and-migrations",
+          "title": "Connections, pools and migrations",
+          "minutes": 45,
+          "objectives": [
+            "Create a single shared connection pool that survives hot reloading in development",
+            "Write an ordered SQL migration that encodes invariants as constraints",
+            "Apply an expand-then-contract sequence so a deployment never breaks the running version"
+          ],
+          "explanation": "Two operational facts shape the database layer of a Next.js app. First, a PostgreSQL server accepts a limited number of simultaneous connections, and each one costs memory on the server. Second, your code may be instantiated many times: the dev server reloads modules on every edit, and a serverless platform can run many copies of your function at once. If every module evaluation opens its own pool, you exhaust the server's connections within minutes of coding.\n\nThe standard defence is a **module-level singleton** stored on `globalThis`, which survives reloads:\n\n```ts\n// src/data/db.ts\nimport \"server-only\";\nimport { Pool, type QueryResultRow } from \"pg\";\n\nconst globalForDb = globalThis as unknown as { pool?: Pool };\n\nexport const pool =\n  globalForDb.pool ??\n  new Pool({ connectionString: process.env.DATABASE_URL, max: 5, idleTimeoutMillis: 10_000 });\n\nif (process.env.NODE_ENV !== \"production\") globalForDb.pool = pool;\n\nexport const query = <R extends QueryResultRow>(text: string, values: unknown[] = []) => pool.query<R>(text, values);\n```\n\nKeep `max` small. With many serverless instances the total is instances times `max`, so use your provider's connection pooler where one is offered and confirm its guidance in current documentation, because limits and recommended settings differ per host.\n\nThe schema itself is code. A **migration** is a numbered SQL file applied in order and recorded in a table, so every environment reaches the same structure. Put rules in the database, not only in TypeScript:\n\n```sql\n-- migrations/0001_classes.sql\nCREATE TABLE classes (\n  id        bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  org_id    bigint NOT NULL REFERENCES orgs (id),\n  title     text NOT NULL CHECK (length(title) BETWEEN 1 AND 120),\n  starts_at timestamptz NOT NULL,\n  capacity  integer NOT NULL CHECK (capacity > 0),\n  booked    integer NOT NULL DEFAULT 0,\n  CONSTRAINT booked_within_capacity CHECK (booked >= 0 AND booked <= capacity)\n);\nCREATE INDEX classes_org_start_idx ON classes (org_id, starts_at);\n```\n\nDeployments are not atomic: for a short time the old and new application versions run side by side against one database. A migration that renames a column breaks the old version instantly. Use **expand then contract**. Expand: add the new nullable column and deploy code that writes both. Backfill. Switch reads. Contract: drop the old column in a later release, once no running version uses it. Each step is separately safe and reversible.",
+          "example": {
+            "title": "Renaming `title` to `name` without an outage",
+            "body": "Synthetic scenario. The team wants `classes.title` renamed to `name`. A single `ALTER TABLE ... RENAME COLUMN` would make every in-flight request from the old build fail.\n\nRelease 1 (expand): `ALTER TABLE classes ADD COLUMN name text;` and the app writes both columns on insert.\nRelease 2: `UPDATE classes SET name = title WHERE name IS NULL;` run in batches of 1,000 rows by id range so the table is never locked for long, followed by `ALTER TABLE classes ALTER COLUMN name SET NOT NULL;` once the backfill is verified with `SELECT count(*) FROM classes WHERE name IS NULL;` returning 0. Reads switch to `name`.\nRelease 3 (contract): `ALTER TABLE classes DROP COLUMN title;` after confirming no deployed version reads it.\n\nAt no point does a running version see a schema it cannot handle. Check the lock behaviour of each statement against the PostgreSQL documentation for your version before running it on a large table."
+          },
+          "misconception": {
+            "belief": "Validation in TypeScript is enough; database constraints are just a second copy of the same rules.",
+            "correction": "Application code is one of several writers: scripts, a second service, a mistake in a migration and a race between two requests all bypass it. A CHECK or UNIQUE constraint is the only rule enforced no matter who writes, and it is evaluated atomically, which application checks cannot guarantee."
+          },
+          "exercise": {
+            "prompt": "Write migration 0002 that adds a `bookings` table for the studio app: a booking belongs to one class and one user, a user can book a class at most once, and deleting a class must not silently delete bookings. Then write the three-release expand/contract plan for adding a NOT NULL `cancelled_at`-style status column to existing rows.",
+            "guidance": "Use foreign keys with the delete behaviour you choose deliberately (RESTRICT is a defensible default), a composite UNIQUE on (class_id, user_id), and an index that supports the lookup 'my bookings'. For the plan, a new NOT NULL column without a default fails on existing rows, so stage it.",
+            "selfCheck": "The table has primary and foreign keys and a unique constraint on the pair. You chose and justified a delete rule. Your plan adds the column as nullable first, backfills in batches, then sets NOT NULL. No step breaks the previous release."
+          },
+          "checkpoint": [
+            {
+              "question": "During local development you notice 'too many clients already' errors after a day of editing. What is the most likely cause?",
+              "choices": [
+                "PostgreSQL is out of disk space",
+                "The migration table is locked",
+                "The CHECK constraints are too strict",
+                "Each hot reload created a new Pool and the old ones kept their connections"
+              ],
+              "answer": 3,
+              "explanation": "Re-evaluating the db module on each reload creates fresh pools while old ones keep their sockets open. Storing the pool on globalThis reuses one instance across reloads."
+            },
+            {
+              "question": "You deploy a release that drops a column the previous version still reads, and requests from the old instances start failing during rollout. Which practice prevents this?",
+              "choices": [
+                "Run migrations manually at night",
+                "Add more database connections",
+                "Expand then contract across separate releases",
+                "Use SELECT * everywhere"
+              ],
+              "answer": 2,
+              "explanation": "During a rollout two versions run together. Additive changes first, and destructive changes only after no running code depends on the old shape, keeps both versions valid."
+            },
+            {
+              "question": "A serverless app runs up to 40 instances with Pool max set to 10, and the database allows 100 connections. What is the problem?",
+              "choices": [
+                "Nothing; 40 is below 100",
+                "Worst case is 400 connections, so a pooler or a smaller max is needed",
+                "max only applies in development",
+                "Pools do not count towards the limit"
+              ],
+              "answer": 1,
+              "explanation": "Total demand is instances times max, here up to 400, far above 100. Reduce max, limit concurrency, or put a connection pooler in front, following your host's documentation."
+            }
+          ],
+          "recap": "Create one pool on globalThis, keep its size small, and treat the schema as ordered migrations that encode rules as constraints. Change structure in expand-then-contract steps so old and new application versions are both valid during a deployment.",
+          "workedExample": {
+            "title": "Making the pool safe",
+            "steps": [
+              "Write db.ts so the Pool is created once and stored on globalThis outside production.",
+              "Set max to a small number such as 5 and write down the arithmetic: instances times max must stay below the server's connection limit.",
+              "Create a migrations table with a version column, and a script that applies each numbered file inside a transaction in order, skipping versions already recorded.",
+              "Run the script twice; the second run must change nothing, which proves it is idempotent.",
+              "Edit a file in dev ten times and check the server's active connection count (SELECT count(*) FROM pg_stat_activity) does not grow."
+            ]
+          }
+        },
+        {
+          "id": "parameterised-queries-and-mapping",
+          "title": "Parameterised queries and mapping rows to types",
+          "minutes": 45,
+          "objectives": [
+            "Write queries using placeholders for every value that comes from outside the code",
+            "Handle the cases placeholders cannot cover, namely identifiers and LIKE patterns, with allow-lists and escaping",
+            "Replace a query-per-row loop with a single batched query"
+          ],
+          "explanation": "Anything that arrives from a request is data, and data must never be spliced into SQL text. A **parameterised query** sends the SQL and the values separately: the database parses `$1` as a placeholder in a fixed statement and later binds a value to it, so the value can never change the structure of the query.\n\n```ts\n// Unsafe: the string becomes part of the statement\nawait query(`SELECT * FROM classes WHERE title = '${title}'`);\n\n// Safe: the statement is fixed, the value is bound\nawait query(\"SELECT id::text, title FROM classes WHERE org_id = $1 AND title = $2\", [orgId, title]);\n```\n\nPlaceholders cover values, not structure. You cannot bind a column name for `ORDER BY`, so a sort dropdown needs an **allow-list**: map the incoming string to a fixed fragment you wrote.\n\n```ts\nconst SORTS = { soonest: \"starts_at ASC\", latest: \"starts_at DESC\", title: \"title ASC\" } as const;\ntype SortKey = keyof typeof SORTS;\nconst sort: SortKey = (Object.keys(SORTS) as SortKey[]).includes(raw as SortKey) ? (raw as SortKey) : \"soonest\";\nconst sql = `SELECT id::text, title FROM classes WHERE org_id = $1 ORDER BY ${SORTS[sort]} LIMIT 50`;\n```\n\nOnly a string from your own constant ever reaches the template. A search box has a related trap: in `LIKE`, the characters `%` and `_` are wildcards, so a user typing `%` matches everything. Escape them before binding, for example `value.replace(/[\\\\%_]/g, \"\\\\$&\")`, and write `ILIKE $2 ESCAPE '\\'`. The value is still bound, but the wildcards are neutralised.\n\nThe second recurring problem is the **N+1 query**: one query for the parent rows, then one per row for details. With 50 classes that is 51 round trips, each adding network latency. Batch with `ANY` and a single array parameter, then group in memory, or aggregate in SQL.\n\n```ts\nconst ids = classes.map((c) => c.id);\nconst { rows } = await query<{ class_id: string; name: string }>(\n  `SELECT b.class_id::text, u.name\n     FROM bookings b JOIN users u ON u.id = b.user_id\n    WHERE b.class_id = ANY($1::bigint[])`,\n  [ids],\n);\n```\n\nFinally, mapping: `pg` returns `bigint` as strings and timestamps as `Date`. Convert at the boundary to the DTO so that the rest of the app sees one consistent set of types, and treat the generic type parameter on `query<R>` as documentation of what you expect, not proof, because TypeScript does not check the database.",
+          "example": {
+            "title": "A sort dropdown that nearly became an injection",
+            "body": "Synthetic scenario. A developer wires `?sort=` straight into the query:\n\n```ts\nconst { sort } = await searchParams;\nawait query(`SELECT id, title FROM classes ORDER BY ${sort}`);\n```\n\nA crafted request with `?sort=(SELECT CASE WHEN (SELECT count(*) FROM users)>0 THEN starts_at ELSE title::timestamptz END)` makes the ordering depend on hidden data: the page either renders or raises a cast error, and an attacker can read facts from that difference one bit at a time. Parameter binding would not have helped, since `ORDER BY $1` sorts by a constant string rather than a column. The fix is the allow-list: three known keys map to three fixed fragments, and any other value falls back to `soonest`. The same review also found a loop that ran one `SELECT name FROM users WHERE id = $1` per booking row, replaced by a single `JOIN`."
+          },
+          "misconception": {
+            "belief": "Using an ORM or a query builder makes injection impossible, so raw SQL review is unnecessary.",
+            "correction": "Most tools parameterise values by default, but every one of them has an escape hatch for raw fragments, and identifiers such as sort columns are exactly where developers use it. Review any place a request value reaches a string that becomes SQL, whatever library sits underneath."
+          },
+          "exercise": {
+            "prompt": "Write a DAL function `searchClasses(term: string, sort: string)` for the studio app. It must filter by the session's org, match the title case-insensitively and treat the user's term literally (so `100%` matches the text '100%', not everything), allow three sort orders chosen by an allow-list, and return at most 50 rows mapped to a DTO. Include two test inputs that try to misbehave.",
+            "guidance": "Use ILIKE with an ESCAPE clause and escape the wildcard characters before binding. Validate the sort key against a constant object and fall back to a default. Your two hostile inputs could be a term of '%' and a sort of 'title; DROP TABLE classes'.",
+            "selfCheck": "Every outside value is bound or allow-listed; no outside string is concatenated. The org filter comes from the session. A term of '%' returns only titles containing a percent sign. The invalid sort silently uses the default. The query has a LIMIT."
+          },
+          "checkpoint": [
+            {
+              "question": "Which value in `SELECT ... ORDER BY ${col} LIMIT 20` is the danger, and what is the correct defence?",
+              "choices": [
+                "The column name; map the input through an allow-list of fixed fragments",
+                "The LIMIT; use a larger number",
+                "The SELECT keyword; use an ORM",
+                "The table name; wrap it in quotes"
+              ],
+              "answer": 0,
+              "explanation": "Identifiers cannot be bound as parameters, so the only safe approach is choosing from fragments you wrote yourself. Quoting user text does not make it safe."
+            },
+            {
+              "question": "A page lists 30 classes and runs one extra query per class to count its bookings, so 31 queries run per load. What is this pattern called and how is it fixed?",
+              "choices": [
+                "A deadlock; add a transaction",
+                "A phantom read; raise the isolation level",
+                "A cache stampede; add a TTL",
+                "An N+1 query; batch with ANY or aggregate in one JOIN"
+              ],
+              "answer": 3,
+              "explanation": "One query for the list plus N for the details is the N+1 pattern. A single grouped or batched query turns the round trips into a constant number."
+            },
+            {
+              "question": "A search box passes the user's text to `WHERE title ILIKE $1` after wrapping it as '%' + term + '%'. A user types a single underscore. What is the result?",
+              "choices": [
+                "Only titles containing a literal underscore",
+                "A syntax error",
+                "Every title with at least one character, since _ is a wildcard",
+                "No rows, because _ is reserved"
+              ],
+              "answer": 2,
+              "explanation": "Binding stops injection, but the value is still interpreted as a LIKE pattern, and _ matches any one character. Escape % and _ if you want literal matching."
+            }
+          ],
+          "recap": "Bind every outside value with placeholders, allow-list anything structural such as sort columns, escape LIKE wildcards when you want literal search, and batch child lookups into one query. Convert driver types to DTO types at the boundary.",
+          "workedExample": {
+            "title": "Finding and fixing an N+1",
+            "steps": [
+              "Turn on query logging in development (or wrap your query helper to count calls) and load the page; note the number of queries for 50 rows.",
+              "Spot the pattern: the count grows linearly with the rows rendered, such as 1 + 50 = 51.",
+              "Collect the parent ids into an array and write one query using = ANY($1::bigint[]) that returns child rows with the parent id included.",
+              "Group the child rows by parent id in a Map and attach them to each DTO.",
+              "Reload and confirm the count is now 2 regardless of row count, then check the query plan with EXPLAIN to make sure an index supports the ANY lookup."
+            ]
+          }
+        },
+        {
+          "id": "transactions-and-races-in-handlers",
+          "title": "Transactions and races inside request handlers",
+          "minutes": 50,
+          "objectives": [
+            "Explain how a check-then-write sequence in application code can oversell a limited resource",
+            "Implement a booking as one transaction with a guarded UPDATE and a unique constraint",
+            "Translate database error codes into specific outcomes the UI can show"
+          ],
+          "explanation": "Web servers handle requests concurrently, so two requests for the last seat can run at the same moment. The naive implementation reads, decides, then writes:\n\n```ts\nconst { rows } = await query(\"SELECT capacity - booked AS left FROM classes WHERE id = $1\", [id]);\nif (rows[0].left > 0) await query(\"UPDATE classes SET booked = booked + 1 WHERE id = $1\", [id]);\n```\n\nBoth requests read `left = 1`, both pass the `if`, both update, and the class holds one booking more than its capacity. This is a **race condition**: the decision is based on a value that changed before the write. Locking in application memory does not help, because production runs several server instances.\n\nThe fix is to make the database enforce the rule atomically. A **guarded UPDATE** folds the check into the write: the `WHERE` clause only matches while seats remain, and the number of affected rows tells you whether you won.\n\n```ts\nexport async function bookClass(classId: string): Promise<\"booked\" | \"full\" | \"already_booked\"> {\n  const { userId, orgId } = await requireSession();\n  const client = await pool.connect();\n  try {\n    await client.query(\"BEGIN\");\n    const upd = await client.query(\n      `UPDATE classes SET booked = booked + 1\n        WHERE id = $1 AND org_id = $2 AND booked < capacity`,\n      [classId, orgId],\n    );\n    if (upd.rowCount === 0) { await client.query(\"ROLLBACK\"); return \"full\"; }\n    await client.query(\"INSERT INTO bookings (class_id, user_id) VALUES ($1, $2)\", [classId, userId]);\n    await client.query(\"COMMIT\");\n    return \"booked\";\n  } catch (e) {\n    await client.query(\"ROLLBACK\");\n    if ((e as { code?: string }).code === \"23505\") return \"already_booked\";\n    throw e;\n  } finally {\n    client.release();\n  }\n}\n```\n\nSeveral details carry the design. The counter increment and the booking insert share one **transaction**, so they succeed or fail together: if the unique constraint on `(class_id, user_id)` rejects a double booking (error code `23505`, unique violation), the rollback also undoes the increment. PostgreSQL row locking makes two concurrent updates to the same row queue up, and the second re-evaluates `booked < capacity` after the first commits, so only the allowed number can succeed. The `CHECK (booked <= capacity)` from the migration remains as the last line of defence. And a transaction must run on one connection, so you take a client from the pool rather than calling `pool.query` repeatedly, which could use different connections.\n\nAlways release the client in `finally`; a leaked client permanently removes a connection from your small pool.",
+          "example": {
+            "title": "Three requests, two seats",
+            "body": "Synthetic data. Class 7 has capacity 3 and booked 1, so two seats remain, and one booking row exists for an earlier user. Users A and B click at the same instant, and A's browser retries after a network blip.\n\nWith check-then-write: A and B both read left=2 and both write, which is fine here, but the retry also reads left=2 and writes a third increment, so booked becomes 4 against a capacity of 3 and A has two booking rows.\n\nWith the guarded transaction, the three requests queue on the class row. A's UPDATE sets booked=2 and A's INSERT succeeds. A's retry then passes `booked < capacity`, sets booked=3, hits the unique pair on INSERT, and the database raises 23505; the rollback restores booked=2 and A receives \"already_booked\". B's UPDATE sets booked=3 and succeeds. Final state: booked=3, exactly three booking rows, no oversell and no duplicate. If B had been processed before the retry, the retry would see a full class and return \"full\"; checking for an existing booking first would give a nicer message, but the invariants hold either way."
+          },
+          "misconception": {
+            "belief": "Wrapping the check and the write in a transaction automatically prevents the race.",
+            "correction": "A transaction makes the steps atomic as a group, but at the default isolation level two transactions can both read the old value before either writes. The race closes only when the decision is part of the write (a guarded UPDATE), a row lock (SELECT ... FOR UPDATE) is taken, or a constraint rejects the second writer."
+          },
+          "exercise": {
+            "prompt": "Implement `cancelBooking(bookingId)` for the studio app so that cancelling deletes the booking row and decrements the class counter, in one transaction. It must only cancel the caller's own booking, must not let the counter go below zero, and must return 'not_found' when the booking is missing or belongs to someone else. Then describe how you would test that two simultaneous cancellations of the same booking decrement only once.",
+            "guidance": "Delete first with `DELETE ... WHERE id = $1 AND user_id = $2 RETURNING class_id`, then decrement using the returned class_id. A missing row means do nothing. The second concurrent DELETE matches zero rows after the first commits, which is what keeps the decrement single.",
+            "selfCheck": "The DELETE includes the user filter and returns the class id. The decrement happens only when a row was deleted. Both statements share one client and one transaction, with rollback on error and release in finally. Your test fires two calls with Promise.all and asserts one 'cancelled' and one 'not_found'."
+          },
+          "checkpoint": [
+            {
+              "question": "Two requests both read `left = 1` and both run a plain UPDATE, producing an oversold class. Which change closes the race?",
+              "choices": [
+                "Add a try/catch around the UPDATE",
+                "Add AND booked < capacity to the UPDATE's WHERE clause and inspect the affected row count",
+                "Read the value twice",
+                "Run the check in the browser as well"
+              ],
+              "answer": 1,
+              "explanation": "The guarded UPDATE evaluates the condition at write time under the row lock, so the second writer sees the updated counter and matches zero rows."
+            },
+            {
+              "question": "In the transaction, the INSERT into bookings raises error 23505 after the counter was incremented. What should happen to the increment?",
+              "choices": [
+                "It is rolled back together with the failed insert",
+                "It stays, because it succeeded",
+                "It is retried automatically",
+                "It is converted into a decrement later by a cron job"
+              ],
+              "answer": 0,
+              "explanation": "Both statements belong to one transaction. A ROLLBACK undoes all of its changes, which is precisely why the counter and the booking row share one."
+            },
+            {
+              "question": "Why does bookClass call pool.connect() instead of calling pool.query for BEGIN, the UPDATE and COMMIT?",
+              "choices": [
+                "pool.query cannot run UPDATE statements",
+                "It avoids needing a release call",
+                "It makes the query faster",
+                "A transaction is bound to one connection, and pool.query may use a different one each time"
+              ],
+              "answer": 3,
+              "explanation": "BEGIN and COMMIT apply to the connection that received them. Separate pool.query calls can be dispatched to different connections, so the statements would not share a transaction."
+            }
+          ],
+          "recap": "Concurrent requests make check-then-write unsafe. Put the decision into the write with a guarded UPDATE, keep related changes in one transaction on one connection, let constraints reject duplicates, and map their error codes to clear outcomes.",
+          "workedExample": {
+            "title": "Converting a racy check into a guarded write",
+            "steps": [
+              "Identify the invariant in one sentence: the number of bookings for a class never exceeds its capacity.",
+              "Mark the read-decide-write sequence and find the gap: the value can change between the read and the write.",
+              "Fold the decision into the write by adding `AND booked < capacity` to the UPDATE's WHERE clause and read rowCount to learn the outcome.",
+              "Put the counter update and the booking INSERT in one transaction on one client so a later failure undoes the earlier step.",
+              "Map error code 23505 to a named outcome and keep the CHECK constraint as a safety net that should never fire.",
+              "Prove it: fire 10 concurrent bookings at a class with capacity 3 and assert exactly 3 succeed."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "reading-data-and-rendering",
+      "title": "Reading data: rendering, caching and pagination",
+      "summary": "Fetch data in Server Components without waterfalls, stream slow parts with Suspense, decide what may be cached and for how long, and page through large result sets using the URL as state.",
+      "lessons": [
+        {
+          "id": "server-component-data-flow",
+          "title": "Data flow in Server Components",
+          "minutes": 40,
+          "objectives": [
+            "Read dynamic route parameters correctly as asynchronous values",
+            "Start independent fetches together to avoid sequential waterfalls",
+            "Use Suspense boundaries so a slow section does not block the rest of the page"
+          ],
+          "explanation": "In the App Router a page is an async function that runs on the server, so it can `await` your DAL directly and return markup. There is no loading state to manage in the component, no effect and no client fetch. What replaces them is the discipline of deciding *when* each await starts.\n\nRoute parameters and search parameters arrive as promises in this version of Next.js, so a dynamic page reads them with `await`:\n\n```tsx\n// app/classes/[id]/page.tsx\nimport { notFound } from \"next/navigation\";\nimport { Suspense } from \"react\";\nimport { getClass, getRoster } from \"@/data/classes\";\n\nexport default async function ClassPage({ params }: { params: Promise<{ id: string }> }) {\n  const { id } = await params;\n  const cls = await getClass(id);\n  if (!cls) notFound();\n  return (\n    <main>\n      <h1>{cls.title}</h1>\n      <p>{cls.seatsLeft} seats left</p>\n      <Suspense fallback={<p>Loading roster…</p>}>\n        <Roster classId={id} />\n      </Suspense>\n    </main>\n  );\n}\n\nasync function Roster({ classId }: { classId: string }) {\n  const people = await getRoster(classId);\n  return <ul>{people.map((p) => <li key={p.id}>{p.name}</li>)}</ul>;\n}\n```\n\nTwo patterns matter. The first is the **waterfall**: `await a(); await b();` runs b only after a finishes even when b does not need a's result. Start independent work together and await it jointly, as in `const [cls, instructor] = await Promise.all([getClass(id), getInstructor(id)])`. Keep sequential awaits only where there is a true data dependency.\n\nThe second is **streaming with Suspense**. Everything above the boundary renders and is sent first; the roster component suspends while its query runs, the server sends the fallback, and the real list is streamed into place when ready. A slow query then delays only its own section. Place boundaries around independent, slower regions rather than around the whole page, and give the fallback roughly the same size as the content to limit layout shift.\n\nTwo failure modes are worth remembering. Calling `notFound()` after the first byte has streamed cannot change the HTTP status code, since the status line has already been sent, so decide existence before any Suspense boundary, as the page above does. And because React's `cache` memoises per render, `getClass(id)` can be called from both the page and a `generateMetadata` function with one query.",
+          "example": {
+            "title": "Removing a 200 ms waterfall",
+            "body": "Synthetic timings. A dashboard page needs the class (120 ms), its instructor (80 ms) and its roster (300 ms).\n\nSequential version: `const cls = await getClass(id); const ins = await getInstructor(id); const roster = await getRoster(id);` takes 120 + 80 + 300 = 500 ms before any HTML is sent.\n\nImproved version: `getClass` and `getInstructor` do not depend on each other, so `Promise.all` runs them together and costs max(120, 80) = 120 ms. The roster moves into a `<Suspense>` boundary, so the shell is sent after about 120 ms and the roster appears at about 120 + 300 = 420 ms if it starts after the shell data, or about 300 ms if its promise was started earlier. Time to first useful content drops from 500 ms to roughly 120 ms, even though the slowest query did not get faster."
+          },
+          "misconception": {
+            "belief": "Putting data fetching into a client useEffect is always more flexible than awaiting in a Server Component.",
+            "correction": "A client effect fetches only after the JavaScript has downloaded and hydrated, adding a network round trip and a loading state, and it forces the data through a public endpoint. Awaiting in a Server Component reaches the database directly and can stream the result, so use client fetching only for data that depends on browser-only interaction after load."
+          },
+          "exercise": {
+            "prompt": "Take a page you design or have built that shows a record, its related items and a list of recent activity. Write the component structure with the exact await calls, label each as dependent or independent, and place at least one Suspense boundary. State the status code the page returns for a missing record and where in the code that is decided.",
+            "guidance": "Draw the dependency graph first. Anything independent goes into Promise.all or its own suspended component. Existence checks must happen before streaming begins, so put them in the page body, not inside a suspended child.",
+            "selfCheck": "No two independent awaits run one after the other. The missing-record check precedes any Suspense boundary and uses notFound(). The slow region is isolated with a fallback. You can state the total wait before first content under your design."
+          },
+          "checkpoint": [
+            {
+              "question": "A page does `const a = await getA(); const b = await getB();` and getB does not use a. What is the best change?",
+              "choices": [
+                "Wrap both in try/catch",
+                "Move both to useEffect",
+                "Run them with Promise.all so they start together",
+                "Cache the page forever"
+              ],
+              "answer": 2,
+              "explanation": "The sequential awaits waste time equal to the faster call. Starting independent promises together and awaiting them jointly keeps total time near the slower one."
+            },
+            {
+              "question": "In Next.js 16, how does a dynamic page read its route parameter?",
+              "choices": [
+                "const { id } = params",
+                "const { id } = await params",
+                "const id = useParams().id in a Server Component",
+                "const id = window.location.pathname"
+              ],
+              "answer": 1,
+              "explanation": "params and searchParams are promises, so the page awaits them before use. Reading them synchronously, as in older versions, no longer works as written."
+            },
+            {
+              "question": "A page streams its first content and then discovers inside a suspended child that the record does not exist. What can no longer be changed?",
+              "choices": [
+                "The HTTP status code, already sent as 200",
+                "The content of the fallback",
+                "The database connection",
+                "The route's URL"
+              ],
+              "answer": 0,
+              "explanation": "Once streaming starts, the status line has been sent. Decide not-found cases before the first suspended region so the response can carry a 404."
+            }
+          ],
+          "recap": "Server Components await data directly, so the main skill is ordering: start independent work together, isolate slow regions behind Suspense boundaries, and settle existence and redirects before streaming begins. Route params arrive as promises.",
+          "workedExample": {
+            "title": "Reading a page's fetch order",
+            "steps": [
+              "Open the page component and list every await in the order it appears, with the data each returns.",
+              "Draw a dependency arrow only where one call uses another's result, for example getInstructor needs cls.instructorId.",
+              "Group calls with no arrow between them and rewrite each group as a Promise.all.",
+              "Mark the slowest independent region and move it into its own async component wrapped in Suspense with a fallback.",
+              "Decide existence checks (notFound) before the first Suspense boundary so the status code is still correct."
+            ]
+          }
+        },
+        {
+          "id": "caching-and-tags",
+          "title": "What to cache, for how long, and how to invalidate it",
+          "minutes": 50,
+          "objectives": [
+            "Separate shared, slowly-changing data from per-user or fast-changing data when deciding what to cache",
+            "Apply the cache directive with a lifetime and a tag to a data function and explain its cache key",
+            "Predict what a user sees after a write when stale cached data exists"
+          ],
+          "explanation": "Caching trades freshness for speed and cost, so the first question is never *how* to cache but *whether this particular data may be stale, and for whom*. Two properties decide it. **Sharing**: the same bytes may be served to many users only if they are identical for all of them. **Volatility**: how quickly the truth changes and how much a wrong value hurts.\n\nThe studio's published class schedule is shared and changes a few times a day, so it is a good candidate. A user's own bookings are personal and a seat counter changes by the second, so a long shared cache is wrong for them.\n\nThe caching model in recent Next.js versions is opt-in per function or component through the `use cache` directive, enabled with the `cacheComponents` option in `next.config.ts`. Because this area changes between releases, check the caching guide in the documentation that ships with your installed version before relying on specifics.\n\n```ts\n// src/data/schedule.ts\nimport \"server-only\";\nimport { cacheLife, cacheTag } from \"next/cache\";\nimport { query } from \"./db\";\n\nexport async function getPublicSchedule(orgSlug: string) {\n  \"use cache\";\n  cacheLife(\"minutes\");\n  cacheTag(\"schedule\", `schedule:${orgSlug}`);\n  const { rows } = await query<{ id: string; title: string; starts_at: Date }>(\n    `SELECT c.id::text, c.title, c.starts_at\n       FROM classes c JOIN orgs o ON o.id = c.org_id\n      WHERE o.slug = $1 AND c.starts_at > now() ORDER BY c.starts_at LIMIT 100`,\n    [orgSlug],\n  );\n  return rows.map((r) => ({ id: r.id, title: r.title, startsAt: r.starts_at.toISOString() }));\n}\n```\n\nThe function's arguments are part of its cache key, so each `orgSlug` gets its own entry. Anything that varies per request, such as the session cookie, must not be read inside a cached scope; read it outside and pass the needed value in as an argument, which also makes it part of the key. `cacheLife` bounds staleness by time and `cacheTag` names the entry so a write can expire it on demand.\n\nFailure modes come from choosing the wrong scope. Caching a function that reads the user's identity internally either fails at build or, worse, shares one user's result with another if you route around the restriction. Caching `seatsLeft` for ten minutes shows people classes as bookable when full, so split the page: cache the schedule, and render seat counts in a dynamic, Suspense-wrapped component. Finally, a cache is not a correctness mechanism. The booking transaction still decides who gets a seat, whatever the page displayed.",
+          "example": {
+            "title": "Splitting one page by volatility",
+            "body": "Synthetic scenario. The public timetable page lists 40 classes with title, time, instructor and seats left. Measuring shows the database query takes about 90 ms and the page receives many anonymous visits.\n\nDecision table:\n- title, time, instructor: shared, changes a few times per day, stale for a few minutes is harmless, so cache with `cacheLife(\"minutes\")` and tag `schedule`.\n- seatsLeft: shared but changes with every booking and a wrong value causes a disappointed user, so do not put it in the long-lived cache.\n- the signed-in user's own 'Booked' badge: personal, so never cached in a shared entry.\n\nImplementation: the page renders the cached `getPublicSchedule()` list, and each row contains a `<Suspense fallback=\"…\"><SeatsLeft classId={id} /></Suspense>` that runs a fresh query. When staff edit a class title, their action calls `updateTag(\"schedule\")`, so the next view shows the new title rather than waiting up to the cache lifetime."
+          },
+          "misconception": {
+            "belief": "Caching makes the app faster, so more caching is always better.",
+            "correction": "Every cache entry is a promise that old data is acceptable. Caching per-user or fast-changing data can show wrong or even someone else's information, and a cache with no invalidation path creates bugs that appear only after a deployment is long past. Cache the data you can name a staleness budget and a refresh trigger for."
+          },
+          "exercise": {
+            "prompt": "Choose a lifetime and tags for these four data items in the studio app: the public timetable, the instructor biography page, the seats-left counter and the signed-in user's bookings list. For each, write: shared or personal; cached or not; the lifetime if cached; the tag; and which action expires it. Then write the data function signature for the timetable, showing which values arrive as arguments.",
+            "guidance": "Apply the two tests (identical for everyone, tolerable staleness). Personal data does not enter a shared cached scope. For the signature, anything that varies per request, such as the organisation, becomes an explicit argument so it forms part of the cache key.",
+            "selfCheck": "Personal and fast-changing items are not in a shared long-lived cache. Each cached item has a tag and an expiring write. The signature has no hidden reads of cookies or headers. You can state in one sentence what a user sees if the invalidation is forgotten."
+          },
+          "checkpoint": [
+            {
+              "question": "Which item is the safest candidate for a shared cache entry lasting several minutes?",
+              "choices": [
+                "The signed-in user's bookings",
+                "The current user's CSRF token",
+                "The remaining seat count for a nearly full class",
+                "The public schedule of upcoming classes"
+              ],
+              "answer": 3,
+              "explanation": "It is identical for all viewers and changes slowly. The others are personal or change with each transaction, so a shared stale copy would be wrong or unsafe."
+            },
+            {
+              "question": "Why should a cached function not read the session cookie inside its body?",
+              "choices": [
+                "Cookies are too large",
+                "The cookies API is deprecated",
+                "The result would depend on the request but be stored and reused outside that request's context",
+                "Cached functions cannot call the database"
+              ],
+              "answer": 2,
+              "explanation": "A cache entry is keyed by arguments, not by who asked. Request-specific values must be read outside and passed in, so they become part of the key and one user's result is not served to another."
+            },
+            {
+              "question": "An admin edits a class title but visitors still see the old title for several minutes. What is the most direct fix?",
+              "choices": [
+                "Remove all caching from the app",
+                "Tag the cached data and expire that tag from the admin's write action",
+                "Ask visitors to hard-refresh",
+                "Set the lifetime to one year"
+              ],
+              "answer": 1,
+              "explanation": "Time-based lifetime alone leaves a window of staleness. Tagging the entry and expiring the tag after the write removes the window for that data without giving up caching."
+            }
+          ],
+          "recap": "Cache only what is identical for many viewers and can tolerate a stated amount of staleness, key it by explicit arguments, give it a lifetime and a tag, and expire the tag from the write that changes it. Keep personal and per-transaction data out of shared entries.",
+          "workedExample": {
+            "title": "Deciding the cache policy for four pieces of data",
+            "steps": [
+              "For each data item write two answers: is it identical for every viewer, and how long could it be wrong before someone is harmed or misled?",
+              "Items identical for all viewers and tolerant of minutes of staleness (published schedule, instructor bios) are cache candidates with a lifetime in minutes or hours.",
+              "Items that depend on the viewer (my bookings, my profile) read the session, so they stay outside shared cached scopes.",
+              "Items that change per transaction (seats left, payment status) either skip the cache or sit in a dynamic Suspense region beside the cached content.",
+              "Name a tag for each cached item and list which write operations must expire it, so no cached data lacks an invalidation path."
+            ]
+          }
+        },
+        {
+          "id": "pagination-and-search-params",
+          "title": "Pagination and URL state",
+          "minutes": 45,
+          "objectives": [
+            "Contrast offset and keyset pagination using a calculation of what each returns when rows are inserted",
+            "Write a keyset query with a stable tiebreaker and a next-page cursor",
+            "Treat search parameters as untrusted input and validate them before use"
+          ],
+          "explanation": "A list that can grow must be fetched in pages, and the page position must live somewhere a reader can bookmark, share and navigate back to. The URL is that place: `/classes?cursor=...&sort=soonest`. A page reads it from `searchParams`, so the server renders exactly what the address describes, and Back and Forward work without client state.\n\nThe simplest scheme is **offset pagination**: `LIMIT 20 OFFSET 40`. It supports 'jump to page 7', but has two weaknesses. The database must still walk and discard the first 40 rows, so deep pages cost more. And the result shifts when data changes between requests: if three new rows are inserted at the top while a reader is on page 1, page 2 starts with rows the reader has already seen.\n\n**Keyset pagination** (also called cursor pagination) remembers the sort key of the last row seen and asks for rows after it. The key must be unique, so add the primary key as a tiebreaker; without it, rows sharing a timestamp can be skipped or repeated.\n\n```ts\ntype Cursor = { startsAt: string; id: string };\n\nexport async function listClassesPage(cursor: Cursor | null, limit = 20) {\n  const { orgId } = await requireSession();\n  const { rows } = await query<{ id: string; title: string; starts_at: Date }>(\n    `SELECT id::text, title, starts_at FROM classes\n      WHERE org_id = $1\n        AND ($2::timestamptz IS NULL OR (starts_at, id) > ($2::timestamptz, $3::bigint))\n      ORDER BY starts_at, id\n      LIMIT $4`,\n    [orgId, cursor?.startsAt ?? null, cursor?.id ?? null, limit + 1],\n  );\n  const page = rows.slice(0, limit);\n  const last = page[page.length - 1];\n  const next = rows.length > limit && last ? encode({ startsAt: last.starts_at.toISOString(), id: last.id }) : null;\n  return { items: page, next };\n}\n```\n\nAsking for `limit + 1` rows is a cheap way to know whether another page exists without a count query. The row comparison `(starts_at, id) > (a, b)` is lexicographic and can be served by a composite index on `(org_id, starts_at, id)`; the optional-cursor `OR` can make some plans less efficient, so check with `EXPLAIN` and, if needed, use two query variants. The trade-off is that you can only move forward and back, not jump to an arbitrary page, and the sort order must be fixed by an index-friendly key.\n\nWhatever scheme you choose, the parameters come from the URL, and anyone can edit a URL. Parse the cursor defensively (a malformed value should mean 'first page', not a 500), cap `limit` on the server, and allow-list sort names as in the previous module. Encode cursors as opaque base64url JSON so clients do not build their own.",
+          "example": {
+            "title": "What offset pagination does when three rows arrive",
+            "body": "Synthetic data. A feed has 25 classes ordered by newest first, page size 10. A reader loads page 1 and sees rows 1 to 10.\n\nWhile the reader looks at the page, 3 new classes are created. The ordering now has 28 rows, and the old rows 1 to 10 are now at positions 4 to 13. The reader clicks next, which requests `OFFSET 10 LIMIT 10`, returning positions 11 to 20, the old rows 8 to 17. Old rows 8, 9 and 10 appear again, a duplicate-looking repeat.\n\nWith keyset pagination the reader's cursor is the key of old row 10, so the next page asks for rows strictly after that key and returns old rows 11 to 20 exactly, regardless of the three insertions above them. The price is that 'page 3 of 3' labels need a separate count query, or are dropped in favour of a 'Load more' control."
+          },
+          "misconception": {
+            "belief": "Offset pagination is always fine because databases are fast.",
+            "correction": "Offset still forces the database to read and discard every skipped row, so cost grows with page depth, and concurrent inserts or deletes shift boundaries so readers see repeats or gaps. It remains acceptable for small, stable lists where jumping to page N matters; for large or changing feeds, keyset pagination is the safer default."
+          },
+          "exercise": {
+            "prompt": "Implement the cursor helpers and the page component for the class list: encode(cursor) and decode(string) using base64url JSON, a safe decode that returns null on any malformed input, and a page that reads `searchParams`, calls the keyset function, and renders a 'Next' link only when a cursor exists. Then write three hostile URLs (malformed cursor, limit=100000, sort=title;DROP) and state what each returns.",
+            "guidance": "Remember that searchParams is a promise. Decode inside try/catch and validate the decoded shape, including that startsAt is a parseable date and id is digits only. Clamp the limit with Math.min and a default. Unknown sorts fall back to the default.",
+            "selfCheck": "A malformed cursor shows the first page without an error. The limit never exceeds your maximum. The Next link is absent on the last page. The sort is chosen from an allow-list. You can explain why id is in the ORDER BY."
+          },
+          "checkpoint": [
+            {
+              "question": "A feed is sorted by created_at only, and many rows share the same timestamp. Keyset pagination on created_at alone can skip rows. What fixes it?",
+              "choices": [
+                "Add the unique id as a tiebreaker in both ORDER BY and the cursor comparison",
+                "Use a bigger page size",
+                "Switch to OFFSET",
+                "Sort in JavaScript after fetching"
+              ],
+              "answer": 0,
+              "explanation": "Ties make the boundary ambiguous. A unique second key gives every row a distinct position, so 'after this row' has exactly one meaning."
+            },
+            {
+              "question": "What is a benefit of fetching limit + 1 rows?",
+              "choices": [
+                "It makes the query faster",
+                "It prevents SQL injection",
+                "It avoids needing an index",
+                "It tells you whether a next page exists without a separate count query"
+              ],
+              "answer": 3,
+              "explanation": "The extra row is only a probe. If it exists, there is more data, and it is discarded before returning the page."
+            },
+            {
+              "question": "A visitor edits the URL to ?limit=1000000. What should the server do?",
+              "choices": [
+                "Return a million rows, since the user asked",
+                "Throw a 500",
+                "Clamp the limit to a safe maximum chosen by the server",
+                "Store the value in a cookie"
+              ],
+              "answer": 2,
+              "explanation": "URL parameters are untrusted. The server decides the maximum page size so one request cannot exhaust memory or the database."
+            }
+          ],
+          "recap": "Page large lists with keyset pagination on a unique, indexed ordering, probe with limit + 1, keep the cursor in the URL, and validate everything read from searchParams, since any visitor can edit it.",
+          "workedExample": {
+            "title": "Writing the keyset query",
+            "steps": [
+              "Choose a sort order and make it total: ORDER BY starts_at, id so that no two rows compare equal.",
+              "Create the composite index (org_id, starts_at, id) so the database can start scanning at the cursor position.",
+              "Add the row-comparison predicate (starts_at, id) > ($cursor_time, $cursor_id), and skip it when no cursor is supplied.",
+              "Select limit + 1 rows; if you got more than limit, there is a next page, and the cursor is built from the last row of the first limit rows.",
+              "Decode the cursor from searchParams inside a try/catch, treating any failure as the first page, and clamp limit to a server-side maximum.",
+              "Verify with EXPLAIN that the plan is an index scan with no sort step, and test with duplicate timestamps."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "mutations-and-forms",
+      "title": "Mutations: validation, forms and cache invalidation",
+      "summary": "Handle form submissions end to end: validate untrusted FormData on the server, return expected errors as data, wire forms with action state, and refresh exactly the cached views a write makes stale.",
+      "lessons": [
+        {
+          "id": "validating-input-with-schemas",
+          "title": "Validating untrusted input on the server",
+          "minutes": 40,
+          "objectives": [
+            "Parse FormData into a typed value with a schema and report field-level errors",
+            "Identify values that must come from the session instead of the form",
+            "Return a consistent result shape so every action reports errors the same way"
+          ],
+          "explanation": "Browsers submit strings. Everything in a `FormData` object is either a string or a file, and any of it can be forged, because a Server Action is an ordinary HTTP endpoint that curl can call. Client-side validation is therefore a usability feature, not a security control: it tells honest users about mistakes early, and the server must re-check everything because dishonest callers never run your browser code.\n\nThe robust pattern is to treat incoming data as `unknown` and run it through a **schema** that both checks and converts it. The example uses the Zod library, but any schema validator works the same way; confirm its API in its own documentation, as details differ between major versions.\n\n```ts\nimport { z } from \"zod\";\n\nexport const NewClass = z.object({\n  title: z.string().trim().min(1, \"Enter a title\").max(120, \"Keep the title under 120 characters\"),\n  startsAt: z.coerce.date().refine((d) => d.getTime() > Date.now(), \"Choose a time in the future\"),\n  capacity: z.coerce.number().int(\"Whole seats only\").min(1, \"At least one seat\").max(200, \"At most 200 seats\"),\n});\n\nexport type FieldErrors = Record<string, string>;\n\nexport function parseForm<S extends z.ZodType>(schema: S, formData: FormData) {\n  const result = schema.safeParse(Object.fromEntries(formData));\n  if (result.success) return { ok: true as const, data: result.data as z.infer<S> };\n  const errors: FieldErrors = {};\n  for (const issue of result.error.issues) {\n    const key = String(issue.path[0] ?? \"form\");\n    errors[key] ??= issue.message;\n  }\n  return { ok: false as const, errors };\n}\n```\n\nThree details deserve attention. **Coercion**: `capacity` arrives as the string `\"12\"`, and `z.coerce.number()` converts it; an empty field becomes `0`, which the `min(1)` rule then rejects, so always pair coercion with range checks. **Unknown keys** such as the hidden framework fields in `FormData` are stripped by default, so extra fields do not leak into your data. **Authority**: never accept a value from the form that the server can determine itself. A hidden `orgId` field or a `price` field is a request for the attacker to choose their own tenant or price. Take identity from the session and prices from the database.\n\nReturn outcomes in one consistent shape, for example `{ errors: FieldErrors; message?: string }`, so every form renders errors the same way. Validate shape first, then validate business rules that need the database, such as 'this title is already used on that day', and keep the database constraint as the final arbiter because two requests can pass the check at once.",
+          "example": {
+            "title": "The hidden price field",
+            "body": "Synthetic scenario. A workshop page renders a booking form with `<input type=\"hidden\" name=\"priceCents\" value=\"4500\">` and an action that inserts `Number(formData.get(\"priceCents\"))` into an `orders` row. A buyer opens the browser's developer tools, changes the value to `1` and submits. Nothing validates it, so an order for 1 cent is stored.\n\nCorrected action: the form carries only `classId`. The action validates it with `z.object({ classId: z.string().regex(/^\\d+$/) })`, then reads the price in the DAL with `SELECT price_cents FROM classes WHERE id = $1 AND org_id = $2` and writes that value. The same review caught `orgId` in a hidden field of the 'new class' form; it was removed and the org now comes from `requireSession()`. The lesson generalises: a form field is a request, not a fact."
+          },
+          "misconception": {
+            "belief": "If the HTML input has required, min and max attributes, the server does not need to validate.",
+            "correction": "Those attributes are advice to the browser. A script, a modified page or a direct POST skips them completely. The server schema is the only validation that always runs, so treat the HTML attributes as a courtesy that improves the honest user's experience."
+          },
+          "exercise": {
+            "prompt": "Write the full validation for a 'create workshop' form with fields title, description (optional, up to 500 characters), capacity, startsAt and a free-text 'instructorEmail'. Produce the schema, the result type, and a table of eight test inputs (each with expected outcome) including at least: empty capacity, capacity '2.5', a date in the past, an email without @, a 600-character description, and a forged `orgId` field. State which fields you would never accept from a form.",
+            "guidance": "Use trim, coerce and range rules; use an email check from the library you choose. Optional fields need an explicit optional rule that accepts empty strings. Remember that the forged orgId must be ignored, and identity values come from the session.",
+            "selfCheck": "Every one of your eight rows has a stated expected result that your schema would produce. The forged field is stripped or rejected. Messages are specific and human-readable. You listed orgId and userId as server-derived."
+          },
+          "checkpoint": [
+            {
+              "question": "A form submits capacity as an empty string and the schema uses z.coerce.number() with no minimum. What value does the action receive?",
+              "choices": [
+                "undefined, which fails automatically",
+                "0, because coercion turns an empty string into zero",
+                "NaN, which fails automatically",
+                "An exception is thrown by the browser"
+              ],
+              "answer": 1,
+              "explanation": "Coercion of an empty string yields 0, which passes a bare number check. Always add range rules such as min(1) after coercion."
+            },
+            {
+              "question": "An action reads `orgId` from a hidden form field to decide which tenant to write to. What is the flaw?",
+              "choices": [
+                "An attacker can change the field and write into another tenant",
+                "Hidden fields are not submitted",
+                "FormData cannot hold numbers",
+                "It only breaks in Safari"
+              ],
+              "answer": 0,
+              "explanation": "A hidden field is attacker-controlled input like any other. Tenant identity must come from the authenticated session on the server."
+            },
+            {
+              "question": "Where must validation of user input be guaranteed to run?",
+              "choices": [
+                "In the browser's input attributes",
+                "In a Client Component's onChange handler",
+                "In the CSS",
+                "On the server, inside the action or handler"
+              ],
+              "answer": 3,
+              "explanation": "Only server-side checks run for every request, including forged ones. Client-side checks are helpful feedback but can be bypassed entirely."
+            }
+          ],
+          "recap": "Treat FormData as unknown strings: parse it with a schema that coerces, bounds and reports field errors, drop any value the server can derive itself, and return one consistent error shape. Browser attributes are a courtesy; the server check is the control.",
+          "workedExample": {
+            "title": "Building a schema for the booking-notes form",
+            "steps": [
+              "List each field with its type as it arrives (always a string), the type you want, and the allowed range.",
+              "Write the schema with trim on text, coercion on numbers and dates, and a message for each rule written for a human reader.",
+              "Remove every field that the server can derive (user id, org id, price, status) from the form entirely.",
+              "Run parseForm against three inputs: a valid one, an empty one, and one with an extra forged field such as isAdmin=true.",
+              "Confirm the empty input produces an error per required field and the forged field never appears in result.data."
+            ]
+          }
+        },
+        {
+          "id": "server-actions-form-state",
+          "title": "Forms, action state and redirects",
+          "minutes": 45,
+          "objectives": [
+            "Wire a form to a Server Action with useActionState so errors and pending state render without custom fetch code",
+            "Distinguish expected failures returned as data from unexpected failures that are thrown",
+            "Place redirect correctly so its control-flow exception is not swallowed"
+          ],
+          "explanation": "A form that calls a Server Action needs three things from the UI layer: the submitted values, a way to show validation errors that come back, and a way to show that work is in progress. React's `useActionState` provides all three. You give it an action of the shape `(previousState, formData) => newState` and an initial state, and it returns the current state, a wrapped action to put on `<form action>`, and a pending flag.\n\n```ts\n// app/classes/new/actions.ts\n\"use server\";\nimport { redirect } from \"next/navigation\";\nimport { updateTag } from \"next/cache\";\nimport { requireStaff } from \"@/data/session\";\nimport { insertClass } from \"@/data/classes\";\nimport { NewClass, parseForm, type FieldErrors } from \"@/lib/validation\";\n\nexport type FormState = { errors: FieldErrors; message?: string; values?: Record<string, string> };\n\nexport async function createClass(_prev: FormState, formData: FormData): Promise<FormState> {\n  await requireStaff();\n  const parsed = parseForm(NewClass, formData);\n  if (!parsed.ok) {\n    return { errors: parsed.errors, values: Object.fromEntries([...formData].filter(([, v]) => typeof v === \"string\")) as Record<string, string> };\n  }\n  const id = await insertClass(parsed.data);\n  updateTag(\"schedule\");\n  redirect(`/classes/${id}`);\n}\n```\n\n```tsx\n// app/classes/new/form.tsx\n\"use client\";\nimport { useActionState } from \"react\";\nimport { createClass, type FormState } from \"./actions\";\n\nconst initial: FormState = { errors: {} };\n\nexport function NewClassForm() {\n  const [state, formAction, pending] = useActionState(createClass, initial);\n  return (\n    <form action={formAction} noValidate>\n      <label htmlFor=\"title\">Title</label>\n      <input id=\"title\" name=\"title\" defaultValue={state.values?.title}\n             aria-invalid={Boolean(state.errors.title)} aria-describedby=\"title-error\" />\n      <p id=\"title-error\" role=\"alert\">{state.errors.title}</p>\n      <button type=\"submit\" disabled={pending}>{pending ? \"Saving…\" : \"Create class\"}</button>\n    </form>\n  );\n}\n```\n\nSeveral rules fall out of this. **Expected failures are data.** A blank title is a normal outcome, so the action returns it as state. Throwing is for the unexpected, such as a lost database connection, and the nearest `error.tsx` boundary handles it. Returning the submitted `values` lets the form keep what the user typed, because a form that clears itself on error is hostile.\n\n**`redirect` throws.** It works by raising a special exception that the framework catches, so code after it never runs, and wrapping it in `try/catch` swallows it and the redirect silently does nothing. Call it last, outside any catch block, and invalidate caches before it. Forms rendered by a Server Component submit even before JavaScript loads; a form inside a Client Component, as above, is hydrated first, so test the behaviour you need against the documentation of your installed version.\n\nFinally, the pending flag prevents double submission from the UI only. The server must still tolerate a repeated request, with a unique constraint or an idempotency key.",
+          "example": {
+            "title": "A try/catch that ate the redirect",
+            "body": "Synthetic bug report. After creating a class, staff stay on the form with no message, yet the class exists. The action contains:\n\n```ts\ntry {\n  const id = await insertClass(parsed.data);\n  updateTag(\"schedule\");\n  redirect(`/classes/${id}`);\n} catch {\n  return { errors: {}, message: \"Something went wrong\" };\n}\n```\n\n`redirect` throws its control-flow exception inside the `try`, the bare `catch` swallows it, and the function returns an empty error state. The fix keeps the risky work inside the try and moves the redirect after it:\n\n```ts\nlet id: string;\ntry { id = await insertClass(parsed.data); }\ncatch { return { errors: {}, message: \"Could not save the class. Try again.\" }; }\nupdateTag(\"schedule\");\nredirect(`/classes/${id}`);\n```\n\nThe user now sees a message on a genuine database error and is redirected on success."
+          },
+          "misconception": {
+            "belief": "Throwing an Error in the action is the right way to report that the title is blank.",
+            "correction": "A blank title is an expected, recoverable outcome, so it belongs in the returned state where the form can display it next to the field. Thrown errors are for unexpected faults and are caught by an error boundary that replaces the UI, which loses the user's input and context."
+          },
+          "exercise": {
+            "prompt": "Build the 'cancel booking' interaction as a small form: a Client Component with a button per booking and an action returning `{ ok: boolean; message?: string }`. Decide for each of these three cases whether the action returns or throws, and write the user-visible message: the booking was already cancelled; the user does not own the booking; the database is unreachable. Then write the action body so that redirect (to /bookings) is only reached on success.",
+            "guidance": "Expected outcomes (already cancelled, not yours) are returned as data with a clear message; infrastructure failures are thrown to the error boundary. Put the redirect after all awaits that can fail, outside any try block that could swallow it.",
+            "selfCheck": "You chose return for the first two and throw for the third, and explained why. Messages tell the user what happened and what to do. The redirect call is the last statement and is not inside a catch-all block."
+          },
+          "checkpoint": [
+            {
+              "question": "A Server Action calls redirect() inside a try block with a bare catch that returns an error object. What happens on success?",
+              "choices": [
+                "The redirect works normally",
+                "The action runs twice",
+                "The exception used by redirect is swallowed, so no redirect occurs",
+                "The browser shows a 500"
+              ],
+              "answer": 2,
+              "explanation": "redirect signals by throwing. A catch-all intercepts it, so the navigation never happens. Keep redirect outside try/catch or rethrow control-flow errors."
+            },
+            {
+              "question": "What does useActionState return in addition to the current state?",
+              "choices": [
+                "A database connection",
+                "A wrapped action for the form and a pending flag",
+                "A cache tag",
+                "A copy of the cookies"
+              ],
+              "answer": 1,
+              "explanation": "It returns the state, a function to pass to <form action>, and a boolean showing whether the action is running, which is what the button and messages need."
+            },
+            {
+              "question": "A blank required field should be reported by:",
+              "choices": [
+                "Returning field errors in the action's state",
+                "Throwing an exception so the error boundary shows",
+                "Redirecting to /error",
+                "Silently saving an empty row"
+              ],
+              "answer": 0,
+              "explanation": "Validation failures are expected. Returning them as state keeps the form on screen with the user's input and lets each field show its own message."
+            }
+          ],
+          "recap": "Wire forms with useActionState, return expected errors as data along with the typed values, throw only for the unexpected, and call redirect last and outside any catch, since it works by throwing. UI pending state is not protection against duplicates.",
+          "workedExample": {
+            "title": "Making the new-class form accessible and resilient",
+            "steps": [
+              "Connect each input to its message with aria-describedby and give the message an id, so a screen reader announces the error with the field.",
+              "Return the typed values from the action and use them as defaultValue so a failed submit does not erase the user's input.",
+              "Disable the submit button while pending and change its text, remembering this is a convenience and not a guarantee.",
+              "Run the action with an invalid title and confirm errors appear without a page reload; then run it with a valid form and confirm the redirect.",
+              "Submit the form twice quickly and confirm the database holds one row, using a unique constraint on (org_id, title, starts_at)."
+            ]
+          }
+        },
+        {
+          "id": "invalidation-after-writes",
+          "title": "Invalidating the right views after a write",
+          "minutes": 40,
+          "objectives": [
+            "Choose among updateTag, revalidateTag, revalidatePath and refresh for a given write",
+            "Predict what the writer and other users see immediately after each call",
+            "Apply an optimistic update that reverts if the action fails"
+          ],
+          "explanation": "A write changes the database instantly, but every cached view built from the old data is still in place. Invalidation is the step that connects them, and the tools differ by whom they serve and how fresh they make the next read.\n\n| Call | Where it can run | Next read after it | Typical use |\n| --- | --- | --- | --- |\n| `updateTag(tag)` | Server Actions only | Waits for fresh data, no stale content | The user must see their own change now |\n| `revalidateTag(tag, \"max\")` | Actions and Route Handlers | Serves stale while refreshing in the background | Webhooks, content where slight delay is fine |\n| `revalidatePath(path)` | Actions and Route Handlers | Re-renders that route | Cache is per page rather than per data item |\n| `refresh()` | Server Actions only | Refetches the current route's uncached parts | Dynamic data such as a notification count |\n\nThe distinction that matters most is **read-your-own-writes**. After a staff member creates a class, they expect to see it immediately; `updateTag(\"schedule\")` guarantees the next read of that tag is fresh. A payment webhook, on the other hand, is not a person waiting on a screen, and has no Server Action context at all, so it uses `revalidateTag(\"schedule\", \"max\")` and visitors receive slightly stale pages while the refresh runs. Confirm the exact signatures for your installed version, as this API has changed across releases.\n\nOrder matters inside an action: invalidate first, then `redirect`, because redirect throws and ends execution. Invalidation also has to be complete. If a booking changes both the schedule list and the user's bookings page, both tags must be expired; a forgotten tag is the most common cause of 'it only updates after a deploy'.\n\nFor instant feedback before the server responds, `useOptimistic` shows an assumed result while the action runs:\n\n```tsx\n\"use client\";\nimport { useOptimistic } from \"react\";\nimport { cancelBooking } from \"./actions\";\n\nexport function BookingList({ bookings }: { bookings: { id: string; title: string }[] }) {\n  const [shown, hide] = useOptimistic(bookings, (current, removedId: string) => current.filter((b) => b.id !== removedId));\n  return (\n    <ul>\n      {shown.map((b) => (\n        <li key={b.id}>\n          {b.title}\n          <form action={async () => { hide(b.id); await cancelBooking(b.id); }}>\n            <button type=\"submit\">Cancel</button>\n          </form>\n        </li>\n      ))}\n    </ul>\n  );\n}\n```\n\nThe optimistic value exists only while the action runs. When it finishes, the real `bookings` prop, refreshed by the action's invalidation, replaces it, so a failed cancel reappears automatically. Use it only where the failure rate is low and the cost of a brief wrong display is small.",
+          "example": {
+            "title": "Two writes, four tags",
+            "body": "Synthetic scenario. The studio app has pages and tags: the public timetable (`schedule`), a class detail page (`class:42`), a user's bookings page (`my-bookings:u7`), and the staff roster (`roster:42`).\n\nUser u7 books class 42 through a Server Action. Which views are now stale? The timetable seat information if cached, the class page, u7's bookings and the roster. The action therefore calls `updateTag(\"class:42\")`, `updateTag(\"my-bookings:u7\")` and `updateTag(\"roster:42\")`; seat counts on the timetable are rendered dynamically, so `schedule` does not need expiring.\n\nLater the payment provider's webhook confirms a refund for the same booking. There is no signed-in user and no Server Action, so the handler calls `revalidateTag(\"my-bookings:u7\", \"max\")` and `revalidateTag(\"class:42\", \"max\")`. u7 may see the pre-refund page once while it refreshes in the background, which is acceptable for a background event."
+          },
+          "misconception": {
+            "belief": "Calling revalidatePath on one page updates every view that shows the data.",
+            "correction": "revalidatePath refreshes only the route you name. A class title also appears on the timetable, the user's bookings page and the roster, each a different route or cached entry. Tags attach invalidation to the data rather than to the pages that happen to show it, so one write can expire every dependent view."
+          },
+          "exercise": {
+            "prompt": "Design the invalidation for these three writes in the studio app: staff edit a class title; a user cancels a booking; the payment webhook marks an invoice paid. For each write, list the affected views, the exact call you would use with its tag, whether the actor sees fresh data at once, and the caller context (action or handler). Then write the useOptimistic code for the cancel interaction and describe what the user sees if the server rejects the cancel.",
+            "guidance": "Remember the contexts: updateTag runs only in Server Actions. Webhooks use revalidateTag with a profile. Name every dependent view, not just the one the actor is looking at. For the optimistic update, the real props replace the temporary value when the action finishes.",
+            "selfCheck": "No affected view is left without an expiring call. updateTag appears only in action contexts. The webhook uses revalidateTag. Your optimistic code hides the item immediately and your description says the item reappears if the server fails."
+          },
+          "checkpoint": [
+            {
+              "question": "A payment webhook handler needs to refresh cached data. Which call fits?",
+              "choices": [
+                "updateTag, because it is the freshest",
+                "None; handlers cannot invalidate",
+                "refresh()",
+                "revalidateTag with a profile such as 'max', since updateTag works only in Server Actions"
+              ],
+              "answer": 3,
+              "explanation": "updateTag is restricted to Server Actions. Route Handlers use revalidateTag, accepting stale-while-revalidate behaviour for an event nobody is waiting on."
+            },
+            {
+              "question": "A staff member creates a class but the timetable they are redirected to does not show it. The action calls redirect() and then updateTag('schedule'). What is wrong?",
+              "choices": [
+                "updateTag is slower than redirect",
+                "Tags cannot be used with redirect",
+                "The redirect throws first, so the invalidation never runs",
+                "The timetable is never cacheable"
+              ],
+              "answer": 2,
+              "explanation": "redirect ends execution by throwing. Anything after it does not run, so invalidate first and redirect last."
+            },
+            {
+              "question": "What happens to a useOptimistic value when the Server Action finishes?",
+              "choices": [
+                "It permanently replaces the real data",
+                "It is discarded and the real, refreshed data is shown",
+                "It is written to the database",
+                "It stays until the user reloads"
+              ],
+              "answer": 1,
+              "explanation": "Optimistic state is temporary UI. When the action ends, the real value from the server takes over, which is why a failed action naturally reverts the display."
+            }
+          ],
+          "recap": "Match the invalidation to the context and the reader: updateTag in actions for read-your-own-writes, revalidateTag with a profile in handlers, revalidatePath when pages rather than data items are the unit. Expire every dependent view, call it before redirect, and treat optimistic UI as temporary.",
+          "workedExample": {
+            "title": "Mapping writes to invalidations",
+            "steps": [
+              "Write the write operation at the top of a page: for example, 'create class'.",
+              "List every cached view that includes the changed data, by reading each page and its tagged data functions.",
+              "For each view, name the tag and decide whether the actor needs to see the change immediately (updateTag) or may wait (revalidateTag with the max profile).",
+              "Check the caller context: webhooks and route handlers cannot use updateTag, so they take the revalidateTag route.",
+              "Put the calls before any redirect, then test as the actor and as a second user to see what each one observes."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "identity-and-access-in-the-stack",
+      "title": "Identity and access across the stack",
+      "summary": "Connect sign-in to the database and the request cycle: store and read sessions in the data layer, check permission on every entry point and every row, and keep secrets and internal detail out of anything the browser receives.",
+      "lessons": [
+        {
+          "id": "sessions-and-the-cookie-flow",
+          "title": "Sessions: from cookie to database row",
+          "minutes": 45,
+          "objectives": [
+            "Implement a database-backed session with an opaque random token stored hashed",
+            "Set cookie attributes that limit theft and cross-site sending, and say what each does",
+            "Explain why a proxy check is an optimistic redirect and not an authorisation control"
+          ],
+          "explanation": "You already know how sign-in proves identity; this lesson is about the *next* request. HTTP is stateless, so after login the server hands the browser a credential it returns automatically. A cookie holding a **session identifier** suits a full-stack Next.js app, because the server can look it up and also delete it, which makes logout and forced sign-out real.\n\nThe identifier should be an opaque random value of at least 128 bits from a cryptographic random source, holding no user data. Store only its **hash**: if the table leaks, the attacker gets digests that cannot be turned back into working cookies. A fast hash such as SHA-256 is acceptable precisely because the input is random, unlike a password.\n\n```ts\n// src/data/session.ts\nimport \"server-only\";\nimport { cache } from \"react\";\nimport { cookies } from \"next/headers\";\nimport { redirect } from \"next/navigation\";\nimport { createHash, randomBytes } from \"node:crypto\";\nimport { query } from \"./db\";\n\nconst sha256 = (s: string) => createHash(\"sha256\").update(s).digest(\"hex\");\n\nexport async function startSession(userId: string) {\n  const token = randomBytes(32).toString(\"base64url\");\n  await query(\n    \"INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '7 days')\",\n    [sha256(token), userId],\n  );\n  (await cookies()).set(\"sid\", token, {\n    httpOnly: true, secure: process.env.NODE_ENV === \"production\",\n    sameSite: \"lax\", path: \"/\", maxAge: 60 * 60 * 24 * 7,\n  });\n}\n\nexport const getSession = cache(async () => {\n  const token = (await cookies()).get(\"sid\")?.value;\n  if (!token) return null;\n  const { rows } = await query<{ user_id: string; org_id: string; role: string }>(\n    `SELECT u.id::text AS user_id, u.org_id::text, u.role\n       FROM sessions s JOIN users u ON u.id = s.user_id\n      WHERE s.token_hash = $1 AND s.expires_at > now()`,\n    [sha256(token)],\n  );\n  return rows[0] ? { userId: rows[0].user_id, orgId: rows[0].org_id, role: rows[0].role } : null;\n});\n\nexport async function requireSession() {\n  const s = await getSession();\n  if (!s) redirect(\"/login\");\n  return s;\n}\n```\n\nEach attribute closes a specific hole. `HttpOnly` hides the cookie from page scripts, so a cross-site scripting bug cannot read it. `Secure` restricts it to HTTPS. `SameSite=Lax` withholds it from most cross-site subrequests, blunting request forgery. Path and expiry bound where and how long it applies. Cookies can only be *set* in a Server Action or Route Handler, not during page render.\n\nIssue a fresh token at every login to prevent **session fixation**, and delete the row on logout.\n\nA `proxy.ts` file can check that the cookie *exists* and redirect anonymous visitors to `/login` before rendering. That is a convenience; it does not prove the token is valid or the user may see anything. Keep proxy fast and free of database calls, and do the real check in the DAL.",
+          "example": {
+            "title": "A leaked backup",
+            "body": "Synthetic scenario. A nightly database backup is copied to a shared drive with loose permissions, and someone downloads it.\n\nDesign A stored raw session tokens in `sessions.token`. The attacker reads the table, copies any unexpired value into a cookie named `sid`, and is signed in as that user, including staff accounts.\n\nDesign B stores `token_hash`. The attacker sees values like `9f2c...` that are SHA-256 digests of random 256-bit tokens. Inverting them is not feasible, and presenting a hash as the cookie value produces the hash of the hash, which matches nothing. The leak still exposes other data, so passwords and personal details need their own protection, but live sessions are not handed over. The team also adds a nightly `DELETE FROM sessions WHERE expires_at < now()`, so stale rows do not accumulate."
+          },
+          "misconception": {
+            "belief": "If the proxy file redirects visitors without a session cookie, the pages behind it are protected.",
+            "correction": "Proxy sees only whether a cookie is present, and it can be bypassed by sending any cookie value, by routes outside its matcher, and by direct POSTs to Server Actions. The real check, validating the token against the database and testing permission, must run in the data layer on every request."
+          },
+          "exercise": {
+            "prompt": "Write `endSession()` and a Server Action `logoutAction` for the studio app: delete the session row by token hash, clear the cookie, and redirect to /login. Then list four properties you would test (for example, the old cookie value no longer authenticates after logout) and write the test steps for two of them using plain HTTP requests.",
+            "guidance": "Read the cookie, hash it, DELETE by hash, then delete the cookie with the cookies API, and call redirect last. For tests, capture the cookie before logout, call logout, then replay the captured cookie against a protected page and expect a redirect to /login.",
+            "selfCheck": "The row is deleted before the redirect. The cookie is cleared. Your replay test would fail if only the cookie were cleared but the row remained. You can explain why clearing the cookie alone is not enough on a stolen device."
+          },
+          "checkpoint": [
+            {
+              "question": "Why store a hash of the session token instead of the token itself?",
+              "choices": [
+                "A database leak then does not hand the attacker working cookies",
+                "Hashes are shorter",
+                "Hashing makes cookies HttpOnly",
+                "It lets users share sessions"
+              ],
+              "answer": 0,
+              "explanation": "With only digests stored, a stolen table cannot be turned back into valid credentials. A fast hash is adequate because the tokens are long random values, not guessable passwords."
+            },
+            {
+              "question": "Which attribute stops page JavaScript, including injected scripts, from reading the session cookie?",
+              "choices": [
+                "Secure",
+                "SameSite=Lax",
+                "Path=/",
+                "HttpOnly"
+              ],
+              "answer": 3,
+              "explanation": "HttpOnly excludes the cookie from document.cookie. Secure limits transport to HTTPS and SameSite limits cross-site sending, which address different threats."
+            },
+            {
+              "question": "A user signs in on a library computer, then logs out, but the app only clears the cookie in that browser. What risk remains?",
+              "choices": [
+                "None; the cookie was cleared",
+                "The password becomes invalid",
+                "If someone copied the cookie value earlier, the server-side session row still validates it",
+                "The database loses the user"
+              ],
+              "answer": 2,
+              "explanation": "Logout must delete the server-side session. Otherwise a captured token remains valid until it expires, even though the browser forgot it."
+            }
+          ],
+          "recap": "Sessions are random opaque tokens in a cookie, stored hashed in the database, read through one DAL function, and deleted on logout. Cookie attributes limit theft and cross-site use, and a proxy redirect is only a convenience in front of the real check.",
+          "workedExample": {
+            "title": "Tracing one request through the session code",
+            "steps": [
+              "Browser sends Cookie: sid=<token> automatically with the page request, because the cookie's path and site match.",
+              "A Server Component calls requireSession(), which calls getSession(); cookies() is awaited and the sid value read.",
+              "The token is hashed with SHA-256 and the hash is looked up in sessions, joined to users, filtering on expires_at > now().",
+              "No row means null, and requireSession redirects to /login; a row means a { userId, orgId, role } object that downstream DAL functions use.",
+              "Because getSession is wrapped in React's cache, ten calls during the render cause one query.",
+              "On logout the row is deleted and the cookie cleared, so replaying the old cookie value now finds nothing."
+            ]
+          }
+        },
+        {
+          "id": "authorisation-in-every-entry-point",
+          "title": "Authorisation on every entry point and every row",
+          "minutes": 50,
+          "objectives": [
+            "Apply three separate questions (authenticated, in this tenant, allowed this action on this resource) to any operation",
+            "Scope queries by owner and tenant in SQL so that guessing an id yields nothing",
+            "Explain why layout-level checks do not protect Server Actions"
+          ],
+          "explanation": "Authentication answers *who is this*. Authorisation answers *may they do this, to that*. Mixing them up is the root of most access-control bugs, which tops lists of common web application risks such as the OWASP Top 10. Ask three separate questions for every operation: is there a valid session; does the target belong to the caller's tenant (organisation); and does the caller's role or ownership allow this action on this specific resource.\n\nThe third question is where **insecure direct object reference** (IDOR) bugs live. Consider a cancel operation that receives a booking id from the client:\n\n```ts\n// Vulnerable: authenticated, but any booking id works\nexport async function cancelBooking(bookingId: string) {\n  await requireSession();\n  await query(\"DELETE FROM bookings WHERE id = $1\", [bookingId]);\n}\n```\n\nBooking ids are sequential, so a user who changes `41` to `42` cancels a stranger's booking. The repair puts ownership and tenant scope into the SQL itself, so the row is unreachable unless the caller may touch it:\n\n```ts\nexport async function cancelBooking(bookingId: string): Promise<\"cancelled\" | \"not_found\"> {\n  const { userId, orgId } = await requireSession();\n  const { rowCount } = await query(\n    `DELETE FROM bookings b USING classes c\n      WHERE b.id = $1 AND b.user_id = $2 AND c.id = b.class_id AND c.org_id = $3`,\n    [bookingId, userId, orgId],\n  );\n  return rowCount ? \"cancelled\" : \"not_found\";\n}\n```\n\nNotice that 'does not exist' and 'exists but is not yours' return the same answer. Revealing 403 for the second tells an attacker which ids are valid; 404 for both leaks nothing. Staff-only operations add a role check, kept in one place so the policy is readable:\n\n```ts\nconst PERMISSIONS = { member: [\"booking:create\", \"booking:cancel_own\"], staff: [\"booking:create\", \"booking:cancel_own\", \"class:create\", \"class:edit\", \"roster:view\"] } as const;\nexport const can = (role: string, action: string) => (PERMISSIONS as Record<string, readonly string[]>)[role]?.includes(action) ?? false;\n```\n\nWhere the check is placed matters. A Server Action is a public POST endpoint, so a check in a page or layout does not run when someone posts to the action directly. Layouts also do not re-render on every navigation, so they are an unreliable place for security decisions. Put the check inside each data function and action. PostgreSQL row-level security can add a second layer that enforces tenant scope in the database itself; adopt it deliberately, test it, and read its documentation, since misconfigured policies fail silently.",
+          "example": {
+            "title": "The sequential id that opened the roster",
+            "body": "Synthetic scenario. A staff-only roster page is guarded by a check in `app/staff/layout.tsx`: if `session.role !== \"staff\"` the layout redirects. A developer later adds a Server Action `exportRoster(classId)` used by a button on that page, and the action only calls `requireSession()`.\n\nA regular member who never sees the staff page finds the action's identifier in the publicly served JavaScript, builds the POST by hand, puts another organisation's class id in it, and sends it. The layout was never involved, so nothing blocks it, and the response is a CSV of names and emails from a different tenant.\n\nThe fix is three lines at the start of the DAL function `getRosterForExport`: `const s = await requireSession(); if (!can(s.role, \"roster:view\")) return null;` and a query with `WHERE c.id = $1 AND c.org_id = $2`. Both the role gap and the tenant gap now fail closed, and the layout check becomes a convenience for hiding a link."
+          },
+          "misconception": {
+            "belief": "Because ids are long and random-looking, hiding them is enough; authorisation checks are redundant.",
+            "correction": "Identifiers leak through logs, URLs, shared screenshots, referrer headers and emails, and many systems use sequential ids anyway. Obscurity can reduce guessing, but it is not a control. Every access must be checked against ownership or tenant rules, with random ids as an additional layer at most."
+          },
+          "exercise": {
+            "prompt": "Audit this operation in the studio app and write the corrected version: `updateClassCapacity(classId, capacity)` currently calls requireSession(), then `UPDATE classes SET capacity = $2 WHERE id = $1`. Identify every authorisation gap, write the corrected DAL function with SQL, including a rule that capacity may not drop below the number already booked, and list four negative tests (wrong role, other tenant, nonexistent class, capacity below bookings) with the expected outcome for each.",
+            "guidance": "Add a can(role, 'class:edit') test, add org_id to the WHERE clause, and add AND booked <= $3 style protection or rely on the CHECK constraint, handling its error code. Decide whether 'other tenant' and 'nonexistent' return the same value, and say why.",
+            "selfCheck": "The role check and tenant filter are both present. The capacity rule is enforced in SQL or by the constraint with its error handled. Other-tenant and nonexistent give identical results. You listed four tests with different expected outcomes."
+          },
+          "checkpoint": [
+            {
+              "question": "A booking id comes from the client, and the query is `DELETE FROM bookings WHERE id = $1`. What is this flaw called and what fixes it?",
+              "choices": [
+                "SQL injection; use placeholders",
+                "IDOR; add ownership and tenant conditions to the query",
+                "CSRF; add a token",
+                "Race condition; add a transaction"
+              ],
+              "answer": 1,
+              "explanation": "The query uses a client-supplied identifier without checking that the caller may access the row. Putting ownership and tenant scope in the WHERE clause makes foreign ids match nothing."
+            },
+            {
+              "question": "A role check sits in app/staff/layout.tsx, and a Server Action used by that page checks only that the user is signed in. Who can run the action?",
+              "choices": [
+                "Any signed-in user who sends the POST directly",
+                "Only staff, because the layout protects it",
+                "Nobody; layouts block actions",
+                "Only users on the same IP"
+              ],
+              "answer": 0,
+              "explanation": "An action is its own endpoint and does not pass through the layout. Each action and data function must perform its own permission check."
+            },
+            {
+              "question": "A member requests booking 9001, which belongs to another user. Which response is the better default?",
+              "choices": [
+                "403 with the message 'this booking belongs to Sam'",
+                "Redirect to the other user's profile",
+                "200 with empty fields",
+                "404 or an equivalent not-found result, identical to a missing booking"
+              ],
+              "answer": 3,
+              "explanation": "Returning the same result for missing and forbidden objects prevents attackers from learning which ids exist or who owns them."
+            }
+          ],
+          "recap": "Ask three questions on every entry point: valid session, correct tenant, permitted action on this resource. Express ownership and tenant scope in the SQL, centralise role rules, return identical results for missing and forbidden rows, and never rely on a layout or an obscure id.",
+          "workedExample": {
+            "title": "Auditing an operation with the three questions",
+            "steps": [
+              "Pick one operation and write its inputs, especially any ids that come from the client.",
+              "Question 1: find where a valid session is required; if the first line does not do it, that is a defect.",
+              "Question 2: look at the SQL for a tenant filter (org_id = session org); a query keyed only by a client-supplied id is a defect.",
+              "Question 3: look for an ownership or role check for this action on this resource, such as user_id = session user or can(role, 'class:edit').",
+              "Decide what the caller learns on failure and make 'missing' and 'forbidden' indistinguishable unless there is a reason not to.",
+              "Write the negative test: user A tries user B's id and the database is unchanged."
+            ]
+          }
+        },
+        {
+          "id": "secrets-and-the-client-boundary",
+          "title": "Secrets, errors and what crosses to the browser",
+          "minutes": 40,
+          "objectives": [
+            "Classify environment variables as server-only or browser-visible and explain how Next.js decides",
+            "List the channels through which server data reaches the browser unintentionally",
+            "Return user-safe error messages while logging the detail privately"
+          ],
+          "explanation": "Everything the browser receives is public, whatever your intentions were. The craft is knowing every channel through which data can travel from server code to a browser, because a secret leaks through the channel you forgot.\n\nStart with environment variables. Next.js inlines variables whose names begin with `NEXT_PUBLIC_` into the JavaScript bundle **at build time**, so they are readable by every visitor and cannot change without a rebuild. All other variables stay on the server. The rule is therefore mechanical: a database URL, a signing secret or a payment API key must never carry the prefix, and anything with the prefix must be safe to print on a billboard. Read `process.env` in one module, such as `db.ts` or a `config.ts`, so you can audit usage in one place. Commit an `.env.example` with names and no values, keep real values out of version control, and rotate any secret that ever appeared in a repository, a log or a screenshot.\n\nThe channels that carry data across the boundary are:\n\n- **Props to Client Components**, serialised into the page payload, including fields the component never displays.\n- **Return values of Server Actions**, sent back to the caller.\n- **Error messages**, including thrown errors that reach error boundaries or action state.\n- **API and handler responses**, often built by spreading a whole row.\n- **Logs and analytics events** shipped to third parties.\n\nThe most common accidental leak is an error message. A database failure carries the SQL text, table names and sometimes values:\n\n```ts\n// Leaks internals to the user\ncatch (e) { return { errors: {}, message: (e as Error).message }; }\n\n// Logs privately, tells the user only what helps them\nimport { randomUUID } from \"node:crypto\";\nfunction failure(e: unknown, event: string) {\n  const ref = randomUUID().slice(0, 8);\n  console.error(JSON.stringify({ event, ref, code: (e as { code?: string }).code, message: (e as Error).message }));\n  return { errors: {}, message: `Something went wrong. Quote reference ${ref} if you contact support.` };\n}\n```\n\nThe reference lets support find the private log entry without exposing it. Logs deserve the same care as responses: record identifiers and error codes, never passwords, tokens, session values or full request bodies.\n\nTwo further habits help. Mark server modules with `server-only` so a mistaken import fails the build. And keep DTOs small: if the component needs a name and an email, the DAL returns a name and an email, so nothing else exists to leak.",
+          "example": {
+            "title": "What the booking error revealed",
+            "body": "Synthetic scenario. During a load test, the booking form shows red text to users: `error: duplicate key value violates unique constraint \"bookings_class_id_user_id_key\"`, followed by `Detail: Key (class_id, user_id)=(42, 7) already exists.`\n\nThat one message exposes the table name, the constraint name, the column names and two ids. It was produced by returning `e.message` from the action. A competitor testing the site would learn the schema layout without any attack tooling.\n\nCorrected behaviour has two parts. The expected case is handled explicitly: code `23505` on that constraint maps to the friendly result `already_booked` ('You are already booked on this class'). Anything unexpected goes through `failure()`: the user sees a short message with a reference such as `a3f9c21b`, and the full error with code and stack goes to the private log under the same reference. The page now helps users without teaching strangers about the database."
+          },
+          "misconception": {
+            "belief": "Putting the secret in an environment variable makes it safe.",
+            "correction": "An environment variable is just a way to keep a value out of source code. It is safe only if it stays in server-side code. With the NEXT_PUBLIC_ prefix, Next.js copies it into the browser bundle, and a server-side value can still leak by being logged, returned in an error or passed as a prop."
+          },
+          "exercise": {
+            "prompt": "Review this snippet and rewrite it safely: an action returns `{ ...user }` after login (user has id, email, password_hash, role, mfa_secret), logs `console.log('login', JSON.stringify(formData))`, and reads the Stripe-like key from `process.env.NEXT_PUBLIC_PAYMENT_KEY`. List each leak, name the channel it uses, and write the corrected code including an error helper with a reference id.",
+            "guidance": "Return only a minimal DTO. Log field names and a user identifier, not raw values. Rename the variable to drop the NEXT_PUBLIC_ prefix and read it only in server code; rotate the old value because it has already been published in a bundle.",
+            "selfCheck": "You found at least three leaks and named a channel for each. The corrected action returns a DTO without password_hash or mfa_secret. The log omits credentials. You noted that the exposed key must be rotated, not just renamed."
+          },
+          "checkpoint": [
+            {
+              "question": "A variable named NEXT_PUBLIC_DB_URL is added to .env. What happens at build time?",
+              "choices": [
+                "It stays server-only because it is in .env",
+                "Next.js refuses to build",
+                "It is inlined into client JavaScript and becomes visible to every visitor",
+                "It is encrypted automatically"
+              ],
+              "answer": 2,
+              "explanation": "The NEXT_PUBLIC_ prefix tells Next.js to expose the value to the browser by embedding it in the bundle at build time. Secrets must never use it."
+            },
+            {
+              "question": "Which is the safest way to report an unexpected database failure to the user?",
+              "choices": [
+                "Show e.message so they can report it",
+                "Show a generic message with a reference id, and log the details privately under that id",
+                "Show the SQL statement",
+                "Redirect to the homepage silently"
+              ],
+              "answer": 1,
+              "explanation": "A reference lets support correlate a report with the private log, while the user sees nothing about internals."
+            },
+            {
+              "question": "A Server Component passes an entire database row to a Client Component that renders only the name. Why is this a risk?",
+              "choices": [
+                "All fields are serialised into the page payload, including ones never rendered",
+                "It slows hydration only",
+                "Client Components cannot read objects",
+                "Rows cannot be serialised"
+              ],
+              "answer": 0,
+              "explanation": "Props crossing into a Client Component are serialised into what the browser receives. Pass only the fields the component needs."
+            }
+          ],
+          "recap": "The browser receives whatever crosses the boundary: NEXT_PUBLIC_ variables, props, action returns, error text and logs. Keep secrets in server-only modules, shape small DTOs, map known failures to friendly messages, and log detail privately with a reference.",
+          "workedExample": {
+            "title": "Auditing a feature for leaks",
+            "steps": [
+              "Search the project for NEXT_PUBLIC_ and read each variable name and value; anything that is a secret, or merely not meant to be public, is a defect.",
+              "Search for every Client Component and read the props passed to it from its parent; compare the passed object to the fields actually rendered.",
+              "Read each Server Action's return statements and look for spread rows ({ ...row }) or e.message.",
+              "Read the logging calls and note whether any includes a token, password, cookie or full request body.",
+              "Fix by narrowing DTOs, mapping known error codes to friendly messages and sending unknowns through a reference-based failure helper."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "integration-and-verification",
+      "title": "Integrations, testing and verification",
+      "summary": "Accept events from outside systems safely with signed, idempotent webhooks, then test the stack at the layers where each kind of bug actually lives, including the concurrency behaviour that unit tests with mocks cannot see.",
+      "lessons": [
+        {
+          "id": "route-handlers-and-webhooks",
+          "title": "Webhooks: verify, deduplicate, acknowledge",
+          "minutes": 45,
+          "objectives": [
+            "Verify a webhook signature over the raw request body using a constant-time comparison",
+            "Make event processing idempotent by recording event ids in the same transaction as the effect",
+            "Choose response status codes that tell the sender whether to retry"
+          ],
+          "explanation": "A webhook is an HTTP request another system sends you when something happens, such as a payment succeeding. Anyone on the internet can post to the same URL, so three problems arrive together: proving who sent it, surviving repeated deliveries, and answering in a way that controls retries.\n\n**Authenticity.** Providers typically sign the request body with a shared secret using HMAC, and send the digest in a header. You recompute it and compare. The signature covers the exact bytes sent, so read the body with `request.text()` before parsing; re-serialised JSON can differ in whitespace and key order. Compare with `timingSafeEqual`, because an early-exit comparison can leak how many leading characters matched. Header names, encodings and replay timestamps vary by provider, so follow its documentation; the code uses a hypothetical `x-signature` header with a hex HMAC-SHA256.\n\n```ts\n// app/api/webhooks/payments/route.ts\nimport { createHmac, timingSafeEqual } from \"node:crypto\";\nimport { applyPaymentEvent } from \"@/data/payments\";\n\nexport async function POST(request: Request) {\n  const raw = await request.text();\n  const given = Buffer.from((request.headers.get(\"x-signature\") ?? \"\").replace(/^sha256=/, \"\"), \"hex\");\n  const expected = createHmac(\"sha256\", process.env.PAYMENT_WEBHOOK_SECRET ?? \"\").update(raw).digest();\n  if (given.length !== expected.length || !timingSafeEqual(given, expected)) {\n    return new Response(\"invalid signature\", { status: 401 });\n  }\n  const event = JSON.parse(raw);   // a malformed body would warrant a 400 in production\n  const outcome = await applyPaymentEvent(event);   // an unexpected failure throws, giving a 500\n  return Response.json({ outcome });\n}\n```\n\n**Idempotency.** Senders deliver *at least once*, so processing an event twice must change nothing. Record each event id under a primary key in the **same transaction** as the effect:\n\n```ts\nexport async function applyPaymentEvent(ev: { id: string; type: string; data: { bookingId: string } }) {\n  const client = await pool.connect();\n  try {\n    await client.query(\"BEGIN\");\n    const seen = await client.query(\"INSERT INTO webhook_events (event_id) VALUES ($1) ON CONFLICT DO NOTHING\", [ev.id]);\n    if (seen.rowCount === 0) { await client.query(\"ROLLBACK\"); return \"duplicate\"; }\n    if (ev.type === \"payment.succeeded\")\n      await client.query(\"UPDATE bookings SET paid_at = now() WHERE id = $1 AND paid_at IS NULL\", [ev.data.bookingId]);\n    await client.query(\"COMMIT\");\n    return \"applied\";\n  } catch (e) { await client.query(\"ROLLBACK\"); throw e; } finally { client.release(); }\n}\n```\n\nRecording the id first and processing afterwards would, after a crash in between, mark the event done without doing the work.\n\n**Status codes are instructions.** A 2xx means 'received, stop sending'. A 5xx or timeout asks for a retry, right for transient faults such as an unreachable database. A 4xx says the request itself is wrong. Acknowledge quickly and move long work to a background job. Events may also arrive out of order, so write updates that are safe in any order, like the `paid_at IS NULL` guard.",
+          "example": {
+            "title": "A refund event delivered three times",
+            "body": "Synthetic scenario. The provider sends `refund.created` with event id `evt_5521` for booking 88. Your server applies the refund and commits, but the response is delayed past the provider's timeout, so it redelivers after one minute and again after five.\n\nNaive handler: each delivery runs `UPDATE accounts SET balance = balance - 4500`, so the studio's ledger records three refunds, 13,500 minor units instead of 4,500.\n\nIdempotent handler: delivery 1 inserts `evt_5521` and applies the update inside one transaction. Deliveries 2 and 3 hit `ON CONFLICT DO NOTHING`, see `rowCount = 0`, roll back, and return `duplicate` with HTTP 200 so the provider stops. The ledger shows one refund of 4,500. If the server had crashed after the update but before commit, the transaction would roll back both the event row and the update, and the provider's retry would be processed normally."
+          },
+          "misconception": {
+            "belief": "A webhook endpoint is safe if nobody knows its URL.",
+            "correction": "URLs leak through logs, dashboards and configuration screenshots, and scanners probe addresses anyway. The only reliable proof of origin is verifying a signature computed with a secret the sender holds. Treat unauthenticated requests as hostile and reject them before any parsing or database work."
+          },
+          "exercise": {
+            "prompt": "Write a complete, signed test harness for the payment webhook: a function that builds a valid body and signature with a given secret, and four tests: valid event applied once; the same event twice produces one effect; a tampered body returns 401; malformed JSON with a valid signature returns 400. Also state which status you return when the database is down and why.",
+            "guidance": "Compute the HMAC in the test with the same algorithm. For tampering, change one character of the body after signing. For the database outage, a 5xx is correct because it asks the sender to retry later; a 2xx would lose the event.",
+            "selfCheck": "Your valid-event test asserts the effect count. The duplicate test sends identical bytes twice. The tamper test fails signature verification before parsing. You justified returning 500 for a transient database failure."
+          },
+          "checkpoint": [
+            {
+              "question": "Why must the signature be computed over request.text() rather than over JSON.stringify(await request.json())?",
+              "choices": [
+                "JSON is not allowed in webhooks",
+                "Signatures only work on text/plain",
+                "request.json() is slower",
+                "Re-serialising can change whitespace or key order, producing different bytes than the sender signed"
+              ],
+              "answer": 3,
+              "explanation": "The sender signed exact bytes. Any change from parsing and re-serialising can alter the digest, so verification must use the raw body."
+            },
+            {
+              "question": "The handler inserts the event id, then processes, in separate steps, and crashes in between. What happens on the sender's retry?",
+              "choices": [
+                "The event is processed normally",
+                "The sender stops retrying",
+                "The id is already recorded, so the retry is ignored and the effect is lost",
+                "The database rolls back automatically"
+              ],
+              "answer": 2,
+              "explanation": "Recording completion before doing the work can mark an event as handled that never was. Put the id insert and the effect in one transaction so they commit or fail together."
+            },
+            {
+              "question": "Your database is temporarily unreachable when a signed, valid webhook arrives. Which response is best?",
+              "choices": [
+                "200 so the sender stops retrying",
+                "500 so the sender retries later",
+                "401 because something is wrong",
+                "302 to the home page"
+              ],
+              "answer": 1,
+              "explanation": "A 5xx tells the sender the delivery failed and should be retried. Returning 2xx would acknowledge an event you did not process."
+            }
+          ],
+          "recap": "Verify an HMAC over the raw body in constant time, record event ids in the same transaction as the effect so repeated deliveries change nothing, and use status codes deliberately: 2xx stops retries, 5xx requests them, 4xx rejects bad requests.",
+          "workedExample": {
+            "title": "Hardening a webhook endpoint",
+            "steps": [
+              "Read the provider's documentation for the exact header name, signed content, encoding and any timestamp tolerance, and store the secret in a server-only environment variable.",
+              "Read the raw body with request.text() before parsing, and compute the HMAC over that exact string.",
+              "Compare digests with timingSafeEqual after checking equal length, and return 401 on mismatch without revealing which part failed.",
+              "Create webhook_events(event_id primary key, received_at) and insert the id inside the same transaction as the business update, using ON CONFLICT DO NOTHING.",
+              "Return 200 for duplicates and applied events, 4xx only for malformed or unauthentic requests, and let unexpected exceptions surface as 500.",
+              "Test by sending the same signed payload three times and checking the effect happened once."
+            ]
+          }
+        },
+        {
+          "id": "testing-the-full-stack",
+          "title": "Testing each layer for the bugs it can have",
+          "minutes": 50,
+          "objectives": [
+            "Place tests at the layer where each category of bug occurs rather than testing everything end to end",
+            "Write a concurrency test that exercises a real database to prove an invariant",
+            "Write negative authorisation tests that assert the data did not change"
+          ],
+          "explanation": "A full-stack feature can break in four places, and each is best tested differently. **Pure logic** (validation schemas, permission tables) needs only plain inputs and outputs. **Data-layer behaviour** (SQL, constraints, transactions) cannot be tested honestly with mocks, because the bugs live in how the database behaves, so use a real PostgreSQL instance. **Actions and handlers** are tested by calling them with a built `FormData` or `Request`. **Whole journeys** (sign in, book, confirm) get a few browser tests with a tool such as Playwright, since they are slow and fragile.\n\nA mocked database cannot tell you that two concurrent requests oversell a class. To test the DAL, make identity a parameter of an inner function and keep the session-reading wrapper thin:\n\n```ts\n// src/data/bookings.ts\nexport async function bookClass(classId: string) {\n  const { userId, orgId } = await requireSession();\n  return bookClassFor({ userId, orgId }, classId);\n}\nexport async function bookClassFor(who: { userId: string; orgId: string }, classId: string) { /* transaction from module 2 */ }\n```\n\nTests then call `bookClassFor` directly with seeded users:\n\n```ts\n// tests/data/bookings.test.ts  (any runner: Vitest, node:test, Playwright's runner)\ntest(\"ten concurrent bookings fill a 3-seat class exactly\", async () => {\n  const org = await seedOrg();\n  const classId = await seedClass(org, { capacity: 3 });\n  const users = await Promise.all(Array.from({ length: 10 }, () => seedUser(org)));\n\n  const results = await Promise.all(users.map((u) => bookClassFor({ userId: u, orgId: org }, classId)));\n\n  expect(results.filter((r) => r === \"booked\")).toHaveLength(3);\n  expect(results.filter((r) => r === \"full\")).toHaveLength(7);\n  const { rows } = await query(\"SELECT booked, (SELECT count(*) FROM bookings WHERE class_id = $1) AS n FROM classes WHERE id = $1\", [classId]);\n  expect(Number(rows[0].booked)).toBe(3);\n  expect(Number(rows[0].n)).toBe(3);\n});\n\ntest(\"a member cannot cancel another member's booking\", async () => {\n  const { bookingId, owner, intruder } = await seedBookingWithTwoUsers();\n  const r = await cancelBookingFor(intruder, bookingId);\n  expect(r).toBe(\"not_found\");\n  expect(await bookingExists(bookingId)).toBe(true);   // the data did not change\n});\n```\n\nThree principles sit under those tests. The concurrency test asserts the **invariant** (bookings equals booked equals capacity), not an internal call. Concurrency tests can only run on separate connections, so wrapping each test in a rolled-back transaction would hide the very race you want to see; isolate tests with a dedicated test database and truncate tables between them instead. And a negative authorisation test must assert that the data is unchanged, since a function that returns `not_found` after deleting the row would pass a test that only checks the return value.\n\nA test that cannot fail proves nothing: temporarily remove the `AND booked < capacity` guard and confirm the concurrency test goes red.",
+          "example": {
+            "title": "A passing suite that missed an oversell",
+            "body": "Synthetic scenario. A team has 92% line coverage and a green pipeline. Their booking test mocks `query` so that the first call returns `{ rows: [{ left: 1 }] }` and asserts the function then calls the update once. The suite passes.\n\nTwo weeks after launch the sold-out Friday class shows 31 people booked for a capacity of 30. The mock encoded the developer's assumption that reading and writing happen as one step; it could not represent two requests interleaving. The coverage number counted lines executed, not invariants protected.\n\nThe repair adds one test against a real test database: 40 concurrent bookings for a class of 30. Before the guarded UPDATE existed, running it produced counts above 30 on some runs, which proved the test could fail. After the fix, it passes every time, and a `CHECK (booked <= capacity)` provides a second tripwire. The mock-based test is deleted, because it asserted wiring, not behaviour."
+          },
+          "misconception": {
+            "belief": "If I mock the database, my tests are faster and equally valid.",
+            "correction": "Mocks are fast because they skip the thing that fails: constraints, locking, transactions and query semantics. They verify that your code calls what you told them to expect. Use mocks for slow or paid external services, and a real database, in an isolated test instance, for anything about stored data."
+          },
+          "exercise": {
+            "prompt": "Design the test plan for the 'book a class' feature. List at least eight tests, each assigned to a layer (logic, data, action, end-to-end) with the assertion it makes. Include the concurrency test, the duplicate-booking test, the other-tenant test, the validation-error test for an action, and one Playwright journey. Then write the concurrency test in full, and describe how you would prove it can fail.",
+            "guidance": "Assign each bug category to the cheapest layer that can detect it. Write assertions on stored state and returned outcomes. To prove the test can fail, temporarily remove the guard from the UPDATE and run it; report the failure you expect.",
+            "selfCheck": "Every row names a layer and a concrete assertion. The concurrency test uses real database connections and asserts the invariant, including the stored counts. You described a deliberate break that turns it red. Only one or two tests are end-to-end."
+          },
+          "checkpoint": [
+            {
+              "question": "Which test would reliably catch an oversell caused by two simultaneous bookings?",
+              "choices": [
+                "A test that fires concurrent calls against a real database and asserts the stored counts",
+                "A unit test with a mocked query function",
+                "A snapshot test of the booking button",
+                "A TypeScript type check"
+              ],
+              "answer": 0,
+              "explanation": "The defect is about interleaving at the database, so the test must use real connections and check the resulting state against the invariant."
+            },
+            {
+              "question": "A cancel function returns 'not_found' for an intruder but still deletes the row. Which test would miss this?",
+              "choices": [
+                "One that counts rows before and after",
+                "One that asserts the booking still exists afterwards",
+                "One that reads the table directly",
+                "One that asserts only the return value"
+              ],
+              "answer": 3,
+              "explanation": "Checking only the return value trusts the function's own report. Negative authorisation tests should confirm that the data is unchanged."
+            },
+            {
+              "question": "Why avoid wrapping every data-layer test in a transaction that is rolled back at the end?",
+              "choices": [
+                "Rollbacks are slow",
+                "PostgreSQL forbids it",
+                "Concurrency tests need several independent connections, and one wrapping transaction would hide races",
+                "It breaks migrations"
+              ],
+              "answer": 2,
+              "explanation": "A test running inside a single transaction uses a single connection, so it cannot reproduce competing requests. Use a dedicated test database and truncate between tests instead."
+            }
+          ],
+          "recap": "Test each kind of bug where it lives: logic directly, SQL and transactions against a real database, actions and handlers by calling them, and a few journeys in a browser. Assert invariants and unchanged data, and prove a test can fail before trusting it.",
+          "workedExample": {
+            "title": "Setting up a trustworthy data-layer test",
+            "steps": [
+              "Create a separate test database (never the development one) and apply the same migrations to it with the same script used in deployment.",
+              "Write seed helpers that create orgs, users and classes with explicit values, so every test builds its own world.",
+              "Truncate the tables (with CASCADE and RESTART IDENTITY) in a beforeEach hook so tests cannot affect each other.",
+              "Write the invariant test first (concurrent bookings), run it against a deliberately broken version of the function, and watch it fail.",
+              "Restore the correct code, rerun, and confirm green; then run the test twenty times in a loop to check it is not flaky.",
+              "Add the negative authorisation tests and assert unchanged data, not only return values."
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "arch-dto-leak",
+        "module": "architecture-and-boundaries",
+        "skill": "sw.full-stack-development",
+        "prompt": "A Server Component runs SELECT * FROM users WHERE id = $1 and passes the resulting row to a Client Component <AccountMenu user={row} />, which renders only the user's name. A reviewer flags it. What is the actual problem and the best fix?",
+        "choices": [
+          "Client Components cannot receive objects; convert the row to a string first",
+          "SELECT * is slow; adding a LIMIT clause solves the problem",
+          "The whole row, including columns such as the password hash, is serialised into the page payload; return a small DTO from a data access function instead",
+          "The query should run in the browser so that the server holds no user data"
+        ],
+        "answer": 2,
+        "explanation": "Props passed into a Client Component become part of what the browser receives, whether or not they are rendered. Selecting named columns and returning a DTO from the data layer means sensitive fields never reach the component."
+      },
+      {
+        "id": "arch-action-facts",
+        "module": "architecture-and-boundaries",
+        "skill": "sw.nextjs",
+        "prompt": "Which statement about Server Actions is correct?",
+        "choices": [
+          "They are invoked with POST requests and can be called directly by anyone who can send such a request, so each must check authentication and permission",
+          "They are private to the page that defines them, so authorisation checks are unnecessary",
+          "They are best for webhooks because they have a stable public URL",
+          "They run in parallel when triggered together from the same browser tab"
+        ],
+        "answer": 0,
+        "explanation": "The compiler hides the implementation from client bundles but does not hide the endpoint. Treat every action as a public entry point. Their URL is not a stable contract and the client dispatches them one at a time."
+      },
+      {
+        "id": "arch-shared-rule",
+        "module": "architecture-and-boundaries",
+        "skill": "sw.full-stack-development",
+        "prompt": "A web form and a new mobile API must both enforce 'a user may hold at most three active bookings'. Where should the rule live so the two cannot drift apart?",
+        "choices": [
+          "Copied into both the action and the handler, with a code comment linking them",
+          "Only in the browser form, since the mobile app is built separately",
+          "In proxy.ts, because it runs before all other code",
+          "In one data-layer function that both the Server Action and the Route Handler call"
+        ],
+        "answer": 3,
+        "explanation": "A single shared operation gives one place to change and test. Duplicated rules drift, client-only rules are bypassable, and proxy is not meant for data-dependent business rules."
+      },
+      {
+        "id": "db-race-oversell",
+        "module": "the-database-layer",
+        "skill": "sw.sql-querying",
+        "prompt": "Two requests for the last seat both read booked = 29 of capacity 30, then each runs UPDATE classes SET booked = booked + 1 WHERE id = $1. The class ends at 31. Which change fixes the root cause?",
+        "choices": [
+          "Wrap the SELECT and the UPDATE in try/catch",
+          "Add AND booked < capacity to the UPDATE and treat zero affected rows as 'full'",
+          "Add a second SELECT after the update to confirm the count",
+          "Disable the button in the browser after the first click"
+        ],
+        "answer": 1,
+        "explanation": "The decision must be made at write time under the row lock. A guarded UPDATE lets only requests that still satisfy the condition succeed; the other fixes either do not address the interleaving or only work on one client."
+      },
+      {
+        "id": "db-order-by",
+        "module": "the-database-layer",
+        "skill": "sw.sql-querying",
+        "prompt": "A list page builds its query as `SELECT id, title FROM classes ORDER BY ${sort}` where sort comes from ?sort= in the URL. A developer suggests replacing it with ORDER BY $1 and passing sort as a parameter. What happens?",
+        "choices": [
+          "It works and fully prevents injection, so the change is correct",
+          "It raises an error only in production",
+          "It sorts by the column named in the string and also allows descending order",
+          "It does not do what is intended, because the bound value is treated as a constant, not a column; map the input through an allow-list of fixed fragments instead"
+        ],
+        "answer": 3,
+        "explanation": "Placeholders carry values, not identifiers. Structural parts of a query, such as column names and directions, must come from a list your code defines, selected by the incoming key."
+      },
+      {
+        "id": "db-expand-contract",
+        "module": "the-database-layer",
+        "skill": "sw.full-stack-development",
+        "prompt": "You need to rename a column used by a running production application with zero downtime. Which sequence is safest?",
+        "choices": [
+          "Rename the column in the migration and deploy the new code a minute later",
+          "Drop the old column first so no code can use it",
+          "Add the new column, deploy code writing both, backfill, switch reads, then drop the old column in a later release",
+          "Take the database offline, rename it and restart everything"
+        ],
+        "answer": 2,
+        "explanation": "During a rolling deployment old and new code run together. Additive steps keep both valid; the destructive step happens only once nothing depends on the old shape."
+      },
+      {
+        "id": "read-waterfall",
+        "module": "reading-data-and-rendering",
+        "skill": "sw.nextjs",
+        "prompt": "A page awaits getClass (120 ms), then getInstructor (80 ms), then getRoster (300 ms), none of which uses another's result, so users wait about 500 ms for any content. Which redesign gives the fastest first content?",
+        "choices": [
+          "Move all three calls into useEffect in a Client Component",
+          "Run getClass and getInstructor together with Promise.all and put the roster in its own component inside a Suspense boundary",
+          "Wrap the page in try/catch so errors are quicker",
+          "Cache the whole page for one year"
+        ],
+        "answer": 1,
+        "explanation": "Independent calls should start together, and the slowest independent region should stream behind Suspense so it delays only itself. Client effects add a round trip, and a blanket cache creates staleness problems."
+      },
+      {
+        "id": "read-cache-choice",
+        "module": "reading-data-and-rendering",
+        "skill": "sw.nextjs",
+        "prompt": "Your timetable page shows class titles and times (changed a few times a day), a seats-left count (changes with every booking) and a 'You are booked' badge for the signed-in user. Which caching plan is most appropriate?",
+        "choices": [
+          "Cache the titles and times with a lifetime and a tag, render the seats-left count dynamically, and keep the badge out of any shared cache",
+          "Cache the entire page including the badge for ten minutes to save queries",
+          "Cache nothing, since caching is always risky",
+          "Cache the badge in a shared entry keyed by class id"
+        ],
+        "answer": 0,
+        "explanation": "Caching is justified per datum: shared and slow-changing data is a good candidate, fast-changing data needs freshness, and personal data must not enter a shared entry or it could be shown to the wrong user."
+      },
+      {
+        "id": "read-keyset",
+        "module": "reading-data-and-rendering",
+        "skill": "sw.sql-querying",
+        "prompt": "A feed sorted by created_at uses OFFSET pagination. While a reader views page 1, five new posts are published, and page 2 then begins with posts the reader already saw. What approach fixes this and what must the sort key include?",
+        "choices": [
+          "Larger pages, so fewer new posts matter",
+          "OFFSET with a bigger number, to skip the repeated posts",
+          "Keyset pagination with a cursor, using a unique tiebreaker such as the id alongside created_at",
+          "Sorting by a random value on each request"
+        ],
+        "answer": 2,
+        "explanation": "A cursor identifies a position by key rather than by count, so insertions above it do not shift it. The key must be unique, which is why the id accompanies the timestamp."
+      },
+      {
+        "id": "mut-redirect-catch",
+        "module": "mutations-and-forms",
+        "skill": "sw.nextjs",
+        "prompt": "A createClass action wraps insertClass, updateTag and redirect(`/classes/${id}`) in one try block with `catch { return { message: 'Failed' } }`. Staff report that saving works but they stay on the form. Why?",
+        "choices": [
+          "updateTag cancels redirects",
+          "redirect works by throwing, and the catch block swallows that exception; move the redirect after the try/catch",
+          "Server Actions cannot redirect after a database write",
+          "The form's pending flag blocks navigation"
+        ],
+        "answer": 1,
+        "explanation": "Framework control-flow functions such as redirect throw special exceptions. A catch-all intercepts them, so the navigation never happens. Keep the risky work in the try and the redirect after it."
+      },
+      {
+        "id": "mut-hidden-field",
+        "module": "mutations-and-forms",
+        "skill": "sw.full-stack-development",
+        "prompt": "A purchase form has hidden inputs for classId and priceCents, and the action stores whatever priceCents it receives. What is the correct redesign?",
+        "choices": [
+          "Submit only the class id, validate it, and read the price from the database inside the data layer",
+          "Validate priceCents with a regular expression in the browser",
+          "Encode the price in base64 so users cannot read it",
+          "Make the hidden field read-only in HTML"
+        ],
+        "answer": 0,
+        "explanation": "A form field is a request, not a fact. Anything the server can determine, such as price or tenant, must be derived server-side; browser-side measures and obfuscation are bypassed trivially."
+      },
+      {
+        "id": "mut-invalidation",
+        "module": "mutations-and-forms",
+        "skill": "sw.nextjs",
+        "prompt": "A payment provider's webhook, handled by a Route Handler, confirms a booking, and cached pages tagged 'my-bookings' must refresh. Which function is appropriate?",
+        "choices": [
+          "updateTag, since it gives the freshest result",
+          "refresh(), since it is shorter",
+          "No invalidation is possible outside a page",
+          "revalidateTag with a profile, because updateTag works only inside Server Actions"
+        ],
+        "answer": 3,
+        "explanation": "updateTag is for read-your-own-writes within Server Actions. Handlers have no such context, so they use revalidateTag and accept stale-while-revalidate behaviour for events no user is waiting on."
+      },
+      {
+        "id": "id-idor",
+        "module": "identity-and-access-in-the-stack",
+        "skill": "sw.authentication-authorization",
+        "prompt": "The action cancelBooking(bookingId) calls requireSession() and then runs DELETE FROM bookings WHERE id = $1. A member discovers they can delete other members' bookings by changing the id. What fix addresses the cause?",
+        "choices": [
+          "Add user and tenant conditions to the SQL, such as AND user_id = $2 and a join to the class's org, and return not-found when no row matches",
+          "Use longer, random-looking booking ids and keep the query unchanged",
+          "Hide the cancel button for bookings the user does not own",
+          "Check the HTTP Referer header in the action"
+        ],
+        "answer": 0,
+        "explanation": "The flaw is missing authorisation on the specific resource. Scoping the query by owner and tenant makes foreign ids match nothing. Hiding UI, obscure ids and header checks do not stop a crafted request."
+      },
+      {
+        "id": "id-cookie-attributes",
+        "module": "identity-and-access-in-the-stack",
+        "skill": "sw.authentication-authorization",
+        "prompt": "Which cookie attribute primarily prevents page JavaScript, for example from an injected script, from reading the session identifier?",
+        "choices": [
+          "Secure",
+          "HttpOnly",
+          "SameSite=Lax",
+          "Path=/"
+        ],
+        "answer": 1,
+        "explanation": "HttpOnly removes the cookie from document.cookie. Secure restricts it to HTTPS and SameSite limits cross-site sending; each addresses a different threat, so a session cookie normally sets all of them."
+      },
+      {
+        "id": "id-layout-check",
+        "module": "identity-and-access-in-the-stack",
+        "skill": "sw.authentication-authorization",
+        "prompt": "Staff pages are protected by a role check in app/staff/layout.tsx. A Server Action exportRoster(classId) used by those pages only verifies that a session exists. A regular member sends a direct POST to the action. What is the outcome?",
+        "choices": [
+          "The action is blocked because layouts apply to all actions in their folder",
+          "The framework refuses any POST from a non-staff user automatically",
+          "The action runs, because the layout check never executes for a direct POST; the action itself needs the role and tenant checks",
+          "The member receives the page's HTML instead"
+        ],
+        "answer": 2,
+        "explanation": "A layout guards rendering of pages, not other entry points. Every Server Action and data function must perform its own checks, since the action is a separate endpoint."
+      },
+      {
+        "id": "int-duplicate-webhook",
+        "module": "integration-and-verification",
+        "skill": "sw.full-stack-development",
+        "prompt": "A payment provider delivers 'refund.created' event evt_77 three times because your server answered slowly. You currently subtract the refund each time. What is the right design?",
+        "choices": [
+          "Ignore the provider's retries by returning 500 for all repeats",
+          "Process the event only if the request arrives before 10 seconds have passed",
+          "Keep a list of seen ids in a server variable",
+          "Insert the event id into a table with a unique key in the same transaction as the ledger update, and return 200 for duplicates"
+        ],
+        "answer": 3,
+        "explanation": "At-least-once delivery requires idempotent processing. A unique event id recorded atomically with the effect survives restarts and multiple instances; an in-memory list does not."
+      },
+      {
+        "id": "int-public-env",
+        "module": "integration-and-verification",
+        "skill": "sw.authentication-authorization",
+        "prompt": "A developer adds NEXT_PUBLIC_PAYMENT_SECRET to .env so a Client Component can use it. What has happened to the secret?",
+        "choices": [
+          "It stays server-only because it is in .env",
+          "It is hashed by Next.js automatically",
+          "It was embedded into the client JavaScript at build time and is visible to every visitor, so it must be removed and rotated",
+          "It is exposed only to signed-in users"
+        ],
+        "answer": 2,
+        "explanation": "The NEXT_PUBLIC_ prefix explicitly publishes the value in the bundle. Renaming alone is not enough, because the old value has already been exposed and must be rotated."
+      },
+      {
+        "id": "int-test-layer",
+        "module": "integration-and-verification",
+        "skill": "sw.full-stack-development",
+        "prompt": "Your suite has 90% coverage with the database mocked, yet a sold-out class was overbooked in production. Which new test most directly guards against a repeat?",
+        "choices": [
+          "A test against a real test database that fires many concurrent bookings at a small-capacity class and asserts the stored counts",
+          "A snapshot test of the booking button markup",
+          "A unit test that checks the mock was called once",
+          "A lint rule banning the word 'booked'"
+        ],
+        "answer": 0,
+        "explanation": "The defect is about concurrent interleaving at the database, which mocks cannot represent. A real-database test asserting the invariant, and one that you have seen fail against a broken implementation, covers it."
+      }
+    ]
+  },
+  "project": {
+    "title": "Ship a booking feature from browser to table",
+    "brief": "Build one complete vertical slice of a small multi-tenant booking application for a community studio: staff create classes with a capacity, members see a timetable and book or cancel a seat. Use Next.js (App Router) and PostgreSQL. All data in your seed script must be synthetic. Constraints: all database access lives in a server-only data access layer that returns DTOs; every query is parameterised and scoped by the session's organisation; booking must be a transaction that can never oversell, proven by a concurrent test; forms validate on the server and return field errors; the timetable uses caching with tags and the writes invalidate them; sessions are database-backed with hashed tokens; no secret or internal error text reaches the browser. You may use any session or UI libraries you like, but you must be able to explain each rule you rely on. Inputs: a schema you design, a seed script with two organisations, three users each, and ten classes.",
+    "deliverables": [
+      "A migrations folder with the schema (organisations, users, sessions, classes, bookings) that encodes capacity, uniqueness and foreign-key rules as constraints",
+      "The application source: data access layer, Server Actions, pages for timetable, class detail and my bookings, and login/logout",
+      "A test suite that includes a concurrent-booking test and negative authorisation tests against a real test database, with the command to run it",
+      "A DECISIONS.md of one to two pages stating, for each cache entry and each action, the staleness budget, the invalidation trigger and the authorisation check, plus anything you would verify in the official documentation before production",
+      "A short threat checklist showing, for every entry point, the answers to the three authorisation questions and what the caller learns on failure"
+    ],
+    "rubric": [
+      {
+        "criterion": "Data layer and SQL correctness",
+        "weight": 0.25,
+        "excellent": "All queries are parameterised, tenant-scoped and named-column; sort and filter inputs are allow-listed; booking and cancelling are single transactions with a guarded UPDATE and unique constraint; the schema carries CHECK, UNIQUE and foreign-key rules; DTOs expose only needed fields.",
+        "adequate": "Queries are parameterised and mostly scoped, and booking uses a transaction, but one rule is enforced only in application code or one query uses SELECT * or lacks a tenant filter.",
+        "insufficient": "Any request value is concatenated into SQL, the booking logic reads then writes without protection, or the layer returns raw rows to components."
+      },
+      {
+        "criterion": "Access control and secret handling",
+        "weight": 0.25,
+        "excellent": "Sessions are random, hashed in the database, cookies are HttpOnly, Secure and SameSite; every action and data function checks session, tenant and permission; missing and forbidden objects look identical; no secret carries NEXT_PUBLIC_; errors shown to users are generic with a private reference.",
+        "adequate": "Session and tenant checks exist on most entry points, but one action relies on a layout check or one error message leaks internal text.",
+        "insufficient": "An action lacks authentication, ids are trusted from the client, tokens are stored raw, or secrets or SQL errors reach the browser."
+      },
+      {
+        "criterion": "Forms, caching and invalidation",
+        "weight": 0.2,
+        "excellent": "Server validation returns field errors and preserves input; redirect is outside catch blocks; cached data is shared and slow-changing only, each entry has a lifetime and tag, and every write expires all dependent views with the right call for its context.",
+        "adequate": "Forms validate server-side and caching works, but one dependent view is not invalidated or one cache entry has no stated staleness reason.",
+        "insufficient": "Validation exists only in the browser, personal data sits in a shared cache entry, or writes leave pages stale with no invalidation."
+      },
+      {
+        "criterion": "Verification",
+        "weight": 0.2,
+        "excellent": "The concurrent test uses a real database and asserts stored counts, was shown to fail against a deliberately broken version, and negative tests assert that data is unchanged; tests are isolated and repeatable with a documented command.",
+        "adequate": "Tests run against a real database and cover the main paths, but the concurrency test was never shown to fail or a negative test checks only return values.",
+        "insufficient": "Tests mock the database for data behaviour, or there is no concurrency or authorisation test."
+      },
+      {
+        "criterion": "Reasoning and documentation",
+        "weight": 0.1,
+        "excellent": "DECISIONS.md states staleness budgets, triggers and checks for each item with the reason, and names the points to verify against current official documentation.",
+        "adequate": "DECISIONS.md lists decisions but with few reasons or without noting what to verify.",
+        "insufficient": "Decisions are missing or contradict the code."
+      }
+    ],
+    "skills": [
+      "sw.full-stack-development",
+      "sw.nextjs",
+      "sw.authentication-authorization",
+      "sw.sql-querying"
+    ],
+    "estimatedHours": 14
+  },
+  "simulation": {
+    "title": "Friday release: overbooked class and a data exposure report",
+    "scenario": "You are the full-stack engineer on call for a small studio-booking product. Late on Friday, support forwards two reports (all names and data are synthetic). First, a sold-out evening class shows 34 members booked against a capacity of 30. Second, a member says that by editing a number in the address bar of the 'my booking' page they opened another member's booking details, including an email address. You have read access to production logs, a staging database you can change, and the repository. Deployments take ten minutes and run old and new versions side by side for a short time. The team lead wants a written update before the weekend and a plan that does not require downtime.",
+    "tasks": [
+      "Diagnose the overbooking: write the query that proves the discrepancy between classes.booked, the count of bookings rows and capacity, explain the most likely code-level cause, and write the corrected booking function and the constraint that will make the database refuse the state in future.",
+      "Contain and fix the data exposure: identify the missing authorisation question in the page's data function, write the corrected SQL and not-found behaviour, list every other entry point you would audit the same way, and decide what you tell affected members and the team lead without guessing at facts you do not have.",
+      "Plan the rollout without downtime: write the migration for any new constraint as an expand-then-contract sequence (including how you will find and repair the existing over-capacity rows first), the order of deployment, the tests you will run on staging, including a concurrent booking test and a cross-tenant access test, and how you will verify in production that the fixes hold."
+    ],
+    "rubric": [
+      {
+        "criterion": "Diagnosis and fix of the race",
+        "weight": 0.35,
+        "excellent": "Provides a query that quantifies the discrepancy, identifies the read-then-write gap, supplies a guarded transactional fix and a CHECK constraint, and plans repair of the existing rows before the constraint is enforced.",
+        "adequate": "Identifies the race and offers a guarded update, but omits the constraint or the repair of existing data.",
+        "insufficient": "Blames load or the browser, or proposes a client-side or retry-based fix that leaves the race open."
+      },
+      {
+        "criterion": "Access-control fix and communication",
+        "weight": 0.35,
+        "excellent": "Names the missing ownership and tenant check, fixes it in the SQL, audits other entry points by the three questions, and communicates only verified facts with a clear next update time.",
+        "adequate": "Fixes the page but audits no other entry points, or communication includes unverified claims.",
+        "insufficient": "Hides the id in the UI or adds an obscure id as the fix, or communicates guesses as facts."
+      },
+      {
+        "criterion": "Safe rollout and verification",
+        "weight": 0.3,
+        "excellent": "Orders the steps so old and new versions both work, includes staging tests for concurrency and cross-tenant access, and defines a production check and a rollback path.",
+        "adequate": "Provides a sensible order and some tests but leaves out the rollback or the repair ordering.",
+        "insufficient": "Proposes downtime, a destructive migration while old code runs, or no verification."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "Next.js documentation",
+      "url": "https://nextjs.org/docs",
+      "note": "Official documentation for the App Router, Server Actions, caching and Route Handlers; confirm current API signatures and caching behaviour here and in the docs bundled with your installed version."
+    },
+    {
+      "title": "React reference: Server Functions",
+      "url": "https://react.dev/reference/rsc/server-functions",
+      "note": "The React-level explanation of Server Functions, which underlies Server Actions; useful for what the directive does and its constraints."
+    },
+    {
+      "title": "PostgreSQL documentation: Transaction isolation",
+      "url": "https://www.postgresql.org/docs/current/transaction-iso.html",
+      "note": "Authoritative description of isolation levels and row-level locking behaviour that explains why guarded updates and locks prevent races."
+    },
+    {
+      "title": "OWASP Top 10",
+      "url": "https://owasp.org/www-project-top-ten/",
+      "note": "The standard awareness list of web application risks, including broken access control, which frames the authorisation audit in this course."
+    },
+    {
+      "title": "OWASP Session Management Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html",
+      "note": "Practical guidance on session identifiers, cookie attributes, expiry and logout that matches the session design taught here."
+    },
+    {
+      "title": "RFC 9110: HTTP Semantics",
+      "url": "https://www.rfc-editor.org/rfc/rfc9110",
+      "note": "The HTTP standard defining methods, safety, idempotency and status codes used when designing handlers and webhook responses."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "production-web-applications"
+  ],
+  "accessibilityNotes": "All lessons are text-first: every code sample is plain text in a fenced block that screen readers can read line by line, and no concept depends on a diagram or on colour alone. Tables have header rows and are also explained in prose. Exercises can be completed with a keyboard and terminal only, and the form lessons teach labelling, aria-describedby error messages and role alert so the forms you build are usable with assistive technology. Examples use synthetic data and plain language, and you can work through lessons at your own pace without timed elements.",
+  "reviewVolatility": "high",
+  "lastReviewed": "2026-10-25"
+}
