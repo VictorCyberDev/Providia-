@@ -115,6 +115,11 @@ test.describe("no unapproved send, ever", () => {
         if (!canSend(o, t).ok && args.p_mode !== "manual") return { data: null, error: { message: "growth:outreach_not_approved" } };
         return { data: { status: args.p_mode === "export" ? "planned" : "sent" }, error: null };
       }
+      if (fn === "partners_claim_send") {
+        const d = canSend(o, t);
+        return { data: d.ok ? { ok: true, to: t.contact!.value, channel: t.channel, subject: o.subject, body: o.body, contentHash: o.approvedHash } : { ok: false, reason: d.reason }, error: null };
+      }
+      if (fn === "partners_release_send_claim") return { data: true, error: null };
       return { data: null, error: { message: `unexpected ${fn}` } };
     };
     return { rpc, calls };

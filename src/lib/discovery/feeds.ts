@@ -1,5 +1,6 @@
 import type { DiscoveryEntity, EntityIndex } from "./entities";
 import type { EntityType, LiveSwitch } from "./flags";
+import { xmlEscape } from "./xml";
 
 /**
  * Public feeds. Each feed is a pure selection over the canonical entity index, rendered as JSON Feed 1.1 and as Atom 1.0.
@@ -111,7 +112,7 @@ export function renderJsonFeed(def: FeedDef, items: FeedItem[], siteUrl: string)
   };
 }
 
-const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+const esc = xmlEscape;
 const atomDate = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00:00Z` : v);
 
 /** Atom needs an `updated` on every entry; only feeds whose items are always dated use it. An empty feed is stamped with the evaluation date. */

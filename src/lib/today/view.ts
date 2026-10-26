@@ -25,16 +25,19 @@ export interface AssetView {
   version: number | null;
 }
 
+/** Official-source links are rendered as anchors, so only absolute http(s) URLs may reach a page (a stored `javascript:` or `data:` ref is dropped, PUB-08). Some official pages are still http-only. */
+export const publicWebUrl = (u: unknown): u is string => typeof u === "string" && /^https?:\/\/[^\s<>"']+$/.test(u) && u.length <= 500;
+
 export function viewFromDraft(d: AssetDraft, noNews: boolean | null): AssetView {
   return {
     slug: d.slug, kind: d.kind, franchise: d.franchise, title: d.headline.text, summary: d.summary.text, blocks: d.blocks, updatedOn: d.updatedOn, editionDate: d.editionDate,
-    officialSources: [...new Set(deriveSources(d.facts).filter((s) => s.source_type === "official_url").map((s) => s.ref))], origin: "live", needsUpdate: false, noNews, version: null,
+    officialSources: [...new Set(deriveSources(d.facts).filter((s) => s.source_type === "official_url").map((s) => s.ref).filter(publicWebUrl))], origin: "live", needsUpdate: false, noNews, version: null,
   };
 }
 
 export function viewFromPublished(p: PublishedAsset, freshness: FreshnessReport | null, noNews: boolean | null): AssetView {
   return {
     slug: p.slug, kind: p.kind, franchise: p.franchise, title: p.title, summary: p.summary, blocks: p.blocks as unknown as Block[], updatedOn: p.updatedOn, editionDate: p.editionDate,
-    officialSources: [...new Set(p.sources.filter((s) => s.source_type === "official_url").map((s) => s.ref))], origin: "published", needsUpdate: freshness?.state === "needs_update", noNews, version: p.version,
+    officialSources: [...new Set(p.sources.filter((s) => s.source_type === "official_url").map((s) => s.ref).filter(publicWebUrl))], origin: "published", needsUpdate: freshness?.state === "needs_update", noNews, version: p.version,
   };
 }

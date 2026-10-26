@@ -76,8 +76,25 @@ export async function dispatchOutreach(rpc: Rpc, o: { id: string; mode: "dry_run
   }
   if (!liveSendEnabled(o.env)) return { mode: "refused", sent: false, reason: "live_send_disabled" };
   if (pre.channel !== "email" || !o.mailer) return { mode: "refused", sent: false, reason: pre.channel !== "email" ? "not_an_email_channel" : "no_mailer" };
-  const ok = await o.mailer({ from: o.from ?? "Providia <partnerships@providia.app>", to: pre.to, subject: pre.subject, html: textToHtml(pre.body) });
-  if (!ok) return { mode: "failed", sent: false, reason: "mailer_failed" };
+  // Exclusive claim (PUB-01): the pre-flight above is only a read, so two concurrent dispatches could both pass it. The database lets exactly one
+  // caller through; the loser must not email. The claim is re-checked in partners_mark_dispatched.
+  const claim = await call<Preflight>(rpc, "partners_claim_send", { p_outreach: o.id, p_actor: o.actor });
+  if (!claim.ok || !claim.to || !claim.subject || !claim.body || !claim.contentHash) return { mode: "refused", sent: false, reason: claim.reason ?? "refused" };
+  if (contentHash(claim.subject, claim.body) !== claim.contentHash) {
+    await call(rpc, "partners_release_send_claim", { p_outreach: o.id, p_reason: "content_changed" });
+    return { mode: "refused", sent: false, reason: "content_changed" };
+  }
+  let ok = false;
+  try {
+    ok = await o.mailer({ from: o.from ?? "Providia <partnerships@providia.app>", to: claim.to, subject: claim.subject, html: textToHtml(claim.body) });
+  } catch {
+    // The outcome is unknown (the provider may have accepted it): keep the claim so nothing is ever sent twice; a person confirms with "confirm_sent".
+    return { mode: "failed", sent: false, reason: "mailer_outcome_unknown" };
+  }
+  if (!ok) {
+    await call(rpc, "partners_release_send_claim", { p_outreach: o.id, p_reason: "mailer_not_accepted" });
+    return { mode: "failed", sent: false, reason: "mailer_failed" };
+  }
   await call(rpc, "partners_mark_dispatched", { p_outreach: o.id, p_mode: "email", p_message_id: null, p_actor: o.actor });
   return { mode: "email", sent: true };
 }

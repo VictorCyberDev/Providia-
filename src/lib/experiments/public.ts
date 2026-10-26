@@ -11,6 +11,7 @@
 import { z } from "zod";
 import type { ExperimentsRpc } from "./db";
 import { loadRunningConfig, logExposure, logMetric, type RequestLike } from "./assign";
+import { clientId, RateLimiter } from "@/lib/widgets/ratelimit";
 
 const headers = { "Cache-Control": "no-store" };
 const MAX_BODY = 1024;
@@ -22,7 +23,14 @@ export interface PublicDeps {
   rpc: ExperimentsRpc;
   /** The signed-in user id, or null. Called only for experiments whose unit is "user". */
   getUserId: () => Promise<string | null>;
+  /** Per-client brake (PUB-06). Defaults to one limiter per server instance. */
+  limiter?: RateLimiter;
+  now?: () => number;
 }
+
+/** Each beacon costs a database read of the running experiments plus a write, and needs no credential, so one client may send only so many a minute. */
+export const PUBLIC_EVENTS_PER_MINUTE = 120;
+const sharedLimiter = new RateLimiter();
 
 /** Cross-site POSTs are ignored: the browser's own fetch metadata or Origin must show same-site use. */
 function sameSite(request: Request): boolean {
@@ -40,6 +48,8 @@ function sameSite(request: Request): boolean {
 export async function handlePublicEvent(request: Request, kind: "exposure" | "metric", deps: PublicDeps): Promise<Response> {
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { ...headers, Allow: "POST" } });
   if (!sameSite(request)) return new Response(null, { status: 204, headers });
+  const hit = (deps.limiter ?? sharedLimiter).hit(`xp:${kind}:${clientId(request.headers)}`, PUBLIC_EVENTS_PER_MINUTE, 60_000, deps.now?.() ?? Date.now());
+  if (!hit.allowed) return new Response(null, { status: 429, headers: { ...headers, "Retry-After": String(Math.max(1, Math.ceil((hit.resetAt - (deps.now?.() ?? Date.now())) / 1000))) } });
   const text = await request.text().catch(() => "");
   if (text.length > MAX_BODY) return Response.json({ ok: false, error: "too_large" }, { status: 413, headers });
   let raw: unknown;

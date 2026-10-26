@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import type { DiscoveryEntity, EntityIndex } from "./entities";
 import type { EntityType, LiveSwitch } from "./flags";
+import { xmlEscape } from "./xml";
 
 /**
  * Sitemap architecture (docs/SITEMAP-ARCHITECTURE.md): `/sitemap.xml` is a sitemap INDEX. It lists
@@ -72,7 +73,7 @@ export function buildSitemapSet(index: EntityIndex, isLive: LiveSwitch, legacy: 
   return [...legacyList, ...buildEntitySitemaps(index, isLive, { exclude, chunk: options.chunk })];
 }
 
-const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+const esc = xmlEscape;
 
 export const maxLastmod = (urls: SitemapUrl[]) => urls.map((u) => u.lastmod).filter((v): v is string => Boolean(v)).sort().pop();
 

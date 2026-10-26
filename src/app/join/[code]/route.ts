@@ -3,6 +3,7 @@ import { REF_COOKIE, REF_COOKIE_MAX_AGE, normaliseCode } from "@/domain/partners
 import { backendReady } from "@/lib/partners/http";
 import { partnersRpc } from "@/lib/partners/rpc";
 import { registerVisit } from "@/lib/referral/service";
+import { clientId, RateLimiter } from "@/lib/widgets/ratelimit";
 
 /**
  * Invite links: /join/<code>. The code is a tracked link code (10 characters, carries moment, channel and campaign in the database) or a
@@ -12,9 +13,15 @@ import { registerVisit } from "@/lib/referral/service";
  */
 export const dynamic = "force-dynamic";
 
+/** Each valid or invalid code costs a database call (and a counter write for a real one), and the route needs no credential: bound it per client (PUB-09). Best effort per instance. */
+const visits = new RateLimiter();
+const JOIN_PER_MINUTE = 120;
+
 export async function GET(request: NextRequest, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   let clean = normaliseCode(code);
+  // Over the limit: still send the person to sign-up (an invite must not break), but count nothing and remember nothing.
+  if (!visits.hit(`join:${clientId(request.headers)}`, JOIN_PER_MINUTE).allowed) clean = "";
   if (clean && backendReady()) {
     try {
       const v = await registerVisit(await partnersRpc(), clean);
