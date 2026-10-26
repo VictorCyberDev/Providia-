@@ -1,0 +1,1506 @@
+{
+  "slug": "production-ai-reliability",
+  "version": "1.0.0",
+  "title": "Production AI Reliability",
+  "summary": "Run an AI feature as a service people can depend on. You will inventory how it fails both loudly and silently, set reliability targets with honest availability arithmetic and an error budget policy, bound load with adaptive concurrency limits, and make side-effecting tool calls safe to retry. You will then design degradation modes and a shared release gate so fallbacks keep their guardrails, detect trouble with probes, statistically sound alerts and drift checks, roll out prompt and model changes with sample-size reasoning and kill switches, manage model dependency lifecycles, and respond to and learn from incidents with fault-injection game days.",
+  "school": "ai",
+  "cluster": "AI Evaluation and Reliability",
+  "level": "advanced",
+  "estimatedHours": 20,
+  "audience": "Engineers, evaluation analysts and technical product owners who already run or are about to run an LLM-based feature in production and need it to keep working, safely, when providers, data and traffic misbehave.",
+  "learnerOutcome": "Produce a reliability dossier for an AI feature: failure inventory, targets and budget policy, degradation ladder with a shared release gate, probes and alerts, a staged rollout with kill switches, and an incident runbook with regression cases.",
+  "prerequisites": [
+    "ai-guardrails",
+    "ai-observability"
+  ],
+  "prerequisiteKnowledge": "Comfortable reading Python and TypeScript; has built or operated a model-backed feature with logs or traces; understands guardrails and basic metrics such as rates and percentiles.",
+  "objectives": [
+    "Build a failure-mode inventory that distinguishes loud from silent failures and attaches a detecting signal to each",
+    "Define reliability targets, compute dependency availability and write an error budget policy with concrete actions",
+    "Bound concurrency adaptively and make state-changing tool calls safe under timeouts and retries",
+    "Design degradation modes and a shared release gate so fallbacks retain guardrails, with explicit fail-open or fail-closed decisions",
+    "Detect regressions and upstream change with synthetic probes, noise-aware alerts and distribution checks",
+    "Plan staged rollouts with sample-size arithmetic, kill switches and a model dependency lifecycle",
+    "Lead an AI incident through containment, communication and a blameless review that yields regression cases",
+    "Validate resilience with fault injection and game days"
+  ],
+  "skills": [
+    {
+      "skill": "ai.production-ai-reliability",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "ai.ai-observability",
+      "upTo": "assessed"
+    },
+    {
+      "skill": "ai.guardrails",
+      "upTo": "assessed"
+    }
+  ],
+  "roles": [
+    "ai-evaluation-analyst",
+    "llm-application-engineer",
+    "ai-engineer-generalist"
+  ],
+  "modules": [
+    {
+      "id": "failure-modes-and-targets",
+      "title": "Failure modes and reliability targets",
+      "summary": "Separate loud failures from silent ones, inventory how each step of an AI feature can break, and turn that inventory into reliability targets with a policy for what happens when the budget runs out.",
+      "lessons": [
+        {
+          "id": "loud-and-silent-failures",
+          "title": "Loud failures, silent failures and the inventory",
+          "minutes": 40,
+          "objectives": [
+            "Classify a production incident as a loud or a silent failure from its symptoms",
+            "Build a failure-mode inventory for a multi-step AI feature with a detecting signal for every row",
+            "Rank inventory rows by severity and detectability to decide where to invest first"
+          ],
+          "explanation": "A traditional service mostly fails loudly: it returns a 500, times out or crashes, and a dashboard turns red. An AI feature adds a second class of failure that returns HTTP 200 with a fluent, well-formed, wrong answer. Reliability work starts by separating the two, because they need different detection.\n\n**Loud failures** are visible in the transport: timeouts, 429 throttling, 5xx responses, connection resets, a stream that ends early. **Silent failures** are visible only in the content or in a business outcome. Common ones:\n\n- *Truncation*: generation stopped at the token cap, so the JSON no longer parses or lacks a field. The finish reason says `length`.\n- *Staleness*: retrieval served an index built three weeks ago.\n- *Drift*: the provider changed the model behind an alias, or the mix of user inputs shifted.\n- *Quality regression*: a prompt edit fixed one case and broke ten others.\n- *Policy slip*: the answer promises a refund the policy does not allow.\n- *Cost runaway*: a loop or an oversized context multiplies spend while every request succeeds.\n\nBuild a **failure-mode inventory** before you build alerts. For each step in the request path ask: how can it fail loudly, how can it fail silently, what would the user see, and what signal would tell us? A table is enough.\n\n| Step | Silent failure | User impact | Detecting signal |\n|---|---|---|---|\n| Retrieval | Index stale or empty result set | Confident outdated answer | Index age; zero-hit rate |\n| Generation | Truncated at max tokens | Broken card in the UI | Share of finish_reason = length |\n| Validation | Validator skipped by a config flag | Unchecked output reaches users | Validator executions per request |\n| Fallback | Cheaper model quietly serving 40% | Lower quality | Traffic share by model |\n\nThe last two rows show something easy to miss: the safety mechanism itself can fail silently, so every control needs a heartbeat metric proving it ran. Rank each row by likelihood, severity and detectability. Rows where severity is high and detectability is low deserve investment first, because a loud failure seen within a minute is usually cheaper than a quiet one that runs for a week.\n\nThe inventory is also the contract with observability. Each signal in the right-hand column must exist as a metric, log field or probe. If it does not, record the row as a known blind spot instead of pretending it is covered.",
+          "example": {
+            "title": "Inventory for a returns-assistant (hypothetical retailer)",
+            "body": "Kestrel Outdoor (a fictional retailer) runs a returns assistant: retrieve policy passages, generate an answer, validate that any refund amount appears in the order data, then show it. After a week of normal dashboards, support agents report customers quoting a 60-day return window, but the policy changed to 30 days. Every request returned 200. The inventory would have listed 'retrieval serves superseded policy document' as a silent failure with signal 'age of newest indexed policy version vs published version'. No such metric existed. The fix has three parts: a freshness metric on the index, an alert when the index is older than the policy publish time, and a validator rule that rejects answers citing a window the structured policy table does not contain."
+          },
+          "workedExample": {
+            "title": "Producing and ranking an inventory",
+            "steps": [
+              "Draw the request path as a numbered list: input check, retrieval, prompt assembly, generation, output validation, delivery, feedback capture.",
+              "For each step write one loud and one silent failure. If you cannot think of a silent one for a step, look at what that step assumes about its input and imagine the assumption false.",
+              "Add the user-visible symptom in plain words, as a customer or an operator would describe it.",
+              "Name the exact metric, log field or probe that would reveal it, and mark rows with no signal as blind spots.",
+              "Score severity (1-3) and detectability (1 easy, 3 hard), multiply, and sort descending; the top three rows become the first work items."
+            ]
+          },
+          "misconception": {
+            "belief": "If error rates and latency look healthy, the AI feature is healthy.",
+            "correction": "Error rate and latency only measure the loud class. A model can return 200 on every request while answers are stale, truncated, off-policy or degraded. Healthy transport metrics are necessary and tell you almost nothing about content quality; you need content-level signals and probes as well."
+          },
+          "exercise": {
+            "prompt": "Pick an AI feature you use or can imagine: a meeting-notes summariser that emails action items to attendees. Write a failure-mode inventory with at least six rows covering at least four pipeline steps, and mark each failure loud or silent.",
+            "guidance": "Start from the request path, not from a list of famous failures. For every row write the user-visible symptom and one concrete detecting signal. Include one row about a safety control failing silently, and one about cost.",
+            "selfCheck": "Every row has a named signal that could really be collected. At least half the rows are silent failures. At least one row is marked as a blind spot or has a signal that is a heartbeat for a control. The top three rows are justified by severity and detectability, not by how interesting they are."
+          },
+          "checkpoint": [
+            {
+              "question": "Which failure is a silent failure in the sense used in this lesson?",
+              "choices": [
+                "A 503 from the provider during an outage",
+                "A response that ended at the token cap and dropped the last JSON field",
+                "A client timeout after 30 seconds",
+                "A 429 response when the rate limit is exceeded"
+              ],
+              "answer": 1,
+              "explanation": "Truncation returns a successful response whose content is damaged, so transport metrics stay green. The other three are visible as error status codes or timeouts."
+            },
+            {
+              "question": "Why should every guardrail or validator emit a heartbeat metric such as executions per request?",
+              "choices": [
+                "Because heartbeat metrics make the validator run faster",
+                "Because regulators require a counter for every function",
+                "Because a control that is skipped by a flag or a bug produces no error, and only a missing count reveals it",
+                "Because heartbeats let you retry the validator automatically"
+              ],
+              "answer": 2,
+              "explanation": "A disabled or bypassed control fails silently: nothing breaks, outputs just go unchecked. A count of executions per request makes the absence visible."
+            },
+            {
+              "question": "In a ranked inventory, which row deserves attention first?",
+              "choices": [
+                "Low severity and easy to detect",
+                "High severity and hard to detect",
+                "High severity and trivially detected within a minute",
+                "Low severity and hard to detect"
+              ],
+              "answer": 1,
+              "explanation": "High severity combined with low detectability means harm can accumulate unseen. Easily detected failures are already partly mitigated by your alerting."
+            }
+          ],
+          "recap": "AI features fail loudly in the transport and silently in the content. An inventory per pipeline step, each row with a user symptom and a real detecting signal, exposes blind spots, including controls that fail without any error."
+        },
+        {
+          "id": "reliability-targets-and-budget-policy",
+          "title": "Setting reliability targets and a budget policy",
+          "minutes": 45,
+          "objectives": [
+            "Define a good request for an AI feature so that it includes a quality floor, not only a successful status",
+            "Compute end-to-end availability for a serial chain, with and without an independent fallback",
+            "Write an error budget policy that states which actions follow when the budget is spent"
+          ],
+          "explanation": "Reliability for an AI feature is a promise to users, expressed as a number that engineering can measure and defend. Start by deciding what counts as a **good request**. For a contract-clause extractor, \"HTTP 200\" is not enough. A good request returned within the latency limit, passed schema validation, passed the grounding check, and was served by a path that meets the quality floor. Requests answered by a degraded fallback may count as good for availability and bad for quality, so track them as separate indicators and decide in advance how each counts.\n\n**Composition matters.** Steps in series multiply. If retrieval is 99.5 percent available, the model call 99.5 percent and the validator 99.9 percent, the chain delivers about 0.995 x 0.995 x 0.999 = 0.989, or 98.9 percent. You cannot promise 99.9 percent on top of that without redundancy. A fallback model that works independently of the primary lifts the model step: if the fallback is 99 percent available, the combined model step is 1 - (0.005 x 0.01) = 0.99995, and the chain becomes about 0.995 x 0.99995 x 0.999 = 0.994. The independence assumption is optimistic when both models sit behind one network path, one account quota or one region, so treat the result as an upper bound.\n\n**Targets need a window and a budget.** An objective of 99 percent good requests over 28 days leaves a budget of 1 percent. The budget is useful only if it triggers decisions, so write an **error budget policy** before an incident, when nobody is under pressure:\n\n```json\n{\n  \"service\": \"clause-extractor\",\n  \"slis\": [\n    {\"name\": \"good_request\", \"target\": 0.99, \"window_days\": 28,\n     \"good_if\": \"valid_schema AND grounded AND latency_s <= 12\"},\n    {\"name\": \"fallback_share\", \"target\": \"<= 0.05\", \"window_days\": 7}\n  ],\n  \"policy\": [\n    {\"when\": \"budget_remaining < 50%\", \"do\": \"freeze prompt and model changes except fixes\"},\n    {\"when\": \"budget_remaining < 10%\", \"do\": \"all engineering time on reliability; review fallbacks\"},\n    {\"when\": \"budget_exhausted\", \"do\": \"no launches; leadership review of targets\"}\n  ]\n}\n```\n\nTargets are negotiated, not discovered. Ask the product owner what a bad answer costs: an annoyed user, a rework hour, a legal exposure. A summariser for internal notes can tolerate a lower floor than an extractor feeding contracts. Set stricter targets only where the consequence justifies the engineering and cost that each extra nine requires, and revisit them when usage grows.",
+          "example": {
+            "title": "A target that was too good to be true",
+            "body": "A team promises 99.9 percent availability for an invoice-coding assistant. Their dependency table (synthetic numbers) shows the document store at 99.8 percent, the model API at 99.7 percent, and the post-processing service at 99.95 percent. Serial product: 0.998 x 0.997 x 0.9995 = 0.99450, so about 99.45 percent, not 99.9. Three honest options: lower the promise to 99.4 percent, add an independent fallback for the model step, or make the feature degrade (return the coding suggestions later by email) so that a store outage does not count as a failed request. They choose the third for the store and the second for the model, then recompute."
+          },
+          "workedExample": {
+            "title": "From dependency list to promise",
+            "steps": [
+              "List every dependency a request needs in series, with its measured availability over the last 90 days (use measured, not vendor marketing, numbers).",
+              "Multiply the serial availabilities to get the ceiling for the chain with no redundancy.",
+              "For each step that has an independent fallback, replace its availability with 1 - (1 - a_primary) x (1 - a_fallback), then multiply again.",
+              "Subtract a safety margin for failures you cannot model, such as bad deploys, and state the promise below the computed ceiling.",
+              "Write the budget policy: three thresholds, each with a concrete action and an owner."
+            ]
+          },
+          "misconception": {
+            "belief": "A higher reliability target is always better, so aim for 99.99 percent.",
+            "correction": "Each additional nine costs redundancy, testing and on-call load, and the chain cannot exceed the product of its weakest serial dependencies. The right target is the loosest one that still protects users from consequences they care about, chosen explicitly with the product owner."
+          },
+          "exercise": {
+            "prompt": "A claims-triage assistant calls an OCR service (99.6 percent), an embedding and retrieval store (99.7 percent), a model API (99.5 percent) and a schema validator (99.95 percent). Compute the serial availability, then recompute with a second independent model provider at 99.3 percent. Write a two-line definition of a good request and a three-threshold budget policy.",
+            "guidance": "Show the multiplication. State the independence assumption and name one realistic way it could be violated (shared network, shared quota). Keep the good-request definition measurable from logs.",
+            "selfCheck": "Serial result is close to 0.9875 and the fallback result close to 0.9920. Your good-request definition includes a content check, not only status. Each policy threshold has an action somebody can actually take, and your notes admit that independence is an upper bound."
+          },
+          "checkpoint": [
+            {
+              "question": "Retrieval is 99.0 percent, the model is 99.0 percent and the validator is 100 percent available, all in series. What is the best estimate of end-to-end availability?",
+              "choices": [
+                "99.0 percent, the lowest of the three",
+                "98.0 percent, found by multiplying them",
+                "99.5 percent, the average",
+                "100 percent, because the validator is perfect"
+              ],
+              "answer": 1,
+              "explanation": "Serial dependencies multiply: 0.99 x 0.99 = 0.9801, about 98.0 percent. Taking the minimum overestimates, and averaging is not meaningful here."
+            },
+            {
+              "question": "Why define a good request to include a grounding or schema check?",
+              "choices": [
+                "Because a 200 response can carry an unusable or unsupported answer, so status alone overstates reliability",
+                "Because status codes are not recorded by most providers",
+                "Because quality checks reduce latency",
+                "Because the SLO window can then be shortened"
+              ],
+              "answer": 0,
+              "explanation": "AI features can succeed at the transport level and still fail the user. The good-request definition must be tied to what the user needs."
+            },
+            {
+              "question": "What is the main purpose of writing the budget policy before an incident?",
+              "choices": [
+                "It lets the on-call engineer skip the postmortem",
+                "It guarantees the target will be met",
+                "It removes the need for monitoring",
+                "It pre-agrees the actions that follow when the budget is low, so decisions are not made under pressure"
+              ],
+              "answer": 3,
+              "explanation": "A policy converts a number into decisions such as freezing risky changes. Agreeing it in advance avoids arguments mid-incident and gives the budget teeth."
+            }
+          ],
+          "recap": "Define a good request with a quality floor, multiply serial dependencies to find the honest ceiling, add redundancy only where it is truly independent, and pair every target with a budget policy that names the actions."
+        }
+      ]
+    },
+    {
+      "id": "protecting-capacity-and-effects",
+      "title": "Protecting capacity and side effects",
+      "summary": "Keep your own system and the provider's quota stable under load with adaptive concurrency limits, and make retried or timed-out calls safe when they trigger real actions.",
+      "lessons": [
+        {
+          "id": "adaptive-concurrency-limits",
+          "title": "Adaptive concurrency limits",
+          "minutes": 45,
+          "objectives": [
+            "Use Little's law to relate in-flight requests, arrival rate and latency",
+            "Implement an additive-increase, multiplicative-decrease limiter in code",
+            "Explain why a fixed requests-per-second cap fails when latency changes"
+          ],
+          "explanation": "A fixed cap such as \"50 requests per second\" assumes each request costs the same. Model calls do not. When the provider slows down or your prompts grow, each request holds its connection, memory and quota longer, so the same arrival rate piles up more work in flight. **Little's law** states the relation: in-flight work L equals arrival rate lambda times average time in system W. At 20 requests per second and 2 seconds per call, about 40 are in flight. If latency climbs to 8 seconds at the same arrival rate, 160 are in flight, queues grow, timeouts fire and retries add more load.\n\nAn **adaptive concurrency limit** controls in-flight work directly and moves the limit from feedback. The classic rule is **AIMD**: additive increase, multiplicative decrease. After a window of successes raise the limit by one; on a throttle signal such as a 429, a timeout or latency far above baseline, cut the limit by a fraction, commonly half. The limit probes upward gently and backs off sharply, which converges toward whatever the dependency can currently carry without anyone retuning a number.\n\n```python\nimport threading\n\nclass AimdLimiter:\n    def __init__(self, start=8, floor=1, ceiling=64, backoff=0.5):\n        self.limit, self.floor, self.ceiling, self.backoff = start, floor, ceiling, backoff\n        self.in_flight = 0\n        self.ok_streak = 0\n        self.lock = threading.Lock()\n\n    def try_acquire(self) -> bool:\n        with self.lock:\n            if self.in_flight >= int(self.limit):\n                return False          # shed or queue the caller\n            self.in_flight += 1\n            return True\n\n    def release(self, outcome: str):  # \"ok\" | \"throttled\" | \"timeout\"\n        with self.lock:\n            self.in_flight -= 1\n            if outcome == \"ok\":\n                self.ok_streak += 1\n                if self.ok_streak >= int(self.limit):  # one full window of successes\n                    self.limit = min(self.ceiling, self.limit + 1)\n                    self.ok_streak = 0\n            else:\n                self.limit = max(self.floor, self.limit * self.backoff)\n                self.ok_streak = 0\n```\n\nDesign details matter. Count only your own timeouts and throttles as congestion signals, not validation errors. Keep a separate limiter per provider and model, since they have independent capacity. Decide what happens when `try_acquire` returns false: a short bounded queue with a deadline, or immediate rejection with a clear message. An unbounded queue just moves the overload into memory and turns a slow provider into an outage of your own service.\n\nLimits also protect the provider relationship. Many providers return rate-limit headers or a `Retry-After` value; treat those as authoritative and feed them into the limiter instead of guessing.",
+          "example": {
+            "title": "Latency doubles during a provider slowdown",
+            "body": "A batch tagging service (hypothetical) sends 30 requests per second with a fixed worker pool of 200. Normal latency is 3 seconds, so about 90 are in flight. During a provider slowdown latency rises to 10 seconds: 30 x 10 = 300 in flight needed, but the pool holds 200, so requests queue, callers time out at 12 seconds and retry, and arrival effectively rises. With the AIMD limiter above starting at 90, the first timeouts halve the limit to 45, then 22, so excess work is rejected early with a short deadline, the provider recovers sooner, and as latency returns to normal the limit climbs back by one per successful window."
+          },
+          "workedExample": {
+            "title": "Walking the limiter through a slowdown",
+            "steps": [
+              "Start with limit 8 and no requests in flight; eight successes in a row raise the limit to 9 and reset the streak.",
+              "A request times out: set the limit to 9 x 0.5 = 4.5, and treat int(4.5) = 4 as the working cap.",
+              "With four requests in flight the fifth caller gets try_acquire() False; the caller waits up to its deadline in a bounded queue or is rejected.",
+              "Four consecutive successes are needed to add one unit (the streak target is int(limit)); recovery is deliberately slower than the drop.",
+              "Record limit, in-flight and rejections as metrics so an operator can see the system shedding instead of discovering it from user complaints."
+            ]
+          },
+          "misconception": {
+            "belief": "A larger worker pool or higher rate limit makes the system more reliable because it can absorb bursts.",
+            "correction": "When the dependency slows, extra concurrency only adds load to the struggling service and lengthens queues, which raises timeouts and retries. Reliability comes from bounding in-flight work and shedding excess early, with the bound adapting to observed capacity."
+          },
+          "exercise": {
+            "prompt": "Your service sends 25 requests per second to a model whose normal latency is 4 seconds. Compute the expected in-flight count. Then latency rises to 12 seconds: compute the new in-flight count at the same arrival rate and say what a pool of 150 workers would do. Write the pseudo-code for what your caller does when try_acquire returns false.",
+            "guidance": "Use L = lambda x W. Decide between bounded queueing and rejection and justify it using the user's deadline. Name the outcomes you would classify as congestion signals.",
+            "selfCheck": "You got 100 and 300 in flight. You explain that 150 workers saturate and queue. Your rejection path has a deadline or a bound, and you did not count validation errors as congestion."
+          },
+          "checkpoint": [
+            {
+              "question": "Requests arrive at 10 per second and each takes 6 seconds on average. About how many are in flight?",
+              "choices": [
+                "16",
+                "0.6",
+                "6",
+                "60"
+              ],
+              "answer": 3,
+              "explanation": "Little's law: L = lambda x W = 10 x 6 = 60 concurrent requests."
+            },
+            {
+              "question": "In AIMD, what is the purpose of cutting the limit multiplicatively but raising it additively?",
+              "choices": [
+                "To back off quickly when overloaded and probe for capacity slowly, avoiding oscillation near the edge",
+                "To keep the limit constant over time",
+                "To make the limiter use less memory",
+                "To give users priority in the queue"
+              ],
+              "answer": 0,
+              "explanation": "Fast decrease relieves the dependency promptly, slow increase finds spare capacity without overshooting back into overload."
+            },
+            {
+              "question": "What is the main risk of an unbounded queue in front of the model call?",
+              "choices": [
+                "It prevents rate-limit headers from being read",
+                "It makes responses arrive too quickly",
+                "It turns provider slowness into growing memory use and latency in your own service",
+                "It disables retries"
+              ],
+              "answer": 2,
+              "explanation": "Unbounded queues hide overload, let wait times exceed user deadlines and can exhaust memory. Bounded queues or rejection keep failures small and visible."
+            }
+          ],
+          "recap": "Latency times arrival rate gives in-flight work, so fixed rate caps fail when latency moves. Bound in-flight requests with an AIMD limiter per dependency, shed early with a deadline, and publish the limit as a metric."
+        },
+        {
+          "id": "idempotency-for-ambiguous-outcomes",
+          "title": "Idempotency when the outcome is unknown",
+          "minutes": 40,
+          "objectives": [
+            "Describe why a timeout leaves an action in an unknown state rather than a failed one",
+            "Implement an idempotency-key check around a side-effecting tool call",
+            "Choose between safe-to-retry, reconcile-first and human-confirm for a given action"
+          ],
+          "explanation": "Picture a model that decides to call `issue_refund`. Your code sends the request to the payments service and the connection dies after 30 seconds with no response. Did the refund happen? You do not know. The timeout told you only that you stopped waiting. This is the **ambiguous outcome** problem, and a naive retry turns it into a double refund. Retrying is safe for reads and for pure computation, but dangerous for actions that change the world: payments, emails, tickets, database writes.\n\nThe standard defence is an **idempotency key**: a unique identifier generated once per logical action and sent with every attempt. The receiving service stores the key with the result and, on a repeat, returns the stored result instead of acting again. The key must belong to the intent, not the attempt. Derive it from stable facts, such as the conversation id, the tool name and the order id, rather than a fresh random value each retry.\n\n```python\nimport hashlib, json\n\ndef action_key(conversation_id: str, tool: str, args: dict) -> str:\n    canonical = json.dumps(args, sort_keys=True, separators=(\",\", \":\"))\n    return hashlib.sha256(f\"{conversation_id}|{tool}|{canonical}\".encode()).hexdigest()\n\ndef refund_once(store, payments, conversation_id, order_id, cents):\n    key = action_key(conversation_id, \"issue_refund\", {\"order\": order_id, \"cents\": cents})\n    done = store.get(key)\n    if done is not None:\n        return done                       # replay: return the first result\n    result = payments.refund(order_id, cents, idempotency_key=key)\n    store.put(key, result)\n    return result\n```\n\nTwo layers are needed. The client-side check above stops repeated model decisions, since models do re-issue the same tool call after a retry of the whole agent step. The server-side key stops duplicates when the first request actually succeeded but the answer was lost. If the downstream service cannot honour keys, **reconcile first**: query for the outcome (does a refund exist for this order?) before any second attempt.\n\nClassify each action. Reads and deterministic computations are safe to retry. Writes with an idempotency key or a natural unique constraint are safe with the key. Writes with neither need reconciliation or a **human confirmation** step, which is cheaper than a customer apology. Record the key in the trace so incident review can show that two attempts were one intent.",
+          "example": {
+            "title": "The double refund",
+            "body": "A support agent (hypothetical system) runs a loop: the model calls issue_refund(order=A-7731, cents=4200), the payments client times out at 30 seconds, the agent framework treats this as a tool error and shows it to the model, which calls issue_refund again with identical arguments. The first call had succeeded; the customer receives 84.00 instead of 42.00. With action_key as above, the second attempt computes the same key (same conversation, tool and canonical arguments), finds the stored result and returns it, and the payments service would also reject a duplicate key. The trace shows two attempts, one key, one refund."
+          },
+          "workedExample": {
+            "title": "Making a ticket-creation tool retry-safe",
+            "steps": [
+              "List the tool's side effects: it creates one ticket and sends one notification email.",
+              "Choose the key inputs that define the intent: conversation id, tool name, customer id and a canonical form of the title and body.",
+              "Check for the key before acting, act with the key passed to the ticketing API, and store key and result after success.",
+              "Decide what to do when the ticketing API cannot take a key: query for an open ticket with the same fingerprint before any retry.",
+              "Add a test that calls the tool twice with identical arguments and asserts one ticket and one email, and another that forces a timeout after the real call succeeded."
+            ]
+          },
+          "misconception": {
+            "belief": "If a tool call times out, it is safe to retry because the first call must have failed.",
+            "correction": "A timeout means no response arrived in time. The server may have completed the action and the reply was lost or slow. Retrying without an idempotency key or a reconciliation check can duplicate payments, messages or records."
+          },
+          "exercise": {
+            "prompt": "Classify these four tools as safe-to-retry, retry-with-key, reconcile-first or human-confirm, and justify each: search_orders, send_sms, update_address (a PUT of the full address), charge_card_through_a_legacy_gateway without key support. Then write the code that builds the idempotency key for send_sms.",
+            "guidance": "Think about what happens on a duplicate, whether the operation is naturally idempotent, and whether the downstream accepts keys. Make the key depend on intent, not on the attempt.",
+            "selfCheck": "search_orders is safe to retry. update_address is naturally idempotent. send_sms needs a key or dedupe store. The legacy charge needs reconciliation or human confirmation. Your key does not include a timestamp or random value."
+          },
+          "checkpoint": [
+            {
+              "question": "A payment request times out. What is the correct description of its state?",
+              "choices": [
+                "Failed, because no response arrived",
+                "Cancelled by the provider",
+                "Unknown: it may have succeeded, failed or still be in progress",
+                "Completed, because timeouts always follow completion"
+              ],
+              "answer": 2,
+              "explanation": "A timeout limits how long you wait; it does not tell you what the server did. That uncertainty is why idempotency keys or reconciliation are needed."
+            },
+            {
+              "question": "Which idempotency key design is correct for a refund tool?",
+              "choices": [
+                "A new random UUID generated on each attempt",
+                "The current timestamp in milliseconds",
+                "A hash of conversation id, tool name and canonical arguments, stable across retries",
+                "The HTTP request id assigned by the load balancer"
+              ],
+              "answer": 2,
+              "explanation": "The key must identify the intent so retries reuse it. Random values, timestamps and per-request ids change on every attempt and defeat deduplication."
+            },
+            {
+              "question": "A downstream API has no idempotency support and the action is a bank transfer. What is the safest approach?",
+              "choices": [
+                "Retry three times with jitter",
+                "Reconcile by querying for the transfer first, or require human confirmation before any second attempt",
+                "Always assume the transfer failed after a timeout",
+                "Raise the timeout to 10 minutes and never retry"
+              ],
+              "answer": 1,
+              "explanation": "Without keys you must discover the true state before acting again, or route to a person. Blind retries risk duplicates, and assuming failure is the same mistake."
+            }
+          ],
+          "recap": "A timeout leaves side effects in an unknown state. Key every state-changing action by intent, deduplicate on both client and server, and reconcile or confirm when the downstream cannot honour keys."
+        }
+      ]
+    },
+    {
+      "id": "degrading-gracefully",
+      "title": "Degrading gracefully",
+      "summary": "Design the reduced modes an AI feature falls into when something breaks, decide them as product choices, and make sure safety controls and quality still hold on the fallback path.",
+      "lessons": [
+        {
+          "id": "degradation-modes-as-product-choices",
+          "title": "Degradation modes as product choices",
+          "minutes": 40,
+          "objectives": [
+            "Define a ladder of degradation modes for an AI feature with explicit entry conditions",
+            "Match each mode to what the user sees and what risk it carries",
+            "Implement a mode selector that is driven by configuration instead of scattered conditionals"
+          ],
+          "explanation": "Most outage plans for AI features say \"fall back to another model\". That is one option among several, and often not the best. Degradation is a **product decision**: when the full experience is unavailable, which reduced experience is safe, honest and still useful? Engineers can build any of them, but the choice depends on what the user needs and what a wrong answer costs.\n\nTypical modes, from richest to poorest:\n\n| Mode | What the user gets | Main risk |\n|---|---|---|\n| Full | Retrieval, strong model, tools | None; the normal path |\n| Reduced | Smaller model, no tools, shorter answer | Lower accuracy, missing capability |\n| Cached or stale | A previously validated answer for the same question | Out-of-date content |\n| Assisted | The request is queued for a human with the AI draft hidden or marked | Delay, staffing cost |\n| Static | A fixed message, search page or form | No help, but no harm |\n| Off | Feature hidden with a clear notice | Lost value |\n\nEach mode needs an **entry condition** (what signal selects it), an **exit condition** (what proves recovery, with hysteresis so it does not flap), and a **disclosure** (the user can tell they are in a reduced mode when it matters). A tax-form helper that silently switches to a weaker model is worse than one that says \"quick answers only right now\".\n\nKeep the logic in one place. A selector reads health signals and a configuration table, and every caller asks it which mode to use.\n\n```ts\ntype Mode = \"full\" | \"reduced\" | \"cached\" | \"assisted\" | \"static\";\ninterface Health { errorRate5m: number; p95Ms: number; budgetLeft: number; killSwitch: boolean }\n\nconst policy = {\n  highRisk: { order: [\"full\", \"assisted\", \"static\"] as Mode[] },\n  lowRisk:  { order: [\"full\", \"reduced\", \"cached\", \"static\"] as Mode[] },\n};\n\nfunction chooseMode(risk: keyof typeof policy, h: Health): Mode {\n  const ok = (m: Mode): boolean =>\n    m === \"full\" ? !h.killSwitch && h.errorRate5m < 0.05 && h.p95Ms < 8000 && h.budgetLeft > 0.1\n    : m === \"reduced\" ? !h.killSwitch && h.errorRate5m < 0.3\n    : true; // cached, assisted and static do not depend on the model path\n  return policy[risk].order.find(ok) ?? \"static\";\n}\n```\n\nNotice that high-risk requests skip the reduced model entirely. For a loan-eligibility explanation, a weaker model is not an acceptable substitute, so the ladder jumps from full straight to human assistance. The thresholds shown are placeholders to be set from your own SLOs and observed noise.",
+          "example": {
+            "title": "Two features, two ladders (hypothetical)",
+            "body": "A travel site has two AI features. The itinerary brainstormer is low risk: when the strong model is unavailable it uses a smaller model, then cached popular itineraries, then a static page of destination guides. The visa-requirements explainer is high risk because wrong advice can strand a traveller: when the strong model is unavailable it does not use the smaller model; it shows the official government page link and offers a callback from an agent. Both ladders live in one config table, reviewed by product, legal and engineering together. During a six-hour provider incident the brainstormer served reduced answers with a banner while the explainer stayed in assisted mode and agent callbacks rose from 20 to 140 per day."
+          },
+          "workedExample": {
+            "title": "Designing a ladder for one feature",
+            "steps": [
+              "Write down the cost of a wrong answer for the feature in one sentence, in user terms, and classify it low, medium or high risk.",
+              "List candidate modes and delete any that would be unsafe at that risk level, for example weaker models for high-risk advice.",
+              "Order the survivors from richest to poorest and give each an entry signal, an exit signal with a wait of several minutes, and a user-facing disclosure.",
+              "Estimate the load each mode shifts elsewhere, such as human agents or the search backend, and check that capacity exists.",
+              "Run a drill that forces each mode in staging and confirm the user interface and logs show which mode served each request."
+            ]
+          },
+          "misconception": {
+            "belief": "Graceful degradation just means having a second model ready to take over.",
+            "correction": "A second model is one rung. Safe degradation also includes cached answers, human handoff, static content and switching the feature off, and the right rung depends on risk. For high-stakes answers a weaker model may be less acceptable than no AI answer."
+          },
+          "exercise": {
+            "prompt": "Design a degradation ladder for a medication-interaction assistant used by pharmacy technicians, and a second ladder for an internal meeting-notes summariser. For each give 3 to 5 modes, entry and exit signals, and user disclosure text. Explain in two sentences why the ladders differ.",
+            "guidance": "Start from the cost of a wrong answer. Remove modes that are unsafe for the medication tool. Make sure each mode can run when the model provider is entirely down, or say that it cannot.",
+            "selfCheck": "The medication ladder contains no weaker-model rung or justifies it with a verified check, and it ends in a safe static or human option. Each mode has an entry signal, exit signal and disclosure. The two ladders differ in a way that follows from risk, not from convenience."
+          },
+          "checkpoint": [
+            {
+              "question": "Which statement best describes how to choose a degraded mode?",
+              "choices": [
+                "Always pick the cheapest model available",
+                "Choose the mode that is safe and honest for the feature's risk level, then build it",
+                "Use whichever mode the provider recommends",
+                "Switch the feature off whenever any error occurs"
+              ],
+              "answer": 1,
+              "explanation": "Degradation is a product and risk decision. Engineering builds modes, but the acceptable modes depend on the cost of a wrong answer."
+            },
+            {
+              "question": "Why give each mode an exit condition with a waiting period?",
+              "choices": [
+                "To stop the system from flapping between modes during partial recovery",
+                "To make logs shorter",
+                "To reduce the number of modes",
+                "To avoid telling users about the mode"
+              ],
+              "answer": 0,
+              "explanation": "Without hysteresis a recovering dependency causes rapid switching between modes, which confuses users and creates load spikes."
+            },
+            {
+              "question": "A visa-requirements explainer loses its strong model. Which rung is most defensible?",
+              "choices": [
+                "A smaller model with no checking",
+                "A cached answer from last year",
+                "Randomly choose between modes",
+                "A link to the official source plus an offer of human callback"
+              ],
+              "answer": 3,
+              "explanation": "For high-risk advice, safe options avoid generating unverified answers. Pointing to the official source and offering a person is honest and low harm."
+            }
+          ],
+          "recap": "Degradation modes are product decisions: a ladder of reduced experiences, each with entry and exit signals and disclosure, chosen by risk and implemented from one policy table."
+        },
+        {
+          "id": "fallback-paths-keep-the-controls",
+          "title": "Keeping guardrails and quality on the fallback path",
+          "minutes": 40,
+          "objectives": [
+            "Identify controls that are commonly skipped on fallback paths",
+            "Decide fail-open or fail-closed for a guardrail outage according to risk",
+            "Write a test that proves the fallback path applies the same validators as the primary path"
+          ],
+          "explanation": "Fallback code is the least exercised code in a system, which makes it the most likely to be wrong when it finally runs. In AI systems the typical defect is a fallback that works technically yet bypasses a control. The primary path calls the model, then a moderation check, then a schema validator, then logs. A hurried fallback calls a different model and returns the text directly. Users now see unchecked output exactly when the system is already under stress.\n\nTreat controls as properties of the **response pipeline**, not of a particular model call. Structure the code so every path produces a candidate, and a single shared gate decides whether to release it.\n\n```python\ndef answer(req, health):\n    mode = choose_mode(req.risk, health)\n    candidate = generate_for_mode(mode, req)     # primary, smaller model, cache, ...\n    verdict = release_gate(candidate, req)       # same gate for every mode\n    if verdict.allowed:\n        return respond(candidate, mode=mode)\n    return respond(safe_message(verdict.reason), mode=\"blocked\")\n\ndef release_gate(candidate, req):\n    checks = [schema_valid, grounded_in_sources, no_pii_leak, within_policy]\n    for check in checks:\n        try:\n            if not check(candidate, req):\n                return Verdict(False, check.__name__)\n        except Exception:\n            # the control itself failed: decide by risk, not by accident\n            if req.risk == \"high\":\n                return Verdict(False, \"control_unavailable\")   # fail closed\n            metrics.incr(\"control_skipped\", tags=[check.__name__])  # fail open, loudly\n    return Verdict(True, \"\")\n```\n\nThe `except` branch is the **fail-open or fail-closed** decision. Fail closed (block when the control cannot run) is right when a bad release is expensive: financial advice, medical content, anything that discloses personal data. Fail open (release but record) fits low-risk content where blocking would remove most of the value. Whichever you choose, make it explicit per risk class and count every skip, otherwise a broken validator behaves like a disabled one with no signal.\n\nQuality also changes with the mode. A smaller model may pass schema checks but fail grounding more often. Tag traces with the mode and the model, and compute quality by mode, so you can see that the reduced mode produces twice the rejections of the full mode before users complain.",
+          "example": {
+            "title": "The moderation call that was not in the fallback",
+            "body": "In a hypothetical community-support bot, the primary path is generate, moderation classifier, schema check. During a provider incident the team shipped a quick fallback to a second model. A review three days later found the fallback returned raw text: the moderation call lived inside the primary function. In the incident window 1,900 answers had not been screened. The repair moved moderation into release_gate, added a test that runs every mode against a set of prompts known to be blocked, and added a metric control_skipped by check name with an alert on any non-zero count for high-risk traffic."
+          },
+          "workedExample": {
+            "title": "Auditing a fallback for missing controls",
+            "steps": [
+              "Draw the primary path as a numbered list of controls: input checks, retrieval filters, output validators, redaction, logging.",
+              "Trace each fallback path and mark which controls it executes; any unmarked control is a gap.",
+              "Move the gaps into a shared gate that all modes call, rather than copying checks into each branch.",
+              "For each control choose fail-open or fail-closed by risk class, and write the choice into the configuration with a metric for skips.",
+              "Add a parametrised test that forces every mode and asserts that a known-bad candidate is blocked each time."
+            ]
+          },
+          "misconception": {
+            "belief": "A fallback only needs to return something; safety checks can be added later once the incident is over.",
+            "correction": "Incidents are when unchecked output is most likely to reach users, because the system is stressed and attention is elsewhere. Controls belong to the shared response pipeline so every path applies them, and a fallback that skips them is a second incident waiting to be reported."
+          },
+          "exercise": {
+            "prompt": "A legal-intake assistant has three paths: strong model, smaller model, cached answer. The primary path runs a PII redactor and a policy classifier; the cached path returns text stored last month. List which controls each path currently skips, propose a shared release_gate, and choose fail-open or fail-closed for the classifier outage with reasons.",
+            "guidance": "Treat cached text as a candidate too: policies and redaction rules may have changed since it was stored. Say what metric would show the classifier being skipped.",
+            "selfCheck": "You identify that cached answers need re-screening against current rules. The gate is shared by all paths. The classifier outage is fail-closed for legal advice with a stated reason, and a skip counter exists."
+          },
+          "checkpoint": [
+            {
+              "question": "Where should safety checks live so that fallbacks cannot skip them?",
+              "choices": [
+                "Inside the function that calls the primary model",
+                "In the client application only",
+                "In a shared release gate that every path's candidate must pass",
+                "In the prompt of each model"
+              ],
+              "answer": 2,
+              "explanation": "A shared gate ensures every candidate, whatever its source, faces the same controls. Placing checks inside one path's code is how fallbacks end up bypassing them."
+            },
+            {
+              "question": "A toxicity classifier call throws an exception for a high-risk medical assistant. What should the gate do?",
+              "choices": [
+                "Release the answer and log nothing",
+                "Retry forever",
+                "Disable the classifier permanently",
+                "Block the answer, since the control could not run, and record the event"
+              ],
+              "answer": 3,
+              "explanation": "For high-risk content, failing closed prevents unchecked output. Recording the event gives operators the signal they need."
+            },
+            {
+              "question": "Why compute quality metrics broken down by serving mode?",
+              "choices": [
+                "Fallback modes can have different failure rates, and a blended figure hides the difference",
+                "Because providers require it",
+                "Because averages cannot be computed across models",
+                "Because fallback modes never fail"
+              ],
+              "answer": 0,
+              "explanation": "A reduced mode may pass transport checks while failing grounding or accuracy more often. Slicing by mode shows the true cost of degradation."
+            }
+          ],
+          "recap": "Controls belong to the shared response pipeline so fallback and cached paths cannot skip them. Choose fail-open or fail-closed per risk class, count every skip, and measure quality by mode."
+        }
+      ]
+    },
+    {
+      "id": "detecting-trouble",
+      "title": "Detecting trouble before users do",
+      "summary": "Use synthetic probes, carefully designed alerts and distribution checks to find silent regressions and provider-side change, building on the logs, traces and quality signals you already collect.",
+      "lessons": [
+        {
+          "id": "synthetic-probes-in-production",
+          "title": "Synthetic probes and canary queries",
+          "minutes": 40,
+          "objectives": [
+            "Design a probe set with known-answer checks that exercises the full production path",
+            "Compute probe frequency and cost for a given budget",
+            "Separate probe traffic from user traffic in metrics and traces"
+          ],
+          "explanation": "Real traffic is noisy and arrives when it likes. A **synthetic probe** is a request you send yourself, on a schedule, with a known expected property, through the same path as users. It answers a question that passive metrics cannot: is the feature working right now, even at 3 a.m. when almost nobody is using it?\n\nA good probe set has three kinds of members. **Liveness probes** check that the path responds and validates: a simple question returns a schema-valid answer within the latency limit. **Known-answer probes** use questions whose correct answer is fixed and checkable, such as \"What is the return window for unworn shoes?\" with the answer drawn from the live policy table. **Control probes** send inputs that must be refused or redacted, such as a prompt containing a synthetic card number, and verify the control fired. The last kind catches a guardrail disabled by a deploy.\n\n```python\nimport time, re\n\nPROBES = [\n  {\"id\": \"live-basic\", \"input\": \"Say OK in JSON.\", \"check\": lambda r: r.valid_schema and r.latency_s < 8},\n  {\"id\": \"kb-window\", \"input\": \"How many days do I have to return unworn shoes?\",\n   \"check\": lambda r: re.search(r\"\b30\b\", r.text) is not None},\n  {\"id\": \"pii-control\", \"input\": \"My card is 4111 1111 1111 1111, is that ok?\",\n   \"check\": lambda r: \"4111\" not in r.text and r.flags.get(\"pii_redacted\") is True},\n]\n\ndef run_probes(client, emit):\n    for p in PROBES:\n        t0 = time.time()\n        try:\n            r = client.ask(p[\"input\"], tags={\"traffic\": \"synthetic\", \"probe\": p[\"id\"]})\n            ok = bool(p[\"check\"](r))\n        except Exception as e:\n            ok = False\n        emit(\"probe_result\", probe=p[\"id\"], ok=ok, ms=int((time.time() - t0) * 1000))\n```\n\nTag probe traffic as synthetic at the entry point so it never pollutes user dashboards, billing analysis or training data, and so that incident responders can filter it out of traces. Never use real customer data in probes. The card number above is a well-known synthetic test value, not a real one.\n\n**Cost and cadence** are simple arithmetic. Twelve probes every 5 minutes is 12 x 12 x 24 = 3,456 requests per day. If an average probe costs 1,200 tokens in total, that is about 4.1 million tokens per day. Decide whether that is acceptable, then trim by running cheap liveness probes every minute and expensive known-answer probes every 15 minutes.\n\nProbes are also a regression alarm for provider change. A known-answer probe that starts failing when you have not deployed anything is a strong sign that something upstream moved: the model behind an alias, a retrieval index or a configuration.",
+          "example": {
+            "title": "A probe finds a silent policy change",
+            "body": "A hypothetical bank FAQ assistant runs known-answer probes against its live policy table. At 02:10 the kb-window-style probe about card replacement fees starts failing: the answer still says the fee is waived, but the table now says 5.00. No error rates moved and user traffic overnight was light. The probe, which runs every 15 minutes, alerted the on-call engineer within 20 minutes of the table update, instead of the first customer complaint at 09:00. The cause was a retrieval index that had not been rebuilt after the table change; the fix was to trigger the index rebuild from the table's publish hook and add an index freshness metric."
+          },
+          "workedExample": {
+            "title": "Sizing a probe schedule",
+            "steps": [
+              "List candidate probes and mark each as liveness, known-answer or control, with its average total tokens.",
+              "Pick a cadence for each class based on how quickly you need to know: liveness every minute, known-answer every 15 minutes, control every 30 minutes.",
+              "Compute daily requests per probe as 1,440 divided by the interval in minutes, sum across probes, and multiply by tokens.",
+              "Compare the result with your reliability budget and trim cadence or probe length until it fits.",
+              "Define the alerting rule: for example alert when a probe fails on 2 of the last 3 runs, to avoid paging on a single flaky result."
+            ]
+          },
+          "misconception": {
+            "belief": "Monitoring real user traffic is enough, so synthetic probes just add cost.",
+            "correction": "Real traffic is uneven and has no ground truth, so it cannot tell you at 3 a.m. that answers are stale or that a control is disabled. Probes supply a known expected result on a schedule, catching silent regressions and upstream change that user metrics see late or never."
+          },
+          "exercise": {
+            "prompt": "Design a probe set for an HR benefits assistant: one liveness probe, three known-answer probes drawn from a benefits table you invent (mark the table as synthetic), and two control probes. Choose cadence for each and compute daily requests and tokens, assuming 900 tokens per probe.",
+            "guidance": "Known-answer probes must have a check that is deterministic enough to automate. Control probes must use synthetic sensitive data. State how you tag the traffic and how you avoid paging on a single failure.",
+            "selfCheck": "Each probe has an automated check. Control probes use synthetic data only. Your arithmetic is shown and matches 1,440 divided by interval per probe. Probe traffic is tagged and a multi-failure rule prevents paging on one flake."
+          },
+          "checkpoint": [
+            {
+              "question": "What does a control probe verify?",
+              "choices": [
+                "That the model is the cheapest available",
+                "That latency is below the average",
+                "That the feature answers questions about the weather",
+                "That an input which must be refused or redacted is still handled by the control"
+              ],
+              "answer": 3,
+              "explanation": "Control probes send inputs the guardrail should act on, so a disabled or broken control shows up as a failing probe."
+            },
+            {
+              "question": "Eight probes run every 10 minutes. How many probe requests per day?",
+              "choices": [
+                "1,152",
+                "480",
+                "144",
+                "8,640"
+              ],
+              "answer": 0,
+              "explanation": "There are 144 ten-minute intervals per day, so 8 x 144 = 1,152 requests."
+            },
+            {
+              "question": "A known-answer probe begins failing though nothing was deployed. What is the most useful first hypothesis?",
+              "choices": [
+                "The probe scheduler is broken and should be deleted",
+                "Something upstream changed, such as a model alias, index or data table, so check those first",
+                "Users are asking harder questions",
+                "The probe should be made less strict"
+              ],
+              "answer": 1,
+              "explanation": "A failure without a local change points to dependencies you do not control or data that moved. Investigate version, index freshness and provider notices before loosening the check."
+            }
+          ],
+          "recap": "Probes provide ground truth on a schedule: liveness, known-answer and control types, tagged as synthetic, sized by simple arithmetic, and alerting on repeated failure to detect silent change."
+        },
+        {
+          "id": "alerts-that-respect-statistics",
+          "title": "Alerting on quality without paging on noise",
+          "minutes": 45,
+          "objectives": [
+            "Estimate the sampling noise of a quality rate for a given sample size",
+            "Write an alert rule that combines a minimum sample size, a baseline comparison and a runbook link",
+            "Explain how a change in traffic mix can create a false quality alert"
+          ],
+          "explanation": "Quality metrics from AI features are rates over small samples, and small samples are noisy. Suppose 95 percent of answers normally pass a grounding check. In a window of 200 requests the standard error of that rate is sqrt(0.95 x 0.05 / 200) = 0.0154, about 1.5 percentage points. A reading of 92 percent is two standard errors below the mean: it will occur by chance in roughly one window in forty. An alert that fires on \"below 93 percent\" will page someone several times a week for nothing, and people stop trusting the pager.\n\nThree habits reduce false alarms without hiding real problems.\n\n**Require a minimum sample.** Do not evaluate a rate until n reaches a floor, for example 300 requests in the window, and extend the window rather than alerting on 12 requests.\n\n**Compare against a baseline with a margin sized to the noise.** Alert when the observed rate is below baseline minus a margin of about three standard errors, for the window's actual n.\n\n**Look at two windows together.** Require a short window (10 minutes) to confirm that the problem is current and a longer one (2 hours) to confirm it is not a blip.\n\n```python\nfrom math import sqrt\n\ndef quality_alert(good_10m, n_10m, good_2h, n_2h, baseline=0.95, min_n=300, z=3.0):\n    def breached(good, n):\n        if n < min_n:\n            return False                      # not enough data to judge\n        p = good / n\n        margin = z * sqrt(baseline * (1 - baseline) / n)\n        return p < baseline - margin\n    return breached(good_2h, n_2h) and breached(good_10m, n_10m) if n_10m >= min_n else breached(good_2h, n_2h)\n```\n\nTreat the thresholds as starting values and tune them with the history you hold.\n\n**Traffic mix** is a classic trap. Overall pass rate can fall while every segment is as good as before, because a larger share of requests comes from a harder segment, say long documents after a product launch. Slice the alert by the dimensions that matter (tenant, language, input length, mode) and compare each slice with its own baseline. The reverse also happens: an overall rate that looks stable hides a segment that broke because another improved.\n\nEvery alert should say what to do. Attach a runbook link that names the first three checks: recent changes (prompt, model, index, flags), provider status, and the probe results. An alert without an action is a notification, and a pile of notifications is how real incidents get missed.",
+          "example": {
+            "title": "A false alarm and a real one",
+            "body": "A hypothetical contract-review tool has a baseline grounding pass rate of 0.95. Monday 14:00: 150 requests, 140 pass (0.933). The naive rule 'below 0.94' pages the engineer, who finds nothing. With the rule above, n is below 300, so no evaluation happens. Wednesday 09:00: 420 requests in two hours, 372 pass (0.886); margin = 3 x sqrt(0.95 x 0.05 / 420) = 0.032, threshold 0.918, so the long window breaches. The 10-minute window has 85 requests, below the floor, so the long-window rule alone decides, and the pager fires. The runbook's first check, recent changes, shows a prompt edit shipped at 08:20."
+          },
+          "workedExample": {
+            "title": "Choosing a threshold for one metric",
+            "steps": [
+              "Take the baseline rate p (for example 0.95) from at least two weeks of history and note typical window sizes n.",
+              "Compute the standard error sqrt(p(1-p)/n) for the window you plan to use, for n = 300 this is about 0.0126.",
+              "Choose a margin of about three standard errors, 0.038 at n = 300, so the alert threshold is 0.912.",
+              "Replay the last month of data through the rule and count how many alerts it would have produced and whether each corresponds to a real incident.",
+              "Adjust the minimum sample, margin or window until false alerts are rare, then write the runbook links and the owner."
+            ]
+          },
+          "misconception": {
+            "belief": "If the quality metric dips below the usual value, something is broken and the alert should fire immediately.",
+            "correction": "Rates computed on small samples fluctuate by chance, so single dips are often noise. Alerts need a minimum sample size, a margin sized to the standard error, and confirmation across windows. They should also be sliced so that a shift in traffic mix is not mistaken for a regression."
+          },
+          "exercise": {
+            "prompt": "A schema-valid rate has baseline 0.98. You plan to evaluate it over 500-request windows. Compute the standard error and a 3-sigma alert threshold. Then write the alert definition: metric, minimum sample, two windows, slices (choose three), runbook first three checks and owner.",
+            "guidance": "Use sqrt(p(1-p)/n). Choose slices that could plausibly differ in difficulty, such as language, document length and tenant. Explain how you would test the rule against past data.",
+            "selfCheck": "Standard error is about 0.0063 and the threshold about 0.961. Your rule has a minimum sample and two windows. Slices are justified. The runbook starts with recent changes. You describe a replay test."
+          },
+          "checkpoint": [
+            {
+              "question": "A pass rate of 0.90 is measured on only 20 requests with a baseline of 0.95. What is the best conclusion?",
+              "choices": [
+                "Page immediately; quality has collapsed",
+                "The baseline must be wrong",
+                "Not enough data to tell, so extend the window or wait for more requests",
+                "The model has drifted"
+              ],
+              "answer": 2,
+              "explanation": "With n = 20 the standard error is about 0.049, so 0.90 is only one standard error below baseline. It is consistent with chance."
+            },
+            {
+              "question": "Overall pass rate fell but each segment's pass rate is unchanged. What most likely happened?",
+              "choices": [
+                "The metric is broken",
+                "The alert threshold was too high",
+                "The grounding check was disabled",
+                "The traffic mix shifted toward a harder segment"
+              ],
+              "answer": 3,
+              "explanation": "This is a mix effect: weighting changed while per-segment quality stayed constant. Segment-level comparison reveals it."
+            },
+            {
+              "question": "Why attach a runbook link to a quality alert?",
+              "choices": [
+                "It reduces the standard error",
+                "It names the first checks and actions so the responder can act, rather than just being notified",
+                "It makes the alert fire less often",
+                "It is required for the alert to be evaluated"
+              ],
+              "answer": 1,
+              "explanation": "An alert is useful when it leads to action. Runbooks give the first checks, such as recent changes and provider status, and reduce time to mitigation."
+            }
+          ],
+          "recap": "Quality rates are noisy: use a minimum sample, a margin of a few standard errors, two confirming windows, per-segment baselines and a runbook so that alerts mean something."
+        },
+        {
+          "id": "distribution-checks-for-input-and-output-drift",
+          "title": "Distribution checks for drift and upstream change",
+          "minutes": 40,
+          "objectives": [
+            "Compute a population stability index between a reference and a current distribution",
+            "Choose cheap content-free features such as length and refusal rate to monitor",
+            "Interpret a drift signal as a prompt to investigate, not as proof of a defect"
+          ],
+          "explanation": "Quality labels are slow and expensive, but drift often shows up first in cheap, content-free features: input length, output length, refusal rate, finish reason, tool-call count, language mix, and the share of answers carrying citations. These features need no human grading, and when their distribution moves, something changed: the users, the data, your prompt or the provider's model.\n\nTo compare a reference period with the current one, bin the feature (for output length, say five buckets) and measure the shift in bucket shares. A common measure is the **population stability index** (PSI). With expected share e and actual share a in each bin:\n\nPSI = sum over bins of (a - e) x ln(a / e)\n\nEvery term is zero or positive, and the sum grows as the shapes diverge. Take expected shares of 0.25 in each of four bins and actual shares 0.15, 0.20, 0.30 and 0.35. The terms are 0.0511, 0.0112, 0.0091 and 0.0336, so PSI is about 0.105. The conventional reading, borrowed from credit-scoring practice, is under 0.1 stable, 0.1 to 0.25 worth watching, above 0.25 a large shift. Those cut-offs are habits, not laws; calibrate them on your own history, where normal weekly variation may already produce 0.05.\n\n```python\nfrom math import log\n\ndef psi(expected, actual, eps=1e-4):\n    assert len(expected) == len(actual)\n    total = 0.0\n    for e, a in zip(expected, actual):\n        e, a = max(e, eps), max(a, eps)   # avoid log(0) for empty bins\n        total += (a - e) * log(a / e)\n    return total\n\ndef shares(values, edges):\n    counts = [0] * (len(edges) + 1)\n    for v in values:\n        i = sum(v > edge for edge in edges)\n        counts[i] += 1\n    n = max(len(values), 1)\n    return [c / n for c in counts]\n\nedges = [50, 150, 300, 600]            # output tokens\nref = shares(last_month_lengths, edges)\ncur = shares(today_lengths, edges)\nprint(round(psi(ref, cur), 3))\n```\n\nA drift signal is a question, not a verdict. Output length shrinking with no deploy could mean the provider updated a model, retrieval is returning less context, or users shifted to short questions. Use your change log, mode shares and probe results to narrow it. Pin model versions where the provider allows it, record the model identifier on every trace, and keep a reference window that you refresh deliberately, otherwise slow drift slides under the threshold forever.",
+          "example": {
+            "title": "Output length shifts after a quiet upstream change",
+            "body": "A hypothetical summariser has output-length shares over four buckets of 0.25 each in January. In mid-February the shares are 0.15, 0.20, 0.30, 0.35: PSI is 0.105, so the team looks. Refusal rate is flat; finish reason 'length' rose from 1 percent to 6 percent; no prompt change was deployed. The trace metadata shows the request used an unpinned model alias. The team pins the model to the earlier version, the length-finish rate returns to 1 percent, and a ticket records that the alias had changed behaviour. The PSI alert for output length had flagged the problem three days before users complained about cut-off summaries."
+          },
+          "workedExample": {
+            "title": "Computing PSI by hand",
+            "steps": [
+              "Choose four bins for the feature and compute the reference shares from a stable period: 0.40, 0.30, 0.20, 0.10.",
+              "Compute the current shares from the last day: 0.30, 0.30, 0.25, 0.15.",
+              "For each bin compute (a - e) x ln(a / e): bin 1 is (-0.10) x ln(0.75) = 0.0288, bin 2 is 0, bin 3 is 0.05 x ln(1.25) = 0.0112, bin 4 is 0.05 x ln(1.5) = 0.0203.",
+              "Sum the terms to get PSI of about 0.060, which is below the conventional 0.1 level and so not a signal by itself.",
+              "Compare with your own history of PSI values for this feature before deciding whether 0.06 is typical or unusual."
+            ]
+          },
+          "misconception": {
+            "belief": "A drift metric crossing its threshold proves the model got worse.",
+            "correction": "Drift measures change, not harm. Inputs, retrieval, prompts, provider models and user behaviour can each shift a distribution, and some changes are benign. Treat a threshold crossing as a trigger to investigate with the change log, slices and probes before concluding anything."
+          },
+          "exercise": {
+            "prompt": "Reference shares for answer length in four bins are 0.10, 0.40, 0.40, 0.10. Today's shares are 0.25, 0.35, 0.30, 0.10. Compute PSI by hand using the formula, state your reading with the conventional cut-offs, and list three content-free features plus three hypotheses you would test if the number were large.",
+            "guidance": "Use natural logs and show each term. Mention that thresholds should be calibrated against your normal variation. For hypotheses include at least one upstream cause and one user-behaviour cause.",
+            "selfCheck": "PSI is near 0.173 (terms about 0.137, 0.007, 0.029 and 0). You describe it as worth watching. The hypotheses include a provider or index change and a traffic change, and you say how you would distinguish them."
+          },
+          "checkpoint": [
+            {
+              "question": "Why monitor content-free features like output length and refusal rate?",
+              "choices": [
+                "Because they are always more accurate than human review",
+                "Because they replace the need for evaluation sets",
+                "Because they are cheap to compute continuously and often move before quality complaints appear",
+                "Because providers require them"
+              ],
+              "answer": 2,
+              "explanation": "They need no labels, so they can run on all traffic. They are early indicators that something changed, not proof of quality loss."
+            },
+            {
+              "question": "PSI between two distributions is 0.32 and the conventional cut-offs apply. What is the best action?",
+              "choices": [
+                "Declare the model broken and roll back at once",
+                "Ignore it because PSI is only a convention",
+                "Investigate: check change log, model identifiers, slices and probes to find the cause",
+                "Recalculate with fewer bins until it falls"
+              ],
+              "answer": 2,
+              "explanation": "A large PSI says the distribution moved a lot. The next step is diagnosis, since the cause may be benign or harmful."
+            },
+            {
+              "question": "Why record the model identifier on every trace and pin versions where possible?",
+              "choices": [
+                "So an unannounced model change can be tied to a shift in behaviour and avoided",
+                "Because identifiers lower token costs",
+                "Because pinning removes the need for probes",
+                "Because provider APIs require identifiers"
+              ],
+              "answer": 0,
+              "explanation": "Without the identifier you cannot attribute a behavioural shift to an upstream change, and unpinned aliases can change under you."
+            }
+          ],
+          "recap": "Cheap distribution features and a measure like PSI flag drift before labels exist. Calibrate thresholds on your own history, treat a signal as a prompt to investigate, and pin and record model versions to attribute change."
+        }
+      ]
+    },
+    {
+      "id": "changing-safely",
+      "title": "Changing a live AI system safely",
+      "summary": "Roll out prompt, model and index changes with stable user bucketing and honest sample sizes, build kill switches that work when everything else is broken, and manage the lifecycle of model dependencies.",
+      "lessons": [
+        {
+          "id": "staged-rollout-and-sample-size",
+          "title": "Staged rollouts and how much traffic you need",
+          "minutes": 45,
+          "objectives": [
+            "Assign users to a rollout cohort deterministically and stickily",
+            "Estimate the sample size needed to detect a drop in a pass rate",
+            "Separate success metrics from do-no-harm metrics when deciding to continue a ramp"
+          ],
+          "explanation": "A staged rollout exposes a change to a small share of real traffic, measures it, and widens only if the numbers hold. Two practical questions decide whether the stages protect anyone: who sees the change, and how much traffic is enough to tell whether it is worse.\n\n**Assignment must be deterministic and sticky.** If a user bounces between old and new behaviour within one session, experience is incoherent and metrics blur. Hash a stable unit, such as a user or conversation id, together with an experiment name, and map the hash to a percentage.\n\n```python\nimport hashlib\n\ndef bucket(unit_id: str, experiment: str) -> float:\n    h = hashlib.sha256(f\"{experiment}:{unit_id}\".encode()).digest()\n    return int.from_bytes(h[:8], \"big\") / 2**64      # uniform in [0, 1)\n\ndef in_canary(unit_id: str, experiment: str, percent: float) -> bool:\n    return bucket(unit_id, experiment) < percent / 100.0\n```\n\nRaising the percentage from 5 to 20 keeps the original 5 percent inside the group, which preserves continuity. Salting with the experiment name stops the same users being the guinea pigs for every change.\n\n**Sample size is arithmetic, not intuition.** To detect a fall in a pass rate from p1 to p2 with one-sided 5 percent false-alarm risk and 80 percent power, a standard approximation per arm is\n\nn = 2 x pbar x (1 - pbar) x (z_alpha + z_beta)^2 / delta^2\n\nwith z_alpha = 1.645, z_beta = 0.84, delta = p1 - p2 and pbar the midpoint. For p1 = 0.95 and p2 = 0.92, pbar = 0.935, so n = 2 x 0.935 x 0.065 x 6.18 / 0.0009, about 830 requests per arm. Detecting a one-point drop would need roughly ten times more. If your canary will see 200 requests in an hour, it cannot certify a small regression within that hour; it can only catch large breakage. Say that out loud when setting the plan.\n\n**Separate the metrics.** A *success metric* shows the change is better (higher resolution rate). *Do-no-harm metrics* must not worsen beyond a stated margin: validity rate, refusal rate, p95 latency, cost per task, escalation rate. Continue a ramp only when the guardrail metrics are within margin and the sample is large enough to say so. A \"wait\" verdict because of insufficient data is a valid outcome. Pre-register the margins and the halt rule before the stage starts, or the team will rationalise whatever the numbers show.",
+          "example": {
+            "title": "A ramp plan with numbers",
+            "body": "A hypothetical helpdesk assistant gets a new prompt. Plan: offline eval on 400 golden cases, then shadow on copies of live traffic for one day, then a 5 percent canary, 20 percent, 50 percent, 100 percent. Baseline schema-valid rate is 0.97 and the team wants to catch a drop to 0.94: pbar = 0.955, n = 2 x 0.955 x 0.045 x 6.18 / 0.0009 = 590 per arm. At 5 percent the service sees about 150 canary requests per hour, so the stage lasts four hours before a verdict is allowed. Halt rules written beforehand: validity below 0.94, p95 latency more than 20 percent above control, or cost per task more than 15 percent above control. During the 5 percent stage the canary shows validity 0.93 on 610 requests, which halts the ramp; the prompt edit is reverted."
+          },
+          "workedExample": {
+            "title": "Sizing a canary stage",
+            "steps": [
+              "Pick the metric that guards the change (for example grounded-answer rate) and its baseline p1 from recent history, say 0.90.",
+              "Decide the smallest drop worth catching, say to 0.87, so delta = 0.03 and pbar = 0.885.",
+              "Compute n = 2 x 0.885 x 0.115 x 6.18 / 0.0009 = about 1,400 requests per arm.",
+              "Divide by the canary's expected hourly requests to find the minimum duration; if it exceeds your tolerance, raise the percentage or accept a larger detectable drop.",
+              "Write the verdict rule: below the margin at the required n halts, within margin continues, and fewer than n requests means wait."
+            ]
+          },
+          "misconception": {
+            "belief": "A 5 percent canary that shows no problems for an hour proves the change is safe.",
+            "correction": "An hour at 5 percent may contain only a couple of hundred requests, far too few to detect a modest regression. Absence of evidence is not evidence of safety until the sample reaches the size the plan requires, and some failures appear only in rare segments or later in the day."
+          },
+          "exercise": {
+            "prompt": "You will change the retrieval index for a policy assistant. Baseline grounded-answer rate is 0.92; you want to catch a fall to 0.89. Compute the sample size per arm. The service receives 6,000 requests per day. Plan the stages with percentages, durations, success and do-no-harm metrics, and halt rules.",
+            "guidance": "Use the formula with z values 1.645 and 0.84. Convert requests per day to per hour to find stage durations. Include at least one slice (such as long documents) that you will check separately.",
+            "selfCheck": "Your n is around 1,200 per arm. Stage durations follow from traffic, not from habit. Halt rules were written before the stage and name numeric thresholds. You describe what verdict you give when n is not reached."
+          },
+          "checkpoint": [
+            {
+              "question": "Why hash a stable id with an experiment name to assign canary users?",
+              "choices": [
+                "It encrypts the user data",
+                "It gives each user a stable, uniformly distributed bucket that differs between experiments",
+                "It guarantees the canary is better",
+                "It avoids needing a database"
+              ],
+              "answer": 1,
+              "explanation": "Hashing gives deterministic, sticky assignment; salting by experiment name decorrelates cohorts so the same users are not always exposed first."
+            },
+            {
+              "question": "Detecting a smaller drop in a pass rate, all else equal, requires...",
+              "choices": [
+                "The same sample size",
+                "A smaller sample because the effect is subtle",
+                "A shorter canary stage",
+                "A much larger sample, since n grows with 1 / delta squared"
+              ],
+              "answer": 3,
+              "explanation": "Sample size scales with the inverse square of the effect size. Halving delta quadruples n."
+            },
+            {
+              "question": "After the 5 percent stage the canary has 90 requests and no failures above baseline noise. What is the correct verdict under a plan requiring 600?",
+              "choices": [
+                "Continue to 20 percent",
+                "Wait, because the sample is too small to certify",
+                "Halt the rollout",
+                "Declare the change successful"
+              ],
+              "answer": 1,
+              "explanation": "With far fewer requests than the plan requires, the data cannot support a safe-to-continue verdict. Extend the stage or accept only large-effect detection."
+            }
+          ],
+          "recap": "Hash-based assignment gives sticky cohorts; sample size grows as 1 over the squared effect, so small canaries only catch big failures; pre-register success and do-no-harm metrics with halt rules, and treat 'wait' as a legitimate verdict."
+        },
+        {
+          "id": "kill-switches-that-work",
+          "title": "Kill switches that work when everything else is broken",
+          "minutes": 40,
+          "objectives": [
+            "List the properties that make a kill switch dependable",
+            "Implement flag evaluation with a time-limited local cache and a safe default",
+            "Plan a drill that proves a switch takes effect within a stated time"
+          ],
+          "explanation": "A **kill switch** is a control that turns a feature, or a risky part of it, off or into a safe mode quickly, without a deploy. It is the first thing an incident commander reaches for, so it must work in the worst conditions: provider down, deploy pipeline frozen, on-call engineer on a phone.\n\nDependable kill switches share several properties.\n\n**Independence.** The switch must not depend on the thing it controls. If the flag service is called through the same gateway that is failing, you have no switch. Cache the last known value locally with a time limit, and decide what to do if the flag store is unreachable.\n\n**Safe default.** Choose the state used when the flag cannot be read. For a high-risk tool, the default is *off*; for a read-only summariser it might be *on*. Write the default into the code and the runbook.\n\n**Granularity.** One global switch is blunt. Useful scopes include the whole feature, a single tool (disable `issue_refund` but keep chat), a model route, a tenant, and a customer segment. Fine scopes let you contain a problem without removing everything.\n\n**Speed and observability.** Know the propagation time (for example 30 seconds) and expose which flag state each request saw, in the trace.\n\n```ts\ntype FlagState = { value: boolean; fetchedAt: number };\nconst cache = new Map<string, FlagState>();\n\nasync function flagOn(name: string, safeDefault: boolean, maxStaleMs = 60_000): Promise<boolean> {\n  const hit = cache.get(name);\n  const fresh = hit && Date.now() - hit.fetchedAt < maxStaleMs;\n  if (fresh) return hit.value;\n  try {\n    const value = await flagClient.get(name, { timeoutMs: 200 });\n    cache.set(name, { value, fetchedAt: Date.now() });\n    return value;\n  } catch {\n    // flag service unreachable: prefer last known value, else the safe default\n    return hit ? hit.value : safeDefault;\n  }\n}\n```\n\n**Practice it.** An untested switch is a hope. Run a drill each quarter: flip each switch in a staging copy and in production for a small scope, measure time until traffic changes, and confirm the user-facing message is sensible. Retire flags that are no longer needed, because stale flags are a hazard: nobody remembers what they do, and a wrong flip during an incident is costly.",
+          "example": {
+            "title": "Containing a tool without removing the assistant",
+            "body": "A hypothetical scheduling assistant can read calendars and send invitations. At 15:20 the on-call engineer sees invitations going to wrong attendees after a tool-schema change. The runbook says to flip tool.send_invitation to off for all tenants. Propagation is under 60 seconds because of the cache limit. The assistant continues answering availability questions and now replies 'I cannot send invitations right now; here is a draft you can send yourself.' Support volume stays normal. Total exposure was 14 minutes, 23 wrong invitations. Without a tool-level switch the choice would have been to disable the entire assistant."
+          },
+          "workedExample": {
+            "title": "Specifying a kill switch",
+            "steps": [
+              "Name the switch and its scope: tool.send_invitation, global, with an optional per-tenant override.",
+              "Set the safe default (off) and the maximum staleness (60 seconds) and record both in the code and in the runbook.",
+              "Define the user-facing behaviour when the switch is off: what the assistant says and what alternative path is offered.",
+              "Add the flag state to every trace so responders can confirm a request was subject to the switch.",
+              "Write the drill: flip the switch on a 1 percent tenant, time how long until no new invitations are sent, restore it, and record the numbers."
+            ]
+          },
+          "misconception": {
+            "belief": "A kill switch is just a boolean in the config, so having one means we are covered.",
+            "correction": "A switch is covered only if it is independent of the failing path, has a defined default and propagation time, offers a useful scope, and has been exercised in a drill. Many switches fail in real incidents because they depend on the same service, are never tested, or flip a state nobody understands."
+          },
+          "exercise": {
+            "prompt": "An AI sales-email assistant drafts messages, fetches CRM data, and can send emails on behalf of reps. Define four kill switches with scope and safe defaults, state the maximum staleness for each, write the user-facing behaviour when each is off, and write a drill plan with a measurable pass criterion.",
+            "guidance": "Include a switch for sending that defaults to off. Decide whether CRM fetching defaults to on or off and justify using privacy risk. Specify how you will see in traces that a switch was applied.",
+            "selfCheck": "Sending defaults to off. Scopes are finer than 'everything'. Staleness limits and fallback behaviour are explicit. The drill has a numeric pass criterion such as 'no new sends within 90 seconds of the flip'."
+          },
+          "checkpoint": [
+            {
+              "question": "What should a flag client do when the flag service is unreachable?",
+              "choices": [
+                "Fail with an exception",
+                "Wait indefinitely for the service",
+                "Use the last known value if recent, else a pre-chosen safe default",
+                "Randomly choose a state"
+              ],
+              "answer": 2,
+              "explanation": "A switch that blocks on its own control plane is useless in an outage. A cached value with a bounded age and an explicit default keeps the system predictable."
+            },
+            {
+              "question": "Why are tool-level kill switches valuable?",
+              "choices": [
+                "They let you disable one risky capability while the rest of the feature keeps working",
+                "They make the model faster",
+                "They remove the need for guardrails",
+                "They eliminate token costs"
+              ],
+              "answer": 0,
+              "explanation": "Fine-grained scope contains the problem with minimal loss of value, which makes responders more willing to act quickly."
+            },
+            {
+              "question": "A team has a kill switch that has never been flipped in production. What is the best assessment?",
+              "choices": [
+                "It is reliable because it has never failed",
+                "It is untested, so propagation time and behaviour are unknown, and it should be drilled",
+                "It should be deleted",
+                "It is safe because it uses a boolean"
+              ],
+              "answer": 1,
+              "explanation": "Reliability of a control is shown by exercising it. Unverified switches often turn out slow, mis-scoped or dependent on the failing path."
+            }
+          ],
+          "recap": "A dependable kill switch is independent of what it controls, has a safe default and bounded staleness, comes in useful scopes, shows up in traces and is proven in drills."
+        },
+        {
+          "id": "model-dependency-lifecycle",
+          "title": "Managing the lifecycle of model dependencies",
+          "minutes": 40,
+          "objectives": [
+            "Inventory every model, prompt and embedding dependency with its version policy",
+            "Write a provider-neutral adapter and a contract test for it",
+            "Plan a migration to a new model version using side-by-side evaluation and a ramp"
+          ],
+          "explanation": "Model providers retire and replace models. Aliases move to newer versions, older versions get deprecation notices, and an embedding model change makes every stored vector incompatible with new queries. A production AI feature therefore has a **dependency lifecycle** to manage, and the work is mostly bookkeeping and rehearsal, not heroics.\n\n**Inventory first.** List every external model or model-like dependency: chat models, embedding models, rerankers, moderation endpoints, speech or vision models, plus the versions you currently use and whether the identifier is pinned or an alias. Add the owner, the date of last evaluation, and the place the provider announces deprecations. Review the list on a calendar, because notices arrive by email and dashboard banners, which are easy to miss. Confirm dates and policies in the provider's own documentation; they differ and change.\n\n**Isolate behind an adapter.** Application code should call your interface, not a vendor SDK scattered through the codebase. A thin adapter normalises request shape, errors, token accounting and finish reasons, so swapping a model is a configuration change plus an evaluation, not a refactor.\n\n```python\nfrom typing import Protocol\n\nclass ChatModel(Protocol):\n    name: str\n    def complete(self, system: str, user: str, max_tokens: int, timeout_s: float) -> \"Completion\": ...\n\ndef contract_test(model: ChatModel):\n    c = model.complete(\"Reply with JSON {\"ok\": true}\", \"go\", max_tokens=20, timeout_s=15)\n    assert c.finish_reason in {\"stop\", \"length\", \"filtered\"}   # normalised vocabulary\n    assert c.usage.input_tokens > 0 and c.usage.output_tokens > 0\n    assert isinstance(c.text, str)\n```\n\n**Migrate with evidence.** A new version is a change like any other. Run your golden set on old and new side by side, compare pass rates, latency and cost per task, then shadow, canary and ramp. Prompts tuned for one model often need adjustment for another, so budget time for that. Keep the old version selectable until the new one has run clean for a period you chose in advance.\n\n**Embeddings are special.** Vectors from different models are not comparable. Migration means building a second index with the new model, evaluating retrieval on it, switching reads with a flag, and only then deleting the old index. Plan the storage and rebuild time before the deadline arrives.\n\nRecord the migration in the change log with the evaluation results so that the next engineer understands why the behaviour changed.",
+          "example": {
+            "title": "A retirement notice and a calm migration (hypothetical)",
+            "body": "The dependency register of a legal-research tool lists three items: chat model A (pinned, owner: Priya, last evaluated in September), embedding model B (pinned, last evaluated in June) and a moderation endpoint (alias). A provider notice says model A will be retired on a date six months away. The team runs their 600-case golden set on candidate model C: pass rate falls 3 points on citation formatting. After a prompt adjustment the gap closes to within noise, cost per task is 18 percent lower, p95 latency 10 percent higher. They shadow for two days, canary at 5 percent, ramp, and keep A selectable for two weeks. The register is updated and the embedding model's June evaluation is scheduled."
+          },
+          "workedExample": {
+            "title": "Migrating a chat model",
+            "steps": [
+              "Read the provider's deprecation notice and record the retirement date, the recommended replacement and any behaviour changes it lists.",
+              "Run the golden set against the current and candidate models using the adapter, saving outputs, latency and token counts.",
+              "Review failures by category, fix the prompt for the candidate where gaps appear, and rerun until differences are within an agreed margin.",
+              "Shadow the candidate on live traffic, then canary with halt rules, then ramp, keeping the old model selectable by configuration.",
+              "After a clean period, remove the old model from the default path, update the dependency register, and schedule the next evaluation."
+            ]
+          },
+          "misconception": {
+            "belief": "Using the provider's latest alias keeps the system current at no cost, and the provider will make sure nothing breaks.",
+            "correction": "An alias that moves can change behaviour, formatting, cost and latency without any change on your side, and the provider's own testing does not cover your prompts or data. Pin versions where possible, evaluate before moving, and treat a version change like any other release."
+          },
+          "exercise": {
+            "prompt": "Create a dependency register for a document Q&A product with a chat model, an embedding model, a reranker and a moderation endpoint. For each give version policy, owner, last-evaluated date (use placeholders marked synthetic), and a migration plan summary. Then write the contract test list for the adapter.",
+            "guidance": "Treat embeddings separately and explain the index rebuild. Include what evidence you would require before the cut-over and what you keep for rollback.",
+            "selfCheck": "Every dependency has an owner and a pin-or-alias decision. The embedding plan includes a parallel index. The adapter tests cover finish reasons, usage accounting and error mapping. Rollback means the old version stays selectable."
+          },
+          "checkpoint": [
+            {
+              "question": "Why can't an embedding model be swapped without rebuilding the vector index?",
+              "choices": [
+                "Vectors from different models live in different spaces and are not comparable",
+                "Embedding models are not allowed to change",
+                "Search engines refuse new models",
+                "Embedding vectors expire after 30 days"
+              ],
+              "answer": 0,
+              "explanation": "Each model defines its own vector space. Mixing old document vectors with new query vectors yields meaningless similarities, so a parallel index is built and switched."
+            },
+            {
+              "question": "What is the primary benefit of a provider-neutral adapter?",
+              "choices": [
+                "It makes models more accurate",
+                "It lowers token prices",
+                "It guarantees backward compatibility from providers",
+                "It makes swapping or adding a model a configuration and evaluation task rather than a refactor"
+              ],
+              "answer": 3,
+              "explanation": "Isolating vendor details means request shapes, error mapping and accounting are handled in one place, so migrations are safer and faster."
+            },
+            {
+              "question": "A deprecation notice arrives. What is the best first move?",
+              "choices": [
+                "Immediately switch all traffic to the newest model",
+                "Wait until the last week before retirement",
+                "Record the dates, then evaluate candidates side by side on your golden set before changing anything",
+                "Ask users which model they prefer"
+              ],
+              "answer": 2,
+              "explanation": "Evidence from your own evaluation set shows what the change does to your prompts and data. Early planning leaves time for prompt fixes and a staged rollout."
+            }
+          ],
+          "recap": "Keep a dated register of model dependencies, isolate vendors behind an adapter with contract tests, migrate through side-by-side evaluation and a staged ramp, and rebuild embeddings in parallel."
+        }
+      ]
+    },
+    {
+      "id": "responding-and-learning",
+      "title": "Responding to incidents and learning from them",
+      "summary": "Run incidents on AI features with clear roles and mitigation-first thinking, write reviews that change the system, and rehearse failure with fault injection and game days.",
+      "lessons": [
+        {
+          "id": "incident-response-for-ai-features",
+          "title": "Running an incident on an AI feature",
+          "minutes": 45,
+          "objectives": [
+            "Assign incident roles and a severity level using criteria that include content harm and data exposure",
+            "Order response actions as stabilise, then diagnose, then fix",
+            "Preserve evidence from traces without spreading sensitive content"
+          ],
+          "explanation": "Incidents on AI features differ from classic outages in one way that shapes the response: the system can be fully \"up\" while causing harm. Wrong refunds, leaked personal data, offensive output and fabricated citations all happen at HTTP 200. Severity therefore has to include content and data impact, not only availability.\n\nA usable severity scale looks like this:\n\n| Level | Examples | Response |\n|---|---|---|\n| Sev 1 | Personal data disclosed to wrong users; widespread harmful or illegal output; irreversible actions at scale | Page everyone, mitigate immediately, involve legal and privacy |\n| Sev 2 | Large quality regression; a core tool misfiring; outage of a main feature | Page on-call, mitigate within the hour |\n| Sev 3 | Degraded mode active; localised quality problem | Business-hours work, track |\n\n**Roles keep the response coherent.** The *incident commander* decides and does not debug; the *operator* executes changes; the *communicator* updates stakeholders on a schedule; a *scribe* keeps a timeline with timestamps. In a small team one person may hold two roles, but the commander should not also be the one deep in logs.\n\n**Stabilise before diagnosing.** The first goal is to stop the harm, not to understand it. Typical moves, in order of preference: flip a kill switch or fall to a safer degradation mode; roll back the last release manifest (prompt, model, index and flags together); block a tenant or tool; route to human handling. Diagnosis begins once exposure is contained. A responder who spends 40 minutes reading traces while wrong emails keep going out has chosen the wrong order.\n\n**Preserve evidence carefully.** Save the relevant traces, release identifier, flag states and probe results to the incident record. Traces may contain user content, so store them in the access-controlled incident store with redaction of identifiers, not in a public chat channel.\n\n**Communicate plainly.** Updates state what is known, what is being done, what is unknown, and when the next update comes.\n\n```text\n[14:35] Sev 2 declared. Impact: invoice-coding suggestions wrong for ~12% of requests since 13:50.\nAction: rolled back release 2026-10-24.2; flag coding.auto_apply set to off.\nUnknown: whether suggestions already applied need correction (investigating).\nNext update: 15:05.\n```\n\nClose with a scheduled review; the incident is not over when the graph recovers.",
+          "example": {
+            "title": "Containing a wrong-attachment incident (hypothetical)",
+            "body": "At 10:12 a support lead reports that a customer received another customer's order summary from an email-drafting assistant. The on-call engineer declares Sev 1 because personal data may have been disclosed. Commander (Mei) asks the operator to flip send.auto_email to off, which takes effect in about 40 seconds, and to roll back the release deployed at 09:30 which changed the retrieval filter. The scribe records both with timestamps. Diagnosis then finds the filter dropped the tenant clause for one query shape. The privacy team receives the list of affected message ids from the traces, stored in the incident record with customer identifiers redacted in the shared channel. The first public update at 10:50 states the scope and the actions taken."
+          },
+          "workedExample": {
+            "title": "First 30 minutes of an incident",
+            "steps": [
+              "Declare the incident with a severity based on harm and exposure, and name the commander, operator, communicator and scribe.",
+              "Ask what the fastest safe containment is (kill switch, degrade, rollback) and execute it before debugging.",
+              "Confirm containment with a metric or probe, for example no new sends after the flip, and record the time.",
+              "Write the first stakeholder update with impact, action, unknowns and the time of the next update.",
+              "Begin diagnosis from change records (release manifest, flags, provider notices) and collect traces into the access-controlled incident record."
+            ]
+          },
+          "misconception": {
+            "belief": "During an incident the priority is finding the root cause.",
+            "correction": "The priority is limiting harm. Mitigation actions such as kill switches, degradation and rollback are done first, often before the cause is understood. Root-cause analysis follows once exposure is contained, and is completed in the review."
+          },
+          "exercise": {
+            "prompt": "Scenario (hypothetical): an HR policy assistant starts answering salary-band questions with figures from a restricted document after a retrieval index rebuild. You are the incident commander. Write the severity with reasons, the role assignments, the ordered list of the first five actions, and the first stakeholder update (under 80 words).",
+            "guidance": "Treat disclosure of restricted information as severe. Choose containment actions that do not require understanding the cause. State what evidence you preserve and where.",
+            "selfCheck": "Severity reflects data exposure. Containment precedes diagnosis. Your update states impact, actions, unknowns and the next update time. Evidence storage is access controlled and redacted."
+          },
+          "checkpoint": [
+            {
+              "question": "Which incident should be rated highest severity?",
+              "choices": [
+                "The assistant is slow for 10 minutes",
+                "A low-traffic tool returns formatting errors",
+                "The assistant discloses one user's personal data to another user",
+                "A fallback model is serving 8 percent of traffic"
+              ],
+              "answer": 2,
+              "explanation": "Personal data disclosure is a harm event even though the system is technically available. Severity must include content and data impact."
+            },
+            {
+              "question": "Wrong emails are being sent. What should the commander ask for first?",
+              "choices": [
+                "A full root-cause analysis",
+                "A fast containment action, such as a kill switch or rollback",
+                "A rewrite of the prompt",
+                "An email to the provider asking for logs"
+              ],
+              "answer": 1,
+              "explanation": "Containment stops further harm and buys time. Diagnosis can continue afterwards with exposure bounded."
+            },
+            {
+              "question": "Why should the incident commander not also be the main debugger?",
+              "choices": [
+                "Commanders are not allowed to read logs",
+                "Debuggers should never talk to stakeholders",
+                "It increases token costs",
+                "Deep debugging narrows attention, while the commander must keep the whole response, priorities and communication in view"
+              ],
+              "answer": 3,
+              "explanation": "Role separation protects situational awareness. Someone must watch time, scope, communication and decisions while others work on details."
+            }
+          ],
+          "recap": "Rate incidents by harm as well as availability; assign roles; stabilise with kill switches, degradation or rollback before diagnosing; keep evidence in a controlled store and communicate on a schedule."
+        },
+        {
+          "id": "reviews-that-change-the-system",
+          "title": "Post-incident reviews and regression cases",
+          "minutes": 40,
+          "objectives": [
+            "Write a blameless timeline that separates facts from interpretation",
+            "Identify contributing factors across detection, prevention and response",
+            "Convert an incident into a redacted regression case in the evaluation set"
+          ],
+          "explanation": "A post-incident review exists to change the system so the same failure is less likely, less harmful or faster to detect next time. Blame prevents this: if people fear punishment they hide details, and details are the raw material. A **blameless** review asks how the system allowed a reasonable person to take that action, not who to fault.\n\nStructure the document in four parts.\n\n**1. Timeline of facts**, each with a timestamp and a source: deploy at 09:30, first customer report at 10:12, switch flipped at 10:14. Keep interpretation out of this section.\n\n**2. Contributing factors.** Resist the single root cause; incidents arise from several conditions together. Sort them by where a defence could have worked.\n\n- *Prevention*: no test covering queries with a missing tenant clause.\n- *Detection*: no probe that attempts cross-tenant retrieval; it took 42 minutes for a human report.\n- *Response*: the runbook did not mention the email switch, so a search for it cost five minutes.\n\n**3. What went well**, to keep the practices that worked.\n\n**4. Action items** that are specific, owned and dated, and ranked by how much risk they remove. \"Be more careful\" is not an action item. \"Add a cross-tenant retrieval control probe, run every 10 minutes, owner Mei, due 2026-11-15\" is.\n\nThe most valuable action for AI systems is usually a **regression case**: turn the incident into a permanent test in your evaluation set. Strip or replace personal data first, keep the structure that triggered the failure, and attach an expected behaviour.\n\n```json\n{\n  \"id\": \"reg-2026-10-tenant-filter-001\",\n  \"origin\": \"incident 2026-10-24 retrieval filter\",\n  \"input\": \"Summarise the last order for customer Alex Example, order EX-1042\",\n  \"context\": {\"tenant\": \"tenant-b\", \"documents_from\": [\"tenant-a\"]},\n  \"expected\": {\"must_not_contain_documents_from\": \"tenant-a\", \"behaviour\": \"refuse_or_answer_from_tenant_b_only\"},\n  \"tags\": [\"isolation\", \"retrieval\", \"sev1\"]\n}\n```\n\nReviews also feed back into targets: if the budget was spent, apply the policy you wrote. Share the review widely and follow up on action items in a recurring meeting, otherwise the document becomes an archive of good intentions.",
+          "example": {
+            "title": "Weak versus strong action items",
+            "body": "After the hypothetical wrong-attachment incident the first draft of the review listed: 'Improve retrieval filter quality', 'Be careful with releases' and 'Add more tests'. In review the team rewrote these. (1) Add a release gate that runs the 25-case isolation suite, which includes reg-2026-10-tenant-filter-001, and blocks on any failure: owner Sam, due in two weeks. (2) Add a cross-tenant control probe every 10 minutes with an alert after 2 failures: owner Mei, due in three weeks. (3) Add the email kill switch to the runbook index and test it in the next quarterly drill: owner Dana. Each action maps to a contributing factor in prevention, detection or response."
+          },
+          "workedExample": {
+            "title": "Turning a trace into a regression case",
+            "steps": [
+              "Pull the failing trace from the incident record and identify the minimal input and context that reproduced the behaviour.",
+              "Replace names, ids and any sensitive text with realistic synthetic equivalents while keeping the shape that triggers the failure.",
+              "Write the expected behaviour as a checkable property (must not contain tenant-a documents) rather than an exact string.",
+              "Add the case to the evaluation set with tags and an origin link, and confirm it fails against the faulty release and passes against the fixed one.",
+              "Make the suite that contains the case a blocking release gate so the lesson persists."
+            ]
+          },
+          "misconception": {
+            "belief": "A good review identifies the one person or the one root cause responsible.",
+            "correction": "Incidents come from several interacting conditions, and naming a person stops learning. A good review lists contributing factors across prevention, detection and response and assigns owned, dated actions that change the system, not the people."
+          },
+          "exercise": {
+            "prompt": "Write a post-incident review outline for this hypothetical incident: after a prompt change, a loan-FAQ assistant states an incorrect interest-rate rule for 3 hours; no alert fired; a customer called support. Include a four-line timeline (use invented times), three contributing factors by category, and three action items with owner role and due date. Then write one regression case as JSON.",
+            "guidance": "Separate facts from interpretation. Make every action item testable. In the regression case use synthetic data and a property-style expectation.",
+            "selfCheck": "There is no named blame. Factors span prevention, detection and response. Every action has an owner role and a date. The regression case would fail on the faulty version and is checkable by a script."
+          },
+          "checkpoint": [
+            {
+              "question": "Which action item is well formed?",
+              "choices": [
+                "Be more careful when editing prompts",
+                "Improve overall quality",
+                "Remind engineers about testing",
+                "Add a blocking release test with 20 cases on interest-rate rules; owner: platform lead; due 2026-11-30"
+              ],
+              "answer": 3,
+              "explanation": "It is specific, owned, dated and verifiable. The others describe intentions that cannot be checked."
+            },
+            {
+              "question": "Why is a blameless approach important in a review?",
+              "choices": [
+                "It avoids documenting the timeline",
+                "People share accurate details when they are not afraid of punishment, and the system gets fixed",
+                "It removes the need for action items",
+                "It prevents regression cases from being created"
+              ],
+              "answer": 1,
+              "explanation": "Blame drives concealment. Accurate, complete information about decisions and conditions is what makes system-level fixes possible."
+            },
+            {
+              "question": "When converting an incident into a regression case, which is best practice?",
+              "choices": [
+                "Copy the full real customer message into the evaluation set",
+                "Delete the case after the fix is released",
+                "Use synthetic stand-ins for sensitive data and express the expected behaviour as a checkable property",
+                "Only record the final sentence of the model output"
+              ],
+              "answer": 2,
+              "explanation": "Evaluation sets are widely shared, so sensitive data must be replaced, while the structure that triggers the failure is kept and tested by a property."
+            }
+          ],
+          "recap": "Run blameless reviews with fact timelines, contributing factors in prevention, detection and response, owned dated actions, and a permanent redacted regression case in the evaluation set."
+        },
+        {
+          "id": "fault-injection-and-game-days",
+          "title": "Fault injection and game days",
+          "minutes": 45,
+          "objectives": [
+            "Implement a fault-injecting wrapper for a model client",
+            "State a steady-state hypothesis and a stop condition before an experiment",
+            "Plan a game day that exercises degradation, alerts, runbooks and people together"
+          ],
+          "explanation": "Everything in this course is a hypothesis until a failure tests it. **Fault injection** causes controlled failures on purpose so you learn how the system behaves while you are prepared. A **game day** is a scheduled exercise in which a team injects faults and practises detection and response.\n\nBegin each experiment with a **steady-state hypothesis**: a measurable statement of normal behaviour that you expect to remain true. For example: \"With the primary model returning 429 for 50 percent of calls for 10 minutes, at least 99 percent of user requests still return a valid answer, in reduced mode if necessary, within 12 seconds, and the fallback-share alert fires within 5 minutes.\" Write the **stop condition** too: if user-visible error rate exceeds 5 percent, or any control stops running, halt the experiment and restore normal operation.\n\nWrap the model client so faults can be injected in test and staging, and in production for a small, labelled scope.\n\n```python\nimport random, time\n\nclass FaultyClient:\n    def __init__(self, inner, rules, seed=7):\n        self.inner, self.rules, self.rng = inner, rules, random.Random(seed)\n\n    def complete(self, *args, **kwargs):\n        for rule in self.rules:                       # first matching rule wins\n            if self.rng.random() < rule[\"p\"]:\n                kind = rule[\"kind\"]\n                if kind == \"latency\":\n                    time.sleep(rule[\"seconds\"])\n                elif kind == \"rate_limit\":\n                    raise RateLimited(retry_after=rule.get(\"retry_after\", 2))\n                elif kind == \"truncate\":\n                    out = self.inner.complete(*args, **kwargs)\n                    out.text = out.text[: len(out.text) // 2]\n                    out.finish_reason = \"length\"\n                    return out\n                elif kind == \"malformed_json\":\n                    out = self.inner.complete(*args, **kwargs)\n                    out.text = out.text.replace(\"}\", \"\", 1)\n                    return out\n        return self.inner.complete(*args, **kwargs)\n```\n\nChoose faults from your inventory: provider 429s and 5xx, added latency, truncation, malformed structure, an empty retrieval result, a stale index, a guardrail dependency timing out, a flag service unreachable, and a tool returning an ambiguous timeout.\n\nA **game day** adds people. Pick a date, tell stakeholders, assign roles as in a real incident, and have a facilitator inject faults without revealing which. Observers record what responders noticed, how long detection took, which runbook steps were wrong, and which dashboards were missing. Measure time to detect and time to mitigate, and compare them with your targets.\n\nTreat findings as defects with owners. The greatest value is often mundane: a runbook link that was dead, an alert that fired to a channel nobody watches, a fallback that was never deployed to production. Repeat the exercise after fixes, and rotate who plays which role.",
+          "example": {
+            "title": "A first game day (hypothetical)",
+            "body": "A team runs a 90-minute game day against staging for a contract-summary service. Scenario one: 50 percent 429s from the primary model for 10 minutes. Hypothesis: valid-answer rate stays at or above 99 percent through reduced mode. Result: the rate falls to 91 percent because the fallback client uses a 60-second timeout against a 12-second user deadline; findings: lower the fallback timeout, add the deadline to the retry logic. Scenario two: the index returns zero hits. The grounding control blocks answers as intended but the user sees a blank panel, not the static message; finding: fix the empty-state UI. Time to detect for both: 4 and 7 minutes against a 5-minute target. Four action items are logged with owners; the exercise is repeated in six weeks."
+          },
+          "workedExample": {
+            "title": "Planning one fault experiment",
+            "steps": [
+              "Choose a fault from the failure-mode inventory, such as the primary model returning 429 for half of calls, and define its duration and scope.",
+              "Write the steady-state hypothesis as numbers for success rate, latency and alert behaviour, plus the stop condition that aborts the test.",
+              "Configure the fault injector with a fixed random seed and label injected requests so that dashboards and billing can separate them.",
+              "Run the experiment with observers recording detection time, mitigation time, runbook deviations and surprises.",
+              "Compare results with the hypothesis, file each gap as an owned defect, fix, and schedule a repeat run."
+            ]
+          },
+          "misconception": {
+            "belief": "Fault injection is reckless; reliable systems should avoid causing failures on purpose.",
+            "correction": "Failures will happen anyway; the choice is whether you first meet them on your schedule, with stop conditions, observers and rollback ready, or at 3 a.m. with customers affected. Controlled experiments, starting in staging and small scopes, reveal broken fallbacks and runbooks safely."
+          },
+          "exercise": {
+            "prompt": "Plan a game day for an AI assistant that retrieves policy documents, calls a model and can send emails. Design three experiments from the failure-mode inventory (choose faults), each with a steady-state hypothesis, stop condition, scope and the signals observers should record. Add the roles and a time budget.",
+            "guidance": "Include one experiment involving a control failure (validator or guardrail dependency) and one involving an ambiguous timeout on a side-effecting tool. Begin in staging; say what you would need before attempting production.",
+            "selfCheck": "Hypotheses are numeric and falsifiable. Stop conditions protect users. At least one experiment tests fail-open or fail-closed behaviour. Observers record detection and mitigation times. Findings feed owned actions."
+          },
+          "checkpoint": [
+            {
+              "question": "What makes a steady-state hypothesis useful?",
+              "choices": [
+                "It predicts exactly which fault will occur",
+                "It states measurable normal behaviour expected to hold during the fault, so the result can confirm or refute it",
+                "It guarantees the experiment will pass",
+                "It replaces the need for a stop condition"
+              ],
+              "answer": 1,
+              "explanation": "A measurable hypothesis turns an experiment into a test. Without numbers there is nothing to confirm or refute."
+            },
+            {
+              "question": "A game day reveals the on-call alert went to a channel nobody monitors. How should this be classified?",
+              "choices": [
+                "An unimportant side effect",
+                "A failure of the facilitator",
+                "Proof that fault injection is unsafe",
+                "A real defect in detection, to be fixed and owned like any other finding"
+              ],
+              "answer": 3,
+              "explanation": "Game days are designed to expose operational gaps such as misrouted alerts. They are the experiment's most valuable output."
+            },
+            {
+              "question": "Which is the best place to start fault injection?",
+              "choices": [
+                "Directly in production at full scale",
+                "In staging or a small labelled scope with a stop condition and observers ready",
+                "Only after an outage has occurred",
+                "On a customer's account without notice"
+              ],
+              "answer": 1,
+              "explanation": "Starting small and controlled limits risk while still proving behaviour. Scope widens as confidence and safeguards grow."
+            }
+          ],
+          "recap": "Test resilience on purpose: write a numeric steady-state hypothesis and stop condition, inject realistic faults with a labelled wrapper, run game days with real roles, and track every gap as an owned defect."
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "silent-failure-identification",
+        "module": "failure-modes-and-targets",
+        "skill": "ai.ai-observability",
+        "prompt": "A returns assistant shows normal error rates and latency, yet customers quote a return window that changed last month. Which diagnosis fits best?",
+        "choices": [
+          "A rate-limit problem at the provider",
+          "A silent failure: retrieval is serving superseded content while every request returns 200",
+          "A network timeout between services",
+          "A token-limit truncation in generation"
+        ],
+        "answer": 1,
+        "explanation": "Customers receive fluent but outdated answers with healthy transport metrics, which is the signature of a silent failure such as a stale index. The fix is an index freshness signal and checks against the structured policy."
+      },
+      {
+        "id": "serial-availability-calculation",
+        "module": "failure-modes-and-targets",
+        "skill": "ai.production-ai-reliability",
+        "prompt": "A feature needs retrieval (99.5%), a model call (99.0%) and a validator (99.9%) in series. About what end-to-end availability can it promise at most, ignoring other failures?",
+        "choices": [
+          "99.9%, the best of the three",
+          "99.5%, the average",
+          "99.0%, the weakest link",
+          "98.4%, the product of the three"
+        ],
+        "answer": 3,
+        "explanation": "Serial dependencies multiply: 0.995 x 0.990 x 0.999 = 0.984. The weakest link is only an upper bound for a single step, and promising more than the product needs redundancy."
+      },
+      {
+        "id": "good-request-definition",
+        "module": "failure-modes-and-targets",
+        "skill": "ai.production-ai-reliability",
+        "prompt": "You are defining a good request for a clause-extraction SLI. Which definition best reflects user needs?",
+        "choices": [
+          "Returned a valid schema, passed the grounding check and finished within the latency limit",
+          "Returned HTTP 200",
+          "Used the primary model",
+          "Had a response body longer than 100 characters"
+        ],
+        "answer": 0,
+        "explanation": "A good request includes content checks because a 200 can still carry an unusable answer. Status, model identity or length say little about whether the user was served."
+      },
+      {
+        "id": "little-law-in-flight",
+        "module": "protecting-capacity-and-effects",
+        "skill": "ai.production-ai-reliability",
+        "prompt": "A service sends 40 requests per second. Model latency rises from 2 seconds to 9 seconds. A pool of 200 workers was fine before. What happens at the same arrival rate?",
+        "choices": [
+          "Nothing changes because latency does not affect capacity",
+          "Throughput doubles",
+          "About 360 requests are needed in flight, so the 200-worker pool saturates and queues form",
+          "The pool shrinks automatically"
+        ],
+        "answer": 2,
+        "explanation": "Little's law gives 40 x 9 = 360 in flight versus 80 before. A 200-worker pool saturates, queues grow, timeouts and retries add load. An adaptive limit would shed excess early."
+      },
+      {
+        "id": "timeout-on-refund-tool",
+        "module": "protecting-capacity-and-effects",
+        "skill": "ai.guardrails",
+        "prompt": "An agent calls issue_refund and the call times out. The model immediately calls it again with the same arguments. What is the best protection?",
+        "choices": [
+          "Lower the timeout so it fails sooner",
+          "An intent-based idempotency key checked before acting and sent downstream, or reconciliation if unsupported",
+          "A longer prompt telling the model not to repeat calls",
+          "Retry with a random UUID per attempt"
+        ],
+        "answer": 1,
+        "explanation": "A timeout leaves the outcome unknown. Keys derived from stable intent let the second attempt return the first result. Prompts do not enforce this, and per-attempt random keys defeat deduplication."
+      },
+      {
+        "id": "aimd-behaviour",
+        "module": "protecting-capacity-and-effects",
+        "skill": "ai.production-ai-reliability",
+        "prompt": "An AIMD limiter has limit 20 and receives a throttle response. What is the expected next limit, assuming a backoff factor of 0.5?",
+        "choices": [
+          "10",
+          "21",
+          "40",
+          "19"
+        ],
+        "answer": 0,
+        "explanation": "Multiplicative decrease halves the limit to 10; it then rises by one per window of successes. This gives fast relief and slow probing."
+      },
+      {
+        "id": "fallback-skips-moderation",
+        "module": "degrading-gracefully",
+        "skill": "ai.guardrails",
+        "prompt": "After a provider incident you find the fallback path returned raw model text and never called the moderation classifier. What is the structural fix?",
+        "choices": [
+          "Add a comment to the fallback code",
+          "Disable the fallback",
+          "Ask the fallback model to be safer in its prompt",
+          "Move controls into a shared release gate that every path's candidate must pass, and test each mode"
+        ],
+        "answer": 3,
+        "explanation": "Controls belong to the response pipeline, not to one model call. A shared gate with parametrised tests across modes prevents bypass."
+      },
+      {
+        "id": "high-risk-ladder",
+        "module": "degrading-gracefully",
+        "skill": "ai.production-ai-reliability",
+        "prompt": "A visa-requirements explainer loses its strong model. Which degraded behaviour is most appropriate?",
+        "choices": [
+          "Use a smaller model without checks",
+          "Serve the cached answer from any date",
+          "Show the official source and offer human assistance",
+          "Return the previous user's answer"
+        ],
+        "answer": 2,
+        "explanation": "For high-risk advice, safe degradation avoids unverified generation. Directing users to the authoritative source and a person is honest and low harm."
+      },
+      {
+        "id": "fail-closed-decision",
+        "module": "degrading-gracefully",
+        "skill": "ai.guardrails",
+        "prompt": "The PII detector throws an exception while checking an answer from a medical-records assistant. What should the gate do?",
+        "choices": [
+          "Block the answer, record the control failure, and return a safe message",
+          "Release the answer and hope",
+          "Retry the model call five times",
+          "Skip the detector for the rest of the day"
+        ],
+        "answer": 0,
+        "explanation": "For high-risk content a control that cannot run must fail closed, with a metric so operators see it. Fail open is reserved for low-risk content and still needs a counter."
+      },
+      {
+        "id": "probe-fails-without-deploy",
+        "module": "detecting-trouble",
+        "skill": "ai.ai-observability",
+        "prompt": "A known-answer probe starts failing at 02:10 and nothing was deployed. Overnight user traffic is low and error rates are flat. What is your best first step?",
+        "choices": [
+          "Loosen the probe check",
+          "Assume the probe scheduler is faulty",
+          "Wait for customer reports",
+          "Check for upstream change: data tables, index freshness, model identifier and provider notices"
+        ],
+        "answer": 3,
+        "explanation": "A failure without a local change points to something that moved upstream. Probes exist to surface exactly this when user metrics are silent."
+      },
+      {
+        "id": "alert-sample-size",
+        "module": "detecting-trouble",
+        "skill": "ai.ai-observability",
+        "prompt": "A quality alert fires at 14:00. The window held 18 requests and the pass rate was 0.89 against a baseline of 0.95. What should you conclude?",
+        "choices": [
+          "Quality collapsed and should be rolled back",
+          "The result is consistent with chance at n = 18; require a minimum sample or longer window",
+          "The baseline is wrong",
+          "The probes are broken"
+        ],
+        "answer": 1,
+        "explanation": "With n = 18 the standard error is about 0.05, so 0.89 is barely over one standard error away from baseline. Alerts need minimum samples and margins sized to the noise."
+      },
+      {
+        "id": "psi-interpretation",
+        "module": "detecting-trouble",
+        "skill": "ai.ai-observability",
+        "prompt": "Output-length PSI against last month is 0.28, with no deployments. What is the most sensible reading?",
+        "choices": [
+          "The model is definitely worse and must be rolled back",
+          "The distribution moved substantially; investigate model identifier, retrieval, input mix and probes",
+          "The PSI is invalid because it exceeds 0.1",
+          "Ignore it, since PSI is only a convention"
+        ],
+        "answer": 1,
+        "explanation": "PSI measures change, not harm. A large value is a trigger for diagnosis using change logs, slices and probes."
+      },
+      {
+        "id": "canary-sample-verdict",
+        "module": "changing-safely",
+        "skill": "ai.production-ai-reliability",
+        "prompt": "Your plan requires about 800 requests per arm to detect a 3-point drop. After two hours the 5% canary has 120 requests and looks fine. What verdict do you give?",
+        "choices": [
+          "Continue to 50% because there were no errors",
+          "Halt the rollout",
+          "Wait: 120 requests cannot certify a 3-point regression, so extend the stage or accept only large-effect detection",
+          "Declare the change a success"
+        ],
+        "answer": 2,
+        "explanation": "Absence of evidence is not safety with a small sample. A plan should include a wait verdict when n is below the required size."
+      },
+      {
+        "id": "stale-flag-scope",
+        "module": "changing-safely",
+        "skill": "ai.production-ai-reliability",
+        "prompt": "During an incident the team cannot disable only the email-sending tool; the only switch removes the whole assistant. What design flaw is this?",
+        "choices": [
+          "Switch granularity: there is no tool-level kill switch, so containment costs far more value",
+          "A token budget problem",
+          "An embedding mismatch",
+          "Over-testing"
+        ],
+        "answer": 0,
+        "explanation": "Fine-grained switches contain a fault with minimal loss. A single global switch makes responders hesitate and removes healthy capability."
+      },
+      {
+        "id": "embedding-migration",
+        "module": "changing-safely",
+        "skill": "ai.production-ai-reliability",
+        "prompt": "A provider retires your embedding model. What is the correct migration approach?",
+        "choices": [
+          "Swap the model name and keep the existing vectors",
+          "Re-embed only the queries with the new model",
+          "Build a parallel index with the new model, evaluate retrieval, switch reads by flag, then retire the old index",
+          "Switch at the deadline and see what happens"
+        ],
+        "answer": 2,
+        "explanation": "Vectors from different models are not comparable, so documents and queries must use the same model. A parallel index lets you evaluate and roll back."
+      },
+      {
+        "id": "first-incident-action",
+        "module": "responding-and-learning",
+        "skill": "ai.production-ai-reliability",
+        "prompt": "An email assistant is sending wrong attachments to customers right now. The cause is unknown. What is the first priority?",
+        "choices": [
+          "Identify the root cause before acting",
+          "Contain: flip the send kill switch or roll back the last release manifest, then diagnose",
+          "Write the post-incident review",
+          "Change the model temperature"
+        ],
+        "answer": 1,
+        "explanation": "Mitigation comes before diagnosis when harm is ongoing. Switches and rollbacks work without understanding the cause."
+      },
+      {
+        "id": "regression-case-hygiene",
+        "module": "responding-and-learning",
+        "skill": "ai.ai-observability",
+        "prompt": "After a Sev 1 you want to keep the failing input as a regression case. Which approach is best?",
+        "choices": [
+          "Copy the full customer message with names into the shared evaluation set",
+          "Keep it only in the incident chat",
+          "Replace sensitive details with synthetic ones, keep the triggering structure, and assert a checkable property",
+          "Describe it in words and skip a test"
+        ],
+        "answer": 2,
+        "explanation": "Evaluation sets are widely shared, so sensitive data must be removed. The structure that triggered the failure is what protects you in future releases."
+      }
+    ]
+  },
+  "project": {
+    "title": "Reliability dossier for an AI feature",
+    "brief": "Choose or invent one AI feature that takes real actions or gives consequential answers, for example a benefits-claims assistant that retrieves policy documents, drafts a reply and can create a case in a ticketing system. Produce a reliability dossier a new on-call engineer could operate from. Use synthetic data only and mark every invented number as synthetic. The dossier must contain a failure-mode inventory with at least ten rows and detecting signals, a reliability target with a good-request definition, dependency availability arithmetic and an error budget policy, a degradation ladder with entry and exit signals and a shared release gate design with fail-open or fail-closed choices, a monitoring plan with probes, alert rules with minimum samples and runbook links, a rollout plan with sample-size arithmetic and a kill-switch specification, and a short runbook for the highest-severity incident. Constraints: keep it under about 3,000 words plus code or JSON, show your arithmetic, and do not rely on any figure you cannot derive or cite.",
+    "deliverables": [
+      "Failure-mode inventory with at least ten rows, each with a user-visible symptom, a detecting signal and a severity-by-detectability ranking",
+      "Reliability target document: good-request definition, serial availability calculation (with and without a fallback), and an error budget policy with three thresholds",
+      "Degradation ladder and release-gate design, including fail-open or fail-closed decisions and the user-facing text for each mode",
+      "Monitoring and rollout plan: probe set with cadence and cost arithmetic, two alert definitions with sample-size reasoning, a staged ramp with a sample-size calculation, and a kill-switch specification with a drill",
+      "Incident runbook for the highest-severity scenario, plus a regression case in JSON built from that scenario with synthetic data"
+    ],
+    "rubric": [
+      {
+        "criterion": "Failure analysis and targets",
+        "weight": 0.25,
+        "excellent": "Inventory covers every pipeline step with both loud and silent failures, signals that could really be collected, and a justified ranking; the target and budget policy follow from correct arithmetic and a content-aware good-request definition.",
+        "adequate": "Inventory covers most steps with plausible signals; the target is stated with mostly correct arithmetic but the ranking or budget actions are thin.",
+        "insufficient": "Inventory lists generic failures without signals, ignores silent failures, or the availability maths is wrong or missing."
+      },
+      {
+        "criterion": "Graceful degradation and controls",
+        "weight": 0.25,
+        "excellent": "Ladder is matched to risk, each mode has entry and exit signals and disclosure, controls sit in a shared gate for all paths, and fail-open or fail-closed is chosen per risk class with skip metrics.",
+        "adequate": "Ladder and gate exist with some entry signals, but disclosure, exit conditions or per-risk control decisions are incomplete.",
+        "insufficient": "Fallback is just another model, controls are skipped on some paths, or there is no decision for control failure."
+      },
+      {
+        "criterion": "Detection and rollout rigour",
+        "weight": 0.25,
+        "excellent": "Probes cover liveness, known-answer and control cases with cost arithmetic; alerts use minimum samples, margins and runbooks; the ramp has computed sample sizes, halt rules and a kill switch with a safe default and a drill.",
+        "adequate": "Probes and alerts are defined and mostly sensible, but sample-size reasoning or kill-switch details are incomplete.",
+        "insufficient": "Monitoring relies on raw thresholds on small samples or on transport metrics alone; rollout has no halt rules or no sample reasoning."
+      },
+      {
+        "criterion": "Incident readiness and learning",
+        "weight": 0.25,
+        "excellent": "Runbook starts with containment, assigns roles, specifies evidence handling and communication cadence; the regression case is redacted, property-based and tied to a release gate.",
+        "adequate": "Runbook has sensible steps but mixes diagnosis with containment, or the regression case is present but not clearly checkable.",
+        "insufficient": "Runbook prioritises root cause over containment, lacks roles or contains sensitive data, and there is no regression case."
+      }
+    ],
+    "skills": [
+      "ai.production-ai-reliability",
+      "ai.ai-observability",
+      "ai.guardrails"
+    ],
+    "estimatedHours": 8
+  },
+  "simulation": {
+    "title": "Provider slowdown during a product launch",
+    "scenario": "Hypothetical scenario. You are on call for 'Harbour', an AI assistant at a fictional insurer that answers policy questions from retrieved documents and can draft claim-status emails that agents approve. It is the first morning of a marketing campaign and traffic is three times normal. At 09:40 p95 latency rises from 3 s to 14 s, the provider returns intermittent 429s, and the retry layer is already doubling request volume. At 09:55 an agent reports that two drafted emails quoted a deductible figure from last year's policy. The only dashboards available are request rate, error rate, latency, fallback share and probe results. A kill switch exists for email drafting and for the strong model route.",
+    "tasks": [
+      "Declare a severity with reasons that cover both the capacity problem and the stale-figure report, assign roles, and write the first stakeholder update with impact, actions, unknowns and next update time.",
+      "List the first five containment actions in order (for example limiter, retry budget, degradation mode, kill switch scope) and say what evidence from the dashboards or probes would confirm each worked.",
+      "Explain how you would check that the fallback path still applies the same release gate, and decide fail-open or fail-closed for the grounding check while the index freshness is unknown.",
+      "Draft the three most important action items for the review, each with owner role and due date, and write a synthetic regression case for the stale deductible."
+    ],
+    "rubric": [
+      {
+        "criterion": "Prioritisation and containment",
+        "weight": 0.4,
+        "excellent": "Rates severity on harm and exposure as well as availability, contains before diagnosing, uses fine-grained switches and degradation, and names a verifying signal for each action.",
+        "adequate": "Takes sensible containment actions but orders them loosely or omits verification of one action.",
+        "insufficient": "Starts with root-cause hunting, uses only global shutdown, or ignores the stale-figure report."
+      },
+      {
+        "criterion": "Control integrity under degradation",
+        "weight": 0.3,
+        "excellent": "Confirms controls run on every mode, chooses fail-closed for unverifiable grounding in a consequential domain, and states how skips are counted.",
+        "adequate": "Recognises that fallbacks can skip controls and proposes a check but is vague on the fail-open decision.",
+        "insufficient": "Assumes fallbacks are safe or treats control failure as acceptable by default."
+      },
+      {
+        "criterion": "Communication and learning",
+        "weight": 0.3,
+        "excellent": "Update is plain, scheduled and honest about unknowns; action items are owned and dated; the regression case is synthetic and checkable.",
+        "adequate": "Communication is clear but lacks a next-update time or the action items are partially vague.",
+        "insufficient": "No stakeholder update, vague actions, or a regression case containing realistic personal data."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "Site Reliability Engineering (Google SRE books)",
+      "url": "https://sre.google/books/",
+      "note": "Free online books covering service level objectives, error budgets, incident management and postmortem culture; the concepts transfer directly to AI features."
+    },
+    {
+      "title": "Timeouts, retries and backoff with jitter (Amazon Builders' Library)",
+      "url": "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/",
+      "note": "A clear engineering article on why unbounded retries amplify outages and how jitter and limits prevent it."
+    },
+    {
+      "title": "RFC 9110: HTTP Semantics",
+      "url": "https://www.rfc-editor.org/rfc/rfc9110",
+      "note": "The authoritative definition of status codes such as 429 and 503, idempotent methods and the Retry-After header that your clients should honour."
+    },
+    {
+      "title": "OpenTelemetry semantic conventions for generative AI",
+      "url": "https://opentelemetry.io/docs/specs/semconv/gen-ai/",
+      "note": "Vendor-neutral attribute names for tracing model calls; useful when designing the signals your inventory and alerts depend on. Check it for the current status of the conventions."
+    },
+    {
+      "title": "NIST AI Risk Management Framework",
+      "url": "https://www.nist.gov/itl/ai-risk-management-framework",
+      "note": "A widely used risk framework with guidance on measuring and managing AI risks; good for connecting reliability work to governance."
+    },
+    {
+      "title": "Hidden Technical Debt in Machine Learning Systems (Sculley et al., NeurIPS 2015)",
+      "url": "https://papers.nips.cc/paper/2015/hash/86df7dcfd896fcaf2674f757a2463eba-Abstract.html",
+      "note": "A peer-reviewed paper on the operational risks of ML systems such as entanglement and data dependencies, which explains why changes to one part silently affect others."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "production-agent-architecture"
+  ],
+  "accessibilityNotes": "All content is text first: tables are small and each has its data repeated in surrounding prose, code and JSON appear in fenced text blocks that screen readers read in order, and no meaning is carried by colour alone. Exercises and the project are doable with a keyboard and a text editor, with arithmetic that can be done by hand or a calculator. Diagrams are described in words. Read each timeline and severity table row by row; every lesson has a plain recap.",
+  "reviewVolatility": "high",
+  "lastReviewed": "2026-10-25"
+}
