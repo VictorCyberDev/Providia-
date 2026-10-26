@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
-import { Activity, BarChart3, Bell, FlaskConical, Gauge, Landmark, ShieldCheck, Target, TrendingUp, Users, type LucideIcon } from "lucide-react";
+import { Activity, BarChart3, Bell, FlaskConical, Gauge, Landmark, Megaphone, ShieldCheck, Target, TrendingUp, Users, type LucideIcon } from "lucide-react";
 import { Wordmark } from "@/components/ui/Logo";
 import { cn } from "@/lib/cn";
 
@@ -19,6 +19,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { href: "/admin/leads", label: "Leads", icon: Target },
   { href: "/admin/sources", label: "Sources", icon: ShieldCheck },
   { href: "/admin/insights", label: "Insights", icon: TrendingUp },
+  { href: "/admin/marketing", label: "Marketing", icon: Megaphone },
   { href: "/admin/experiments", label: "Experiments", icon: FlaskConical },
   { href: "/admin/users", label: "People", icon: Users },
   { href: "/admin/letterheads", label: "Letterheads", icon: Landmark },

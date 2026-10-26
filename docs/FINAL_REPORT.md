@@ -49,6 +49,10 @@ Details in `docs/LEADS_AND_BRIEFING.md` (migration `0114`). Admin pages `/admin/
 - Production has no provider contact or domain records yet, so every provider starts as "needs research". The page has a form to record the official contact you find on the provider's own website.
 - The briefing has three tiers (urgent, daily, on demand), is capped so it stays short, and shows which pages and actions people use most. Emails are off unless `BRIEFING_SEND=1`.
 
+## 3b. Marketing page
+
+`/admin/marketing` (docs/MARKETING_ADMIN.md): traffic and conversion by country, channel, campaign, device and page, the conversion steps, a daily trend, and registered users and Plus by country. It sits beside Insights, needs no database change, and hides groups under 5.
+
 ## 4. Course library (not met)
 
 127 courses, 720 modules, 1,616 lessons, 2,136 assessment items, 127 projects, 39 learning paths. The 200-course target is **not** reached and nothing was padded to look complete. Reference links: 389 unique URLs, 0 confirmed dead, 17 bot-blocked (403), 6 unreachable from this sandbox (`docs/COURSE_REFERENCES_CHECK.md`).
