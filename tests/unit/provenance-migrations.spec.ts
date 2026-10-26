@@ -46,11 +46,11 @@ test.describe("migrations 0096 and 0097 (text checks; behaviour is proved in tes
 test.describe("the admin routes are closed without an admin session", () => {
   test("console read and actions answer without touching data when nobody is signed in as an admin", async () => {
     const get = await consoleGet(new Request("http://localhost/api/sources/admin"));
-    expect([401, 403, 503]).toContain(get.status);
+    expect([401, 403, 503]).toContain(get!.status);
     const post = await actionPost(new Request("http://localhost/api/sources/admin/action", { method: "POST", body: JSON.stringify({ action: "clear_flag", flagId: 1, note: "x y z" }) }));
-    expect([401, 403, 503]).toContain(post.status);
+    expect([401, 403, 503]).toContain(post!.status);
     const forged = await actionPost(new Request("http://localhost/api/sources/admin/action", { method: "POST", headers: { authorization: "Bearer not-a-real-token", "x-admin": "1" }, body: JSON.stringify({ action: "clear_flag", flagId: 1, note: "x y z" }) }));
-    expect([401, 403, 503]).toContain(forged.status);
+    expect([401, 403, 503]).toContain(forged!.status);
   });
 
   test("the public intake answers a bad request with a 4xx and an unconfigured database with a 503, never a 500", async () => {
