@@ -38,6 +38,8 @@ const nextConfig: NextConfig = {
     "/api/mastery/**": [...simulationFiles, ...courseFiles],
     "/app/launch/**": [...interviewFiles, ...courseFiles],
     "/api/launch/**": [...interviewFiles, ...courseFiles],
+    "/admin/control-room": [...courseFiles, ...planFiles],
+    "/api/admin/control-room/**": [...courseFiles, ...planFiles],
     "/app": [...courseFiles, ...simulationFiles, ...interviewFiles],
     "/app/twin": [...courseFiles, ...simulationFiles, ...interviewFiles],
     "/today": [...courseFiles, ...simulationFiles],

@@ -35,8 +35,8 @@ test.describe("discovery route handlers", () => {
     expect(item.status).toBe(200);
     expect(((await item.json()) as { data: { id: string } }).data.id).toBe(body.data[0].id);
 
-    // providers have no page, so the collection is not published and answers a problem+json 404
-    const notLive = await apiList(req("/api/public/v1/providers", { "x-real-ip": "198.51.100.1" }), p({ collection: "providers" }));
+    // an unknown collection answers a problem+json 404
+    const notLive = await apiList(req("/api/public/v1/not-a-collection", { "x-real-ip": "198.51.100.1" }), p({ collection: "not-a-collection" }));
     expect(notLive.status).toBe(404);
     expect(notLive.headers.get("content-type")).toContain("application/problem+json");
     const courses = await apiList(req("/api/public/v1/courses", { "x-real-ip": "198.51.100.1" }), p({ collection: "courses" }));
@@ -73,13 +73,13 @@ test.describe("discovery route handlers", () => {
     const xml = await (await entitySitemapIndex()).text();
     expect(xml).toContain("<sitemapindex");
     expect(xml).toContain("/sitemaps/entities/course-1.xml");
-    expect(xml).not.toContain("provider-1.xml");
+    expect(xml).toContain("provider-1.xml"); // /providers/<slug> pages exist, so the type is listed
     const chunk = await entitySitemap(req("/x"), p({ segment: "course-1.xml" }));
     expect(chunk.status).toBe(200);
     const body = await chunk.text();
     expect(body).toContain("<urlset");
     expect(body.match(/<loc>/g)!.length).toBeGreaterThan(0);
-    expect((await entitySitemap(req("/x"), p({ segment: "provider-1.xml" }))).status).toBe(404);
+    expect((await entitySitemap(req("/x"), p({ segment: "unknown-type-1.xml" }))).status).toBe(404);
     expect((await entitySitemap(req("/x"), p({ segment: "../../etc/passwd" }))).status).toBe(404);
   });
 

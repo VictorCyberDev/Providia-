@@ -8,10 +8,15 @@ const hrefs = (raw: string | undefined) => {
 };
 
 test.describe("public navigation follows the discovery live switch", () => {
-  test("by default only pages that exist today are linked", () => {
+  test("by default every page that is built is linked", () => {
     const h = hrefs(undefined);
-    expect(h.header).toEqual(["/scholarships", "/opportunities", "/today", "/pricing"]);
+    expect(h.header).toEqual(["/scholarships", "/opportunities", "/learn", "/careers", "/today", "/pricing"]);
     for (const list of [h.header, h.menu, h.footer]) {
+      expect(list).toContain("/learn");
+      expect(list).toContain("/careers");
+    }
+    const off = hrefs("-course,-career");
+    for (const list of [off.header, off.menu, off.footer]) {
       expect(list).not.toContain("/learn");
       expect(list).not.toContain("/careers");
     }
@@ -21,7 +26,7 @@ test.describe("public navigation follows the discovery live switch", () => {
   test("a page type appears in the header, menu and footer exactly when it is live", () => {
     const h = hrefs("+course,+career");
     for (const list of [h.header, h.menu, h.footer]) expect(list).toEqual(expect.arrayContaining(["/learn", "/careers"]));
-    const onlyCourse = hrefs("+course");
+    const onlyCourse = hrefs("-career");
     expect(onlyCourse.header).toContain("/learn");
     expect(onlyCourse.header).not.toContain("/careers");
     expect(hrefs("-programme").header).not.toContain("/opportunities");

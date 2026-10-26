@@ -237,7 +237,7 @@ test.describe("OpenAPI document", () => {
     const paths = Object.keys(doc.paths);
     expect(paths).toEqual(expect.arrayContaining(["/api/public/v1", "/api/public/v1/programmes", "/api/public/v1/programmes/{id}", "/api/public/v1/guides", "/api/public/v1/opportunities", "/api/public/v1/changes", "/api/public/v1/courses/{id}", "/api/public/v1/today/{id}"]));
     expect(paths.some((p) => p.includes("/courses"))).toBe(true);
-    expect(paths.some((p) => p.includes("/providers"))).toBe(false); // providers have no page, so the collection is not published
+    expect(paths.some((p) => p.includes("/providers"))).toBe(true); // /providers/<slug> pages exist, so the collection is published
     const full = buildOpenApi(SITE, all);
     for (const c of ["opportunities", "programmes", "providers", "careers", "skills", "courses", "lessons", "learning-paths", "guides", "newsroom", "today"]) expect(Object.keys(full.paths)).toContain(`/api/public/v1/${c}`);
     const ids = Object.values(full.paths).flatMap((p) => Object.values(p as Record<string, { operationId: string }>).map((o) => o.operationId));

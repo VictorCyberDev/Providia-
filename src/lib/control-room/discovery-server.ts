@@ -9,7 +9,10 @@ export function loadSitemapCounts(): SitemapCounts {
   const index = getEntityIndex({ isLive: () => true });
   const segments = buildEntitySitemaps(index, isLive);
   const listedByType = new Map<string, number>();
-  for (const s of segments) listedByType.set(s.type, (listedByType.get(s.type) ?? 0) + s.urls.length);
+  for (const s of segments) {
+    if (!s.type) continue;
+    listedByType.set(s.type, (listedByType.get(s.type) ?? 0) + s.urls.length);
+  }
   const rows = ENTITY_TYPES.map((type) => ({
     type,
     live: isLive({ type }),

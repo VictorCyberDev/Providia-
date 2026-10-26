@@ -26,9 +26,8 @@ test.describe("a type is live only when its page is built", () => {
   test("every route file in the registry exists on disk, and the unbuilt type has none", () => {
     for (const [type, files] of Object.entries(BUILT_PAGE_ROUTES)) for (const f of files!) expect(existsSync(join(ROOT, f)), `${type}: ${f}`).toBe(true);
     const unbuilt = ENTITY_TYPES.filter((t) => !BUILT_PAGE_TYPES.includes(t));
-    expect(unbuilt).toEqual(["provider"]);
-    // If /providers/<slug> is ever built, this fails and tells whoever built it to register the route in BUILT_PAGE_ROUTES.
-    expect(existsSync(join(ROOT, "src/app/(web)/providers")), "a providers page now exists: register it in BUILT_PAGE_ROUTES").toBe(false);
+    // Every entity type now has a built page. A new type without one must stay out of BUILT_PAGE_ROUTES (and so out of every machine surface).
+    expect(unbuilt).toEqual([]);
   });
 
   test("canonical paths match the route structure (lesson, hub, edition, newsroom)", () => {
@@ -284,8 +283,7 @@ test.describe("OpenAPI", () => {
       expect(Object.keys(doc.paths), c).toContain(`${API_PREFIX}/${c}`);
       expect(Object.keys(doc.paths), c).toContain(`${API_PREFIX}/${c}/{id}`);
     }
-    expect(live).not.toContain("providers");
-    expect(live).toEqual(expect.arrayContaining(["lessons", "newsroom", "today", "courses", "learning-paths", "careers", "skills", "competencies"]));
+    expect(live).toEqual(expect.arrayContaining(["providers", "lessons", "newsroom", "today", "courses", "learning-paths", "careers", "skills", "competencies"]));
   });
 
   test("every documented list path answers 200 against the real index and every documented 404 is a problem+json", async () => {
@@ -348,8 +346,7 @@ test.describe("the real catalogue: machine surfaces agree with the pages", () =>
   test("every listed URL is one its page answers for, and every thin page is left out", async () => {
     const idx = await getPublicIndex();
     const verdicts = graphVerdicts();
-    expect(idx.byType("provider")).toHaveLength(0);
-    for (const t of ["course", "lesson", "path", "career", "skill", "competency", "newsroom", "hub"] as const) expect(idx.byType(t).length, t).toBeGreaterThan(0);
+    for (const t of ["provider", "course", "lesson", "path", "career", "skill", "competency", "newsroom", "hub"] as const) expect(idx.byType(t).length, t).toBeGreaterThan(0);
 
     for (const e of idx.entities.filter((x) => x.hasOwnPage)) {
       if (e.type === "course") expect(courseBySlug(e.key), e.id).toBeTruthy();

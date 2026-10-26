@@ -49,11 +49,12 @@ export const BUILT_PAGE_ROUTES: Partial<Record<EntityType, string[]>> = {
   career: ["src/app/(web)/careers/[id]/page.tsx"],
   skill: ["src/app/(web)/skills/[id]/page.tsx"],
   competency: ["src/app/(web)/skills/competencies/[id]/page.tsx"],
+  provider: ["src/app/(web)/providers/[slug]/page.tsx"],
   newsroom: ["src/app/(web)/newsroom/[slug]/page.tsx"],
   edition: ["src/app/(web)/today/[date]/page.tsx"],
   hub: [
     "src/app/(web)/learn/(catalogue)/page.tsx", "src/app/(web)/learn/paths/page.tsx", "src/app/(web)/careers/page.tsx", "src/app/(web)/skills/page.tsx",
-    "src/app/(web)/newsroom/page.tsx", "src/app/(web)/today/page.tsx", "src/app/(web)/partners/page.tsx", "src/app/(web)/partners/widgets/page.tsx",
+    "src/app/(web)/newsroom/page.tsx", "src/app/(web)/providers/page.tsx", "src/app/(web)/today/page.tsx", "src/app/(web)/partners/page.tsx", "src/app/(web)/partners/widgets/page.tsx",
   ],
 };
 export const BUILT_PAGE_TYPES: readonly EntityType[] = ENTITY_TYPES.filter((t) => BUILT_PAGE_ROUTES[t]);
