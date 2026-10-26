@@ -31,7 +31,7 @@ export default function WidgetsPage() {
             <p className="mb-3">{COPY[w].text}</p>
             <iframe title={`${COPY[w].title} preview`} srcDoc={html} sandbox="allow-popups allow-popups-to-escape-sandbox" loading="lazy" className="mb-3 h-[360px] w-full rounded-md border border-line bg-white" />
             <p className="mb-1 text-[13px] font-semibold text-ink">Embed code</p>
-            <pre className="mb-3 overflow-x-auto rounded-md bg-surface-2 p-3 text-[12.5px] leading-5 text-ink">
+            <pre tabIndex={0} aria-label="Code to copy" className="mb-3 overflow-x-auto rounded-md bg-surface-2 p-3 text-[12.5px] leading-5 text-ink">
               <code>{snippet}</code>
             </pre>
             <p className="text-[13px] text-ink-3">
@@ -43,7 +43,7 @@ export default function WidgetsPage() {
 
       <Block title="Optional: resize automatically">
         <p className="mb-2">The iframe above has a fixed height and needs no script. If you want it to fit its content, add <code>resize=1</code> to the URL, mark the iframe with <code>data-providia</code>, and add one script tag:</p>
-        <pre className="mb-3 overflow-x-auto rounded-md bg-surface-2 p-3 text-[12.5px] leading-5 text-ink">
+        <pre tabIndex={0} aria-label="Code to copy" className="mb-3 overflow-x-auto rounded-md bg-surface-2 p-3 text-[12.5px] leading-5 text-ink">
           <code>{`${iframeSnippet({ siteUrl: SITE_URL, widget: "opportunities", key: "pk_yourkey", resize: true })}\n${scriptSnippet(SITE_URL)}`}</code>
         </pre>
         <p>

@@ -1,6 +1,6 @@
 "use client";
 import { useState, type FormEvent } from "react";
-import { CORRECTION_FACTS, CORRECTION_FACT_LABEL, LIMITS } from "@/lib/sources/corrections";
+import { CORRECTION_FACTS, CORRECTION_FACT_LABEL, LIMITS } from "@/lib/sources/correction-facts";
 
 /**
  * "Report a correction" on a provider page. A plain HTML form that posts to /api/sources/corrections and works without

@@ -24,7 +24,7 @@ function Evaluation({ r }: { r: AnswerView }) {
   const e = r.evaluation;
   const band = BAND[e.band];
   return (
-    <div className="mt-4 space-y-4 rounded-lg bg-surface-2 p-4 sm:p-5" data-testid="interview-evaluation" role="status">
+    <div className="mt-4 space-y-4 rounded-lg bg-surface-2 p-4 sm:p-5" data-testid="interview-evaluation">
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={band.tone}>{band.text}</Badge>
         <Badge tone="outline">Coverage {Math.round(e.score * 100)}%</Badge>
@@ -71,7 +71,7 @@ function Evaluation({ r }: { r: AnswerView }) {
       )}
 
       <details>
-        <summary className="cursor-pointer text-[14px] font-[600] text-accent-soft-ink">What an interviewer looks for, and the red flags</summary>
+        <summary className="min-h-6 cursor-pointer py-1 text-[14px] font-[600] text-accent-soft-ink">What an interviewer looks for, and the red flags</summary>
         <div className="mt-2 space-y-3 text-[14px] leading-5 text-ink-2">
           <div><p className="font-[650] text-ink">A strong answer shows</p><ul className="mt-1 list-disc space-y-1 pl-5">{r.reveal.strongAnswerDemonstrates.map((x, i) => <li key={i}>{x}</li>)}</ul></div>
           <div><p className="font-[650] text-ink">Red flags</p><ul className="mt-1 list-disc space-y-1 pl-5">{r.reveal.redFlags.map((x, i) => <li key={i}>{x}</li>)}</ul></div>
@@ -91,6 +91,9 @@ export function InterviewRunner({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [last, setLast] = useState<{ questionId: string; result: AnswerView } | null>(null);
   const started = useRef<number | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const submitBtn = useRef<HTMLButtonElement>(null);
+  const shownQuestion = useRef<string | null>(null);
 
   const fetchSummary = () => launchCall<{ summary: SessionSummary }>(`/api/launch/interviews/sessions/${id}`);
   const apply = (r: Awaited<ReturnType<typeof fetchSummary>>) => {
@@ -120,7 +123,26 @@ export function InterviewRunner({ id }: { id: string }) {
   }, [id]);
 
   const current = useMemo(() => summary?.session.questions.find((q) => !q.answered) ?? null, [summary]);
+  // Answering swaps the question under the learner; move focus to the new question heading so keyboard and screen reader users land on it.
+  const currentId = current?.id ?? null;
+  useEffect(() => {
+    if (shownQuestion.current !== null && currentId !== shownQuestion.current) heading.current?.focus();
+    shownQuestion.current = currentId ?? shownQuestion.current;
+  }, [currentId]);
   const showing = last && summary?.session.questions.find((q) => q.id === last.questionId);
+
+  // The shared Button is disabled while loading, which makes the browser drop focus to <body>. After a failed request put it back
+  // once the button is enabled again (the effect below runs after that commit).
+  const needFocus = useRef(false);
+  const restoreFocus = () => {
+    needFocus.current = true;
+  };
+  useEffect(() => {
+    if (!busy && needFocus.current) {
+      needFocus.current = false;
+      if (document.activeElement === document.body || document.activeElement === null) submitBtn.current?.focus();
+    }
+  }, [busy, error]);
 
   const submit = async () => {
     if (!current) return;
@@ -129,7 +151,11 @@ export function InterviewRunner({ id }: { id: string }) {
     const duration = started.current ? Math.round((Date.now() - started.current) / 1000) : undefined;
     const r = await launchCall<{ result: AnswerView }>(`/api/launch/interviews/sessions/${id}/answers`, { method: "POST", body: { questionId: current.id, answer, durationSeconds: duration, aiFeedback: useAi } });
     setBusy(false);
-    if (!r.ok || !r.data) return setError(statusText(r.status, r.data));
+    if (!r.ok || !r.data) {
+      setError(statusText(r.status, r.data));
+      restoreFocus();
+      return;
+    }
     setLast({ questionId: current.id, result: r.data.result });
     setAnswer("");
     started.current = null;
@@ -140,7 +166,11 @@ export function InterviewRunner({ id }: { id: string }) {
     setBusy(true);
     const r = await launchCall<{ summary: SessionSummary }>(`/api/launch/interviews/sessions/${id}/complete`, { method: "POST", body: {} });
     setBusy(false);
-    if (!r.ok || !r.data) return setError(statusText(r.status, r.data));
+    if (!r.ok || !r.data) {
+      setError(statusText(r.status, r.data));
+      restoreFocus();
+      return;
+    }
     setSummary(r.data.summary);
     setLast(null);
   };
@@ -180,7 +210,7 @@ export function InterviewRunner({ id }: { id: string }) {
                 <Badge tone="outline">{q.competencyLabel}</Badge>
                 <Badge tone="neutral">{q.difficulty}</Badge>
               </div>
-              <h2 id="q-title" className="mt-3 text-[19px] font-[650] leading-7 text-ink">{q.prompt}</h2>
+              <h2 id="q-title" ref={heading} tabIndex={-1} className="mt-3 text-[19px] font-[650] leading-7 text-ink outline-none">{q.prompt}</h2>
               {q.reason && <p className="mt-1 text-[13px] leading-5 text-ink-3">Why this question: {q.reason}</p>}
               <div className="mt-4">
                 <TextArea
@@ -201,32 +231,35 @@ export function InterviewRunner({ id }: { id: string }) {
               </label>
               {error && <p role="alert" className="mt-3 text-[14px] text-danger">{error}</p>}
               <div className="mt-4 flex flex-wrap gap-3">
-                <Button onClick={() => void submit()} loading={busy} disabled={!answer.trim()}>Submit answer</Button>
+                <Button ref={submitBtn} onClick={() => void submit()} loading={busy} disabled={!answer.trim()}>Submit answer</Button>
                 {s.answered > 0 && <Button variant="quiet" onClick={() => void finish()} disabled={busy}>Finish now</Button>}
               </div>
             </section>
           ) : (
             <section className="rounded-lg bg-surface p-5 shadow-1 sm:p-6">
-              <h2 className="text-[19px] font-[650] text-ink">All questions answered</h2>
+              <h2 ref={heading} tabIndex={-1} className="text-[19px] font-[650] text-ink outline-none">All questions answered</h2>
               {error && <p role="alert" className="mt-3 text-[14px] text-danger">{error}</p>}
-              <div className="mt-4"><Button onClick={() => void finish()} loading={busy}>See your summary</Button></div>
+              <div className="mt-4"><Button ref={submitBtn} onClick={() => void finish()} loading={busy}>See your summary</Button></div>
             </section>
           )}
         </>
       )}
 
-      {last && showing && !done && (
-        <div>
-          <p className="text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3">Feedback on your last answer</p>
-          <Evaluation r={last.result} />
-        </div>
-      )}
+      {/* The live region is always mounted so the feedback is announced when it arrives. */}
+      <div role="status">
+        {last && showing && !done && (
+          <div>
+            <p className="text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3">Feedback on your last answer</p>
+            <Evaluation r={last.result} />
+          </div>
+        )}
+      </div>
 
       {done && summary.answers.length > 0 && (
         <section className="space-y-3" aria-label="Your answers">
           {summary.answers.map((a) => (
             <details key={a.questionId} className="rounded-lg bg-surface p-4 shadow-1">
-              <summary className="cursor-pointer text-[14px] font-[600] text-ink">{a.prompt}</summary>
+              <summary className="min-h-6 cursor-pointer py-1 text-[14px] font-[600] text-ink">{a.prompt}</summary>
               <p className="mt-2 whitespace-pre-wrap text-[14px] leading-5 text-ink-2">{a.answer}</p>
               {a.evaluation && <p className="mt-2 text-[13px] text-ink-3">Coverage {Math.round(a.evaluation.score * 100)}%. {a.evaluation.advice[0] ?? ""}</p>}
             </details>
