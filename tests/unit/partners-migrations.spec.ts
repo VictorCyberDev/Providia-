@@ -6,6 +6,10 @@ import { ALL_PARTNERS_RPC, AMBASSADOR_RPC, OUTREACH_RPC, REFERRAL_RPC, WIDGET_AD
 const FILES = readdirSync("supabase/migrations").filter((f) => /^007[5-9]_/.test(f)).sort();
 const raw = FILES.map((f) => readFileSync(`supabase/migrations/${f}`, "utf8")).join("\n");
 const code = raw.replace(/--[^\n]*/g, "");
+// Later additive migrations that redefine or add functions of this workstream (security review PUB-01: 0110 outreach send claim). Used only to
+// know which functions exist and that each is revoked from clients and granted to service_role; the table and range checks above stay on 0075-0079.
+const LATER = ["0110_outreach_send_claim.sql"];
+const fnCode = [raw, ...LATER.map((f) => readFileSync(`supabase/migrations/${f}`, "utf8"))].join("\n").replace(/--[^\n]*/g, "");
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((f) => {
@@ -18,7 +22,7 @@ function walk(dir: string): string[] {
 function functions(): Map<string, string> {
   const out = new Map<string, string>();
   const re = /create or replace function public\.(\w+)\(([^)]*)\)[\s\S]*?(?:\$\$;|\$\$\s*;)/g;
-  for (const m of code.matchAll(re)) out.set(m[1]!, m[0]);
+  for (const m of fnCode.matchAll(re)) out.set(m[1]!, m[0]);
   return out;
 }
 
@@ -79,9 +83,9 @@ test.describe("migrations 0075-0079: shape and safety", () => {
     for (const [name] of fns) {
       if (pureHelpers.has(name)) continue;
       if (name === "handle_new_user" || name === "claim_referral" || name === "confirm_referral" || name === "my_referral_progress") continue; // replaced existing functions, grants handled below
-      const revoked = new RegExp(`revoke all on function public\\.${name}\\(`).test(code);
+      const revoked = new RegExp(`revoke all on function public\\.${name}\\(`).test(fnCode);
       expect(revoked, `${name} revoke`).toBe(true);
-      if (!triggerFns.has(name)) expect(new RegExp(`grant execute on function public\\.${name}\\([^)]*\\) to [^;]*service_role`).test(code), `${name} grant service_role`).toBe(true);
+      if (!triggerFns.has(name)) expect(new RegExp(`grant execute on function public\\.${name}\\([^)]*\\) to [^;]*service_role`).test(fnCode), `${name} grant service_role`).toBe(true);
     }
     // the replaced existing functions keep their original client privileges
     expect(code).toMatch(/revoke all on function public\.claim_referral\(text\) from public, anon;\s*grant execute on function public\.claim_referral\(text\) to authenticated;/);

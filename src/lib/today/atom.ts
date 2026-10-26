@@ -1,10 +1,11 @@
+import { xmlEscape } from "@/lib/discovery/xml";
 import type { NewsroomListing } from "./public";
 
 /**
  * Atom 1.0 feed of newsroom items. Every entry's `updated` is a date a fact on the page was recorded (or, failing that, the date the
  * item was compiled); an item with neither is left out rather than given an invented timestamp.
  */
-const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+const esc = xmlEscape;
 const stamp = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T00:00:00Z` : d);
 
 export function renderAtom(items: NewsroomListing[], siteUrl: string, fallbackUpdated: string): string {

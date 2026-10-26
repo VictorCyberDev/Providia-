@@ -23,6 +23,7 @@ export const AMBASSADOR_RPC = [
 export const OUTREACH_RPC = [
   "partners_ensure_partner", "partners_eligible_targets", "partners_draft_outreach", "partners_approve_outreach", "partners_reject_outreach",
   "partners_mark_dispatched", "partners_add_suppression", "partners_outreach_queue", "partners_send_preflight",
+  "partners_claim_send", "partners_release_send_claim",
 ] as const;
 
 /** Admin-only key management. Never reachable from the embed routes (those get WIDGET_RPC only). */

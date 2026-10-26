@@ -89,6 +89,8 @@ begin
   assert pg_temp.fails(format($q$insert into public.growth_outreach (partner_id, outreach_key, channel, topic) values (%L, 'dup-direct', 'email', 'opportunity-feed')$q$, pa), '%outreach_already_open%'), 'also for a direct insert (the operator path)';
 
   -- ── send (system email path, after approval) ──
+  -- (PUB-01) a live send holds the exclusive claim first; see tests/sql/security-public-outreach.sql for the race and the replay checks
+  assert (public.partners_claim_send(o, 'admin@providia.test')->>'ok')::boolean, 'the claim is granted for an approved, clear message';
   r := public.partners_mark_dispatched(o, 'email', 'msg_123', 'admin@providia.test');
   assert (r->>'sent')::boolean and (select status = 'sent' and sent_at is not null and dispatch = 'email' and provider_message_id = 'msg_123' from public.growth_outreach where id = o), 'approved message marked sent';
 

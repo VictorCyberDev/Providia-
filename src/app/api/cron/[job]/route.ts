@@ -4,6 +4,7 @@ import { runCareerIngest } from "@/lib/launch/ingest/runtime";
 import { purgeDeletedAccounts } from "@/lib/accounts";
 import { sendReminderEmails } from "@/lib/reminders";
 import { purgeOldAnalytics } from "@/lib/analytics-server";
+import { cronSecretOk } from "@/lib/growth/auth";
 
 /**
  * Collector jobs, called on a schedule by Supabase (pg_cron) with the CRON_SECRET bearer token.
@@ -24,8 +25,8 @@ const JOBS = ["discover", "process", "daily", "publish", "emails", "recheck", "c
 type Job = (typeof JOBS)[number];
 
 async function run(request: Request, { params }: { params: Promise<{ job: string }> }) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) return new Response("Not found", { status: 404 });
+  // Constant-time, fixed-length comparison (a plain !== leaks how many leading characters matched). PUB-02.
+  if (!cronSecretOk(request.headers.get("authorization"))) return new Response("Not found", { status: 404 });
   const { job } = await params;
   if (!JOBS.includes(job as Job)) return new Response("Not found", { status: 404 });
   const t = Date.now();
