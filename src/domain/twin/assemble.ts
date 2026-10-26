@@ -33,7 +33,8 @@ import type {
 
 const MODULE_LABEL = { profile: "Your profile", career: "Career Intelligence", learn: "Learn", mastery: "Proof", launch: "Career launch", funding: "Funding intelligence", applications: "Applications", interviews: "Interview practice", today: "Providia Today" } as const;
 const src = (module: keyof typeof MODULE_LABEL, asOf: string | null = null): TwinSource => ({ module, label: MODULE_LABEL[module], asOf });
-const plural = (n: number, w: string) => `${n} ${n === 1 ? w : w.endsWith("y") ? `${w.slice(0, -1)}ies` : `${w}s`}`;
+/** English plural for the words the Twin uses: consonant+y -> ies (opportunity), sibilant -> es (match), otherwise s (day, skill). */
+export const plural = (n: number, w: string) => `${n} ${n === 1 ? w : /[^aeiou]y$/.test(w) ? `${w.slice(0, -1)}ies` : /(s|x|z|ch|sh)$/.test(w) ? `${w}es` : `${w}s`}`;
 const ACCOUNT_REASON: Record<Exclude<AccountState, "ready">, string> = {
   "signed-out": "you are not signed in",
   offline: "accounts are not available in this build",

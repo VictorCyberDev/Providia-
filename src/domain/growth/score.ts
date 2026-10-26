@@ -106,5 +106,7 @@ export function scoreDemandObject(observations: readonly ScoredObservation[], as
     formula: `${BREADTH_PER_SOURCE} * min(${sources.length} distinct sources, ${BREADTH_MAX_SOURCES})`,
   });
   const total = round3(terms.reduce((a, t) => a + t.points, 0));
+  // Sorted so the breakdown is the same for the same observations whatever order they were read in (terms are already ordered).
+  excluded.sort((a, b) => a.observationId.localeCompare(b.observationId));
   return { version: SCORE_VERSION, asOf: asOfIso, windowDays, terms, total, excluded };
 }
