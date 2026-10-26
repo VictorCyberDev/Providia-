@@ -10,22 +10,10 @@ import { isoDay } from "./public-provenance";
  * The store is an interface so every rule below is tested without a database.
  */
 
-export const CORRECTION_FACTS = ["deadline", "opens_on", "status", "funding", "eligibility", "requirements", "application_url", "official_url", "provider"] as const;
-export type CorrectionFact = (typeof CORRECTION_FACTS)[number];
+import { CORRECTION_FACTS, CORRECTION_FACT_LABEL, LIMITS, type CorrectionFact } from "./correction-facts";
 
-export const CORRECTION_FACT_LABEL: Record<CorrectionFact, string> = {
-  deadline: "Deadline",
-  opens_on: "Opening date",
-  status: "Open or closed",
-  funding: "Funding",
-  eligibility: "Eligibility",
-  requirements: "Application requirements",
-  application_url: "Application link",
-  official_url: "Official page address",
-  provider: "Provider or organiser name",
-};
-
-export const LIMITS = { claimedMax: 500, noteMax: 1000, urlMax: 500, perIpPerHour: 5, perProviderPerHour: 20, openDuplicatesScanned: 30 } as const;
+export { CORRECTION_FACTS, CORRECTION_FACT_LABEL, LIMITS };
+export type { CorrectionFact };
 
 const PROVIDER_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const CYCLE_ID = /^cycle:[A-Za-z0-9][A-Za-z0-9:._-]{0,198}$/;

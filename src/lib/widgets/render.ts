@@ -18,6 +18,8 @@ const CSS = `*{box-sizing:border-box}html{color-scheme:light dark}body{margin:0;
 :root[data-theme=dark] a{color:#8ab4ff}:root[data-theme=dark] .m{color:#a9b0b7}:root[data-theme=dark] li{border-color:#2d3237}
 h1{font-size:17px;margin:0 0 8px}ul,ol{list-style:none;margin:0;padding:0}li{padding:10px 0;border-top:1px solid #dfe3e7}li:first-child{border-top:0}
 a{color:#0b57d0;text-underline-offset:2px}a:focus-visible{outline:3px solid #f5a623;outline-offset:2px;border-radius:2px}
+/* WCAG 2.5.8: stand-alone links are at least 24 CSS px tall */
+.t a,.f a,.n a{display:inline-block;min-height:24px;padding-block:2px;box-sizing:border-box}
 .t{font-weight:600;display:block}.m{color:#4a5259;font-size:13.5px}.n{margin:8px 0 0;font-size:13.5px}
 .f{margin-top:12px;padding-top:8px;border-top:1px solid #dfe3e7;font-size:12.5px;display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:space-between}
 :root[data-theme=dark] .f{border-color:#2d3237}@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .f{border-color:#2d3237}}

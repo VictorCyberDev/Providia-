@@ -42,7 +42,7 @@ export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLi
         scrolled ? "glass hairline-b" : "bg-transparent",
       )}
     >
-      <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-6 px-5 lg:h-[76px] lg:gap-10 lg:px-16">
+      <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-3 px-5 sm:gap-6 lg:h-[76px] lg:gap-10 lg:px-16">
         <Link href="/" aria-label="Providia home" className="-ml-1 flex h-11 items-center rounded-md px-1">
           <Wordmark size={23} markClassName="size-[30px]" />
         </Link>
