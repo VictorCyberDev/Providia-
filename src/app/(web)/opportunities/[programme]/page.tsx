@@ -59,7 +59,6 @@ export default async function ProgrammePage({ params }: Params) {
               about: {
                 "@type": "MonetaryGrant",
                 name: opportunity.shortTitle || opportunity.title,
-                funder: { "@type": "Organization", name: opportunity.provider },
                 url: opportunity.officialUrl,
                 ...(opportunity.amountText ? { description: opportunity.amountText } : {}),
               },
@@ -67,11 +66,14 @@ export default async function ProgrammePage({ params }: Params) {
             },
             {
               "@type": "BreadcrumbList",
+              // A crumb whose address repeats an earlier one adds nothing (some listings' category IS /opportunities), so it is dropped.
               itemListElement: [
-                { "@type": "ListItem", position: 1, name: "Opportunities", item: `${SITE_URL}/opportunities` },
-                { "@type": "ListItem", position: 2, name: taxonomy.title, item: `${SITE_URL}/${taxonomy.slug}` },
-                { "@type": "ListItem", position: 3, name: opportunity.shortTitle, item: url },
-              ],
+                { name: "Opportunities", item: `${SITE_URL}/opportunities` },
+                { name: taxonomy.title, item: `${SITE_URL}/${taxonomy.slug}` },
+                { name: opportunity.shortTitle, item: url },
+              ]
+                .filter((c, i, all) => all.findIndex((x) => x.item === c.item) === i)
+                .map((c, i) => ({ "@type": "ListItem", position: i + 1, ...c })),
             },
           ],
         }}

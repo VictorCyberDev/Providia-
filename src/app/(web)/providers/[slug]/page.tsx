@@ -25,7 +25,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   if (!found) return { title: "Organiser not found", robots: { index: false, follow: true } };
   const { entity, programmes } = found;
   const path = canonicalPathFor("provider", entity.key);
-  const description = `${entity.title}: ${programmes.length} ${programmes.length === 1 ? "programme" : "programmes"} listed on Providia with their status and the official pages they come from. Listing does not imply endorsement.`;
+  const name = entity.title.length > 50 ? `${entity.title.slice(0, 47).trimEnd()}...` : entity.title; // keeps the description inside what search results show
+  const description = `${name}: ${programmes.length} ${programmes.length === 1 ? "programme" : "programmes"} listed on Providia with their status and the official pages they come from. Listing does not imply endorsement.`;
   return { title: `${entity.title} on Providia`, description, alternates: { canonical: path }, openGraph: { type: "website", title: entity.title, description, url: path } };
 }
 

@@ -29,6 +29,8 @@ test.describe("catalogue", () => {
   test("lists the course as a thin card and filters server-side through the query string", async ({ page }) => {
     await page.goto("/learn");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Learn a skill");
+    // The real catalogue is paginated, so find the fixture card through the same server-side search the page offers.
+    await page.goto(`/learn?q=${encodeURIComponent(course.title)}`);
     const card = page.getByRole("link", { name: course.title });
     await expect(card).toBeVisible();
     await expect(card).toHaveAttribute("href", `/learn/${course.slug}`);
@@ -39,7 +41,7 @@ test.describe("catalogue", () => {
     await expect(page.getByText("No course matches those filters")).toBeVisible();
     await page.goto("/learn?school=ai");
     await expect(page.getByRole("link", { name: course.title })).toHaveCount(0);
-    await page.goto("/learn?school=career&level=beginner");
+    await page.goto("/learn?school=career&level=beginner&q=spreadsheet");
     await expect(page.getByRole("link", { name: course.title })).toBeVisible();
   });
 

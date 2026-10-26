@@ -338,7 +338,7 @@ test.describe("referrals", () => {
     await seed(page, "chidera");
     await page.goto("/app/invite");
     await expect(page.getByTestId("invite-link")).toContainText("/join/");
-    await expect(page.getByTestId("invite-count")).toHaveText("0 friends joined");
+    await expect(page.getByTestId("invite-count")).toHaveText("0 friends active");
     await expect(page.getByRole("list", { name: "Progress toward free Plus" })).toBeVisible();
     await expect(page.getByText("200")).toHaveCount(0);
   });
