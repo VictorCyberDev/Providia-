@@ -93,7 +93,8 @@ test.describe("S-06 cross-site writes on cookie-authenticated routes", () => {
 
   test("every state-changing route of the reviewed areas has a cross-site gate", () => {
     const walk = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : n === "route.ts" ? [p] : []; });
-    const gated = /sameOrigin\(|crossSite\(|isCrossSiteMutation\(|learnerOnly\(|adminOnly\(|handleGoalsWrite|handleDeclareSkill/;
+    // requireAdmin (src/lib/partners/http.ts) applies the same-origin guard to every non-GET request before it checks the confirmed admin.
+    const gated = /sameOrigin\(|crossSite\(|isCrossSiteMutation\(|learnerOnly\(|adminOnly\(|requireAdmin\(|handleGoalsWrite|handleDeclareSkill/;
     let checked = 0;
     for (const dir of ["career", "learn", "mastery", "launch", "admin"]) {
       for (const f of walk(join("src/app/api", dir))) {

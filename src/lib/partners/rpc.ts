@@ -26,6 +26,12 @@ export const OUTREACH_RPC = [
   "partners_claim_send", "partners_release_send_claim",
 ] as const;
 
+/** Lead qualification (migration 0114): the only way to draft outreach, plus the admin read models and the briefing helpers. */
+export const LEADS_RPC = [
+  "leads_provider_facts", "leads_record_dossier", "leads_draft_outreach", "leads_record_outcome", "leads_queue", "leads_outreach_log", "leads_pipeline",
+  "briefing_interactions", "briefing_claim",
+] as const;
+
 /** Admin-only key management. Never reachable from the embed routes (those get WIDGET_RPC only). */
 export const WIDGET_ADMIN_RPC = ["widget_key_create", "widget_key_set_status", "widget_key_admin_list"] as const;
 
@@ -51,6 +57,8 @@ export async function serviceRpc(): Promise<Rpc> {
 
 export const widgetRpc = async () => guardRpc(await serviceRpc(), WIDGET_RPC);
 export const partnersRpc = async () => guardRpc(await serviceRpc(), ALL_PARTNERS_RPC);
+/** Lead qualification has its own allowlist: it must not widen what the embed, referral and ambassador code can call. */
+export const leadsRpc = async () => guardRpc(await serviceRpc(), LEADS_RPC);
 
 export class PartnersDbError extends Error {
   constructor(message: string, readonly code?: string) {
@@ -65,9 +73,9 @@ export async function call<T = unknown>(rpc: Rpc, fn: string, args: Record<strin
   return data as T;
 }
 
-/** `partners:<code>` and `growth:<code>` raised by the SQL functions -> a stable machine code, or null for anything else. */
+/** `partners:<code>`, `growth:<code>` and `leads:<code>` raised by the SQL functions -> a stable machine code, or null for anything else. */
 export function businessCode(e: unknown): string | null {
-  const m = /^(?:partners|growth):([a-z_]+)/.exec(e instanceof Error ? e.message : "");
+  const m = /^(?:partners|growth|leads):([a-z_]+)/.exec(e instanceof Error ? e.message : "");
   return m ? m[1]! : null;
 }
 

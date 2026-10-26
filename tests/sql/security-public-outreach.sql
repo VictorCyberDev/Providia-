@@ -2,6 +2,7 @@
 -- Run by scripts/rehearse-migrations.sh. Rolls back everything. The multi-session race itself is tests/sql/security-public-concurrency.sh.
 \set ON_ERROR_STOP on
 begin;
+update private.settings set value = 'false'::jsonb where key = 'outreach_requires_dossier'; -- these tests cover the controls that exist without a dossier; tests/sql/leads-qualification.sql covers the dossier gate
 
 create function pg_temp.fails(p_sql text, p_pattern text) returns boolean language plpgsql as $$
 begin execute p_sql; return false;

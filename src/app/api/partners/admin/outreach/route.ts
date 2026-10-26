@@ -1,15 +1,13 @@
 import { z } from "zod";
 import { sendEmail } from "@/lib/notify";
-import { SITE_URL } from "@/lib/config";
 import { failure, json, readBody, requireAdmin } from "@/lib/partners/http";
-import { catalogueFacts } from "@/lib/partners/catalogue-facts";
-import { approveOutreach, confirmManualSend, dispatchOutreach, draftOutreach, listQueue, listTargets, liveSendEnabled, rejectOutreach, suppress } from "@/lib/partners/outreach";
+import { approveOutreach, confirmManualSend, dispatchOutreach, listQueue, listTargets, liveSendEnabled, rejectOutreach, suppress } from "@/lib/partners/outreach";
 import { partnersRpc } from "@/lib/partners/rpc";
 
 /**
  * Admin (ADMIN_EMAILS) partner outreach. A person approves the exact text; the database refuses anything else.
  * GET                                       eligible VERIFIED targets, the queue, and whether live sending is switched on
- * POST { action: "draft", providerId, utility }          a utility-led draft for an eligible provider
+ * POST { action: "draft" }                                    moved: drafting needs a qualified lead dossier, see /api/admin/leads
  *      { action: "approve", id, contentHash }            approve exactly the text identified by contentHash
  *      { action: "reject", id }
  *      { action: "dispatch", id, mode }                  dry_run (default, changes nothing) | export | email (needs PARTNER_OUTREACH_SEND=1)
@@ -47,10 +45,9 @@ export async function POST(request: Request) {
   try {
     const rpc = await partnersRpc();
     switch (d.action) {
-      case "draft": {
-        const r = await draftOutreach(rpc, catalogueFacts(), SITE_URL, { providerId: d.providerId, utility: d.utility, actor: a.admin.email, widgetKey: d.widgetKey });
-        return r.ok ? json({ ...r }, 201) : json({ ok: false, error: r.error }, 422);
-      }
+      case "draft":
+        // Drafting now starts from a qualified lead dossier (POST /api/admin/leads { action: "draft" }); the database refuses a draft without one.
+        return json({ ok: false, error: "use_lead_dossier" }, 422);
       case "approve":
         return json({ ok: true, result: await approveOutreach(rpc, d.id, a.admin.email, d.contentHash) });
       case "reject":

@@ -40,6 +40,15 @@ The per-milestone matrix with evidence is in `docs/MILESTONES.md`. Summary:
 | M30 End-to-end acceptance | PASS locally | `docs/ACCEPTANCE_M30.md` |
 | Recurring Plus billing (0036) | **BLOCKED** | Provider-independent core built; the Paystack adapter needs a test key, a plan, and readable official docs |
 
+## 3a. Added after this report: lead qualification and the owner briefing
+
+Details in `docs/LEADS_AND_BRIEFING.md` (migration `0114`). Admin pages `/admin/leads` and `/admin/briefing`.
+
+- Outreach is drafted only for a **qualified lead**: a provider with verified open opportunities for our audience, an official contact, measured interest from applicants, a concrete offer and a stated ask. The database refuses drafting, approval or sending without a current qualified dossier.
+- The assistant drafts only. You approve the exact text and send it yourself (export or dry run).
+- Production has no provider contact or domain records yet, so every provider starts as "needs research". The page has a form to record the official contact you find on the provider's own website.
+- The briefing has three tiers (urgent, daily, on demand), is capped so it stays short, and shows which pages and actions people use most. Emails are off unless `BRIEFING_SEND=1`.
+
 ## 4. Course library (not met)
 
 127 courses, 720 modules, 1,616 lessons, 2,136 assessment items, 127 projects, 39 learning paths. The 200-course target is **not** reached and nothing was padded to look complete. Reference links: 389 unique URLs, 0 confirmed dead, 17 bot-blocked (403), 6 unreachable from this sandbox (`docs/COURSE_REFERENCES_CHECK.md`).

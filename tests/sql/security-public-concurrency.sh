@@ -18,9 +18,12 @@ delete from public.growth_partners where provider_id = 'provider:conc';
 delete from public.provider_contacts where provider_id = 'provider:conc';
 delete from public.provider_domains where provider_id = 'provider:conc';
 delete from public.opportunity_providers where id = 'provider:conc';
+update private.settings set value = 'true'::jsonb where key = 'outreach_requires_dossier';
 SQL
 }
 cleanup
+# This race test covers the send claim, not the dossier gate (tests/sql/leads-qualification.sql does); the gate is restored by cleanup.
+$P -c "update private.settings set value = 'false'::jsonb where key = 'outreach_requires_dossier'" >/dev/null
 $P <<'SQL' >/dev/null
 insert into public.opportunity_providers (id, slug, name, website_url) values ('provider:conc', 'conc', 'Conc Foundation', 'https://conc.org');
 insert into public.provider_domains (provider_id, domain, verification_state, verification_basis, verified_by, verified_at) values ('provider:conc', 'conc.org', 'verified', 'DNS TXT record and editorial review', 'editor@providia.test', now());
