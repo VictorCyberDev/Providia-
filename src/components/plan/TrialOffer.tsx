@@ -20,6 +20,20 @@ const TRIAL_REFUSED: Record<string, string> = {
 /** True when this account can still start the one-time 7-day Plus trial (the server has confirmed it). */
 export const useTrialAvailable = () => useStore(selAvailable);
 
+/** Whether the Home trial card would show right now. Home shows ONE banner at a time, so it asks before deciding what to render. */
+export function useTrialCardWanted(): boolean {
+  const available = useStore(selAvailable);
+  const saved = useStore(selSaved);
+  const [dismissed] = useState(() => {
+    try {
+      return typeof window !== "undefined" && localStorage.getItem(DISMISS) === "1";
+    } catch {
+      return false;
+    }
+  });
+  return available && saved >= 1 && !dismissed;
+}
+
 export function useStartTrial() {
   const [busy, setBusy] = useState(false);
   const start = async () => {

@@ -1,4 +1,6 @@
-# Simplifying Home, Learn and Career (plan, not yet built)
+# Simplifying Home, Learn and Career
+
+Status: built on 2026-10-27 (Home, Learn, Career overview and tabs, course links). The database step for Learn's data is separate.
 
 Written 2026-10-27 after the owner's feedback: Home has too much on it, Learn says "unavailable", Career shows everything at once, and a recommended course should always link to the course.
 
@@ -22,11 +24,11 @@ Written 2026-10-27 after the owner's feedback: Home has too much on it, Learn sa
 
 ### 1. Home: one focus, two short lists, everything else one tap away
 
-Level 1 (always visible, at most four blocks):
+Level 1 (always visible, at most four blocks; as built: next step, closing soon, top opportunity):
 1. Greeting and the bell (what changed becomes a count on the bell, not a block).
 2. **One next step**, chosen by the rules the Career Twin already computes (`twin.next`): an application closing within 7 days, else continue the course in progress, else finish the profile, else the best scholarship match. One button.
 3. **Closing soon**: at most 3 items.
-4. **Picked for you**: at most 3 scholarship matches (what the old home showed).
+4. **Top opportunity**: the radar's top pick with its fit, priority and one next action (the protected M7 radar). When there is no match yet, the matches block says what is missing instead. The full list of matches stays in Explore and on `/app/twin`.
 
 Level 2 (one clear row of labelled links, each an existing page): Applications, Learning, Career, Proof, Today, Workspace, "Your full picture" (`/app/twin`). The Install and Trial cards become one dismissible banner, shown one at a time. Journey strip, goal, gaps, proof, radar and changes leave the home; their data stays on the pages that own them.
 

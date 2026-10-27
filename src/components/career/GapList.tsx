@@ -3,6 +3,56 @@ import { GAP_KIND_COPY } from "@/lib/career/copy";
 import type { GapView } from "@/lib/career/overview";
 import { Chip, LevelBadge } from "./ui";
 
+/**
+ * The one thing that closes a gap, visible without opening anything: the first published course (always a link), else the first proof task,
+ * else an honest "no published course". Used by the overview, where gaps are a short list and detail lives one level down.
+ */
+export function ClosesGap({ g }: { g: GapView }) {
+  const c = g.courses[0];
+  if (c) {
+    const more = g.courses.length - 1;
+    return (
+      <p className="text-[15px] leading-6 text-ink-2">
+        <Link href={c.href} className="font-semibold text-accent underline-offset-4 hover:underline">{c.title}</Link>
+        <span className="text-ink-3"> · about {c.estimatedHours} h{more > 0 ? ` · and ${more} more` : ""}</span>
+      </p>
+    );
+  }
+  const t = g.proofTasks[0];
+  if (t) {
+    return (
+      <p className="text-[15px] leading-6 text-ink-2">
+        <span className="text-ink-3">No published course yet. Start with </span>
+        <Link href={t.href} className="font-semibold text-accent underline-offset-4 hover:underline">{t.title}</Link>
+      </p>
+    );
+  }
+  return <p className="text-[15px] leading-6 text-ink-3">No published Providia course teaches this yet. We do not recommend a course that does not exist.</p>;
+}
+
+/** The top gaps as a short, open list. The full list with reasons is GapList on the Skills tab. */
+export function TopGaps({ gaps, limit = 3, allHref }: { gaps: GapView[]; limit?: number; allHref: string }) {
+  if (!gaps.length) return <p className="rounded-lg bg-surface p-5 text-[15px] leading-6 text-ink-2 shadow-1">No gaps: every requirement for this role is met by valid evidence.</p>;
+  return (
+    <div className="flex flex-col gap-3">
+      <ol className="flex flex-col gap-3">
+        {gaps.slice(0, limit).map((g) => (
+          <li key={g.skill} className="flex flex-col gap-2 rounded-lg bg-surface p-5 shadow-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <span className="w-5 shrink-0 text-[15px] font-bold tabular-nums text-ink-3" aria-label={`Rank ${g.rank}`}>{g.rank}</span>
+              <span className="min-w-0 flex-1 text-[16px] font-semibold text-ink">{g.skillName}</span>
+              <LevelBadge level={g.level} label={g.levelLabel} />
+              <span className="text-[12px] text-ink-3">to {g.targetLabel}</span>
+            </div>
+            <ClosesGap g={g} />
+          </li>
+        ))}
+      </ol>
+      {gaps.length > limit && <p><Link href={allHref} className="inline-flex min-h-11 items-center text-[15px] font-semibold text-accent underline-offset-4 hover:underline">See all {gaps.length} gaps with reasons</Link></p>}
+    </div>
+  );
+}
+
 /** Gaps in impact order. Each one says why it ranks there, what the role does with the skill, and what to do about it. */
 export function GapList({ gaps }: { gaps: GapView[] }) {
   if (!gaps.length) return <p className="rounded-lg bg-surface p-5 text-[15px] leading-6 text-ink-2 shadow-1">No gaps: every requirement for this role is met by valid evidence.</p>;

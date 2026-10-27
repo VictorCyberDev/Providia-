@@ -6,6 +6,8 @@ import { NextActionCard, PrecedenceTable } from "./next";
 import { useTwin } from "./useTwin";
 import type { TwinServerPayload } from "@/lib/twin/payload";
 import { SourceNote } from "@/components/ui/SourceNote";
+import { RadarCard } from "@/components/intel/RadarCard";
+import { useRadar } from "@/components/intel/useIntel";
 
 /**
  * The Career Twin page: Home's picture, expanded. Every section shows its source and the reason it says what it says; what is still
@@ -13,6 +15,8 @@ import { SourceNote } from "@/components/ui/SourceNote";
  */
 export function TwinView({ server }: { server: TwinServerPayload }) {
   const twin = useTwin(server);
+  const radar = useRadar();
+  const blocked = twin.profile.data.blockers.length > 0;
   return (
     <div className="flex flex-col gap-10 pb-6" data-testid="twin-view" data-account={twin.account}>
       <JourneyStrip state={twin.journey} detail />
@@ -21,6 +25,7 @@ export function TwinView({ server }: { server: TwinServerPayload }) {
       <GapsList state={twin.gaps} limit={5} detail />
       <ProofList state={twin.proof} now={twin.generatedAt} limit={8} detail />
       <LearningCard state={twin.learning} account={twin.account} detail />
+      {!blocked && radar[0] && <RadarCard top={radar[0]} />}
       <FitsList state={twin.fits} detail />
       <ApplicationsList state={twin.applications} detail />
       <DeadlineList state={twin.deadlines} detail />

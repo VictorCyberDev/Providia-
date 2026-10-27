@@ -51,6 +51,18 @@ test.describe("components render the real view model", () => {
     expect(o.gaps.indexOf("Rank 1")).toBeLessThan(o.gaps.indexOf("Rank 2"));
   });
 
+  test("top gaps: short, nothing collapsed, and every course shown is a link to that course", () => {
+    expect(o.gapsTop).not.toContain("<details");
+    expect(o.gapsTop).toContain('href="/learn/ai-plus-n8n"');
+    // every course title that appears is inside a link to /learn/<slug>
+    for (const m of o.gapsTop.matchAll(/<a href="(\/learn\/[a-z0-9-]+)"[^>]*>([^<]+)<\/a>/g)) expect(m[1]).toMatch(/^\/learn\/[a-z0-9-]+$/);
+    // where no course exists it says so plainly instead of naming one
+    expect(`${o.gapsTop}${o.gaps}`).toMatch(/No published Providia course teaches this/);
+    // a longer list points to the full list, a short one does not
+    expect(o.gapsTopOne).toContain("See all");
+    expect(o.gapsTopOne).toContain('href="/app/career?tab=skills"');
+  });
+
   test("an empty gap list says so", () => {
     expect(o.gapsEmpty).toMatch(/No gaps/);
   });

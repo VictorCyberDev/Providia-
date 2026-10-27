@@ -1,11 +1,11 @@
 "use client";
 import Link from "next/link";
-import { Bell } from "lucide-react";
+import { Bell, ChevronDown } from "lucide-react";
 import { InstallCard } from "@/components/shell/InstallApp";
-import { TrialCard } from "@/components/plan/TrialOffer";
+import { TrialCard, useTrialCardWanted } from "@/components/plan/TrialOffer";
 import { RadarCard } from "@/components/intel/RadarCard";
 import { useRadar } from "@/components/intel/useIntel";
-import { ApplicationsList, ChangesList, DeadlineList, FitsList, GapsList, GoalCard, JourneyStrip, LearningCard, ProofList, TodayTeaser } from "@/components/twin/modules";
+import { DeadlineList, FitsList } from "@/components/twin/modules";
 import { NextActionCard } from "@/components/twin/next";
 import { useTwin } from "@/components/twin/useTwin";
 import { ProfileNudge, WorkspaceLinks } from "@/components/twin/workspace";
@@ -27,21 +27,26 @@ function greeting(country: string): string {
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
 
+/** One banner at a time: the trial offer when it applies, otherwise the install prompt. Both are dismissible and come back rarely. */
+function HomeBanner() {
+  const trial = useTrialCardWanted();
+  return trial ? <TrialCard /> : <InstallCard />;
+}
+
 /**
- * Mission Control: the signed-in home, read as ONE product (Find, Understand, Qualify, Prepare, Learn, Prove, Apply, Advance).
- * It answers where you are, where you are going, what you have, what is missing, what to do next and why, what you have proven,
- * which opportunities fit, and what changed. Every module is a section of the Career Twin (src/domain/twin), assembled from the
- * server's read models for the signed-in learner and the saved items, applications, vault and profile on this device. Empty and
- * unavailable states are written from real state and say why. Scholarship matching, Radar, saved items (in Deadlines and Applications),
- * routines (under Your workspace), reminders (the bell) and the profile nudge are all still here.
+ * Home. Two levels, as little on the first as possible (docs/UX_SIMPLIFICATION_PLAN.md):
+ *   Level 1  one next step, what closes soon (3), and the top opportunity (the radar). At most one banner above them.
+ *   Level 2  one labelled disclosure with everything else, and the link to the full Career Twin picture.
+ * Goal, learning, gaps, proof, applications, what changed and Today live on their own pages and on /app/twin; they are not repeated here.
+ * Reminders are the bell. The next step is still chosen by the Career Twin rule, so nothing about how it is chosen changed.
  */
 export function HomeView({ server }: { server: TwinServerPayload }) {
   const user = useStore(selUser);
   const country = useStore(selCountry);
   const unread = useStore(selUnread);
   const loading = useFirstLoad("home");
-  const radar = useRadar();
   const twin = useTwin(server);
+  const radar = useRadar();
   const blocked = twin.profile.data.blockers.length > 0;
 
   if (loading) return <HomeSkeleton />;
@@ -50,7 +55,7 @@ export function HomeView({ server }: { server: TwinServerPayload }) {
   const dateLine = formatDate(DEMO_TODAY, { weekday: "long", day: "numeric", month: "long" }).replace(/^(\w+) /, "$1, ");
 
   return (
-    <div className="mx-auto max-w-[1120px]" data-testid="mission-control">
+    <div className="mx-auto max-w-[760px]" data-testid="mission-control">
       <LargeTitle
         eyebrow={dateLine}
         title={`${greeting(country)}, ${first}`}
@@ -62,42 +67,36 @@ export function HomeView({ server }: { server: TwinServerPayload }) {
         }
       />
 
-      <div className="mt-2 grid grid-cols-1 gap-10 lg:mt-4 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-14">
-        <div className="flex min-w-0 flex-col gap-10">
-          <InstallCard />
-          <TrialCard />
-          <JourneyStrip state={twin.journey} />
-          <div className="pv-enter">
-            <NextActionCard next={twin.next} />
-          </div>
-          <DeadlineList state={twin.deadlines} />
-          <div className="grid gap-10 md:grid-cols-2 md:items-start md:gap-6">
-            <GoalCard state={twin.goal} account={twin.account} />
-            <LearningCard state={twin.learning} account={twin.account} />
-          </div>
-          <ApplicationsList state={twin.applications} />
-          <div className="flex flex-col gap-6">
-            {!blocked && radar[0] && <RadarCard top={radar[0]} />}
-            <FitsList state={twin.fits} />
-          </div>
-          <div className="grid gap-10 md:grid-cols-2 md:items-start md:gap-6">
-            <GapsList state={twin.gaps} />
-            <ProofList state={twin.proof} now={twin.generatedAt} />
-          </div>
-          <p className="pv-meta px-1">
-            This page is assembled from what you and Providia have recorded. It never estimates your chance of being hired or selected.{" "}
-            <Link href="/app/twin" className="font-[600] text-accent-soft-ink hover:underline">
-              See the full picture and its sources
-            </Link>
-          </p>
+      <div className="mt-2 flex flex-col gap-8 lg:mt-4">
+        <HomeBanner />
+        <div className="pv-enter">
+          <NextActionCard next={twin.next} />
         </div>
+        <DeadlineList state={twin.deadlines} limit={3} />
+        {/* One opportunities block: the radar's top opportunity (fit, priority and one next action). Without a match, the matches block says what is missing. */}
+        {!blocked && radar[0] ? <RadarCard top={radar[0]} /> : <FitsList state={twin.fits} limit={3} />}
 
-        <aside aria-label="At a glance" className="flex flex-col gap-8">
-          <ChangesList state={twin.changes} />
-          <TodayTeaser state={twin.todayEdition} />
-          <ProfileNudge profile={twin.profile.data} />
-          <WorkspaceLinks />
-        </aside>
+        <details className="group rounded-xl bg-surface shadow-1" data-testid="home-more">
+          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 text-[16px] font-[650] text-ink [&::-webkit-details-marker]:hidden">
+            <span>
+              More from Providia
+              <span className="pv-meta block font-normal">Applications, vault, passport, proof, interview practice and more</span>
+            </span>
+            <ChevronDown aria-hidden className="size-5 shrink-0 text-ink-3 transition-transform duration-200 group-open:rotate-180" />
+          </summary>
+          <div className="flex flex-col gap-6 border-t border-line px-3 pb-4 pt-3 sm:px-5">
+            <ProfileNudge profile={twin.profile.data} />
+            <WorkspaceLinks />
+          </div>
+        </details>
+
+        <p className="pv-meta px-1">
+          Your goal, learning, gaps, proof and what changed are on{" "}
+          <Link href="/app/twin" className="font-[600] text-accent-soft-ink hover:underline">
+            your full picture
+          </Link>
+          . Providia never estimates your chance of being hired or selected.
+        </p>
       </div>
     </div>
   );
