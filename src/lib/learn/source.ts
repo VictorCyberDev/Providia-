@@ -15,12 +15,18 @@ function fixtureCourses(): Course[] {
   const dir = process.env.LEARN_FIXTURE_DIR;
   if (!dir) return [];
   if (fixtureCache?.dir === dir) return fixtureCache.courses;
-  const abs = dir.startsWith("/") ? dir : join(process.cwd(), dir);
+
+  // This escape hatch exists only for local/CI fixtures and can point outside the repository.
+  // Opting it out of Turbopack tracing prevents a test-only dynamic path from pulling the whole
+  // project into every server bundle. Production curriculum is loaded by catalog.ts from its
+  // statically scoped content/courses directory.
+  const abs = dir.startsWith("/") ? dir : join(/* turbopackIgnore: true */ process.cwd(), dir);
   const out: Course[] = [];
-  if (existsSync(abs)) {
-    for (const f of readdirSync(abs).filter((x) => x.endsWith(".json"))) {
+  if (existsSync(/* turbopackIgnore: true */ abs)) {
+    for (const f of readdirSync(/* turbopackIgnore: true */ abs).filter((x) => x.endsWith(".json"))) {
       try {
-        const r = courseSchema.safeParse(JSON.parse(readFileSync(join(abs, f), "utf8")));
+        const file = join(/* turbopackIgnore: true */ abs, f);
+        const r = courseSchema.safeParse(JSON.parse(readFileSync(/* turbopackIgnore: true */ file, "utf8")));
         if (r.success && f === `${r.data.slug}.json`) out.push(r.data);
       } catch {
         /* skip unreadable fixture */
