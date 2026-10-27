@@ -47,7 +47,7 @@ export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLi
           <Wordmark size={23} markClassName="size-[30px]" />
         </Link>
 
-        <nav aria-label="Primary" className="hidden flex-1 items-center gap-7 text-[15px] font-[560] lg:flex">
+        <nav aria-label="Primary" className="hidden flex-1 items-center gap-7 text-[15px] font-[560] xl:flex">
           {links.map((n) => (
             <Link
               key={n.href}
@@ -59,7 +59,7 @@ export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLi
             </Link>
           ))}
         </nav>
-        <span className="flex-1 lg:hidden" />
+        <span className="flex-1 xl:hidden" />
 
         <div className="flex items-center gap-2.5">
           <form action="/scholarships" role="search" className="relative hidden xl:block">
@@ -76,7 +76,7 @@ export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLi
               style={{ fontSize: 14 }}
             />
           </form>
-          <CurrencySwitch className="max-[380px]:hidden" />
+          <CurrencySwitch className="max-[420px]:hidden" />
           {signedIn ? (
             <Button href="/app" size="sm" iconRight={<ArrowRight aria-hidden />} className="max-sm:hidden">
               Open app
@@ -91,7 +91,7 @@ export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLi
               </Button>
             </>
           )}
-          <IconButton label="Menu" onClick={() => setMenu(true)} className="lg:hidden">
+          <IconButton label="Menu" onClick={() => setMenu(true)} className="xl:hidden">
             <Menu aria-hidden strokeWidth={1.8} className="size-6" />
           </IconButton>
         </div>
