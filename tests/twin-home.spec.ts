@@ -31,26 +31,26 @@ for (const size of SIZES) {
     test.use({ viewport: { width: size.width, height: size.height }, isMobile: false, hasTouch: false });
     test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "this spec sets its own viewport"));
 
-    test("answers where you are, what is next and why, from real state", async ({ page }) => {
+    test("Home is short: one next step, what closes soon, the top opportunity, and one place for the rest", async ({ page }) => {
       await seed(page, "chidera");
       await page.goto("/app");
       await ready(page, "mission-control");
-      // the eight stages, each a link, and where you are
-      await expect(page.getByRole("list", { name: /your journey/i }).getByRole("listitem")).toHaveCount(8);
-      await expect(page.getByTestId("journey-here")).toBeVisible();
       // one next step, with reasons and the rule that chose it
       const next = page.getByTestId("twin-next");
       await expect(next).toBeVisible();
       await expect(page.getByTestId("twin-next-title")).not.toBeEmpty();
       await expect(next.getByRole("link", { name: "How this is decided" })).toHaveAttribute("href", "/app/twin#how");
-      // deadlines, applications and matches come from the seeded device state
+      // closing soon and matches come from the seeded device state
       await expect(page.getByTestId("sec-deadlines")).toBeVisible();
-      await expect(page.getByTestId("sec-applications").getByText("KAUST Fellowship")).toBeVisible();
-      // existing M7 radar is preserved
+      // the top opportunity (the M7 radar): its fit, its priority and one next action
       await expect(page.getByTestId("radar")).toBeVisible();
-      // learning, goal and proof need accounts, which this build does not have: said plainly, never faked
-      await expect(page.getByTestId("sec-goal")).toContainText("not available here");
-      await expect(page.getByTestId("sec-proof")).toContainText("not available here");
+      // the rest is one labelled disclosure, closed by default, not repeated on Home
+      await expect(page.getByTestId("home-more")).toBeVisible();
+      expect(await page.getByTestId("home-more").evaluate((el) => (el as HTMLDetailsElement).open)).toBe(false);
+      for (const id of ["journey-here", "sec-goal", "sec-learning", "sec-gaps", "sec-proof", "sec-applications", "sec-changes", "sec-today", "sec-fits"]) await expect(page.getByTestId(id), id).toHaveCount(0);
+      // the budget: at most four blocks above the disclosure and exactly one primary next-step button
+      const blocks = await page.getByTestId("mission-control").locator("section[data-testid^='sec-'], section[data-testid='twin-next']").count();
+      expect(blocks).toBeLessThanOrEqual(4);
       // no probability anywhere
       const text = (await page.getByTestId("mission-control").innerText()).toLowerCase();
       expect(text).not.toMatch(/% chance|probability of (being )?(hired|selected)|you will (be )?hired/);
@@ -61,6 +61,7 @@ for (const size of SIZES) {
       await seed(page, "chidera");
       await page.goto("/app");
       await ready(page, "mission-control");
+      await page.getByTestId("home-more").locator("summary").click();
       const links = page.getByTestId("workspace-links");
       for (const l of HOME_LINKS) await expect(links.locator(`a[href="${l.href}"]`), l.href).toHaveCount(1);
       const bell = size.width < 1024 ? page.locator(`main a[href="${HOME_BELL.href}"]`) : page.locator(`a[href="${HOME_BELL.href}"]`).first();
@@ -77,11 +78,12 @@ for (const size of SIZES) {
       }, JSON.stringify({ ...state, saved: [], applications: [], notices: [] }));
       await page.goto("/app");
       await ready(page, "mission-control");
-      await expect(page.getByTestId("sec-applications")).toContainText("No application started");
       await expect(page.getByTestId("sec-deadlines")).toContainText("No dated deadlines yet");
       await expect(page.getByTestId("twin-next-title")).not.toBeEmpty();
-      // "what changed" says nothing when nothing changed
-      await expect(page.getByTestId("sec-changes")).toHaveCount(0);
+      // Home itself never shows "what changed"; the full picture still says what is missing
+      await page.goto("/app/twin");
+      await ready(page, "twin-view");
+      await expect(page.getByTestId("sec-applications")).toContainText("No application started");
     });
 
     test("axe: no serious or critical violations on Home", async ({ page }) => {
@@ -143,6 +145,7 @@ test.describe("navigation shell", () => {
       await seed(page, "chidera");
       await page.goto("/app");
       await ready(page, "mission-control");
+      await page.getByTestId("home-more").locator("summary").click();
       await page.getByTestId("workspace-links").locator('a[href="/app/vault"]').click();
       await expect(page).toHaveURL(/\/app\/vault/);
       await expect(page.getByRole("navigation", { name: "Primary" }).last().getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");

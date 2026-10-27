@@ -4,7 +4,7 @@ import type { EvidenceRecord } from "../../src/domain/career/types";
 import { DeltaCard } from "../../src/components/career/DeltaCard";
 import { EvidenceMap } from "../../src/components/career/EvidenceMap";
 import { FirstRun } from "../../src/components/career/FirstRun";
-import { GapList } from "../../src/components/career/GapList";
+import { GapList, TopGaps } from "../../src/components/career/GapList";
 import { GoalForm } from "../../src/components/career/GoalForm";
 import { GoalsList } from "../../src/components/career/GoalsList";
 import { NextActionCard } from "../../src/components/career/NextActionCard";
@@ -49,6 +49,8 @@ const out: Record<string, string> = {
   readiness: html(h(ReadinessCard, { p })),
   gaps: html(h(GapList, { gaps: p.gaps })),
   gapsEmpty: html(h(GapList, { gaps: [] })),
+  gapsTop: html(h(TopGaps, { gaps: p.gaps, limit: 3, allHref: "/app/career?tab=skills" })),
+  gapsTopOne: html(h(TopGaps, { gaps: p.gaps, limit: 1, allHref: "/app/career?tab=skills" })),
   skillMap: html(h(SkillMap, { competencies: p.skillMap })),
   evidenceMap: html(h(EvidenceMap, { p })),
   nextNoCourse: html(h(NextActionCard, noCourse.nextBestAction)),
