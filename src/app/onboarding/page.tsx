@@ -1,10 +1,10 @@
 import { ClientGate } from "@/components/auth/ClientGate";
-import { Onboarding } from "@/components/onboarding/Onboarding";
+import { GlobalOnboarding } from "@/components/onboarding/GlobalOnboarding";
 
 export default function OnboardingPage() {
   return (
     <ClientGate>
-      <Onboarding />
+      <GlobalOnboarding />
     </ClientGate>
   );
 }

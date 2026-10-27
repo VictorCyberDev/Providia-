@@ -12,9 +12,13 @@ const FORBIDDEN = [
   /Local\s*[·|/]\s*Africa\s*[·|/]\s*Global/i,
 ];
 
+/** GLOBAL surfaces only. Market, education-system fixtures and LEGAL content are intentionally scoped elsewhere. */
 const GLOBAL_FILES = [
   "src/app/(web)/page.tsx",
+  "src/app/(web)/about/page.tsx",
   "src/components/landing/GlobalLanding.tsx",
+  "src/components/landing/Sections.tsx",
+  "src/components/onboarding/GlobalOnboarding.tsx",
   "src/components/web/useViewerCountry.ts",
   "src/proxy.ts",
 ];
@@ -25,7 +29,6 @@ for (const path of GLOBAL_FILES) {
   try {
     source = readFileSync(path, "utf8");
   } catch {
-    // The landing replacement is added in the next migration/commit; absence is not contamination.
     continue;
   }
   source.split(/\r?\n/).forEach((line, index) => {
@@ -37,7 +40,7 @@ for (const path of GLOBAL_FILES) {
 }
 
 if (violations.length) {
-  console.error("Global-content contamination detected:\n" + violations.map((v) => `- ${v}`).join("\n"));
+  console.error("Global-content contamination detected:\n" + violations.map((violation) => `- ${violation}`).join("\n"));
   process.exit(1);
 }
 console.log("Global-content contamination check passed.");
