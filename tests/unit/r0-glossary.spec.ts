@@ -28,7 +28,7 @@ test.describe("R0 trust glossary", () => {
     for (const label of Object.values(FIT_LABEL)) expect(eligibility.has(label), label).toBe(false);
   });
 
-  test("the check-date label follows the recency rule and never says Verified", () => {
+  test("check-date labels remain distinct from verification status", () => {
     expect(recencyOf("2026-10-12", "2026-10-15").label).toBe("Checked 3 days ago");
     expect(recencyOf("2026-10-15", "2026-10-15").label).toBe("Checked today");
     expect(recencyOf("2026-10-14", "2026-10-15").label).toBe("Checked 1 day ago");
@@ -52,30 +52,44 @@ test.describe("R0 trust glossary", () => {
     expect(offenders).toEqual([]);
   });
 
-  test("public source files do not use the word Verified as a label", () => {
+  test("Verified by Providia is a semantic trust state, never a generic/sponsored decoration", () => {
     const offenders: string[] = [];
     for (const file of walk(join(ROOT, "components")).concat(walk(join(ROOT, "app")))) {
       if (/\/(admin|auth)\//.test(file) || /ControlRoom|CodeVerify|SecuritySheets|Fields\.tsx/.test(file)) continue;
       const lines = readFileSync(file, "utf8").split("\n");
       lines.forEach((line, i) => {
         if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
-        if (/["'>`]\s*(Last |Unverified|Verified)\b/.test(line) && /verified/i.test(line) && !/emailVerified|googleVerified|Email verified|Verified by Google/.test(line)) offenders.push(`${file.replace(ROOT, "src")}:${i + 1}: ${line.trim().slice(0, 100)}`);
+        if (/\bVerified\b/i.test(line) && !/Verified by Providia|verified-not-listed|emailVerified|googleVerified|Email verified|Verified by Google|verification/i.test(line)) {
+          offenders.push(`${file.replace(ROOT, "src")}:${i + 1}: ${line.trim().slice(0, 120)}`);
+        }
+        if (/Verified by Providia/i.test(line) && /sponsor|advertis|paid placement/i.test(line)) {
+          offenders.push(`${file.replace(ROOT, "src")}:${i + 1}: verification mixed with sponsorship`);
+        }
       });
     }
     expect(offenders).toEqual([]);
   });
-  test("no component renders a match percentage, visible or hidden", () => {
+
+  test("match percentages only appear in explicit explainable Match Ring / demonstration surfaces", () => {
+    const allowed = new Set([
+      join(ROOT, "components/brand/MatchRing.tsx"),
+      join(ROOT, "components/landing/GlobalLanding.tsx"),
+      join(ROOT, "components/intel/WhyPanel.tsx"),
+    ]);
     const offenders: string[] = [];
     for (const file of walk(join(ROOT, "components")).concat(walk(join(ROOT, "app")))) {
       readFileSync(file, "utf8")
         .split("\n")
         .forEach((line, i) => {
           if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
-          if (/%\s*match|match\.score\b[^\n]*%|score\}%|matchLabel/.test(line)) offenders.push(`${file.replace(ROOT, "src")}:${i + 1}: ${line.trim().slice(0, 100)}`);
+          if (/%\s*(example )?(match|fit)|match\.score\b[^\n]*%|score\}%|matchLabel/.test(line) && !allowed.has(file)) {
+            offenders.push(`${file.replace(ROOT, "src")}:${i + 1}: ${line.trim().slice(0, 120)}`);
+          }
         });
     }
     expect(offenders).toEqual([]);
   });
+
   test("no page or component promises \"unlimited\": every AI feature shares a daily allowance", () => {
     const offenders: string[] = [];
     for (const file of walk(join(ROOT, "components")).concat(walk(join(ROOT, "app")), walk(join(ROOT, "services")), walk(join(ROOT, "content")))) {
@@ -88,6 +102,7 @@ test.describe("R0 trust glossary", () => {
     }
     expect(offenders).toEqual([]);
   });
+
   test("vault wording makes only the claims the storage setup backs", () => {
     const offenders: string[] = [];
     for (const file of walk(join(ROOT, "components")).concat(walk(join(ROOT, "app")))) {
