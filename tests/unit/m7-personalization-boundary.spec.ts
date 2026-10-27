@@ -4,7 +4,11 @@ import { intelProfileOf } from "../../src/lib/intel/profile";
 
 function storedProfile(): Profile {
   return {
-    country: "NG",
+    country: "GB",
+    countrySource: "manual",
+    studyCountry: "GB",
+    citizenships: ["NG"],
+    legalResidences: [],
     level: "undergraduate",
     fields: ["science"],
     course: "Biotechnology",
@@ -15,10 +19,12 @@ function storedProfile(): Profile {
 }
 
 test.describe("M7 personalization boundary", () => {
-  test("personalization off exposes only country and level to intelligence", () => {
+  test("personalization off preserves only explicit eligibility/study context and level", () => {
     const intel = intelProfileOf(storedProfile(), false);
 
-    expect(intel.country).toBe("NG");
+    expect(intel.applicantCountries).toEqual(["NG"]);
+    expect(intel.studyCountry).toBe("GB");
+    expect(intel.country).toBe(""); // legacy current-location sentinel: never inferred from study/citizenship
     expect(intel.level).toBe("undergraduate");
     expect(intel.fields).toEqual([]);
     expect(intel.course).toBe("");
@@ -27,10 +33,12 @@ test.describe("M7 personalization boundary", () => {
     expect(intel.constraints).toEqual({});
   });
 
-  test("personalization on preserves the explicitly stored matching inputs", () => {
+  test("personalization on preserves explicitly stored matching inputs without collapsing country dimensions", () => {
     const intel = intelProfileOf(storedProfile(), true);
 
-    expect(intel.country).toBe("NG");
+    expect(intel.applicantCountries).toEqual(["NG"]);
+    expect(intel.studyCountry).toBe("GB");
+    expect(intel.country).toBe("");
     expect(intel.level).toBe("undergraduate");
     expect(intel.fields).toEqual(["science"]);
     expect(intel.course).toBe("Biotechnology");
