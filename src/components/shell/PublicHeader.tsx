@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowRight, Menu, Search } from "lucide-react";
 import { Button, IconButton } from "@/components/ui/Button";
-import { Wordmark } from "@/components/ui/Logo";
+import { LogoMark, Wordmark } from "@/components/ui/Logo";
 import { Sheet } from "@/components/ui/Sheet";
 import { cn } from "@/lib/cn";
 import { useHydrated, useStore, type State } from "@/lib/store";
@@ -42,12 +42,17 @@ export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLi
         scrolled ? "glass hairline-b" : "bg-transparent",
       )}
     >
-      <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-3 px-5 sm:gap-6 lg:h-[76px] lg:gap-10 lg:px-16">
-        <Link href="/" aria-label="Providia home" className="-ml-1 flex h-11 items-center rounded-md px-1">
-          <Wordmark size={23} markClassName="size-[30px]" />
+      <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-3 px-5 sm:gap-6 lg:h-[76px] lg:gap-10 lg:px-16 max-[420px]:gap-[8px] max-[420px]:px-[16px]">
+        <Link href="/" aria-label="Providia home" className="-ml-1 flex h-11 items-center rounded-md px-1 max-[420px]:h-[44px] max-[420px]:px-[4px]">
+          <span className="max-[300px]:hidden">
+            <Wordmark size={23} markClassName="size-[30px]" className="max-[420px]:gap-[8px]" />
+          </span>
+          <span className="hidden max-[300px]:block" aria-hidden>
+            <LogoMark className="size-[30px]" title="" />
+          </span>
         </Link>
 
-        <nav aria-label="Primary" className="hidden flex-1 items-center gap-7 text-[15px] font-[560] xl:flex">
+        <nav aria-label="Primary" className="hidden flex-1 items-center gap-7 text-[15px] font-[560] min-[1440px]:flex">
           {links.map((n) => (
             <Link
               key={n.href}
@@ -59,10 +64,10 @@ export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLi
             </Link>
           ))}
         </nav>
-        <span className="flex-1 xl:hidden" />
+        <span className="flex-1 min-[1440px]:hidden" />
 
-        <div className="flex items-center gap-2.5">
-          <form action="/scholarships" role="search" className="relative hidden xl:block">
+        <div className="flex items-center gap-2.5 max-[420px]:gap-[4px]">
+          <form action="/scholarships" role="search" className="relative hidden min-[1440px]:block">
             <label htmlFor="site-search" className="sr-only">
               Search scholarships
             </label>
@@ -83,7 +88,7 @@ export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLi
             </Button>
           ) : (
             <>
-              <Button href="/login" variant="text" size="sm">
+              <Button href="/login" variant="text" size="sm" className="max-[420px]:h-[40px] max-[420px]:min-w-[40px] max-[420px]:px-[10px] max-[300px]:hidden">
                 Log in
               </Button>
               <Button href="/signup" size="sm" className="max-sm:hidden">
@@ -91,7 +96,7 @@ export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLi
               </Button>
             </>
           )}
-          <IconButton label="Menu" onClick={() => setMenu(true)} className="xl:hidden">
+          <IconButton label="Menu" onClick={() => setMenu(true)} className="min-[1440px]:hidden max-[420px]:size-[44px]">
             <Menu aria-hidden strokeWidth={1.8} className="size-6" />
           </IconButton>
         </div>
