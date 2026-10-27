@@ -4,17 +4,17 @@
  * paymentsLive() (src/lib/payments.ts), the same gate the checkout routes use: when it is false the page says Plus is
  * not open for payment and offers no purchase path. Only terms the product honours today are stated: Plus is paid in
  * advance, it does not renew automatically, the trial and the refund window are the ones in the Terms and Refund Policy.
+ *
+ * Commercial truth is intentionally separate from localization identity. Providia currently bills Plus in naira through
+ * Paystack; an anonymous visitor is never assigned Nigeria merely to choose a display currency. Free therefore displays
+ * as a currency-neutral zero, while the paid price remains the exact supported billing price.
  */
 import Link from "next/link";
 import { PLUS as PLUS_PRICE } from "@/lib/company";
-import { useState } from "react";
 import { Check } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { countryName } from "@/data";
 import { useHydrated, useStore, type State } from "@/lib/store";
-import { currencyFor, currencySymbol } from "./countries";
-import { useViewerCountry } from "./useViewerCountry";
 
 const selUser = (s: State) => s.user;
 const selPlan = (s: State) => s.plan.tier;
@@ -26,10 +26,6 @@ export function PricingView({ paymentsLive }: { paymentsLive: boolean }) {
   const hydrated = useHydrated();
   const user = useStore(selUser);
   const tier = useStore(selPlan);
-  const { country, detected } = useViewerCountry();
-  const code = country ?? "NG";
-  const currency = currencyFor(code);
-  const sym = currencySymbol(currency);
   const signedIn = hydrated && Boolean(user);
   const per = `/${PLUS_PRICE.period}`;
   const months = PLUS_PRICE.monthOptions;
@@ -43,7 +39,7 @@ export function PricingView({ paymentsLive }: { paymentsLive: boolean }) {
             <h2 id="free-h" className="text-[18px] font-bold">
               Free
             </h2>
-            <span className="tabular text-[15px] text-ink-3">{sym}0</span>
+            <span className="tabular text-[15px] text-ink-3">0</span>
           </div>
           <ul className="flex flex-col gap-2.5">
             {FREE.map((f) => (
@@ -87,8 +83,7 @@ export function PricingView({ paymentsLive }: { paymentsLive: boolean }) {
         <ul className="flex flex-col gap-2 text-[14px] leading-[21px] text-ink-2">
           {!paymentsLive && <li>You can’t buy Plus yet. Everything in Free works now, and scholarship applications are always free.</li>}
           <li>
-            {paymentsLive ? "Price" : "Planned price"}: {PLUS_PRICE.label} a {PLUS_PRICE.period}, billed in naira through Paystack
-            {code !== "NG" && detected ? `; your bank converts it for ${countryName(code)}` : ""}.
+            {paymentsLive ? "Price" : "Planned price"}: {PLUS_PRICE.label} a {PLUS_PRICE.period}, billed in naira through Paystack. If your payment account uses another currency, your bank or payment provider may convert the charge at its own rate.
           </li>
           {paymentsLive && <li>Pay for {monthsText} at a time. Plus does not renew automatically, so you are not charged again unless you choose to pay again.</li>}
           <li>A daily AI allowance applies to every account, Plus included.</li>
