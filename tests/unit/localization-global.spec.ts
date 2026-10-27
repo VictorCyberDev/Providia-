@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { deriveEducationQuestions, systemsAvailableForStudyCountry } from "../../src/domain/localization/education";
 import { WORLDWIDE_CONTEXT } from "../../src/domain/localization/model";
 import { directionForLocale, formatOriginalAndApproximate } from "../../src/lib/i18n";
+import { onboardingPlan } from "../../src/data/matrix";
 
 test("anonymous default is worldwide and contains no inferred identity", () => {
   expect(WORLDWIDE_CONTEXT.person.citizenships).toEqual([]);
@@ -28,6 +29,14 @@ test("Nigeria does not automatically require JAMB", () => {
   expect(questions.some((question) => question.key.includes("jamb"))).toBeFalsy();
 });
 
+test("JAMB appears only when the actual opportunity requires it", () => {
+  const questions = deriveEducationQuestions(
+    { systemId: "ng-secondary", qualificationId: "waec", exams: [] },
+    { acceptedQualificationIds: ["waec"], requiredExamIds: ["jamb"] },
+  );
+  expect(questions.map((question) => question.key)).toContain("education.exam.jamb");
+});
+
 test("US SAT/ACT appear only when an opportunity requires them", () => {
   const base = { systemId: "us-secondary", qualificationId: "us-high-school", exams: [] };
   expect(deriveEducationQuestions(base, { acceptedQualificationIds: ["us-high-school"] }).some((q) => q.kind === "exam")).toBeFalsy();
@@ -40,6 +49,26 @@ test("UK A-level context does not invent SAT", () => {
     { acceptedQualificationIds: ["a-level"] },
   );
   expect(questions.some((question) => question.key.includes("sat"))).toBeFalsy();
+});
+
+test("UK supports Scottish and BTEC paths as distinct education choices", () => {
+  const systems = systemsAvailableForStudyCountry("GB");
+  expect(systems.find((system) => system.id === "uk-scotland")?.qualifications.map((q) => q.id)).toEqual(expect.arrayContaining(["scottish-highers", "advanced-highers"]));
+  expect(systems.find((system) => system.id === "uk-england-wales-ni")?.qualifications.map((q) => q.id)).toContain("btec");
+});
+
+test("country compatibility narrows choices without excluding cross-border systems", () => {
+  const india = systemsAvailableForStudyCountry("IN").map((system) => system.id);
+  const nigeria = systemsAvailableForStudyCountry("NG").map((system) => system.id);
+  expect(india).toEqual(expect.arrayContaining(["india-cbse", "india-isc", "international-baccalaureate", "cambridge", "university"]));
+  expect(nigeria).toEqual(expect.arrayContaining(["ng-secondary", "international-baccalaureate", "cambridge", "university"]));
+});
+
+test("legacy country-only onboarding cannot inject national exams", () => {
+  for (const country of ["NG", "IN", "US", "GB"]) {
+    const ids = onboardingPlan(country, "undergraduate").map((step) => step.id);
+    expect(ids).not.toEqual(expect.arrayContaining(["jamb", "jee-neet", "sat", "alevels"]));
+  }
 });
 
 test("Arabic locale is RTL and currency conversion stays explicitly approximate", () => {
