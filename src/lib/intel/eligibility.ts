@@ -14,7 +14,10 @@ export function countryRule(o: Opportunity, p: IntelProfile): EligibilityRule {
   if (eligible === "any") return { dimension: "country", state: "eligible", reason: "Open to applicants from any country", source: "official-source" };
   if (!Array.isArray(eligible) || eligible.length === 0) return { dimension: "country", state: "cannot-tell", reason: "The official page doesn’t list eligible applicant countries", source: "official-source" };
 
-  const applicantCountries = p.applicantCountries ?? [];
+  // New production profiles always provide applicantCountries (including an explicit empty array).
+  // The legacy country fallback is used only by older internal fixtures/callers that omit the new
+  // property entirely; it cannot turn study country/IP into eligibility on the production path.
+  const applicantCountries = p.applicantCountries === undefined ? (p.country ? [p.country] : []) : p.applicantCountries;
   if (!applicantCountries.length) {
     return {
       dimension: "country",
