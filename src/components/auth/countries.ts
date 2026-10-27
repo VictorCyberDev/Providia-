@@ -7,8 +7,8 @@ export interface CountryOption {
   flag: string; // regional-indicator emoji (falls back to letters where unsupported)
 }
 
-/** Shown first: where most Providia students are. */
-export const POPULAR: CountryCode[] = ["NG", "GH", "KE", "ZA", "IN", "GB"];
+/** No market is promoted for anonymous phone entry; consumers should use the alphabetical list. */
+export const POPULAR: CountryCode[] = [];
 
 const flagOf = (code: string) => String.fromCodePoint(...[...code.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
 
