@@ -1,18 +1,14 @@
 import type { Metadata } from "next";
-import { ColdOpen } from "@/components/landing/ColdOpen";
-import { Hero } from "@/components/landing/Hero";
-import { ScrollStory } from "@/components/landing/ScrollStory";
-import { CountryChips, FinalCta, OpenNow, SafetySection, TrustStrip } from "@/components/landing/Sections";
+import { GlobalLanding } from "@/components/landing/GlobalLanding";
 import { JsonLd } from "@/components/web/JsonLd";
 import { SITE_URL } from "@/lib/config";
 
 export const metadata: Metadata = {
-  title: { absolute: "Providia: scholarships for international students, checked against official pages" },
-  description: "Fully funded scholarships, fellowships and grants for international students in the UK, USA, Canada, Europe, Asia and Africa, checked against official pages, with the date of each check. Find ones you qualify for and get help applying.",
+  title: { absolute: "Providia — verified opportunities matched to your path" },
+  description: "Verified scholarships, funding and career opportunities matched to your education, goals and eligibility, with clear reasons and official-source checks.",
   alternates: { canonical: "/" },
 };
 
-/** Landing (milestone 2): cold open overlay + hero + trust strip + scroll story + safety + countries. */
 export default function Landing() {
   return (
     <>
@@ -31,14 +27,7 @@ export default function Landing() {
           ],
         }}
       />
-      <ColdOpen />
-      <Hero />
-      <TrustStrip />
-      <ScrollStory />
-      <OpenNow />
-      <SafetySection />
-      <CountryChips />
-      <FinalCta />
+      <GlobalLanding />
     </>
   );
 }
