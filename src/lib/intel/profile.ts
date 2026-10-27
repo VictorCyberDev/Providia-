@@ -6,15 +6,15 @@ import type { CvDoc, Profile, ProfileConstraints } from "@/lib/store";
  * The slice of profile data the intelligence layer may use.
  * Applicant-country facts are explicit citizenship/residence values; study country is separate.
  *
- * `country` is a temporary compatibility field for legacy career-location code and test fixtures.
- * Production `intelProfileOf()` intentionally emits an empty value: study country, citizenship,
- * residence, IP and locale must not silently become current physical/work location. Remove this
- * compatibility field when that matcher consumes a dedicated learner-stated location fact.
+ * `country` plus the optional new fields are temporary compatibility for legacy internal fixtures.
+ * Production `intelProfileOf()` always supplies applicantCountries/studyCountry and intentionally
+ * emits an empty legacy country: study country, citizenship, residence, IP and locale must not
+ * silently become current physical/work location.
  */
 export interface IntelProfile {
-  applicantCountries: string[];
-  studyCountry: string;
-  /** @deprecated Compatibility only. Production profiles emit ""; do not populate from inferred identity. */
+  applicantCountries?: string[];
+  studyCountry?: string;
+  /** @deprecated Legacy internal compatibility only. Production profiles emit "". */
   country: string;
   level: Level | "";
   fields: string[];
