@@ -33,13 +33,13 @@ export function countryRule(o: Opportunity, p: IntelProfile): EligibilityRule {
     ? {
         dimension: "country",
         state: "eligible",
-        reason: `The applicant context you provided (${supplied}) appears in this opportunity’s eligible-country list`,
+        reason: `Applicants from ${supplied} are eligible`,
         source: "official-source",
       }
     : {
         dimension: "country",
         state: "not-eligible",
-        reason: `The applicant context you provided (${supplied}) is not in this opportunity’s eligible-country list`,
+        reason: `Not open to applicants from ${supplied}`,
         source: "official-source",
       };
 }
