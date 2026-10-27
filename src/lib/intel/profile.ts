@@ -5,10 +5,17 @@ import type { CvDoc, Profile, ProfileConstraints } from "@/lib/store";
 /**
  * The slice of profile data the intelligence layer may use.
  * Applicant-country facts are explicit citizenship/residence values; study country is separate.
+ *
+ * `country` is a temporary compatibility sentinel for legacy career-location code. It is
+ * intentionally always empty: study country, citizenship, residence, IP and locale must not
+ * silently become a current physical/work location. Remove it when that matcher consumes a
+ * dedicated learner-stated location fact.
  */
 export interface IntelProfile {
   applicantCountries: string[];
   studyCountry: string;
+  /** @deprecated Compatibility only. Always an empty string; never an identity/location inference. */
+  country: "";
   level: Level | "";
   fields: string[];
   course: string;
@@ -21,6 +28,7 @@ export function intelProfileOf(p: Profile, personalise: boolean): IntelProfile {
   return {
     applicantCountries: applicantCountriesOf(p),
     studyCountry: studyCountryOf(p) ?? "",
+    country: "",
     level: p.level || "",
     fields: personalise ? (p.fields ?? []) : [],
     course: personalise ? p.course || "" : "",
