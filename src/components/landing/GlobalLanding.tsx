@@ -59,32 +59,32 @@ export function GlobalLanding() {
         </div>
 
         <OpenArc className="min-h-[520px] p-5 sm:p-8 lg:min-h-[590px]">
-          <div className="relative z-10 flex h-full flex-col gap-5">
-            <div className="flex items-center justify-between gap-3">
-              <div>
+          <div className="relative z-10 flex h-full min-w-0 flex-col gap-5">
+            <div className="flex min-w-0 flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
                 <p className="text-[12px] font-bold uppercase tracking-[0.08em] text-ink-3">Example context</p>
-                <p className="mt-1 text-[18px] font-bold">Computer Science · Undergraduate</p>
+                <p className="mt-1 break-words text-[18px] font-bold">Computer Science · Undergraduate</p>
               </div>
-              <span className="rounded-full bg-accent-soft px-3 py-1.5 text-[12px] font-bold text-accent-soft-ink">Worldwide by default</span>
+              <span className="max-w-full rounded-full bg-accent-soft px-3 py-1.5 text-[12px] font-bold text-accent-soft-ink">Worldwide by default</span>
             </div>
             <ProvidiaPath className="h-24 w-full text-accent-soft-ink" title="Providia Path connecting education context to opportunity matches" />
-            <div className="rounded-[26px] bg-bg p-4 shadow-[inset_0_0_0_1px_var(--pv-line)]">
+            <div className="min-w-0 rounded-[26px] bg-bg p-4 shadow-[inset_0_0_0_1px_var(--pv-line)]">
               <p className="text-[12px] font-bold uppercase tracking-[0.08em] text-ink-3">Education context</p>
-              <p className="mt-1 text-[17px] font-semibold">{context.label}</p>
-              <p className="mt-1 text-[14px] text-ink-2">{context.education}</p>
+              <p className="mt-1 break-words text-[17px] font-semibold">{context.label}</p>
+              <p className="mt-1 break-words text-[14px] text-ink-2">{context.education}</p>
             </div>
-            <ul className="grid gap-3" aria-label="Illustrative destination matches">
+            <ul className="grid min-w-0 gap-3" aria-label="Illustrative destination matches">
               {context.examples.map((item, index) => (
-                <li key={item.destination} className="flex items-center justify-between gap-4 rounded-[22px] bg-surface-2 px-4 py-3">
-                  <div className="flex items-center gap-3">
-                    <span className="grid size-8 place-content-center rounded-full bg-accent-soft text-[12px] font-bold text-accent-soft-ink">0{index + 1}</span>
-                    <span className="font-semibold">{item.destination}</span>
+                <li key={item.destination} className="flex min-w-0 flex-col items-start gap-2 rounded-[22px] bg-surface-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="grid size-8 shrink-0 place-content-center rounded-full bg-accent-soft text-[12px] font-bold text-accent-soft-ink">0{index + 1}</span>
+                    <span className="min-w-0 break-words font-semibold">{item.destination}</span>
                   </div>
-                  <span className="tabular text-[15px] font-bold text-accent-soft-ink">{item.score}% example fit</span>
+                  <span className="max-w-full break-words tabular text-[15px] font-bold text-accent-soft-ink">{item.score}% example fit</span>
                 </li>
               ))}
             </ul>
-            <p className="text-[12px] leading-5 text-ink-3">Illustrative preview only. Real match scores use the person’s explicit profile and each opportunity’s requirements.</p>
+            <p className="break-words text-[12px] leading-5 text-ink-3">Illustrative preview only. Real match scores use the person’s explicit profile and each opportunity’s requirements.</p>
           </div>
         </OpenArc>
       </section>
@@ -135,21 +135,21 @@ export function GlobalLanding() {
       </section>
 
       <section aria-labelledby="verified-not-listed" className="mx-auto max-w-[1440px] px-5 py-16 lg:px-[120px] lg:py-24">
-        <div className="grid gap-8 lg:grid-cols-2 lg:gap-16">
-          <div>
-            <div className="inline-flex items-center gap-2 text-[13px] font-bold uppercase tracking-[0.08em] text-accent-soft-ink"><GuidingStar className="size-4" /> Verified, not just listed</div>
-            <h2 id="verified-not-listed" className="mt-3 text-[38px] font-[760] leading-[1.05] tracking-[-0.045em] lg:text-[54px]">Trust has a visible chain of evidence.</h2>
-            <p className="mt-5 max-w-[600px] text-[17px] leading-7 text-ink-2">Providia distinguishes a confirmed official source from information that still needs checking. Sponsored placement never borrows the verification star.</p>
+        <div className="grid min-w-0 gap-8 lg:grid-cols-2 lg:gap-16">
+          <div className="min-w-0">
+            <div className="inline-flex max-w-full items-center gap-2 text-[13px] font-bold uppercase tracking-[0.08em] text-accent-soft-ink"><GuidingStar className="size-4 shrink-0" /> Verified, not just listed</div>
+            <h2 id="verified-not-listed" className="mt-3 break-words text-[38px] font-[760] leading-[1.05] tracking-[-0.045em] lg:text-[54px]">Trust has a visible chain of evidence.</h2>
+            <p className="mt-5 max-w-[600px] break-words text-[17px] leading-7 text-ink-2">Providia distinguishes a confirmed official source from information that still needs checking. Sponsored placement never borrows the verification star.</p>
           </div>
-          <div className="grid gap-3">
+          <div className="grid min-w-0 gap-3">
             {[
               { icon: SearchCheck, title: "Official source", body: "The listing links back to the authoritative page." },
               { icon: ShieldCheck, title: "Verification state", body: "You can see whether Providia confirmed the relevant facts and when." },
               { icon: BookOpenCheck, title: "What changed", body: "Important changes are explained rather than silently overwritten." },
             ].map(({ icon: Icon, title, body }) => (
-              <div key={title} className="flex gap-4 rounded-[24px] border border-line bg-surface p-5">
+              <div key={title} className="flex min-w-0 flex-col gap-3 rounded-[24px] border border-line bg-surface p-5 sm:flex-row sm:gap-4">
                 <span className="grid size-11 shrink-0 place-content-center rounded-[16px] bg-accent-soft text-accent-soft-ink"><Icon aria-hidden className="size-5" strokeWidth={1.8} /></span>
-                <div><h3 className="font-bold">{title}</h3><p className="mt-1 text-[14px] leading-6 text-ink-2">{body}</p></div>
+                <div className="min-w-0"><h3 className="break-words font-bold">{title}</h3><p className="mt-1 break-words text-[14px] leading-6 text-ink-2">{body}</p></div>
               </div>
             ))}
           </div>
