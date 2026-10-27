@@ -21,9 +21,7 @@ export function LevelPicker({ value, onChange }: { value: Level | ""; onChange: 
   const id = useId();
   return (
     <div className="flex flex-col gap-2">
-      <span id={id} className="text-sm font-[560] text-ink-2">
-        Education level
-      </span>
+      <span id={id} className="text-sm font-[560] text-ink-2">Education level</span>
       <div role="radiogroup" aria-labelledby={id} className="grid grid-cols-3 gap-1 rounded-[14px] bg-surface-3 p-1">
         {LEVELS.map((o) => {
           const on = o.value === value;
@@ -37,10 +35,7 @@ export function LevelPicker({ value, onChange }: { value: Level | ""; onChange: 
                 haptic("select");
                 onChange(o.value);
               }}
-              className={cn(
-                "h-11 min-w-0 rounded-[11px] px-1 text-[14px] font-semibold transition-[background-color,color,box-shadow] duration-150",
-                on ? "bg-surface text-ink shadow-1" : "text-ink-3 hover:text-ink-2",
-              )}
+              className={cn("h-11 min-w-0 rounded-[11px] px-1 text-[14px] font-semibold transition-[background-color,color,box-shadow] duration-150", on ? "bg-surface text-ink shadow-1" : "text-ink-3 hover:text-ink-2")}
             >
               {o.label}
             </button>
@@ -52,13 +47,13 @@ export function LevelPicker({ value, onChange }: { value: Level | ""; onChange: 
 }
 
 const OPTIONAL: Array<{ key: keyof OptionalChoices; label: string; desc: string }> = [
-  { key: "personalise", label: "Personalise my matches", desc: "Use my level, course and results to rank opportunities." },
+  { key: "personalise", label: "Personalise my matches", desc: "Use the profile details I choose to provide to rank opportunities." },
   { key: "aiProfile", label: "Let AI read my profile to draft applications", desc: "Only when you start a draft, and only the fields you pick." },
   { key: "anonImprove", label: "Help improve Providia with anonymised data", desc: "No names, no documents." },
   { key: "reminders", label: "Deadline reminders", desc: "Email 7 and 2 days before deadlines you save. The weekly digest is separate." },
 ];
 
-/** Terms (required), then the optional choices — collapsed, never blocking the button (n9). Only deadline reminders start on (a service for scholarships you save). Everyone gets the same account, whatever their age. */
+/** Terms are required; optional personalization choices remain separate and reversible. */
 export function RequiredChecks({
   isAdult,
   onAdult,
@@ -73,6 +68,8 @@ export function RequiredChecks({
   termsError?: boolean;
 }) {
   const id = useId();
+  void isAdult;
+  void onAdult;
   return (
     <div className="flex flex-col gap-4">
       <CheckRow
@@ -80,16 +77,12 @@ export function RequiredChecks({
         checked={terms}
         onChange={onTerms}
         invalid={termsError}
-        hint="Required. We use your IP address once to detect your country, then discard it."
+        hint="Required. Providia does not infer your nationality, citizenship, residence or education system from your IP address or device."
       >
         I agree to the{" "}
-        <Link href="/terms" target="_blank" className="font-semibold text-accent-soft-ink underline underline-offset-2">
-          Terms
-        </Link>{" "}
+        <Link href="/terms" target="_blank" className="font-semibold text-accent-soft-ink underline underline-offset-2">Terms</Link>{" "}
         and{" "}
-        <Link href="/privacy" target="_blank" className="font-semibold text-accent-soft-ink underline underline-offset-2">
-          Privacy Policy
-        </Link>
+        <Link href="/privacy" target="_blank" className="font-semibold text-accent-soft-ink underline underline-offset-2">Privacy Policy</Link>
       </CheckRow>
       {termsError && (
         <p role="alert" className="rounded-sm bg-danger-soft px-3 py-2.5 text-[13px] leading-[18px] text-danger">
@@ -105,6 +98,7 @@ export function OptionalChoicesBox({ value, onChange, isAdult }: { value: Option
   const calm = useCalmMotion();
   const id = useId();
   const count = Object.values(value).filter(Boolean).length;
+  void isAdult;
   return (
     <div className="rounded-[18px] bg-surface px-1 shadow-[inset_0_0_0_1px_var(--pv-line)]">
       <button
@@ -131,20 +125,16 @@ export function OptionalChoicesBox({ value, onChange, isAdult }: { value: Option
             transition={{ duration: calm ? 0.1 : 0.22 }}
             className="[&>*]:hairline-t"
           >
-            {OPTIONAL.map((o) => {
-              const locked = false;
-              return (
-                <Switch
-                  key={o.key}
-                  className="px-3"
-                  label={o.label}
-                  description={locked ? "Unlocks after a parent or guardian approves your account." : o.desc}
-                  checked={locked ? false : value[o.key]}
-                  disabled={locked}
-                  onChange={(v) => onChange({ ...value, [o.key]: v })}
-                />
-              );
-            })}
+            {OPTIONAL.map((o) => (
+              <Switch
+                key={o.key}
+                className="px-3"
+                label={o.label}
+                description={o.desc}
+                checked={value[o.key]}
+                onChange={(v) => onChange({ ...value, [o.key]: v })}
+              />
+            ))}
           </motion.div>
         )}
       </AnimatePresence>
