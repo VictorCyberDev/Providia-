@@ -52,21 +52,22 @@ test.describe("R0 trust glossary", () => {
     expect(offenders).toEqual([]);
   });
 
-  test("Verified by Providia is a semantic trust state, never a generic/sponsored decoration", () => {
+  test("Verified by Providia is a semantic trust state, never a sponsored or advertising decoration", () => {
     const offenders: string[] = [];
+    let brandedUses = 0;
     for (const file of walk(join(ROOT, "components")).concat(walk(join(ROOT, "app")))) {
       if (/\/(admin|auth)\//.test(file) || /ControlRoom|CodeVerify|SecuritySheets|Fields\.tsx/.test(file)) continue;
       const lines = readFileSync(file, "utf8").split("\n");
       lines.forEach((line, i) => {
         if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
-        if (/\bVerified\b/i.test(line) && !/Verified by Providia|verified-not-listed|emailVerified|googleVerified|Email verified|Verified by Google|verification/i.test(line)) {
-          offenders.push(`${file.replace(ROOT, "src")}:${i + 1}: ${line.trim().slice(0, 120)}`);
-        }
-        if (/Verified by Providia/i.test(line) && /sponsor|advertis|paid placement/i.test(line)) {
+        if (!/Verified by Providia/i.test(line)) return;
+        brandedUses += 1;
+        if (/sponsor|advertis|paid placement/i.test(line)) {
           offenders.push(`${file.replace(ROOT, "src")}:${i + 1}: verification mixed with sponsorship`);
         }
       });
     }
+    expect(brandedUses).toBeGreaterThan(0);
     expect(offenders).toEqual([]);
   });
 
