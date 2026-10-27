@@ -16,6 +16,7 @@ const FORBIDDEN = [
 const GLOBAL_FILES = [
   "src/app/(web)/page.tsx",
   "src/app/(web)/about/page.tsx",
+  "src/app/(web)/scholarships/page.tsx",
   "src/components/landing/GlobalLanding.tsx",
   "src/components/landing/Sections.tsx",
   "src/components/onboarding/GlobalOnboarding.tsx",
@@ -27,11 +28,7 @@ const GLOBAL_FILES = [
 const violations = [];
 for (const path of GLOBAL_FILES) {
   let source;
-  try {
-    source = readFileSync(path, "utf8");
-  } catch {
-    continue;
-  }
+  try { source = readFileSync(path, "utf8"); } catch { continue; }
   source.split(/\r?\n/).forEach((line, index) => {
     if (line.includes("globalization-allow")) return;
     for (const pattern of FORBIDDEN) if (pattern.test(line)) violations.push(`${path}:${index + 1}: ${line.trim()}`);
