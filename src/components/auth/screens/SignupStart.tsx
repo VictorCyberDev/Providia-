@@ -12,7 +12,7 @@ import { CountryChip, CountrySheet, useSignupCountry } from "../Country";
 import { GOOGLE_ON, GoogleButton, GoogleChooser } from "../Google";
 import { setDraft } from "../signupDraft";
 
-/** 2.1 / 2.2 / 2.6 — country first, then Google or email with equal weight. */
+/** Signup starts Worldwide. Country context is optional and always chosen explicitly. */
 export function SignupStart() {
   const router = useRouter();
   const params = useSearchParams();
@@ -32,7 +32,7 @@ export function SignupStart() {
       back="/"
       mark
       title="Create your account"
-      subtitle={country.status === "detecting" ? "Takes about a minute." : "Takes about a minute. We’ll only ask what we need right now."}
+      subtitle="Takes about a minute. We’ll only ask what we need right now."
       footer={
         <>
           <GoogleButton onClick={() => setGoogle(true)} />
@@ -60,7 +60,7 @@ export function SignupStart() {
       }
     >
       <CountryChip status={country.status} code={country.code} source={country.source} onChange={() => setSheet(true)} />
-      <CountrySheet open={sheet} onClose={() => setSheet(false)} value={country.code} failed={country.status === "failed"} onPick={(c) => country.set(c.code)} />
+      <CountrySheet open={sheet} onClose={() => setSheet(false)} value={country.code} onPick={(c) => country.set(c.code)} />
       <GoogleChooser open={google} onClose={() => setGoogle(false)} />
     </AuthPage>
   );
