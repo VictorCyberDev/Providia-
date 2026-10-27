@@ -1,15 +1,15 @@
 "use client";
+import { studyCountryOf } from "@/domain/localization/profile";
 import { useStore, type State } from "@/lib/store";
 
-const selCountry = (s: State) => s.profile.country;
+const selProfile = (s: State) => s.profile;
 
 /**
- * Explicit study/profile country only. Anonymous users are Worldwide.
- * `detected` is retained for call-site compatibility; it means explicit context exists,
- * not that Providia inferred a country from IP, timezone, name or device locale.
+ * Explicit study/browsing context only. Anonymous users are Worldwide.
+ * This value is never citizenship, residence or an eligibility fact.
  */
 export function useViewerCountry(): { country: string | null; detected: boolean } {
-  const profileCountry = useStore(selCountry);
-  const country = profileCountry || null;
+  const profile = useStore(selProfile);
+  const country = studyCountryOf(profile) ?? null;
   return { country, detected: Boolean(country) };
 }

@@ -19,6 +19,7 @@ const GLOBAL_FILES = [
   "src/components/landing/GlobalLanding.tsx",
   "src/components/landing/Sections.tsx",
   "src/components/onboarding/GlobalOnboarding.tsx",
+  "src/components/web/SiteFooter.tsx",
   "src/components/web/useViewerCountry.ts",
   "src/proxy.ts",
 ];
@@ -33,9 +34,7 @@ for (const path of GLOBAL_FILES) {
   }
   source.split(/\r?\n/).forEach((line, index) => {
     if (line.includes("globalization-allow")) return;
-    for (const pattern of FORBIDDEN) {
-      if (pattern.test(line)) violations.push(`${path}:${index + 1}: ${line.trim()}`);
-    }
+    for (const pattern of FORBIDDEN) if (pattern.test(line)) violations.push(`${path}:${index + 1}: ${line.trim()}`);
   });
 }
 

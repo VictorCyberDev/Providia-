@@ -1,12 +1,14 @@
 import type { Level, OpportunityType } from "@/data/types";
+import { applicantCountriesOf, studyCountryOf } from "@/domain/localization/profile";
 import type { CvDoc, Profile, ProfileConstraints } from "@/lib/store";
 
 /**
- * The slice of a student's data the intelligence layer may use. Built from the existing profile (and CV builder),
- * respecting "Personalise my matches": when it's off, only country and level are used.
+ * The slice of profile data the intelligence layer may use.
+ * Applicant-country facts are explicit citizenship/residence values; study country is separate.
  */
 export interface IntelProfile {
-  country: string;
+  applicantCountries: string[];
+  studyCountry: string;
   level: Level | "";
   fields: string[];
   course: string;
@@ -17,7 +19,8 @@ export interface IntelProfile {
 
 export function intelProfileOf(p: Profile, personalise: boolean): IntelProfile {
   return {
-    country: p.country || "",
+    applicantCountries: applicantCountriesOf(p),
+    studyCountry: studyCountryOf(p) ?? "",
     level: p.level || "",
     fields: personalise ? (p.fields ?? []) : [],
     course: personalise ? p.course || "" : "",

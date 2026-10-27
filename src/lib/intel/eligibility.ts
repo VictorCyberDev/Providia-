@@ -4,20 +4,41 @@ import type { EligibilityResult, EligibilityRule, EligibilityState } from "./typ
 import type { IntelProfile } from "./profile";
 
 /**
- * Can this student apply? Each rule is judged separately from the listing and the student's profile.
- * M7 evidence gating is enabled when `today` is supplied: strong Eligible / Not eligible claims then require
- * a fresh confirmed eligibility check. Missing student data remains distinct from listing evidence that needs review.
+ * Can this person apply? Each rule is judged separately from the listing and explicit profile facts.
+ * Study country is never used as citizenship/residence evidence.
  */
 const LEVEL_NAME: Record<string, string> = { secondary: "secondary school", undergraduate: "undergraduate", postgraduate: "postgraduate" };
 
 export function countryRule(o: Opportunity, p: IntelProfile): EligibilityRule {
-  const c = o.eligibility.countries;
-  if (c === "any") return { dimension: "country", state: "eligible", reason: "Open to applicants from any country", source: "official-source" };
-  if (!Array.isArray(c) || c.length === 0) return { dimension: "country", state: "cannot-tell", reason: "The official page doesn’t list eligible countries", source: "official-source" };
-  if (!p.country) return { dimension: "country", state: "cannot-tell", reason: "Add your country to check eligibility", source: "your-profile" };
-  return c.includes(p.country)
-    ? { dimension: "country", state: "eligible", reason: `Applicants from ${countryName(p.country)} are eligible`, source: "official-source" }
-    : { dimension: "country", state: "not-eligible", reason: `Not open to applicants from ${countryName(p.country)}`, source: "official-source" };
+  const eligible = o.eligibility.countries;
+  if (eligible === "any") return { dimension: "country", state: "eligible", reason: "Open to applicants from any country", source: "official-source" };
+  if (!Array.isArray(eligible) || eligible.length === 0) return { dimension: "country", state: "cannot-tell", reason: "The official page doesn’t list eligible applicant countries", source: "official-source" };
+
+  const applicantCountries = p.applicantCountries ?? [];
+  if (!applicantCountries.length) {
+    return {
+      dimension: "country",
+      state: "cannot-tell",
+      reason: "We need one more detail: add the citizenship or legal residence this opportunity should use for eligibility.",
+      source: "your-profile",
+    };
+  }
+
+  const matched = applicantCountries.filter((country) => eligible.includes(country));
+  const supplied = applicantCountries.map(countryName).join(", ");
+  return matched.length
+    ? {
+        dimension: "country",
+        state: "eligible",
+        reason: `The applicant context you provided (${supplied}) appears in this opportunity’s eligible-country list`,
+        source: "official-source",
+      }
+    : {
+        dimension: "country",
+        state: "not-eligible",
+        reason: `The applicant context you provided (${supplied}) is not in this opportunity’s eligible-country list`,
+        source: "official-source",
+      };
 }
 
 export function levelRule(o: Opportunity, p: IntelProfile): EligibilityRule {
@@ -59,10 +80,7 @@ export function assessEligibility(o: Opportunity, p: IntelProfile, today?: strin
   return decideEligibility(o, rules, today);
 }
 
-/**
- * The M7 decision over a set of rules. Exported so a feature that adds more rules (career hard requirements, M16) reuses
- * the same tri-state logic and the same evidence gating instead of copying it. Behaviour for the base rules is unchanged.
- */
+/** Shared evidence-gated eligibility decision. */
 export function decideEligibility(o: Opportunity, rules: EligibilityRule[], today?: string, opts: { decisiveMismatch?: boolean } = {}): EligibilityResult {
   const legacy = legacyDecision(rules);
   if (!today) return legacy;
@@ -74,8 +92,6 @@ export function decideEligibility(o: Opportunity, rules: EligibilityRule[], toda
   const eligibilityField = verificationSummary(o, today).find((f) => f.field === "eligibility");
   const evidenceState = eligibilityField ? verificationState(eligibilityField) : "unknown";
 
-  // Opt-in (career hard requirements): one stated mismatch, backed by verified eligibility evidence, is decisive even while other
-  // facts are still unknown. M7's own callers keep the default, where unknowns are reviewed first.
   if (opts.decisiveMismatch && rawMismatch && o.trust !== "warning" && evidenceState === "verified") return { state: "not-eligible", rules, confidence: "high", basis: "confirmed", evidenceState };
   if (profileMissing) return { state: "cannot-tell", rules, confidence: "low", basis: "profile-missing", evidenceState };
   if (o.trust === "warning") return { state: "likely", rules, confidence: "low", basis: "listing-review", evidenceState };
