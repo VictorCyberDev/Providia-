@@ -12,15 +12,23 @@ const FORBIDDEN = [
   /Local\s*[·|/]\s*Africa\s*[·|/]\s*Global/i,
 ];
 
-/** GLOBAL surfaces only. Market, education-system fixtures and LEGAL content are intentionally scoped elsewhere. */
+/**
+ * GLOBAL surfaces only. Market, education-system fixtures and LEGAL content are intentionally scoped elsewhere.
+ * A line may carry `globalization-allow` only when the market term is genuinely required by commercial/legal truth
+ * or is an explicitly labelled localization demonstration rather than a global default.
+ */
 const GLOBAL_FILES = [
   "src/app/(web)/page.tsx",
   "src/app/(web)/about/page.tsx",
   "src/app/(web)/scholarships/page.tsx",
+  "src/app/(web)/opportunities/page.tsx",
+  "src/app/(web)/pricing/page.tsx",
   "src/components/landing/GlobalLanding.tsx",
   "src/components/landing/Sections.tsx",
   "src/components/onboarding/GlobalOnboarding.tsx",
+  "src/components/web/PricingView.tsx",
   "src/components/web/SiteFooter.tsx",
+  "src/components/web/TaxonomyHub.tsx",
   "src/components/web/useViewerCountry.ts",
   "src/proxy.ts",
 ];
