@@ -16,8 +16,8 @@ const deploymentId = process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_GIT_
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: { default: "Providia: scholarships for international students, checked against official pages", template: "%s · Providia" },
-  description: "Find open, fully funded scholarships for international students in the UK, USA, Canada, Europe, Asia and Africa, plus local awards for Nigerian and African students. Every listing shows when it was last checked against its official page.",
+  title: { default: "Providia — opportunities matched to your path", template: "%s · Providia" },
+  description: "Discover scholarships, funding, learning and career opportunities matched to your education, goals and eligibility, with clear reasons and official-source checks.",
   openGraph: { siteName: "Providia", locale: "en_US", type: "website" },
   // Search Console / Bing Webmaster ownership tags, set from the environment once the owner has the codes.
   verification: {
