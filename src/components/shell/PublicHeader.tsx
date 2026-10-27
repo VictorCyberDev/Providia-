@@ -91,7 +91,7 @@ export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLi
               </Button>
             </>
           )}
-          <IconButton label="Menu" onClick={() => setMenu(true)} className="-mr-2 lg:hidden">
+          <IconButton label="Menu" onClick={() => setMenu(true)} className="lg:hidden">
             <Menu aria-hidden strokeWidth={1.8} className="size-6" />
           </IconButton>
         </div>
