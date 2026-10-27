@@ -18,6 +18,7 @@ const FORBIDDEN = [
  * or is an explicitly labelled localization demonstration rather than a global default.
  */
 const GLOBAL_FILES = [
+  "src/app/layout.tsx",
   "src/app/(web)/page.tsx",
   "src/app/(web)/about/page.tsx",
   "src/app/(web)/scholarships/page.tsx",
