@@ -1,7 +1,9 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse } from "next/server";
 
-/** Returns only the 2-letter country from the edge header. Never the IP. Not cached, not logged. */
-export function GET(request: NextRequest) {
-  const c = request.headers.get("x-vercel-ip-country");
-  return NextResponse.json({ country: c && /^[A-Z]{2}$/.test(c) ? c : null }, { headers: { "Cache-Control": "no-store" } });
+/**
+ * Legacy compatibility endpoint. Providia no longer turns network location into a person fact.
+ * Locale formatting may use browser locale client-side, but country/residence/education remain explicit.
+ */
+export function GET() {
+  return NextResponse.json({ country: null, source: "disabled" }, { headers: { "Cache-Control": "no-store" } });
 }

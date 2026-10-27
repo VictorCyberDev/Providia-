@@ -1,0 +1,43 @@
+import { readFileSync } from "node:fs";
+
+const FORBIDDEN = [
+  /\bNigeria\b/i,
+  /\bNigerian\b/i,
+  /\bJAMB\b/i,
+  /\bWAEC\b/i,
+  /\bNECO\b/i,
+  /\+234\b/i,
+  /\bNGN\b/i,
+  /Africa[- ]first/i,
+  /Local\s*[·|/]\s*Africa\s*[·|/]\s*Global/i,
+];
+
+const GLOBAL_FILES = [
+  "src/app/(web)/page.tsx",
+  "src/components/landing/GlobalLanding.tsx",
+  "src/components/web/useViewerCountry.ts",
+  "src/proxy.ts",
+];
+
+const violations = [];
+for (const path of GLOBAL_FILES) {
+  let source;
+  try {
+    source = readFileSync(path, "utf8");
+  } catch {
+    // The landing replacement is added in the next migration/commit; absence is not contamination.
+    continue;
+  }
+  source.split(/\r?\n/).forEach((line, index) => {
+    if (line.includes("globalization-allow")) return;
+    for (const pattern of FORBIDDEN) {
+      if (pattern.test(line)) violations.push(`${path}:${index + 1}: ${line.trim()}`);
+    }
+  });
+}
+
+if (violations.length) {
+  console.error("Global-content contamination detected:\n" + violations.map((v) => `- ${v}`).join("\n"));
+  process.exit(1);
+}
+console.log("Global-content contamination check passed.");
