@@ -35,10 +35,10 @@ function FactRow({ fact }: { fact: PublicFact }) {
         </summary>
         <dl className="grid gap-x-6 gap-y-3 border-t border-line px-4 py-4 text-[15px] leading-[22px] sm:grid-cols-[10rem_minmax(0,1fr)]">
           <dt className="font-semibold text-ink-3">Source</dt>
-          <dd className="text-ink-2">
+          <dd className="min-w-0 text-ink-2">
             {fact.source ? (
               <>
-                <a href={fact.source.url} rel="noopener noreferrer" className="break-words font-semibold text-accent-soft-ink underline underline-offset-[3px] hover:text-ink">
+                <a href={fact.source.url} rel="noopener noreferrer" className="break-all font-semibold text-accent-soft-ink underline underline-offset-[3px] hover:text-ink">
                   {fact.source.url}
                 </a>
                 <span className="block text-[14px] text-ink-3">{fact.source.kind}{fact.source.tier ? ` · tier ${fact.source.tier} of 4` : ""}</span>
