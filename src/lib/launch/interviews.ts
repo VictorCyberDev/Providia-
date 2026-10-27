@@ -4,37 +4,68 @@ import { FRAMEWORKS } from "@/domain/career/registry";
 import { toPublic, validateInterviewSet, type InterviewQuestion, type InterviewSet, type PublicQuestion } from "@/domain/launch/interview";
 
 /**
- * Loads the authored interview sets (content/interviews/<set>.json). Server only (reads the file system).
- * A set that fails validation is NOT served: it is reported in `errors` and a test fails, so a malformed set can never reach a learner.
- * The deployed bundle must include content/interviews/** (see docs/integration/launch.md).
+ * Loads the authored interview sets (content/interviews/<set>.json). Server only.
+ * Production reads are statically scoped to content/interviews so the deployment tracer includes
+ * only the authored interview assets, not the whole repository. `opts.dir` is a test-only escape
+ * hatch and is explicitly excluded from Turbopack tracing.
  */
 export interface LoadedInterviews {
   sets: InterviewSet[];
   errors: string[];
 }
 
-const dir = () => join(process.cwd(), "content", "interviews");
+const productionDir = () => join(process.cwd(), "content", "interviews");
 let cache: LoadedInterviews | null = null;
 
-export function loadInterviews(opts: { fresh?: boolean; dir?: string } = {}): LoadedInterviews {
-  if (cache && !opts.fresh && !opts.dir) return cache;
-  const base = opts.dir ?? dir();
+function parseSet(file: string, filename: string): { set?: InterviewSet; errors: string[] } {
+  try {
+    const set = JSON.parse(readFileSync(file, "utf8")) as InterviewSet;
+    const problems = validateInterviewSet(set, FRAMEWORKS);
+    if (set.id !== filename.replace(/\.json$/, "")) problems.push(`${filename}: set id must match the file name`);
+    return problems.length ? { errors: problems } : { set, errors: [] };
+  } catch (error) {
+    return { errors: [`${filename}: ${error instanceof Error ? error.message : "unreadable"}`] };
+  }
+}
+
+function loadProductionInterviews(): LoadedInterviews {
+  const base = productionDir();
   const sets: InterviewSet[] = [];
   const errors: string[] = [];
   if (!existsSync(base)) return { sets, errors: [`${base} does not exist`] };
-  for (const f of readdirSync(base).filter((x) => x.endsWith(".json")).sort()) {
+  for (const filename of readdirSync(base).filter((name) => name.endsWith(".json")).sort()) {
+    // Static root + dynamic filename keeps tracing bounded to content/interviews.
+    const parsed = parseSet(join(process.cwd(), "content", "interviews", filename), filename);
+    if (parsed.set) sets.push(parsed.set);
+    errors.push(...parsed.errors);
+  }
+  return { sets, errors };
+}
+
+function loadFixtureInterviews(base: string): LoadedInterviews {
+  const sets: InterviewSet[] = [];
+  const errors: string[] = [];
+  if (!existsSync(/* turbopackIgnore: true */ base)) return { sets, errors: [`${base} does not exist`] };
+  for (const filename of readdirSync(/* turbopackIgnore: true */ base).filter((name) => name.endsWith(".json")).sort()) {
     try {
-      const set = JSON.parse(readFileSync(join(base, f), "utf8")) as InterviewSet;
+      const file = join(/* turbopackIgnore: true */ base, filename);
+      const set = JSON.parse(readFileSync(/* turbopackIgnore: true */ file, "utf8")) as InterviewSet;
       const problems = validateInterviewSet(set, FRAMEWORKS);
-      if (set.id !== f.replace(/\.json$/, "")) problems.push(`${f}: set id must match the file name`);
+      if (set.id !== filename.replace(/\.json$/, "")) problems.push(`${filename}: set id must match the file name`);
       if (problems.length) errors.push(...problems);
       else sets.push(set);
-    } catch (e) {
-      errors.push(`${f}: ${e instanceof Error ? e.message : "unreadable"}`);
+    } catch (error) {
+      errors.push(`${filename}: ${error instanceof Error ? error.message : "unreadable"}`);
     }
   }
-  const out = { sets, errors };
-  if (!opts.dir) cache = out;
+  return { sets, errors };
+}
+
+export function loadInterviews(opts: { fresh?: boolean; dir?: string } = {}): LoadedInterviews {
+  if (opts.dir) return loadFixtureInterviews(opts.dir);
+  if (cache && !opts.fresh) return cache;
+  const out = loadProductionInterviews();
+  cache = out;
   return out;
 }
 
