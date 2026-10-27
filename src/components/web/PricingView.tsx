@@ -6,8 +6,8 @@
  * advance, it does not renew automatically, the trial and the refund window are the ones in the Terms and Refund Policy.
  *
  * Commercial truth is intentionally separate from localization identity. Providia currently bills Plus in naira through
- * Paystack; an anonymous visitor is never assigned Nigeria merely to choose a display currency. Free therefore displays
- * as a currency-neutral zero, while the paid price remains the exact supported billing price.
+ * Paystack; an anonymous visitor is never assigned a country identity merely to choose a display currency. Free therefore
+ * displays as a currency-neutral zero, while the paid price remains the exact supported billing price.
  */
 import Link from "next/link";
 import { PLUS as PLUS_PRICE } from "@/lib/company";
