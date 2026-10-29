@@ -89,11 +89,11 @@ test.describe("graph pages", () => {
     await expect(page.getByRole("heading", { name: "Providia evidence levels" })).toBeVisible();
   });
 
-  test("a path page lists ordered steps and labels courses that are not published instead of linking them", async ({ page }) => {
-    // ai-career-launch uses courses of the career school, which are planned and not yet published (the AI school is fully published).
+  test("a path page lists ordered steps and links published courses (unpublished ones are labelled, not linked)", async ({ page }) => {
+    // With the full matrix published every step links to a course; the "planned" label only appears for a course that is not yet published.
     await page.goto("/learn/paths/ai-career-launch");
     expect(await page.locator("ol > li").count()).toBeGreaterThanOrEqual(3);
-    await expect(page.getByText("Planned, not yet published").first()).toBeVisible();
+    expect(await page.locator("ol > li a[href^='/learn/']").count()).toBeGreaterThanOrEqual(3);
     await expect(page.getByText(/Total estimated time/)).toBeVisible();
   });
 
