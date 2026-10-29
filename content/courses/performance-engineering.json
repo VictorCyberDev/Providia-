@@ -1,0 +1,1493 @@
+{
+  "slug": "performance-engineering",
+  "version": "1.0.0",
+  "title": "Performance Engineering",
+  "summary": "Learn to find and remove real bottlenecks in backend services. You will turn a vague slowness complaint into a numeric target, benchmark and profile honestly, read request traces, fix algorithmic, database and concurrency problems, load test to find the knee, and add regression guards and capacity notes so the gains last.",
+  "school": "sw",
+  "cluster": "Advanced Engineering",
+  "level": "advanced",
+  "estimatedHours": 18,
+  "audience": "Backend, full-stack and DevOps engineers who can already build and operate a database-backed service and now need a repeatable, evidence-based way to diagnose and fix slowness and saturation.",
+  "learnerOutcome": "Take a slow or failing service, set a measurable target, locate the bottleneck with profiles, traces and load tests, apply a targeted fix, prove the improvement with controlled measurements and leave behind a regression guard and a capacity note.",
+  "prerequisites": [
+    "backend-engineering",
+    "postgresql"
+  ],
+  "prerequisiteKnowledge": "Building a web API with a relational database, writing and reading SQL with indexes and EXPLAIN, and basic Python or TypeScript. The course examples are mostly Python with SQL; the concepts transfer to other languages.",
+  "objectives": [
+    "Convert a vague slowness complaint into a target with metric, percentile, population and threshold, and a latency budget",
+    "Design benchmarks with warm-up, interleaving and robust statistics, and report differences with calibrated confidence",
+    "Use sampling profilers, allocation snapshots and request traces to locate where CPU time, memory and request time go",
+    "Predict runtime at production scale from the doubling test and replace hidden quadratic work with indexes and better data structures",
+    "Eliminate N+1 queries, deep offset pagination and row-by-row writes, and size connection pools from rate and holding time",
+    "Diagnose event loop blocking and lock contention, and apply Amdahl-style reasoning to the limits of adding workers",
+    "Design overload behaviour with timeouts, deadlines, bounded concurrency and load shedding, and test it past the ceiling",
+    "Run stepped open-model load tests, attribute the knee to a saturated resource, and add regression gates and capacity notes"
+  ],
+  "skills": [
+    {
+      "skill": "sw.performance-engineering",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "sw.production-reliability",
+      "upTo": "practised"
+    },
+    {
+      "skill": "sw.web-performance",
+      "upTo": "practised"
+    }
+  ],
+  "roles": [
+    "backend-engineer",
+    "full-stack-engineer",
+    "frontend-engineer",
+    "devops-engineer",
+    "software-architect-foundations"
+  ],
+  "modules": [
+    {
+      "id": "measurement-method",
+      "title": "Measurement method",
+      "summary": "How to turn a vague complaint into a numeric target, run a disciplined find-fix-verify loop, and produce benchmark results that are trustworthy enough to base decisions on.",
+      "lessons": [
+        {
+          "id": "targets-and-the-diagnostic-loop",
+          "title": "Targets, budgets and the diagnostic loop",
+          "minutes": 45,
+          "objectives": [
+            "Rewrite a vague slowness complaint as a target with a metric, a population, a percentile and a threshold",
+            "Apply RED to a service and USE to its resources to decide where to look first",
+            "Split an end-to-end latency target into a budget and bound the gain from fixing one step"
+          ],
+          "explanation": "\"The API is slow\" is a complaint, not a problem statement. It becomes workable when it carries a number, a population and a threshold: *the p95 latency of `POST /orders`, measured at the load balancer over the last 24 hours, is 840 ms against a target of 300 ms.* Without that sentence you cannot decide where to start or know when you are finished.\n\nChoose signals by who feels them. For a service that answers requests, use **RED** per endpoint: **R**ate (requests per second), **E**rrors (failed fraction) and **D**uration (a distribution, reported as percentiles taken from histograms, never an average). For each resource underneath, such as CPU, memory, disk, network, database connections and worker pools, use **USE**: **U**tilisation (fraction of time busy), **S**aturation (work waiting because the resource is busy) and **E**rrors. RED says users are hurting. USE says which resource is the limit. A database pool at 100 percent utilisation with a growing wait queue is a stronger lead than a CPU graph at 40 percent.\n\nNext, convert the target into a **latency budget**: allocate the allowed time to each stage so that a regression has an owner. A 300 ms budget might read: edge and TLS 20 ms, application code 60 ms, database 150 ms, one downstream call 50 ms, serialisation 20 ms. If a trace shows the database at 410 ms, the budget points straight at it.\n\nThen run the loop, the same every time:\n\n1. **Measure** the baseline under a stated workload.\n2. **Locate** where time goes with a profile or a trace. Do not guess.\n3. **Hypothesise** one cause and write a prediction that could be wrong.\n4. **Change** exactly one thing.\n5. **Re-measure** with the identical method, then keep or revert the change.\n\nFinally, bound the prize before you invest. If a step is 8 percent of request time, deleting it entirely saves at most 8 percent, whatever the code looks like. This is the same arithmetic as Amdahl's law (covered later for parallelism). Rank candidates by share of time multiplied by how much of it you can realistically remove, not by how ugly the code is. And stop when the target is met: a faster endpoint than required buys users nothing and costs complexity.",
+          "example": {
+            "title": "A vague ticket becomes a target",
+            "body": "Synthetic ticket: \"Checkout feels slow since last week.\" Rewritten: \"p95 of POST /orders, from load balancer logs, was 310 ms in the week before release 4.18 and is 840 ms this week, at similar request rates (about 35 requests per second). Target: p95 under 300 ms. Error rate must stay under 0.5 percent.\"\n\nBudget table (milliseconds, p95 contribution, synthetic trace of 100 slow requests): edge and TLS 18, application code 55, database 610, payment provider call 120, serialisation 37. Sum 840. The database is 73 percent of the time, so removing even half of it would save about 300 ms, while a perfect rewrite of serialisation could save at most 37 ms (4 percent). The first hypothesis is therefore about the database, and its prediction is testable: if a loop of per-item queries is responsible, the number of statements per request should be large and should grow with the number of items in the cart."
+          },
+          "misconception": {
+            "belief": "If I can see the slow code by reading it, I should fix it straight away.",
+            "correction": "Reading code finds suspects, not culprits. Programmers routinely misjudge which lines dominate, and an obvious inefficiency in a step that is 2 percent of the time cannot move the target. Measure the share of time first, then spend effort where the share is large."
+          },
+          "exercise": {
+            "prompt": "A teammate reports: 'The report download endpoint is slow.' Rewrite this as a proper target using invented but realistic numbers, state which RED signal you would read first and which USE resources you would check, and write a four-line latency budget summing to your target.",
+            "guidance": "Make the target specific enough that someone else could verify it from dashboards. The budget lines must add up to the target, and each should name an owner or component. Mention at least one guard rail metric.",
+            "selfCheck": "Your target names metric, percentile, measurement point, window and threshold. Budget lines sum exactly to the target. You named at least two USE resources with both utilisation and saturation. You predicted something observable that would be false if your hypothesis were wrong."
+          },
+          "checkpoint": [
+            {
+              "question": "A service's p95 latency is 840 ms against a 300 ms target. A trace shows one stage takes 8 percent of the request time. What is the most you can save by eliminating that stage completely?",
+              "choices": [
+                "About 8 percent of the request time, so it is rarely the first thing to fix",
+                "About 50 percent, because removing one stage halves the work that remains",
+                "Nothing measurable, because percentiles ignore the contribution of individual stages",
+                "Exactly the 540 ms gap, since eliminating any single stage closes it"
+              ],
+              "answer": 0,
+              "explanation": "The saving is bounded by the stage's share of total time. Eight percent of 840 ms is about 67 ms, far below the 540 ms gap, so a larger stage should be investigated first."
+            },
+            {
+              "question": "Which pair correctly matches a method with its purpose?",
+              "choices": [
+                "RED tells you which resource is saturated; USE tells you which endpoint users complain about",
+                "RED applies only to databases, while USE applies only to web servers and load balancers",
+                "RED covers user-facing requests per endpoint; USE covers each resource's utilisation, saturation and errors",
+                "RED and USE are two names for the same three counters, read from the CPU of each server"
+              ],
+              "answer": 2,
+              "explanation": "RED (rate, errors, duration) is service-centric and shows users are affected. USE (utilisation, saturation, errors) is resource-centric and points to the bottleneck."
+            },
+            {
+              "question": "In the diagnostic loop, why must you change exactly one thing between measurements?",
+              "choices": [
+                "Because deployment tools only allow one change to be released at a time",
+                "Because several simultaneous changes always cancel each other out",
+                "To keep each pull request small enough for a reviewer, which is the main reason",
+                "So any effect can be attributed to that change, and kept or reverted on evidence"
+              ],
+              "answer": 3,
+              "explanation": "With two simultaneous changes you cannot tell which helped or whether one hurt. Attribution is what lets you keep or revert on evidence."
+            }
+          ],
+          "recap": "A performance task starts with a numeric target and a latency budget. Use RED to see the user impact and USE to find the limiting resource, change one thing per cycle, and bound each candidate fix by its share of the time before investing.",
+          "workedExample": {
+            "title": "Turning a complaint into a first hypothesis",
+            "steps": [
+              "Write the target sentence: metric, endpoint, measurement point, time window, percentile, threshold and the guard rail that must not worsen, such as error rate.",
+              "Pull the baseline from existing data (logs, histograms or traces) for the period before and after the change, at comparable request rates.",
+              "Break one slow request, then a sample of slow requests, into stages and compute each stage's share of total time.",
+              "Choose the stage with the largest share, list the two or three mechanisms that could inflate it, and write the observable prediction for each (for example statement count per request).",
+              "Pick the cheapest measurement that distinguishes those mechanisms, run it, and only then decide what to change."
+            ]
+          }
+        },
+        {
+          "id": "trustworthy-benchmarks",
+          "title": "Benchmarks you can believe",
+          "minutes": 45,
+          "objectives": [
+            "Explain why a single benchmark run, or a mean alone, cannot support a claim of improvement",
+            "Write a micro-benchmark with warm-up, repetition and a monotonic clock",
+            "Compare two builds using medians and spread, and state when a difference is within noise"
+          ],
+          "explanation": "Timing a function once and comparing it with yesterday's number is the commonest way to fool yourself. A single run mixes the thing you changed with everything else: a cold cache, a CPU that was at a lower clock speed, a garbage collection pause, another process on a shared machine. The goal of benchmarking is to separate **signal** (your change) from **noise** (everything else), and you do that with design, not with hope.\n\nUse a **monotonic clock**, which never jumps backwards when the system clock is adjusted: `time.perf_counter_ns()` in Python, `performance.now()` in JavaScript. Wall-clock functions such as `time.time()` can change under you.\n\n**Warm up, then measure.** The first calls pay one-off costs: imports, lazy initialisation, filling caches, just-in-time compilation in runtimes that have it. Discard a few warm-up iterations, but remember that a cold start can itself be the thing users feel, in which case measure it separately and label it.\n\n**Repeat and summarise robustly.** Record many samples and report the **median** and a measure of spread such as the interquartile range (the distance between the 25th and 75th percentiles). The mean is dragged by a few slow outliers; the minimum is optimistic. The median plus spread tells the truth about typical behaviour and about noise together.\n\n```python\nimport statistics, time\n\ndef bench(fn, *, warmup=5, runs=30):\n    for _ in range(warmup):\n        fn()\n    samples = []\n    for _ in range(runs):\n        t0 = time.perf_counter_ns()\n        fn()\n        samples.append((time.perf_counter_ns() - t0) / 1e6)  # milliseconds\n    q1, q2, q3 = statistics.quantiles(samples, n=4)\n    return {\"median_ms\": q2, \"iqr_ms\": q3 - q1}\n```\n\nControl what you can: same machine class, no other heavy jobs, same input data, same configuration, interleaving old and new builds rather than running all of one then all of the other so slow drift hits both. Beware **dead-code elimination** and caching that make a benchmark measure nothing: use the result, and vary inputs.\n\nFinally, decide before looking what counts as a real difference. If two builds' medians differ by less than the spread within each, you have not shown an improvement. Larger samples narrow the uncertainty; they do not make noise disappear. Report the method with the number.",
+          "example": {
+            "title": "Two builds, ten runs each",
+            "body": "Invented timings in milliseconds for the same request replayed ten times.\n\nBuild A: 102, 98, 101, 99, 140, 100, 103, 97, 100, 101.\nBuild B: 96, 95, 97, 94, 99, 95, 120, 96, 95, 97.\n\nMeans: A = 1041 / 10 = 104.1 ms; B = 984 / 10 = 98.4 ms. The mean gap is 5.7 ms, but each build has one outlier (140 and 120) that inflates its mean.\n\nSorted A: 97, 98, 99, 100, 100, 101, 101, 102, 103, 140, so the median is (100 + 101) / 2 = 100.5 ms. Sorted B: 94, 95, 95, 95, 96, 96, 97, 97, 99, 120, so the median is (96 + 96) / 2 = 96 ms.\n\nThe medians differ by 4.5 ms (about 4.5 percent). The middle of each build's samples spans about 5 to 6 ms (A from 97 to 103, B from 94 to 99), so the 4.5 ms gap is of the same order as the spread. Ten runs suggest B is faster but do not prove it; the honest next step is more interleaved runs and a statement such as \"B appears about 4 percent faster at the median, not yet confirmed\"."
+          },
+          "misconception": {
+            "belief": "If the new version ran faster in my test, it is faster.",
+            "correction": "One run, or one mean, cannot distinguish a real change from noise. Differences smaller than the run-to-run spread are not evidence. Repeat, interleave, summarise with medians and spread, and say when the result is inconclusive."
+          },
+          "exercise": {
+            "prompt": "Write a Python function that benchmarks two implementations of 'deduplicate a list of 50,000 integers while keeping order' using the bench helper pattern from this lesson, with interleaved runs. Run it, record the medians and IQRs, and write a two-sentence conclusion that says whether the difference is real.",
+            "guidance": "Implement one version with a list membership check and one with a set of seen values. Generate input with a fixed random seed so it is reproducible. Interleave by calling each in turn inside your loop. Keep raw samples in a list so you can print them.",
+            "selfCheck": "Your inputs are seeded and identical for both versions. You discarded warm-up runs and used a monotonic clock. You reported medians and spread, not just means. Your conclusion matches your numbers, including the case where the gap is small."
+          },
+          "checkpoint": [
+            {
+              "question": "Why is the median usually preferred to the mean when summarising repeated timings?",
+              "choices": [
+                "The median is always smaller than the mean, so results look better",
+                "The mean cannot be computed for timing data that has a long tail",
+                "Slow outliers can drag the mean while the median stays typical",
+                "The median removes the need to repeat the measurement many times"
+              ],
+              "answer": 2,
+              "explanation": "Timing distributions have long slow tails from pauses and contention. The median resists these, and the spread (such as the IQR) shows how noisy the measurement is."
+            },
+            {
+              "question": "You run old code 10 times, then new code 10 times, and the new code is 3 percent faster. What is the main design weakness?",
+              "choices": [
+                "Running one build entirely first lets drift bias one side, so interleave the runs",
+                "Ten runs is always exactly the right number, so the design is sound",
+                "New code can never be compared fairly with old code on the same machine",
+                "Timings should be taken with the wall clock rather than a monotonic clock"
+              ],
+              "answer": 0,
+              "explanation": "If the machine slows or speeds up over time, sequential batches absorb that drift unevenly. Interleaving spreads it across both builds."
+            },
+            {
+              "question": "A micro-benchmark calls a pure function in a loop and discards the return value. The new version looks 1000 times faster. What is the most likely explanation?",
+              "choices": [
+                "The new algorithm is always exactly 1000 times faster than the old one",
+                "The monotonic clock overflowed during the long loop and reported small values",
+                "Warm-up runs always make code faster by exactly that factor on every machine",
+                "The runtime may have removed the work because its result was unused, so nothing is measured"
+              ],
+              "answer": 3,
+              "explanation": "Compilers and runtimes can eliminate unused computation. Consume the result and vary the inputs so the work is real."
+            }
+          ],
+          "recap": "Trustworthy benchmarks use a monotonic clock, warm-up, many interleaved runs, medians with spread and a pre-decided notion of a real difference. When the gap is within the noise, the correct report is inconclusive.",
+          "workedExample": {
+            "title": "Running a fair comparison of two builds",
+            "steps": [
+              "Fix the workload: the same request or input set, the same data volume, the same configuration and machine class for both builds.",
+              "Warm both builds with several discarded iterations so one-off initialisation does not appear in the samples.",
+              "Alternate A, B, A, B across the runs so that machine drift affects both equally, and record every sample, not only the summary.",
+              "Compute the median and interquartile range of each build and compare the gap between medians with the spread inside each build.",
+              "Write the conclusion in calibrated words (faster, no detectable difference, or inconclusive) and note sample count and conditions."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "profiling-and-tracing",
+      "title": "Profiling and tracing",
+      "summary": "Finding where CPU time, memory and request time actually go, using sampling profilers, allocation snapshots and request traces instead of intuition.",
+      "lessons": [
+        {
+          "id": "cpu-profiles-and-flame-graphs",
+          "title": "CPU profiles and flame graphs",
+          "minutes": 50,
+          "objectives": [
+            "Distinguish sampling from instrumenting profilers and state one cost of each",
+            "Read self time against cumulative time to find the function worth changing",
+            "Interpret a flame graph and recognise when wall-clock waiting rather than CPU is the problem"
+          ],
+          "explanation": "A profiler answers one question: *where did the time go?* There are two designs. A **tracing (deterministic) profiler** such as Python's `cProfile` hooks every function call and return, so it counts calls exactly but adds overhead that distorts short functions. A **sampling profiler**, such as `py-spy` for Python or the built-in `--cpu-prof` option of Node.js, interrupts the program many times per second, records the current call stack, and counts how often each stack appears. Overhead is low enough to use on a live service, and the cost is statistical: tiny functions can be missed, and results firm up only with enough samples.\n\nTwo numbers per function matter. **Self time** (`tottime` in `pstats`) is time spent in the function's own code. **Cumulative time** (`cumtime`) includes everything it called. A function with huge cumulative and tiny self time is a dispatcher: the cost is below it. A function with large self time is where the work happens. High call counts (`ncalls`) with small per-call time flag cheap functions invoked millions of times, a signature of a loop that should be batched.\n\n```python\nimport cProfile, pstats\nwith cProfile.Profile() as pr:\n    build_report(customer_id=42)\nstats = pstats.Stats(pr).sort_stats(\"tottime\")\nstats.print_stats(10)\n```\n\nA **flame graph** draws the sampled stacks: each box is a function, its width is the share of samples that included it, and the stack grows upward from callers to callees. Look for wide boxes near the top, which are both frequent and doing their own work (a *plateau*). Colours are usually arbitrary; do not read meaning into them, and use the text or table export if you cannot see colour.\n\nOne crucial caveat: a CPU profile only explains time when the CPU was working. If a request takes 900 ms but the process was busy for 40 ms, the rest was waiting on a database, a lock, a network call or the scheduler. A profiler that samples only on-CPU time will show nothing alarming. Use **wall-clock** sampling modes or a request trace for waiting, and check CPU utilisation first. Confirm tool flags in each tool's current documentation; options change between versions.",
+          "example": {
+            "title": "A report function that looks fine",
+            "body": "Fictional profile of build_report(customer_id=42), tottime-sorted, run on a developer machine with a small dataset (times are invented for illustration):\n\nncalls 48,000, tottime 2.9 s, function format_money\nncalls 1, tottime 0.4 s, function build_report\nncalls 48,000, tottime 0.2 s, function lookup_rate\nncalls 2, tottime 0.1 s, function run_query\n\nTotal about 3.6 s. format_money has by far the largest self time, but each call costs about 60 microseconds, so the function itself is not slow; it is called 48,000 times. Reading the callers shows it is invoked once per line item inside a nested loop that re-formats totals on every iteration. The fix is structural: format once per output cell. After the change, ncalls drops to 1,200 and tottime to about 0.07 s. Rewriting format_money to be faster would have been the wrong effort; the call count was the defect."
+          },
+          "misconception": {
+            "belief": "The function at the top of the profile is the one I should rewrite to be faster.",
+            "correction": "The top function may be perfectly efficient and merely called far too often. Compare self time with call count and look at the callers; the highest-leverage fix is often to call it less, batch it, or cache its result, not to micro-optimise its body."
+          },
+          "exercise": {
+            "prompt": "Take any Python script of your own (or write one that builds a 20,000-row CSV string with a helper function called per cell). Profile it with cProfile, print the top ten entries by tottime and by cumtime, and write down which entry you would change and why, citing ncalls.",
+            "guidance": "Use pstats sort keys 'tottime' and 'cumulative'. Make the input large enough that the run takes at least a second. If you have py-spy installed, take a short sampling run as well and compare which functions it ranks highest.",
+            "selfCheck": "You can name the function with the largest self time and its call count. You explained the difference between self and cumulative time using your own output. Your proposed change targets the cause (calls or structure), and you re-profiled to check."
+          },
+          "checkpoint": [
+            {
+              "question": "In a cProfile table, what does a function with large cumtime but tiny tottime tell you?",
+              "choices": [
+                "The function is very slow in its own code and should be rewritten",
+                "The profiler is broken, since cumulative time cannot exceed self time",
+                "The function does little itself; the time is spent in the functions it calls",
+                "The function was never executed during the profiled run"
+              ],
+              "answer": 2,
+              "explanation": "Cumulative time includes callees. Large cumulative and small self time marks a dispatcher whose cost lies below it in the call tree."
+            },
+            {
+              "question": "A request takes 900 ms but a CPU profile shows the process busy for only 40 ms of it. What is the right next move?",
+              "choices": [
+                "Optimise the 40 ms of CPU work first, because it is the only visible part",
+                "Add more CPU cores so the request finishes sooner",
+                "Conclude that the measurement must be wrong, since the numbers do not add up",
+                "Trace the request, or sample wall-clock time, to see what it waits on"
+              ],
+              "answer": 3,
+              "explanation": "On-CPU profiles cannot see waiting. The missing 860 ms is waiting time, so you need a request trace or an off-CPU or wall-clock view."
+            },
+            {
+              "question": "What is a real disadvantage of an instrumenting (deterministic) profiler compared with a sampling profiler?",
+              "choices": [
+                "It cannot report call counts, only the elapsed time of each function",
+                "It adds overhead on every call, which distorts short functions and rules out production use",
+                "It only works on compiled languages, never on interpreted ones such as Python",
+                "It reports times in the wrong units unless it is calibrated first"
+              ],
+              "answer": 1,
+              "explanation": "Hooking every call and return costs time per call, inflating small functions. Sampling has lower overhead but is statistical."
+            }
+          ],
+          "recap": "Pick a profiler to match the setting: instrumenting for exact counts in development, sampling for live systems. Read self time against call count, check that the time is actually CPU before profiling CPU, and fix the cause rather than the top line.",
+          "workedExample": {
+            "title": "Reading a profile and choosing the target",
+            "steps": [
+              "Confirm the problem is CPU: compare request wall time with process CPU time or check CPU utilisation during the slow request.",
+              "Profile a representative run with realistic data volume, because tiny inputs hide hot spots that scale with size.",
+              "Sort by self time first to find where work happens, then sort by cumulative time to see which call trees contain it.",
+              "For the top entry, divide self time by call count and read the callers to decide whether the function is slow or simply called too often.",
+              "Make one change at the level where the waste originates (fewer calls, better structure, or faster code), then re-profile with the same input to confirm the share dropped."
+            ]
+          }
+        },
+        {
+          "id": "memory-and-allocation",
+          "title": "Memory, allocation and leaks",
+          "minutes": 45,
+          "objectives": [
+            "Separate allocation churn, retained memory and true leaks as different problems with different tools",
+            "Use tracemalloc snapshots to find which lines allocate retained memory",
+            "Replace an unbounded in-memory structure with a bounded or streaming design"
+          ],
+          "explanation": "Memory problems are slower and quieter than CPU problems: a service runs well for six hours and then a container is killed for exceeding its limit. Before choosing a tool, classify what you see.\n\n**Allocation churn** is creating many short-lived objects. Memory use stays flat, but the allocator and the garbage collector do constant work, which shows up as CPU time and, in runtimes with stop-the-world phases, as latency pauses. **Retained memory** is data you keep on purpose, such as a cache or a loaded result set; it is only a problem when it is larger than you meant. A **leak** is memory that is still reachable by the program but never useful again, typically in a long-lived object that only grows: a module-level dictionary keyed by request id, a list of callbacks never removed, a cache without a size limit. In garbage-collected languages the collector cannot free what is still referenced, so \"the GC will clean it up\" is not a defence.\n\nResident set size (RSS) reported by the operating system lags reality: a process may not return freed memory to the OS, so a flat RSS does not prove no leak and a high RSS does not prove one. Watch a time series under constant load and look for a steady upward slope after warm-up.\n\nIn Python, `tracemalloc` records where allocations happened. Take a snapshot early, another later under the same load, and compare:\n\n```python\nimport tracemalloc\ntracemalloc.start(10)             # keep 10 frames per allocation\nbefore = tracemalloc.take_snapshot()\nrun_workload()\nafter = tracemalloc.take_snapshot()\nfor stat in after.compare_to(before, \"lineno\")[:5]:\n    print(stat)\n```\n\nLines at the top of the difference are where retained memory grew.\n\nThe usual fixes change a design, not a line: bound caches (`functools.lru_cache(maxsize=1024)` or a TTL cache), stream rows with a cursor and process them in chunks rather than `fetchall()` into a list, and use generators so only one item exists at a time. Measure peak memory, not only the average, because container limits are enforced at the peak. Re-run the same workload afterward and confirm the slope is flat.",
+          "example": {
+            "title": "An export that is killed in production",
+            "body": "Made-up scenario: a nightly job exports an orders table with about 2,000,000 rows. The code runs rows = cursor.fetchall() and then builds a CSV string. Assume each row, once converted to Python objects, takes roughly 500 bytes (an assumption to be measured, not a fact). Then 2,000,000 x 500 bytes is about 1 GB for the rows alone, and building a big string can need a similar amount again. The container limit is 1.5 GB, so the job dies with an out-of-memory kill only when the table grows past a threshold.\n\nA tracemalloc comparison shows the growth concentrated at the fetchall line and the join line. The fix is to iterate the cursor in batches of 5,000 rows and write each batch to the output file as it arrives, so peak memory stays near the size of one batch (about 2.5 MB at the same assumed row size) no matter how large the table becomes. The runtime may be unchanged; the failure mode is gone."
+          },
+          "misconception": {
+            "belief": "If memory usage keeps climbing, the garbage collector must be broken.",
+            "correction": "A garbage collector frees only unreachable objects. Growth is nearly always caused by something your program still references, such as an unbounded cache or a global collection. Find the owner of the references; do not blame the collector."
+          },
+          "exercise": {
+            "prompt": "Write a small Python program with a module-level dict that stores one 10 KB bytes object per simulated request id and never evicts. Run 20,000 simulated requests, use tracemalloc snapshots before and after to find the allocating line, then fix it with functools.lru_cache or a bounded dict and show that the growth stops.",
+            "guidance": "Use b'x' * 10_000 as the payload. Take the first snapshot after the first 1,000 requests, the second after the full run, and print the top three differences. For the fix, choose a maximum number of entries and explain how you picked it.",
+            "selfCheck": "Your before and after snapshots clearly identify the allocating line. Your fix introduces an explicit bound and you stated what happens when the bound is exceeded. You re-ran the workload and the second snapshot shows no unbounded growth."
+          },
+          "checkpoint": [
+            {
+              "question": "A service's memory rises steadily under constant load and never falls. Which cause is most plausible?",
+              "choices": [
+                "An unbounded cache or other long-lived collection still holding unused data",
+                "Short-lived objects being created and discarded very quickly",
+                "The monotonic clock accumulating a timestamp for every request in memory",
+                "Normal behaviour of every garbage-collected language under constant load"
+              ],
+              "answer": 0,
+              "explanation": "Steady growth after warm-up suggests data that is still reachable and still accumulating. Short-lived objects cause churn, not a rising baseline."
+            },
+            {
+              "question": "What is the main benefit of reading a large table through a cursor in batches instead of fetchall()?",
+              "choices": [
+                "It always makes the total query run faster than a single fetch",
+                "It removes the need for any indexes on the table being read",
+                "Peak memory is bounded by the batch size, not the table size",
+                "It prevents the database from taking any locks on the rows read"
+              ],
+              "answer": 2,
+              "explanation": "Batching bounds peak memory. Total time may be similar, but the job no longer scales its memory with data volume."
+            },
+            {
+              "question": "Why can the operating system's RSS figure mislead when hunting a leak?",
+              "choices": [
+                "RSS counts only the memory that the Python interpreter itself has allocated",
+                "RSS measures disk usage rather than memory, so it never changes under load",
+                "RSS cannot be read for processes that run inside containers",
+                "The allocator may keep freed memory instead of returning it, so RSS overstates live data"
+              ],
+              "answer": 3,
+              "explanation": "Allocators often hold freed memory for reuse. Use allocation snapshots and a time series under constant load rather than a single RSS reading."
+            }
+          ],
+          "recap": "Classify the symptom as churn, intended retention or a leak, then use allocation snapshots to find the line that grows. Fix with bounds and streaming, and judge success by peak memory and a flat trend under the same load.",
+          "workedExample": {
+            "title": "Locating retained memory with snapshots",
+            "steps": [
+              "Reproduce the growth under a repeatable workload and plot memory over time after warm-up to confirm a rising slope.",
+              "Start tracemalloc with several frames, take a baseline snapshot after warm-up, run a fixed amount of work, and take a second snapshot.",
+              "Compare snapshots by line number and by traceback and note which allocation sites grew by the most bytes.",
+              "Follow each suspect back to the owner that keeps it reachable (a global, a cache, a closure, a queue) and decide whether it needs a bound or a lifetime.",
+              "Apply the bound or switch to streaming, rerun the same workload and snapshot comparison, and confirm the growth has stopped."
+            ]
+          }
+        },
+        {
+          "id": "request-traces-and-server-timing",
+          "title": "Request traces and what the browser can see",
+          "minutes": 45,
+          "objectives": [
+            "Break one slow request into spans and attribute time to waiting, computing and downstream calls",
+            "Emit a Server-Timing header and read it next to browser timings",
+            "Explain how server response time feeds into Time to First Byte and Largest Contentful Paint"
+          ],
+          "explanation": "When the CPU is not busy yet the request is slow, the evidence you need is a **trace**: a record of one request as a tree of **spans**, each with a start, a duration and a parent. A span might be \"handle GET /orders/42\", containing \"SELECT orders\", \"call pricing-service\" and \"render JSON\". Reading a trace, look for three shapes. A long span with no children is time inside that code or waiting on something unseen. Many short sibling spans in a row are a loop of calls that could be batched. A staircase, with calls placed one after the other when they do not depend on each other, can often be run concurrently.\n\nTrace instrumentation is usually added with OpenTelemetry or a vendor agent; confirm current setup in the official documentation. Keep in mind that traces are samples, and that attributes you attach, such as the number of rows returned or a cache hit flag, make a trace explainable.\n\nThe browser can see part of this. The **`Server-Timing`** response header lets a server report its own stage durations, which developer tools then display next to the request:\n\n```http\nServer-Timing: db;dur=412.6;desc=\"orders query\", app;dur=38.1, cache;desc=\"miss\"\n```\n\nEach metric has a name and optional `dur` in milliseconds and `desc`. A simple Python middleware can time a stage and add the header. Do not leak sensitive internals: anything in this header is visible to every client, and sensible teams enable it only for diagnostics or to trusted users.\n\nWhy does a backend measurement matter to web performance? **Time to First Byte (TTFB)** is the time from starting a request until the first byte of the response arrives. It includes network set-up, server processing and any redirects. The page cannot paint its largest element before the HTML arrives, so Largest Contentful Paint is always at least as late as TTFB, and a slow endpoint raises the floor for every later metric. Server work can also be cut with caching headers (`Cache-Control`, `ETag` with conditional requests), response compression and streaming so the browser can start early. Judge the effect in field data at the 75th percentile, which is how Core Web Vitals are assessed, not on one lab run.",
+          "example": {
+            "title": "Reading a staircase trace",
+            "body": "Synthetic trace for GET /dashboard, total 1,150 ms, durations in milliseconds:\n\nhandle request 1,150\n  load user 40\n  get orders (database) 180\n  get invoices (database) 210\n  call recommendations service 520\n  render template 150\n  (gaps between spans, about 50)\n\nThe three data calls run one after the other: 180 + 210 + 520 = 910 ms. None needs the result of another, so they can start together. If run concurrently, the data phase costs about the longest single call, 520 ms, saving roughly 390 ms and giving a new total near 760 ms. The recommendations service is the largest single item, so the next question is whether the dashboard can render without waiting for it (load it after first paint, or use a short timeout with a fallback). The trace did not tell us how to fix it; it told us which question to ask."
+          },
+          "misconception": {
+            "belief": "Slow pages are a front-end problem, so back-end response time barely matters.",
+            "correction": "The browser cannot paint content it has not received. TTFB sets a lower bound for LCP, and a slow endpoint delays rendering, hydration and every later request. Measure both sides and use the trace and Server-Timing together."
+          },
+          "exercise": {
+            "prompt": "Write a small web handler in any framework you know (Python or Node) that sleeps for 120 ms to simulate a database stage and 40 ms for rendering. Add a Server-Timing response header reporting both stages, call it with curl -i, and confirm the header values are close to the sleeps. Then explain in three sentences how this number relates to TTFB measured in the browser.",
+            "guidance": "Time each stage with a monotonic clock around the stage, convert to milliseconds, and format the header exactly as name;dur=value. Compare with curl -w '%{time_starttransfer}' to see TTFB from the client side.",
+            "selfCheck": "The header is syntactically valid and values are within ten or so milliseconds of the simulated delays. Your explanation says TTFB includes network and server time and sets a lower bound for LCP. You mention that Server-Timing is visible to clients."
+          },
+          "checkpoint": [
+            {
+              "question": "A trace shows three independent calls of 180, 210 and 520 ms placed one after another. If they could run concurrently, what would the data phase approximately cost?",
+              "choices": [
+                "910 ms, because concurrency does not change the total time spent",
+                "About 520 ms, the longest call",
+                "About 303 ms, the average of the three calls",
+                "About 130 ms, one third of the longest call"
+              ],
+              "answer": 1,
+              "explanation": "Independent calls running together finish when the slowest does, so the phase costs roughly the longest call, assuming the dependency can handle the parallel load."
+            },
+            {
+              "question": "Which statement about Server-Timing is correct?",
+              "choices": [
+                "It is a request header that tells the server which stages to skip when it is busy",
+                "It replaces the need for any tracing or profiling on the server side of the service",
+                "It can only carry a single number for the whole request, measured in seconds",
+                "A response header reporting stage durations to the client, so never put secrets in it"
+              ],
+              "answer": 3,
+              "explanation": "Server-Timing is a response header with named metrics, optional durations and descriptions. Everything in it is visible to the client."
+            },
+            {
+              "question": "Why can a slow API endpoint harm Largest Contentful Paint even if the front-end code is perfect?",
+              "choices": [
+                "LCP is measured only on the server side, so front-end code cannot affect it at all",
+                "APIs are always cached by the browser after the first visit, so server time never matters",
+                "The browser cannot paint the largest element before the document arrives, so TTFB is a floor for LCP",
+                "LCP ignores the network entirely and counts only the time the browser spends painting"
+              ],
+              "answer": 2,
+              "explanation": "Rendering depends on bytes arriving. Server response time adds to TTFB, which sits underneath every later paint metric."
+            }
+          ],
+          "recap": "Traces reveal waiting, loops of calls and sequential staircases that CPU profiles cannot show. Surface key stages with Server-Timing, and remember that server time is the floor under TTFB and LCP.",
+          "workedExample": {
+            "title": "Turning a trace into a plan",
+            "steps": [
+              "Take a sample of slow traces (not just the fastest or median) and confirm they share the same dominant span.",
+              "List the spans in order with start offsets and note which depend on others' results and which are independent.",
+              "Compute the time saved if independent spans ran concurrently: sum of independent durations minus the longest one.",
+              "Check the dominant span's attributes (rows, cache hit, payload size) to decide whether the work or the waiting is the problem.",
+              "Add a Server-Timing entry for each major stage so the same breakdown is visible from the browser, then re-measure after the change."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "algorithms-and-data-shapes",
+      "title": "Algorithms and data shapes",
+      "summary": "How growth rates, constants and the choice of data structure decide whether code survives production data volumes, and how to verify growth empirically.",
+      "lessons": [
+        {
+          "id": "growth-rates-in-practice",
+          "title": "Growth rates, constants and measuring growth",
+          "minutes": 45,
+          "objectives": [
+            "Classify a code fragment as constant, logarithmic, linear, linearithmic or quadratic in its input size",
+            "Estimate runtime at a larger input size from two measurements using the doubling test",
+            "Explain when a constant factor matters more than the growth rate"
+          ],
+          "explanation": "Big-O notation describes how work grows as input size n grows, ignoring constants. It earns its place in performance work because production data is bigger than test data, and growth rate decides whether a fix survives that gap. The common classes: **O(1)** does the same work regardless of n (dictionary lookup on average); **O(log n)** halves the problem each step (binary search, a B-tree index descent); **O(n)** touches each item once; **O(n log n)** is the cost of good comparison sorts; **O(n^2)** compares every pair, usually through nested loops or a linear search inside a loop.\n\nThe hidden quadratics are the ones to learn to spot. `if x in some_list` inside a loop over n items is O(n) per check, so O(n^2) overall. Repeatedly concatenating strings in a loop may copy the growing string each time in some runtimes. Calling `list.pop(0)` in a loop shifts every remaining element. An ORM relationship accessed inside a loop turns one query into n.\n\nYou do not need to prove a bound; you can measure it with the **doubling test**. Time the function at n, 2n and 4n on realistic data. If time roughly doubles with each doubling, growth is about linear. If it roughly quadruples, it is about quadratic. If it barely moves, you may be measuring a fixed cost. Doubling tests expose the surprise that the code was fine at the 1,000 rows in development and unusable at the 1,000,000 in production.\n\n```python\nimport time\n\ndef timed(fn, data):\n    t0 = time.perf_counter()\n    fn(data)\n    return time.perf_counter() - t0\n\nfor n in (5_000, 10_000, 20_000, 40_000):\n    data = list(range(n))\n    print(n, round(timed(dedupe_with_list, data), 4))\n```\n\nConstants still matter. Below some size, an O(n^2) routine on a tiny list may beat an O(n log n) one with heavy set-up, and a loop executing inside a compiled library can be fifty times faster than the same loop in interpreted code. The practical rule: growth rate decides what happens at scale; constants decide what happens at today's size. Know your realistic n, and measure both ends rather than trusting either theory or intuition alone.",
+          "example": {
+            "title": "Deduplicating order lines",
+            "body": "Invented task: remove duplicate SKU codes from a list while keeping first-seen order.\n\ndef dedupe_with_list(skus):\n    out = []\n    for s in skus:\n        if s not in out:   # linear scan of out\n            out.append(s)\n    return out\n\nFor n distinct SKUs the check scans a list that grows from 0 to n, about n^2 / 2 comparisons. Doubling test on invented timings: n = 5,000 takes 0.20 s; n = 10,000 takes 0.81 s; n = 20,000 takes 3.2 s. Each doubling multiplies the time by about four, the signature of quadratic growth. Extrapolating to n = 200,000 (ten times 20,000) predicts about 100 times 3.2 s = 320 s. With a set of seen values the check is O(1) on average, so total work is O(n) and the same 200,000 items take a small fraction of a second. At the 300 items in the test fixture the difference was invisible, which is exactly why the test suite never caught it."
+          },
+          "misconception": {
+            "belief": "Big-O is academic; in real work only measured time counts.",
+            "correction": "Measured time at today's size is silent about tomorrow's size. Growth rate predicts how the same code behaves at ten or a hundred times the data, and the doubling test lets you measure that growth directly. Use theory to choose what to measure and measurement to confirm it."
+          },
+          "exercise": {
+            "prompt": "Implement dedupe_with_list and a set-based dedupe_with_set in Python. Run a doubling test for n = 5,000, 10,000, 20,000 and 40,000 on shuffled integers with many duplicates, record the times, compute each ratio, and extrapolate the list version to n = 400,000.",
+            "guidance": "Use random.seed and random.choices(range(n), k=n) to build input. Print a small table of n, seconds and ratio to the previous row. Do not run the list version at 400,000; predict it from the ratios.",
+            "selfCheck": "Your table shows ratios near 4 for the list version and near 2 for the set version (allowing noise). Your extrapolation shows the arithmetic. You state one reason a small test dataset would not have revealed the problem."
+          },
+          "checkpoint": [
+            {
+              "question": "A function takes 2 s for n = 10,000 and 8.1 s for n = 20,000. Which growth model fits best?",
+              "choices": [
+                "Linear, because the input only doubled",
+                "Roughly quadratic, since doubling n about quadrupled the time",
+                "Constant, because the numbers are similar",
+                "Logarithmic, because the time grew more slowly than n"
+              ],
+              "answer": 1,
+              "explanation": "A ratio of about four per doubling is the signature of quadratic growth. Linear growth would give about 4 s at 20,000."
+            },
+            {
+              "question": "Which fragment has hidden quadratic cost?",
+              "choices": [
+                "for x in items: if x not in result_list: result_list.append(x)",
+                "for x in items: seen.add(x), where seen is a set that starts empty",
+                "Looking up one key in a dictionary for each of the items",
+                "Sorting the list once with the built-in sorted function"
+              ],
+              "answer": 0,
+              "explanation": "The membership test on a list scans linearly, and it runs once per item, giving O(n^2). A set add and a dictionary lookup are O(1) on average."
+            },
+            {
+              "question": "When can a constant factor matter more than the growth rate?",
+              "choices": [
+                "Never, since constants are discarded by the definition of big-O notation",
+                "Only for network calls, where fixed latency swamps everything else",
+                "Only when the algorithm is O(1) and has no growth term at all",
+                "When the realistic input size is small, so set-up costs and constants dominate"
+              ],
+              "answer": 3,
+              "explanation": "Big-O ignores constants, but at small n they decide the winner. Knowing your realistic n tells you which regime you live in."
+            }
+          ],
+          "recap": "Growth rate predicts behaviour at production scale, the doubling test measures it, and constants decide small-scale behaviour. Hidden quadratics come from linear work repeated inside loops.",
+          "workedExample": {
+            "title": "Predicting production runtime from two measurements",
+            "steps": [
+              "Time the function at two input sizes, n1 and n2 = 2 x n1, on data shaped like production data.",
+              "Compute the ratio t2 / t1. A ratio near 2 suggests linear growth, near 4 suggests quadratic, a little over 2 suggests n log n.",
+              "Extrapolate to the production size using that growth model, for example t = t2 x (n_prod / n2)^2 for quadratic growth.",
+              "Compare the prediction with your latency budget; if it exceeds it, locate the nested loop or repeated linear search in a profile.",
+              "Change the data structure or algorithm, repeat the doubling test, and confirm the ratio fell toward 2."
+            ]
+          }
+        },
+        {
+          "id": "data-structures-and-batching",
+          "title": "Choosing data structures and batching work",
+          "minutes": 45,
+          "objectives": [
+            "Pick between list, set, dictionary and heap for a stated access pattern and justify the choice",
+            "Replace per-item operations with batched or vectorised operations and explain the saving in fixed costs",
+            "Identify when precomputing an index beats searching repeatedly"
+          ],
+          "explanation": "Most structure choices are access-pattern choices, so begin by writing down the operations your code performs and how often. A **list** (dynamic array) gives fast append at the end and index access, but searching it is linear and removing from the front shifts everything. A **set** answers \"have I seen this?\" in constant average time but has no order and holds no payload. A **dictionary** maps a key to a value, also in constant average time, and is the right tool when you repeatedly look things up by identifier. A **heap** (`heapq` in Python) gives the smallest item in logarithmic time, which is better than re-sorting a list when you need only the top k of a stream. A **deque** (`collections.deque`) gives constant-time pops from both ends, the correct structure for a queue.\n\nThe common fix is to **build an index once and look up many times**. Joining two collections with a nested loop costs O(n x m). Building a dictionary from one side and scanning the other costs O(n + m):\n\n```python\n# slow: O(len(orders) * len(customers))\nfor o in orders:\n    for c in customers:\n        if c[\"id\"] == o[\"customer_id\"]:\n            o[\"name\"] = c[\"name\"]\n\n# fast: O(len(orders) + len(customers))\nby_id = {c[\"id\"]: c for c in customers}\nfor o in orders:\n    o[\"name\"] = by_id[o[\"customer_id\"]][\"name\"]\n```\n\nThe second theme is **batching**. Every operation has a fixed cost (a function call, a system call, a network round trip, a lock acquisition) plus a per-item cost. When fixed costs dominate, handling items one at a time pays that fixed cost n times. Writing 10,000 log lines with 10,000 separate `write` calls, or sending 10,000 messages one by one, is slower than grouping them into chunks of a few hundred. Batching has a price: latency for the first item rises while the batch fills, a failure may affect the whole batch, and batch size needs a ceiling for memory and timeouts. Choose batch sizes by measurement, and cap them.\n\nLastly, **precompute** values that are expensive and reused, and **push work to where the data lives**: filtering or aggregating in the database or a compiled library rather than pulling everything into application code.",
+          "example": {
+            "title": "Enriching a million events",
+            "body": "Fictional job: 1,000,000 click events each carry a campaign_id; there are 2,500 campaigns held as a list of dicts. The original code, for every event, loops over the campaign list to find the matching name.\n\nWorst-case comparisons: 1,000,000 x 2,500 = 2,500,000,000. Even at a very optimistic 20 million simple comparisons per second in interpreted code, that is about 125 seconds; a realistic figure is longer.\n\nReplacement: build campaigns_by_id = {c[\"id\"]: c[\"name\"] for c in campaigns} once (2,500 operations), then for each event do one dictionary lookup (1,000,000 operations). Total about 1,002,500 operations, roughly 2,500 times fewer. The code change is two lines. The same idea applies a level up: if the campaigns live in a database, one query that returns all of them once at job start replaces per-event queries. Memory cost: 2,500 small entries, negligible. Edge case to handle deliberately: an event whose campaign_id is missing from the dictionary, which the nested loop silently skipped."
+          },
+          "misconception": {
+            "belief": "Batching is always better because fewer calls must be faster.",
+            "correction": "Batching trades latency, memory and blast radius for lower fixed cost. Oversized batches can exceed timeouts or memory, delay the first result, and make one bad item fail many. Measure to choose a size and cap it."
+          },
+          "exercise": {
+            "prompt": "Create two lists in Python: 20,000 order dicts (id, customer_id) and 5,000 customer dicts (id, name), seeded and synthetic. Implement the nested-loop enrichment on 2,000 orders only, then the dictionary version on all 20,000. Report the operation counts in your head and the measured times, and say what the dictionary does when a customer id is missing.",
+            "guidance": "Limit the nested version to a smaller sample so it finishes quickly, then extrapolate it. Use dict.get with an explicit default or raise a clear error, and write which you chose and why.",
+            "selfCheck": "The dictionary version produces the same names as the nested version on the shared sample. You reported counts of operations for both. You handled the missing-key case deliberately and described the consequence for downstream code."
+          },
+          "checkpoint": [
+            {
+              "question": "You must repeatedly check whether an identifier has already been processed among 500,000 identifiers. Which structure fits best?",
+              "choices": [
+                "A list, using the in operator, because lists keep insertion order",
+                "A heap, because it always gives the smallest identifier first",
+                "A set, because membership checks are constant time on average",
+                "A string of identifiers joined with commas and searched with find"
+              ],
+              "answer": 2,
+              "explanation": "A set gives O(1) average membership. A list scans linearly each time, producing quadratic behaviour overall."
+            },
+            {
+              "question": "What is a genuine cost of choosing a very large batch size?",
+              "choices": [
+                "Higher memory use, delayed first results, and a larger blast radius when one item fails",
+                "Per-item fixed costs rise as the batch grows, which erases the benefit of batching",
+                "The network connection stops working once a batch exceeds a certain size",
+                "Batching is not possible above 100 items in any database driver or ORM"
+              ],
+              "answer": 0,
+              "explanation": "Large batches reduce fixed overhead but increase memory, wait time and the amount that must be retried on failure."
+            },
+            {
+              "question": "You need only the 10 largest values from a stream of millions. Which approach is usually most efficient?",
+              "choices": [
+                "Store all values in a list, sort it, then take the last 10",
+                "Use a nested loop over all pairs of values",
+                "Sort the whole list again after every new value",
+                "Keep a heap of size 10 and update it as values arrive"
+              ],
+              "answer": 3,
+              "explanation": "A bounded heap handles each value in logarithmic time in k and uses constant memory, avoiding a full sort of everything."
+            }
+          ],
+          "recap": "Choose structures by the operations you perform most. Build an index once for repeated lookups, batch where fixed costs dominate, and cap batch sizes on purpose.",
+          "workedExample": {
+            "title": "Replacing a nested search with an index",
+            "steps": [
+              "Write down the loop structure and count the comparisons in terms of n and m, such as 1,000,000 events times 2,500 campaigns.",
+              "Identify the lookup key that the inner loop is matching on and check that it is unique, or decide how duplicates should behave.",
+              "Build a dictionary keyed by that field once, outside the outer loop.",
+              "Replace the inner loop with a lookup and decide explicitly what to do on a missing key (skip, default, or fail loudly).",
+              "Re-run the doubling test and confirm that runtime now scales roughly linearly with the larger collection."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "database-access-from-code",
+      "title": "Database access from application code",
+      "summary": "The application-side patterns that make correct queries slow: per-row round trips, deep offset pagination, row-at-a-time writes and exhausted connection pools.",
+      "lessons": [
+        {
+          "id": "n-plus-one-and-round-trips",
+          "title": "N+1 queries and round-trip cost",
+          "minutes": 50,
+          "objectives": [
+            "Recognise the N+1 pattern in code and in a query log",
+            "Compute the latency added by sequential round trips from the per-query time and statement count",
+            "Replace per-row queries with a joined or batched query and verify the statement count"
+          ],
+          "explanation": "The **N+1 problem** is one query to fetch a list, followed by one more query for each item to fetch related data: 1 + N statements instead of one or two. Each statement costs a network **round trip** (typically a fraction of a millisecond to a few milliseconds even inside one data centre) plus parsing, planning and execution. A single fast query on an indexed key may take 0.3 ms in the database yet 1.5 ms as seen by the application. Multiply by 200 items and you have 300 ms spent mostly on waiting, in a request the database reports as \"all queries are fast\".\n\nThat last point is why N+1 hides. Database slow-query logs show nothing wrong because every statement is quick. The signal is in the **count**: statements per request growing with the size of the result. Learn to see it three ways. In code, a query or lazy-loaded relationship inside a loop. In a log, the same statement shape repeated with different parameters. In a test, a counter that asserts the number of statements.\n\nFixes, in order of preference:\n\n1. **Join** the related data into the first query when you need one row per combination.\n2. **Batch fetch** with a second query using `IN` or `= ANY(...)` on all collected keys, then stitch results together in memory. This avoids row multiplication when the related data is one-to-many.\n3. **Eager loading** options in an ORM (for example `selectinload` or `joinedload` in SQLAlchemy, `include` in Prisma) express the same ideas; confirm names and behaviour in your ORM's current documentation.\n\n```python\n# N+1: 1 + len(orders) statements\norders = db.execute(\"SELECT id, customer_id FROM orders WHERE status = %s LIMIT 200\", (\"open\",)).fetchall()\nfor o in orders:\n    o.customer = db.execute(\"SELECT name FROM customers WHERE id = %s\", (o.customer_id,)).fetchone()\n\n# batched: 2 statements\nids = list({o.customer_id for o in orders})\nrows = db.execute(\"SELECT id, name FROM customers WHERE id = ANY(%s)\", (ids,)).fetchall()\nnames = {r.id: r.name for r in rows}\n```\n\nBatching has limits: enormous `IN` lists hit parameter limits and produce poor plans, so chunk the keys. A join can multiply rows and transfer duplicated columns. Always check the result with the statement count and with `EXPLAIN` on the new query.",
+          "example": {
+            "title": "200 open orders",
+            "body": "Made-up page: \"open orders with customer names\", 200 rows. The ORM loads orders, then touches order.customer in a template, firing one lazy query each.\n\nStatements per request: 1 + 200 = 201. Assume each round trip costs 1.4 ms of network and overhead plus 0.3 ms database execution, so 1.7 ms per statement. Time spent in the database layer is about 201 x 1.7 = 341.7 ms. The database dashboard shows every query under 1 ms, so nobody flags it.\n\nAfter the batched version: 2 statements. The second query returns up to 200 customer rows, perhaps 2.2 ms including its round trip and transfer, so the data phase is about 1.7 + 2.2 = 3.9 ms, a saving of roughly 338 ms. The assertion in the test is \"statements per request is at most 2 for page sizes of 20 and 200\", which holds the property even if the data grows. If the page size later increases to 5,000 orders, the key list should be chunked, for example 1,000 ids per query."
+          },
+          "misconception": {
+            "belief": "If the database dashboard shows all queries are fast, the database is not the problem.",
+            "correction": "Fast individual queries can still add up. Two hundred 1.7 ms round trips cost over a third of a second, and a per-statement dashboard will never flag it. Look at statements per request and at time spent in the data layer, not only at slowest query."
+          },
+          "exercise": {
+            "prompt": "With SQLite (built into Python) create tables customers (2,000 rows) and orders (10,000 rows, each with customer_id). Write the N+1 loop for 500 orders and a batched version with an IN query. Count statements with a wrapper function around execute, time both, and report the counts and times.",
+            "guidance": "Use sqlite3 with an in-memory database and a counter incremented in a small helper that calls cursor.execute. SQLite has no network, so expect a smaller gap than with a remote server; explain how a 1.5 ms round trip would change it.",
+            "selfCheck": "Statement counts are about 501 versus 2. Results from both versions are identical for the sample. You explained why a real network widens the gap, using a number multiplied by the count."
+          },
+          "checkpoint": [
+            {
+              "question": "A request issues 301 statements, each taking 0.8 ms in the database and 1.2 ms of network and overhead. About how long does the data layer take?",
+              "choices": [
+                "About 0.8 ms, the execution time of a single statement",
+                "Nearly 600 ms: 301 statements at 2.0 ms each, of which about 240 ms is execution",
+                "About 60 ms, since the network overhead overlaps with execution",
+                "About 6 ms, since the database serves repeated statements from cache"
+              ],
+              "answer": 1,
+              "explanation": "Each statement costs 2.0 ms in total, and 301 x 2.0 = 602 ms. The count multiplies the per-statement cost."
+            },
+            {
+              "question": "Why do slow-query logs usually fail to reveal an N+1 pattern?",
+              "choices": [
+                "They only record write statements, so reads never appear in them",
+                "N+1 happens only in the browser, so the database never sees it",
+                "Slow-query logs are encrypted, so the repeated statements cannot be read",
+                "Every statement is fast, so none crosses the slow threshold despite their number"
+              ],
+              "answer": 3,
+              "explanation": "The defect is in the number of statements, not their duration. Count statements per request or group by statement shape."
+            },
+            {
+              "question": "Which is a legitimate limitation of replacing N queries by one huge IN list?",
+              "choices": [
+                "Very large lists can hit parameter limits or give poor plans, so chunk the keys",
+                "IN lists are not valid SQL once they hold more than one key per placeholder",
+                "It always returns the wrong rows whenever the same key appears twice in the list",
+                "It forces a full table scan on every database engine, whatever indexes exist"
+              ],
+              "answer": 0,
+              "explanation": "Parameter limits and plan quality degrade with enormous lists. Chunking the keys into groups of hundreds or a few thousand is the usual approach."
+            }
+          ],
+          "recap": "N+1 is a statement-count problem disguised as fast queries. Detect it by shape and count, fix it with joins or batched key lookups, and guard it with a test that asserts the maximum statements per request.",
+          "workedExample": {
+            "title": "Finding and removing an N+1",
+            "steps": [
+              "Enable statement logging or a counting hook for one request, and capture the list of statements it executed.",
+              "Group statements by shape (the text with parameters removed) and look for a shape repeated roughly N times for N result rows.",
+              "Locate the loop or lazy attribute access that issues it, and decide whether a join or a batched fetch suits the relationship's cardinality.",
+              "Rewrite to collect keys first, run one batched query, and map results by key in memory, chunking keys if the list can be large.",
+              "Add a test asserting the maximum statement count at two page sizes, so the fix cannot silently regress."
+            ]
+          }
+        },
+        {
+          "id": "pagination-bulk-writes-and-pools",
+          "title": "Pagination, bulk writes and connection pools",
+          "minutes": 55,
+          "objectives": [
+            "Explain why offset pagination slows with depth and write a keyset query that avoids it",
+            "Choose a bulk write approach that replaces row-by-row inserts and state its transaction behaviour",
+            "Size an application connection pool using concurrency and per-request holding time"
+          ],
+          "explanation": "Three application-side habits cause many database slowdowns even when schemas and indexes are right.\n\n**Offset pagination.** `ORDER BY created_at DESC LIMIT 50 OFFSET 100000` forces the database to produce and discard the first 100,000 rows before returning 50, so deep pages cost more than shallow ones, and concurrent inserts can shift rows between pages. **Keyset (seek) pagination** remembers the last row seen and asks for what comes after it:\n\n```sql\nSELECT id, created_at, title\nFROM posts\nWHERE (created_at, id) < ($1, $2)   -- values from the last row of the previous page\nORDER BY created_at DESC, id DESC\nLIMIT 50;\n-- supported by an index on (created_at DESC, id DESC)\n```\n\nThe `id` tie-breaker makes the order total, so no row is skipped or repeated when timestamps collide. The price: you can go to next and previous pages but not jump to page 400, and the sort order must match an index.\n\n**Row-by-row writes.** Inserting 50,000 rows with 50,000 statements pays a round trip and often a commit each. Better options, from simple to specialised: multi-row `INSERT`, driver batch helpers, passing arrays with `unnest`, or the database's bulk loader (PostgreSQL `COPY`). Put the whole batch in one transaction when all-or-nothing is what you want, but chunk very large loads so a single transaction does not hold locks and bloat for too long. Check how your driver executes `executemany`; some drivers still send statements individually.\n\n```python\ncur.execute(\n    \"INSERT INTO events (user_id, kind) SELECT * FROM unnest(%s::int[], %s::text[])\",\n    (user_ids, kinds),\n)\n```\n\n**Connection pools.** A pool keeps a limited number of open connections that requests borrow. By Little's law, the average number of connections in use equals the request rate times the time each request holds a connection. At 120 requests per second holding one for 25 ms, about three are busy on average; a pool of 20 has headroom for bursts. The common error is holding a connection while doing something slow that is not database work, such as calling an external API inside a transaction. That raises holding time, drains the pool, and requests start waiting for a connection, which looks exactly like a slow database.",
+          "example": {
+            "title": "Feed pages and nightly inserts",
+            "body": "Synthetic feed with 4,000,000 posts. A client requests page 2,000 using OFFSET 99950 LIMIT 50. The database must walk about 100,000 index entries and discard 99,950 of them. With keyset pagination the query starts at the index position of the last seen (created_at, id) and reads 50 entries regardless of depth, so page 2,000 costs about the same as page 2. In an invented measurement, offset pages cost 1.5 ms at page 2 and 180 ms at page 2,000, while keyset stays at 1.6 ms.\n\nFor the nightly import of 120,000 rows: one INSERT per row at 1.1 ms each is 132 seconds. Using 500-row multi-row inserts, 240 statements at, say, 25 ms each is 6 seconds. Pool sizing for the API that serves the feed: 90 requests per second, 40 ms average connection hold time, so average busy connections is 90 x 0.040 = 3.6. A pool of 10 per instance with 4 instances totals 40 connections, which must fit under the database limit with room for migrations and monitoring."
+          },
+          "misconception": {
+            "belief": "A connection pool makes the database faster, so a bigger pool is always better.",
+            "correction": "A pool limits and reuses connections; it does not add database capacity. Beyond the database's useful concurrency, more connections just queue inside the database and use memory. Size from request rate times holding time, keep holding times short, and stay within the server limit across all instances."
+          },
+          "exercise": {
+            "prompt": "For each calculation give your working. (a) An API handles 250 requests per second and each holds a connection for 18 ms on average. How many connections are busy on average, and what pool size per instance would you set with 5 instances, and why? (b) Write the keyset SQL for a table 'tickets' ordered by priority descending then id ascending, and name the index that would support it.",
+            "guidance": "Use L = lambda x W for (a), then decide on headroom for bursts and the total across instances against a database limit you assume, stating the assumption. For (b), note that mixed directions in the row comparison need care; you may write the condition as an OR expression.",
+            "selfCheck": "(a) gives 4.5 busy connections on average and a pool justified with headroom, with total connections across instances compared to a stated limit. (b) is syntactically valid, covers equal priority using id as tie-breaker, and the index matches the order."
+          },
+          "checkpoint": [
+            {
+              "question": "Why does OFFSET 100000 cost more than OFFSET 100 for the same query and index?",
+              "choices": [
+                "OFFSET disables the index entirely once the value passes a threshold",
+                "It must still walk and discard the first 100,000 rows before returning the page",
+                "Each page is larger when the offset is large, so more data is sent",
+                "Large offsets make the network connection slower for the whole session"
+              ],
+              "answer": 1,
+              "explanation": "Offset pagination does not skip directly; it produces and discards rows. Keyset pagination starts from a remembered position instead."
+            },
+            {
+              "question": "In keyset pagination, why is a unique tie-breaker such as id added to the ORDER BY?",
+              "choices": [
+                "It makes the query return more rows per page, which reduces the number of requests",
+                "It removes the need for an index on the sort columns, since the id is indexed",
+                "It makes the order total, so rows with equal timestamps are never skipped or repeated",
+                "It is required by the SQL standard for every ordered query that uses LIMIT"
+              ],
+              "answer": 2,
+              "explanation": "When sort values tie, the database may return tied rows in any order, causing duplicates or gaps. A unique tie-breaker fixes the order."
+            },
+            {
+              "question": "Requests suddenly wait to get a connection although the database CPU is low. Tracing shows a transaction held open during a call to an external payment API. What is the best change?",
+              "choices": [
+                "Move the external call outside the transaction so connections are held for database work",
+                "Increase the pool to 500 connections so that requests stop waiting for a free one",
+                "Disable the pool so that each request opens its own connection when it needs one",
+                "Add more database indexes to speed up every query inside the transaction block"
+              ],
+              "answer": 0,
+              "explanation": "The external call raised the connection holding time, draining the pool. Shortening holding time fixes the cause; a larger pool only moves the problem to the database."
+            }
+          ],
+          "recap": "Use keyset pagination for deep or growing lists, bulk loaders instead of row-by-row writes, and size pools by rate times hold time while keeping non-database work out of transactions.",
+          "workedExample": {
+            "title": "Converting an offset endpoint to keyset",
+            "steps": [
+              "Identify the sort order the endpoint exposes and add a unique tie-breaker column, usually the primary key, to make the order total.",
+              "Return an opaque cursor containing the last row's sort values (for example created_at and id) instead of a page number.",
+              "Write the query using a row comparison on the sort columns, matching the ORDER BY direction exactly.",
+              "Create or confirm an index whose column order and direction match the ORDER BY, and check with EXPLAIN that it is used without a separate sort.",
+              "Test with rows sharing the same timestamp and with inserts between page requests, verifying nothing is repeated or skipped."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "concurrency-and-saturation",
+      "title": "Concurrency, contention and saturation",
+      "summary": "Why a service stops scaling or stalls under load: blocked event loops, serial bottlenecks and unbounded queues, and the design responses of offloading, partitioning, deadlines and load shedding.",
+      "lessons": [
+        {
+          "id": "blocking-the-event-loop",
+          "title": "Blocking the event loop",
+          "minutes": 45,
+          "objectives": [
+            "Explain how one blocking call in an async handler delays every other request on the same worker",
+            "Detect event loop stalls with a lag monitor",
+            "Choose between a thread, a process or a native async client for a given blocking or CPU-bound task"
+          ],
+          "explanation": "An **event loop** runs many tasks on one thread by switching only when a task reaches an `await` and yields. This is efficient for work that mostly waits, such as network calls, because waiting tasks cost almost nothing. The same design has a sharp edge: a task that does not yield holds the thread, and *every other request handled by that worker stops until it finishes*. Calling `time.sleep(1)`, a synchronous HTTP client, a blocking database driver, `requests.get`, heavy JSON parsing, hashing a password, or a long loop inside an `async def` handler freezes all concurrent requests for the duration. From outside it looks like random latency spikes across unrelated endpoints that grow with traffic.\n\n**Detect it** by measuring how late the loop wakes a task that asked to sleep a short time. If the loop is healthy, lag is near zero. If something blocks, lag equals the blocking time.\n\n```python\nimport asyncio, logging, time\n\nasync def monitor_loop_lag(interval=0.1, threshold=0.05):\n    loop = asyncio.get_running_loop()\n    while True:\n        start = loop.time()\n        await asyncio.sleep(interval)\n        lag = loop.time() - start - interval\n        if lag > threshold:\n            logging.warning(\"event loop lag %.0f ms\", lag * 1000)\n```\n\nExport the lag as a metric too. Python's asyncio debug mode can also log slow callbacks; confirm the settings in the current docs.\n\n**Fix it by matching the work to the right place:**\n\n- Blocking I/O with no async client available: run it in a worker thread with `await asyncio.to_thread(fn, arg)` (Python 3.9+), or declare the handler as a plain `def` if your framework runs those in a thread pool. Threads work for I/O because the interpreter releases the lock while waiting.\n- CPU-bound work such as image resizing or big computations: threads do not help in standard CPython because of the global interpreter lock, so use a process pool, a separate worker service, or a native library that releases the lock.\n- Replace with an async-native client where one exists, which avoids thread overhead entirely.\n\nOffloading has limits: thread pools are finite (the default size is modest), so many slow calls can exhaust them and recreate the same queue one layer down. Put timeouts on every offloaded call, and size the pool deliberately.",
+          "example": {
+            "title": "One slow PDF endpoint, every endpoint slow",
+            "body": "Invented service: a single worker process serves 40 requests per second of cheap JSON endpoints (each takes about 5 ms of CPU). A new async endpoint /invoice.pdf renders a PDF synchronously, which takes 600 ms of CPU, and it receives about 2 requests per second.\n\nTime the loop is blocked per second by PDFs: 2 x 0.6 = 1.2 s of work per second, more than the 1.0 s available, so this worker alone cannot keep up: it is saturated by one endpoint. Even at 1 PDF per second, the loop is blocked 60 percent of the time, and any JSON request that arrives during a PDF render waits up to 600 ms. The JSON endpoints, normally 5 ms, now show p95 latency in the hundreds of milliseconds, while their own code did not change. The loop-lag monitor logs warnings of about 600 ms. Moving rendering to a process pool with two workers lets the loop continue; JSON latency returns to normal and the PDF endpoint's own latency becomes 600 ms plus queueing, which is now visible and bounded by the pool's queue limit."
+          },
+          "misconception": {
+            "belief": "Putting async in front of a function makes it non-blocking.",
+            "correction": "The async keyword only allows the function to yield at an await. Code inside it that never awaits, or awaits something that internally blocks, still holds the thread. Non-blocking behaviour comes from using genuinely asynchronous operations or offloading the work."
+          },
+          "exercise": {
+            "prompt": "Write an asyncio program that runs the lag monitor above plus two tasks: one that calls time.sleep(0.5) every second inside an async function, and one that handles 20 short awaits of asyncio.sleep(0.01). Observe the warnings. Then change the blocking task to await asyncio.to_thread(time.sleep, 0.5) and show that lag warnings disappear.",
+            "guidance": "Run for about ten seconds and use logging.basicConfig(level=logging.WARNING) to see output. Record the largest lag value before and after the change.",
+            "selfCheck": "You observed lag around 450 to 500 ms with the blocking version and near zero after offloading. You explain in one sentence why a thread helps for sleep or I/O but would not for a pure CPU loop in standard CPython."
+          },
+          "checkpoint": [
+            {
+              "question": "An async handler calls a synchronous HTTP client that takes 800 ms. What happens to other requests on the same worker?",
+              "choices": [
+                "Nothing, since the handler is declared async and so runs concurrently",
+                "They run on other processes automatically, so there is no effect",
+                "They fail with an error because the loop cannot be blocked",
+                "They are delayed because the event loop thread is blocked until the call returns"
+              ],
+              "answer": 3,
+              "explanation": "The loop only switches at await points. A blocking call holds the single thread, delaying all other tasks on that worker."
+            },
+            {
+              "question": "Which approach is most suitable for CPU-bound image resizing inside a Python web service?",
+              "choices": [
+                "A process pool or worker service, since threads share one interpreter lock for pure Python CPU work",
+                "asyncio.sleep(0) inside the resizing loop, which yields control to other tasks regularly",
+                "A much bigger thread pool, so that many more resizing jobs can run in parallel at once",
+                "Declaring the resize function async, which makes the work non-blocking by itself"
+              ],
+              "answer": 0,
+              "explanation": "CPU-bound pure Python work does not run in parallel across threads in standard CPython. Separate processes (or native code that releases the lock) do."
+            },
+            {
+              "question": "Your lag monitor shows spikes of about 300 ms every few seconds, but the process CPU is mostly idle. What is the most likely cause?",
+              "choices": [
+                "The CPU is too fast for the monitor to measure the loop accurately",
+                "The monitor is wrong by definition, because lag cannot exceed the interval",
+                "The loop is blocked by a synchronous I/O call, such as a blocking client or driver",
+                "The operating system clock is running backwards during the spikes"
+              ],
+              "answer": 2,
+              "explanation": "Lag with idle CPU points to the thread blocked on waiting rather than computing. Replace the call with an async client or run it in a worker thread."
+            }
+          ],
+          "recap": "One blocking call stalls everything on a single-threaded loop. Detect it with a lag monitor, then offload I/O to threads or async clients and CPU work to processes, always with bounded queues and timeouts.",
+          "workedExample": {
+            "title": "Finding and offloading a blocking call",
+            "steps": [
+              "Start the lag monitor and reproduce load; note when warnings appear and how long the lag is.",
+              "Match lag spikes in time to endpoint activity or log lines to identify the handler responsible.",
+              "Classify the blocking work as waiting on I/O or as CPU-bound by checking whether the process CPU is busy during the stall.",
+              "Move I/O to a thread or async client, or CPU work to a process pool, with a bounded queue and a timeout.",
+              "Repeat the load run and confirm that unrelated endpoints' latency returned to baseline and that lag warnings stopped."
+            ]
+          }
+        },
+        {
+          "id": "contention-and-the-serial-fraction",
+          "title": "Contention and the serial fraction",
+          "minutes": 50,
+          "objectives": [
+            "Apply Amdahl's law to compute the best-case speedup when a fraction of the work cannot be parallelised",
+            "Identify hot-row and hot-lock contention from symptoms and metrics",
+            "Redesign a contended counter or lock so independent requests no longer wait for each other"
+          ],
+          "explanation": "Adding workers helps only for the part of the work that can run independently. **Amdahl's law** states this: if a fraction `s` of the work is serial (must happen one at a time) and the rest `p = 1 - s` parallelises perfectly across `N` workers, the maximum speedup is\n\n`speedup = 1 / (s + p / N)`\n\nWith 10 percent serial work (s = 0.1) and 8 workers: 1 / (0.1 + 0.9/8) = 1 / 0.2125, about 4.7. With infinite workers the limit is 1 / s = 10. Doubling workers from 8 to 16 gives 1 / (0.1 + 0.05625) = 6.4, a gain of less than 1.7 for twice the cost. Real systems do worse than Amdahl because coordination itself costs time, so throughput can even *fall* as workers are added.\n\nThe serial part in services is **contention**: requests competing for one exclusive resource. Typical sources are a row that every request updates (`UPDATE stats SET hits = hits + 1 WHERE id = 1` serialises on that row's lock), a global mutex around a shared cache, a single-threaded dependency, a table-level lock during a migration, or a log file written under a lock. Symptoms: throughput plateaus well below CPU capacity, latency rises while CPU and I/O stay low, and the database shows many sessions waiting on locks (in PostgreSQL, `pg_stat_activity` shows wait events for lock waits) rather than executing.\n\nRemedies reduce either how long the exclusive section lasts or how many requests need the same one:\n\n- **Shorten the critical section**: do slow work (network calls, serialisation) before taking the lock and hold it only for the minimal update.\n- **Partition**: instead of one counter row, keep N rows and pick one by a random or hashed key, then sum when reading. Contention drops by roughly a factor of N at the price of a slightly costlier read.\n- **Batch or aggregate**: count in memory and flush periodically, accepting a small loss window on crash.\n- **Avoid the shared state** altogether with an append-only log that a background job summarises.\n\nThe ordering matters: first find out whether the limit is contention at all, using lock wait data, before restructuring. Then confirm with a load test that throughput now rises with added workers.",
+          "example": {
+            "title": "A page-view counter",
+            "body": "Fictional service: every product-page request runs UPDATE product_stats SET views = views + 1 WHERE product_id = 77 in its transaction, and 77 is a flash-sale item. Each such transaction holds the row lock for about 4 ms, because the update commits only after the request finishes some other work. The row can serve at most 1 / 0.004 = 250 transactions per second no matter how many application instances exist. At 400 arrivals per second, a queue builds on the lock; the dashboard shows CPU at 30 percent and sessions waiting on the lock.\n\nFix 1: move the increment to the end of the transaction so the lock is held for about 0.4 ms, lifting the ceiling to 2,500 per second. Fix 2: make 16 counter rows per product, choose one with a random number 0 to 15, and read the total with SUM. Each row now sees about 25 updates per second at 400 arrivals, far below its ceiling. Read cost: summing 16 rows is trivial. Trade-off to state: the total is exact only once all increments have committed, and the read is slightly more expensive than a single-row read."
+          },
+          "misconception": {
+            "belief": "If a service is slow, adding more instances will fix it.",
+            "correction": "Instances only add capacity for work that can proceed independently. If every request needs the same lock, row or single-threaded dependency, more instances increase the queue at that point without raising throughput, and can make it worse through extra coordination."
+          },
+          "exercise": {
+            "prompt": "A pipeline has 20 percent serial work. (a) Compute the speedup with 4, 8 and 32 workers and the limit with unlimited workers. (b) For a stats row with a 5 ms lock hold, compute its ceiling in transactions per second, and then the new ceiling after shortening to 1 ms and the ceiling if the counter is split across 8 rows with the original 5 ms hold, assuming even distribution.",
+            "guidance": "Use speedup = 1 / (s + (1 - s)/N). For the row, ceiling = 1 / hold time. For partitioning, multiply the ceiling by the number of independent rows when load is evenly spread.",
+            "selfCheck": "(a) 2.5, 3.33, 4.44, limit 5. (b) 200 per second initially, 1,000 per second after shortening, 1,600 per second with 8 partitions. You noted that skew in which row gets chosen would reduce the partition gain."
+          },
+          "checkpoint": [
+            {
+              "question": "With 25 percent serial work, what is the upper limit on speedup no matter how many workers are added?",
+              "choices": [
+                "Unlimited",
+                "4 times",
+                "25 times",
+                "100 times"
+              ],
+              "answer": 1,
+              "explanation": "The limit is 1 / s = 1 / 0.25 = 4. The serial fraction caps speedup however many workers run."
+            },
+            {
+              "question": "Throughput plateaus at 250 requests per second while CPU is at 30 percent and many database sessions are waiting on a lock. Which action is most likely to help?",
+              "choices": [
+                "Doubling the number of application instances so that more requests can share the load",
+                "Raising the CPU limit of each application instance so that requests finish sooner",
+                "Increasing the log level so that the waiting requests are recorded in detail",
+                "Shortening the lock hold time or splitting the contended row into several independent rows"
+              ],
+              "answer": 3,
+              "explanation": "Throughput is capped by the exclusive section. Reduce hold time or the number of requests competing for the same lock."
+            },
+            {
+              "question": "What is a real trade-off of splitting a single counter row into 16 shard rows?",
+              "choices": [
+                "Reads must sum the shards, so reads cost slightly more and the design is more complex",
+                "Writes get slower on average, because each increment must update every shard",
+                "The counter can no longer be incremented, only read, once it has been split",
+                "It removes the need for transactions around the updates to the counter"
+              ],
+              "answer": 0,
+              "explanation": "Sharding spreads write contention but makes reading the total a multi-row operation. That is the usual price."
+            }
+          ],
+          "recap": "The serial fraction bounds scalability. Find the exclusive resource with lock wait data, compute its ceiling from hold time, and raise it by shortening the critical section or partitioning the state.",
+          "workedExample": {
+            "title": "Computing the ceiling imposed by a serial section",
+            "steps": [
+              "Measure how long each request holds the exclusive resource (lock hold time) rather than the whole request time.",
+              "Compute the ceiling throughput as 1 divided by hold time per second for a single exclusive resource.",
+              "Compare the ceiling with the arrival rate to confirm that waiting is expected, then check lock wait metrics to confirm it is happening.",
+              "Pick a remedy that shortens hold time or splits the resource into independent partitions, and compute the new ceiling.",
+              "Re-run a load test at and above the old ceiling and check that throughput rises and lock waits fall."
+            ]
+          }
+        },
+        {
+          "id": "overload-deadlines-and-shedding",
+          "title": "Overload, deadlines and load shedding",
+          "minutes": 50,
+          "objectives": [
+            "Show with arithmetic how an unbounded queue turns a small overload into very long waits",
+            "Apply timeouts and deadline propagation so work is abandoned once its caller has given up",
+            "Implement a simple concurrency limit that rejects excess work quickly with an informative response"
+          ],
+          "explanation": "When arrivals exceed capacity, something must give. If nothing is designed to, the extra work waits in an **unbounded queue** and everyone slows down together. Suppose a service can finish 100 requests per second and receives 130. The backlog grows by 30 per second. After 60 seconds, 1,800 requests are waiting, and a new request must wait behind them: 1,800 / 100 = 18 seconds before it even starts. Clients time out at, say, 5 seconds and retry, which adds *more* arrivals, and the server keeps working on requests whose callers have already left. Latency is poor for everyone and useful throughput (answers someone still wants) falls toward zero. This is **congestion collapse**.\n\nThree defences work together.\n\n**Timeouts on every call**, in clients and servers, chosen from your latency budget, so one slow dependency cannot hold resources for ever. A missing timeout is a bug.\n\n**Deadlines that propagate.** A request that arrives with 800 ms left should pass that remaining budget to everything it calls, and should stop doing work once the deadline passes. Otherwise the server finishes work whose result is thrown away. In HTTP this is commonly carried in a header chosen by your organisation or gateway; gRPC has deadlines built in.\n\n**Load shedding with bounded concurrency.** Limit how many requests are in progress, and answer excess requests immediately with `503 Service Unavailable` (optionally with `Retry-After`) rather than queueing them without limit. Rejecting 30 of 130 requests quickly keeps the other 100 fast and healthy, and the rejected clients can back off. Prefer shedding the least valuable work first, such as background jobs before checkout.\n\n```python\nimport asyncio\nfrom fastapi import HTTPException\n\nlimit = asyncio.Semaphore(50)\n\nasync def guarded(handler):\n    if limit.locked():\n        raise HTTPException(status_code=503, headers={\"Retry-After\": \"2\"})\n    async with limit:\n        return await asyncio.wait_for(handler(), timeout=0.8)\n```\n\nClients must cooperate: retries should use exponential backoff with jitter and a retry budget, or retries become the overload. Timeouts, backoff and shedding are the standard resilience tools; the new idea here is measuring and testing the behaviour under overload, not just describing it.",
+          "example": {
+            "title": "Thirty requests per second too many",
+            "body": "Made-up service: capacity 100 requests per second, 130 arriving, clients time out after 5 seconds and retry once immediately.\n\nUnbounded queue: backlog grows 30 per second. After 10 seconds the backlog is 300, wait 3 s. After about 17 seconds the wait passes the 5 s client timeout (backlog 500 / 100 per second). From then on, many requests that the server processes belong to clients that already gave up, and each timed-out client sends a retry, so arrivals climb above 130 and the backlog grows faster. Useful responses per second fall.\n\nWith a concurrency limit of 50 in flight and fast 503 for the rest: the server completes about 100 per second, each in roughly its normal service time (for example 40 ms), and about 30 per second receive an immediate 503 with Retry-After. A well-behaved client backs off for two seconds and the overall arrival rate falls toward capacity. Checkout stays at p95 near 60 ms; the price is 23 percent of requests (30 of 130) being rejected during the peak, which is visible, measured and recoverable."
+          },
+          "misconception": {
+            "belief": "Rejecting requests is a failure; a reliable system should accept everything and queue it.",
+            "correction": "Queueing everything is what produces collapse: waits grow without bound and clients leave. A fast, explicit rejection protects the work that is accepted and tells clients to back off. Deliberate shedding is a design decision, measured as a rate you can alert on."
+          },
+          "exercise": {
+            "prompt": "A service has capacity 80 requests per second, receives 100, and has an unbounded queue. (a) Compute backlog and wait time after 30 seconds. (b) With clients timing out at 4 seconds, calculate when waits first exceed the timeout. (c) Describe the behaviour with a limit of 40 in flight and 503 for the rest, and state which metrics you would alert on.",
+            "guidance": "Backlog = (arrival - capacity) x t. Wait = backlog / capacity. For (c) name at least rejection rate, in-flight count and p95 of accepted requests, and say what a healthy value looks like.",
+            "selfCheck": "(a) backlog 600, wait 7.5 s. (b) wait 4 s at backlog 320, which happens at 16 s. (c) rejects about 20 percent of requests while accepted requests keep normal latency, and your alerts use rates rather than single events."
+          },
+          "checkpoint": [
+            {
+              "question": "Capacity is 100 requests per second and arrivals are 130. How long is the wait for a new request after 20 seconds with an unbounded queue?",
+              "choices": [
+                "About 0.2 seconds",
+                "About 6 seconds",
+                "About 20 seconds",
+                "About 1.3 seconds"
+              ],
+              "answer": 1,
+              "explanation": "Backlog is 30 x 20 = 600 requests; waiting for them at 100 per second takes 6 seconds."
+            },
+            {
+              "question": "Why should a server stop working on a request whose deadline has already passed?",
+              "choices": [
+                "Because HTTP forbids requests from running longer than their stated deadline",
+                "Because passing a deadline makes the remaining code run faster on the same CPU",
+                "The caller has stopped waiting, so finishing wastes capacity that live requests need",
+                "It should not; all started work must be finished and logged, whoever is waiting"
+              ],
+              "answer": 2,
+              "explanation": "Work whose result nobody will read reduces useful throughput. Deadline propagation prevents that waste."
+            },
+            {
+              "question": "A client receives 503 with Retry-After: 2. Which client behaviour is most helpful during overload?",
+              "choices": [
+                "Wait at least the stated time, back off with jitter, and cap total retries",
+                "Retry immediately in a tight loop, because the 503 is probably momentary",
+                "Open more connections to the server so that at least one of them is served quickly",
+                "Ignore the response and resend the same request until it finally succeeds"
+              ],
+              "answer": 0,
+              "explanation": "Retries must be limited and spaced out, or they amplify the overload they react to."
+            }
+          ],
+          "recap": "Overload needs a plan. Bound the work in flight, set timeouts and propagate deadlines, reject early with clear signals, and test the system beyond its ceiling to see that it degrades gracefully.",
+          "workedExample": {
+            "title": "Testing behaviour past the limit",
+            "steps": [
+              "Establish the capacity ceiling from a ramp load test and note the arrival rate at which latency starts to climb sharply.",
+              "Drive the service at 130 percent of that ceiling for several minutes and record latency, errors and queue or in-flight metrics.",
+              "Check what happens to clients: how many time out, how many retry, and whether the server keeps working on abandoned requests.",
+              "Add a concurrency limit, per-call timeouts and deadline propagation, then repeat the same overload run.",
+              "Compare useful throughput (successful responses delivered in time) and p95 latency of accepted requests before and after, and record the rejection rate."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "load-testing-and-regression-control",
+      "title": "Load testing and regression control",
+      "summary": "Designing load tests that diagnose rather than merely report, and building the guards, budgets and capacity notes that keep fixed performance from decaying.",
+      "lessons": [
+        {
+          "id": "load-tests-that-diagnose",
+          "title": "Load tests that diagnose",
+          "minutes": 50,
+          "objectives": [
+            "Build a workload model with a realistic request mix, data distribution and arrival pattern",
+            "Run a stepped arrival-rate test to find the knee where latency departs from baseline",
+            "Attribute a throughput plateau to a saturated resource using USE data collected during the test"
+          ],
+          "explanation": "Load tests come in familiar kinds: load (expected peak), stress (beyond the ceiling), soak (hours at steady load) and spike (a sudden jump). This lesson is about making a test *explain* a bottleneck rather than only report a pass or fail.\n\n**Model the workload.** A test hitting one URL with one ID measures a cache, not a service. Build the request mix from production logs: proportions of read and write endpoints, the distribution of keys (a few hot items and a long tail of cold ones), payload sizes, and authenticated versus anonymous traffic. Use data volumes close to production, because a query that is quick on 10,000 rows may not be on 50 million. Use an **open model** with an arrival rate, since real users do not wait for the previous user's response. A closed-loop generator, in which a fixed number of virtual users each wait for a response before sending the next request, slows its own arrivals whenever the server slows down, so it understates overload.\n\n**Find the knee with steps.** Raise the arrival rate in stages and hold each stage long enough to reach steady state. Plot throughput and latency percentiles against offered rate. Below the knee, latency is flat and throughput matches the offered rate. At the knee, latency starts to climb. Beyond it, throughput plateaus or falls and errors appear.\n\n```javascript\nimport http from 'k6/http';\nexport const options = {\n  scenarios: {\n    ramp: {\n      executor: 'ramping-arrival-rate',\n      startRate: 20, timeUnit: '1s',\n      preAllocatedVUs: 100, maxVUs: 500,\n      stages: [\n        { target: 60, duration: '3m' },\n        { target: 120, duration: '3m' },\n        { target: 180, duration: '3m' },\n      ],\n    },\n  },\n  thresholds: { http_req_duration: ['p(95)<300'], http_req_failed: ['rate<0.01'] },\n};\nexport default function () { http.get(`${__ENV.BASE_URL}/api/products?page=1`); }\n```\n\nCheck current k6 documentation for option names, since versions change.\n\n**Explain the plateau.** While the test runs, record USE for every resource: CPU utilisation per instance, database connections in use and waiting, lock waits, disk and network throughput, thread or worker pool queue lengths, garbage collection time. The saturated resource is the first one whose utilisation hits its ceiling or whose queue starts growing at the knee. If nothing is saturated, suspect the load generator itself (check its CPU and network), a rate limiter, or a serial section.\n\nRun tests on an environment that resembles production in size and configuration, never against production services that others depend on without agreement, and keep third-party calls stubbed or sandboxed. Record the exact version, configuration and dataset with each result so runs can be compared.",
+          "example": {
+            "title": "Reading a stepped test",
+            "body": "Synthetic results from a stepped test of one API instance (invented values):\n\nOffered 60 req/s: throughput 60, p95 85 ms, errors 0 percent, CPU 35 percent, DB pool in use 6 of 20.\nOffered 120 req/s: throughput 120, p95 110 ms, errors 0 percent, CPU 62 percent, DB pool in use 12 of 20.\nOffered 180 req/s: throughput 151, p95 940 ms, errors 3 percent, CPU 71 percent, DB pool in use 20 of 20, 30 requests waiting for a connection.\n\nThe knee lies between 120 and 180 offered requests per second. At 180, throughput (151) is lower than offered, latency rises tenfold and the connection pool is exhausted with a queue, while CPU has headroom at 71 percent. The saturated resource is the connection pool, not CPU, so adding CPU would not help. Next step: check connection hold time in a trace (perhaps an external call inside a transaction), then repeat the test after the change. Little's law check: 20 connections at 151 completions per second gives an average hold of 20 / 151, about 132 ms per request, which is large for queries that execute in a few milliseconds and supports the hypothesis."
+          },
+          "misconception": {
+            "belief": "A load test passes if the average response time is below the target.",
+            "correction": "Averages hide the tail and mask saturation. A test is meaningful only if the workload is realistic, latency is judged at percentiles, errors are counted, and the resources are observed so that the result can explain itself. A pass at one load level also says nothing about where the knee lies."
+          },
+          "exercise": {
+            "prompt": "Given these synthetic results from three steps: Offered 50: throughput 50, p95 70 ms, CPU 30 percent, database CPU 25 percent. Offered 100: throughput 99, p95 95 ms, CPU 55 percent, database CPU 70 percent. Offered 150: throughput 104, p95 1,300 ms, errors 5 percent, CPU 58 percent, database CPU 98 percent. Identify the knee, the saturated resource, one thing you would check next, and one thing you would not do.",
+            "guidance": "Compare achieved throughput with offered rate at each step, then check each resource for headroom. A reasonable next check is the top queries by total time. A reasonable thing not to do is add application instances.",
+            "selfCheck": "You place the knee between 100 and 150 and name the database as saturated, citing 98 percent CPU while application CPU has headroom. Your next check looks inside the database. You explain why more application instances would only push more load at it."
+          },
+          "checkpoint": [
+            {
+              "question": "In a stepped test, offered rate is 150 per second but throughput plateaus at 104 and p95 jumps to 1,300 ms. Where is the knee?",
+              "choices": [
+                "At the highest offered rate, because that is where the test finished",
+                "At the average response time computed across all of the steps in the test",
+                "There is no knee, because errors appeared and so the whole test failed",
+                "Between the last step that kept up and this one, where latency left its baseline"
+              ],
+              "answer": 3,
+              "explanation": "The knee is where behaviour changes from keeping up to not keeping up: latency climbs and throughput stops matching offered load."
+            },
+            {
+              "question": "Why is a load test that requests a single product page repeatedly a weak test?",
+              "choices": [
+                "Single pages cannot be requested more than once by a generator",
+                "It mainly exercises a cache and one hot key, not a realistic request mix",
+                "It uses far too much bandwidth for the typical test network to carry",
+                "It makes percentiles unavailable in the results because there is only one URL"
+              ],
+              "answer": 1,
+              "explanation": "A realistic mix and key distribution are needed, otherwise you measure the cache or one row rather than the system."
+            },
+            {
+              "question": "During a test, application CPU is 40 percent, the database connection pool shows 20 of 20 in use with a growing wait queue, and latency is climbing. Which resource is the lead suspect?",
+              "choices": [
+                "Application CPU, because latency is climbing and CPU is the usual bottleneck",
+                "The load generator, because it must be sending requests too slowly",
+                "The database connection pool, which is exhausted with requests queueing for it",
+                "The network between generator and service, because bandwidth is shared"
+              ],
+              "answer": 2,
+              "explanation": "The pool is exhausted and requests are queueing for connections, which matches the climb in latency while CPU has headroom."
+            }
+          ],
+          "recap": "A good load test uses a realistic open workload, steps through arrival rates to find the knee, and records resource saturation so that the plateau is attributed to a named limit.",
+          "workedExample": {
+            "title": "From a flat plateau to a named bottleneck",
+            "steps": [
+              "Run the stepped test and record, at each step, offered rate, achieved throughput, p95 latency, error rate and the USE metrics for each resource.",
+              "Identify the first step where achieved throughput falls below offered rate or latency departs from baseline: that is the knee.",
+              "Among the resources, find the one at its limit or with a growing queue at that step; ignore resources with ample headroom.",
+              "Check for a generator or rate-limit artefact by confirming the load generator's own CPU and that error responses are not from an upstream limiter.",
+              "State a hypothesis about why that resource saturates (for example long hold times), apply one change, and rerun the identical test."
+            ]
+          }
+        },
+        {
+          "id": "regression-gates-and-capacity-notes",
+          "title": "Regression gates, budgets and capacity notes",
+          "minutes": 50,
+          "objectives": [
+            "Choose deterministic proxy metrics, such as statement counts, that make a reliable regression test",
+            "Design a statistical benchmark gate with a tolerance and a baseline from the same environment",
+            "Write a capacity note that records the measured ceiling, headroom policy and assumptions"
+          ],
+          "explanation": "Performance fixes decay. A new feature adds a query per row, a dependency upgrade slows start-up, and six months later the endpoint is back where it began, with no commit to blame. **Regression control** makes performance a property the pipeline checks.\n\nTime-based assertions are fragile in shared CI runners because noise from neighbouring jobs easily exceeds the effect you want to detect. Prefer **deterministic proxies**: quantities that correlate with cost but do not vary with machine load. Examples are the number of database statements per request, bytes returned, payload size, number of allocations in a hot path, the build artefact size, or the algorithmic operation count. A statement counter is the classic case:\n\n```python\nfrom contextlib import contextmanager\nfrom sqlalchemy import event\n\n@contextmanager\ndef count_queries(engine):\n    counter = {\"n\": 0}\n    def before(conn, cursor, statement, parameters, context, executemany):\n        counter[\"n\"] += 1\n    event.listen(engine, \"before_cursor_execute\", before)\n    try:\n        yield counter\n    finally:\n        event.remove(engine, \"before_cursor_execute\", before)\n\ndef test_order_list_statement_count(client, engine, seed_orders):\n    seed_orders(200)\n    with count_queries(engine) as q:\n        client.get(\"/orders?limit=200\")\n    assert q[\"n\"] <= 3\n```\n\nAssert at two data sizes so growth with N is caught as well as the absolute number.\n\nFor timing, run a **benchmark job** on a stable, dedicated runner, compare against a baseline stored from the main branch measured *in the same job* (to cancel machine differences), repeat enough runs for the median to settle, and fail only above a tolerance chosen from observed noise, for example a 15 percent slowdown at the median. Flag, do not block, small drifts, and require a human to approve a deliberate regression. Production-side, use **canary** releases that compare the new version's latency and error percentiles with the old version's on live traffic before full rollout.\n\nA **performance budget** states limits (p95 under 300 ms, page weight under a stated size, at most three statements for the list endpoint). A **capacity note** lives next to the service and records: measured ceiling per instance and how it was measured, resource that saturates first, the headroom policy (for example scale when sustained utilisation passes 60 percent), the forecast demand and the date to revisit. Its value is that the next engineer starts from evidence and can see when assumptions expire.",
+          "example": {
+            "title": "A gate that caught a regression",
+            "body": "Synthetic: the order list endpoint was fixed to use 2 statements. The test above asserts at most 3 statements at 200 seeded orders and also at 20 seeded orders. A new \"show loyalty badge\" feature adds a lazy lookup per order. In CI the 20-order case now issues 22 statements and the 200-order case issues 202, so both fail, and the failure message prints the repeated statement shape. The developer batches the lookup, bringing both back to 3.\n\nA timing gate on the same change would have been noisy: on an unloaded runner the endpoint took 31 ms before and 38 ms after, but other jobs on a shared runner vary by 10 ms. The deterministic check caught the defect without relying on noisy timers.\n\nCapacity note excerpt (synthetic): \"One instance sustained 140 req/s at p95 under 300 ms in the staging stepped test on 2026-03-01 (synthetic date) (dataset: 8M orders). First saturated resource: database connections (pool 20). Policy: add an instance when the 15-minute average exceeds 84 req/s, which is 60 percent of the ceiling. Forecast: demand doubles by Q4, so revisit by Q3. Assumptions: payment provider latency under 150 ms.\""
+          },
+          "misconception": {
+            "belief": "Performance can be checked reliably by asserting that a request finishes in under 200 ms in CI.",
+            "correction": "CI machines are noisy, so wall-clock assertions either flake or are set so loosely that they catch nothing. Use deterministic proxies (statement counts, bytes, operation counts) in per-commit tests and reserve timing comparisons for controlled benchmark jobs with a same-job baseline and a tolerance."
+          },
+          "exercise": {
+            "prompt": "Write a regression test for any small web or script project you have (or the SQLite program from an earlier exercise) that asserts the maximum number of SQL statements for a function at 10 and at 100 records. Introduce an N+1 on purpose to show it failing. Then write a six-line capacity note for an imaginary service using your own invented but internally consistent numbers.",
+            "guidance": "For SQLite you can wrap execute with a counter or use connection.set_trace_callback. Keep the note to measured ceiling, saturated resource, headroom policy, forecast and revisit date, and label the numbers synthetic.",
+            "selfCheck": "The test fails with the deliberate N+1 and passes after the fix. It checks two data sizes. The capacity note's numbers are consistent (for example, the scale-out trigger equals the stated percentage of the ceiling) and contain a date or condition for review."
+          },
+          "checkpoint": [
+            {
+              "question": "Why is asserting 'statements per request is at most 3' more reliable in CI than asserting 'request takes under 40 ms'?",
+              "choices": [
+                "Counts are always smaller numbers, so they are easier to assert",
+                "Counts do not depend on machine load, while timings vary with noisy neighbours",
+                "Timings cannot be measured reliably inside any automated test at all",
+                "Databases do not report how long statements take to the calling code"
+              ],
+              "answer": 1,
+              "explanation": "A deterministic proxy gives the same answer on any runner. Wall-clock timings on shared hardware fluctuate more than many regressions."
+            },
+            {
+              "question": "What is the best baseline for a timing benchmark gate?",
+              "choices": [
+                "The main branch measured in the same job on the same runner, with a noise-based tolerance",
+                "A number that someone remembered from last year's benchmark run on a laptop",
+                "A figure of zero milliseconds, which any real run will exceed by some margin",
+                "The result of one single run on a developer's own laptop last week"
+              ],
+              "answer": 0,
+              "explanation": "Measuring both in the same job cancels machine differences, and a tolerance from observed noise limits false alarms."
+            },
+            {
+              "question": "A capacity note records a ceiling of 140 requests per second per instance and a policy of scaling at 60 percent. At what sustained rate should an instance be added?",
+              "choices": [
+                "60 requests per second",
+                "84 requests per second",
+                "140 requests per second",
+                "200 requests per second"
+              ],
+              "answer": 1,
+              "explanation": "60 percent of 140 is 84. Scaling before the knee preserves headroom for bursts and failures."
+            }
+          ],
+          "recap": "Keep fixed performance fixed: use deterministic proxy tests per commit, controlled benchmark gates with a same-job baseline, canaries in production, and a capacity note that records measured limits and when to revisit them.",
+          "workedExample": {
+            "title": "Adding a statement-count regression test",
+            "steps": [
+              "Pick the endpoint and the property to protect, such as at most three statements for the list view regardless of page size.",
+              "Write a counter around the engine or driver (an event hook or a wrapper) that increments for each statement executed.",
+              "Seed realistic data at two sizes, call the endpoint, and assert the count at both sizes with the same maximum.",
+              "Deliberately introduce an N+1 regression and confirm the test fails with a message that prints the repeated statement.",
+              "Revert the regression, confirm the test passes, and document the budget next to the test so reviewers know why it exists."
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "a-target-statement",
+        "module": "measurement-method",
+        "skill": "sw.performance-engineering",
+        "prompt": "Your manager says 'search is slow'. Which rewrite is the most useful starting point for performance work?",
+        "choices": [
+          "The average search time must be improved by as much as possible before the next release ships to customers this month",
+          "Search latency should be cut by at least half, using whichever technique the team prefers, this quarter",
+          "p95 of GET /search at the load balancer over 7 days is 900 ms against a 400 ms target, error rate held under 0.5 percent",
+          "Search should feel instant to all users, whatever device, network or time of day they use it"
+        ],
+        "answer": 2,
+        "explanation": "A usable target names metric, endpoint, measurement point, window, percentile and threshold, plus a guard rail. The other statements cannot be verified or finished."
+      },
+      {
+        "id": "a-share-bound",
+        "module": "measurement-method",
+        "skill": "sw.performance-engineering",
+        "prompt": "A trace of a 600 ms request shows serialisation takes 30 ms. A teammate proposes a week-long rewrite of the serialiser to make it ten times faster. What do you tell them?",
+        "choices": [
+          "Even eliminating it saves at most 5 percent of the request, so look at larger stages first",
+          "Serialisation never matters in a web service, so the rewrite should be rejected on principle",
+          "Go ahead, because any speed-up in code that runs on every request is worth a week of effort",
+          "A tenfold speed-up saves about 270 ms, so it is the top priority"
+        ],
+        "answer": 0,
+        "explanation": "Thirty of 600 ms is 5 percent. Making it ten times faster saves 27 ms, so the potential gain is small compared with larger stages."
+      },
+      {
+        "id": "a-inconclusive",
+        "module": "measurement-method",
+        "skill": "sw.performance-engineering",
+        "prompt": "You benchmark old and new code, 10 interleaved runs each. Medians are 100.5 ms and 96 ms, and within each build the middle half of runs spans about 4 ms. What is the best conclusion?",
+        "choices": [
+          "The new code is proven 4.5 percent faster, because medians resist outliers and so settle the matter",
+          "Benchmarks on shared machines cannot be trusted at all, so no conclusion of any kind is possible",
+          "The two builds are identical, because a 4.5 ms gap is too small to matter to any user",
+          "The difference is similar in size to the noise, so the result is suggestive but inconclusive until more runs are taken"
+        ],
+        "answer": 3,
+        "explanation": "A gap about as large as the run-to-run spread does not demonstrate a real difference. Collect more interleaved runs and report calibrated wording."
+      },
+      {
+        "id": "a-cpu-vs-wait",
+        "module": "profiling-and-tracing",
+        "skill": "sw.performance-engineering",
+        "prompt": "A request takes 1.2 s. During it the process uses about 70 ms of CPU. A sampling CPU profile shows nothing dominant. What is your next step?",
+        "choices": [
+          "Rewrite the top function in the CPU profile, since it is the only measured hotspot",
+          "Look at a request trace or a wall-clock view to see what the request waits on",
+          "Add CPU cores so that the 70 ms of work finishes sooner",
+          "Disable profiling and ship, because a profile with no dominant function means no problem exists"
+        ],
+        "answer": 1,
+        "explanation": "The time is mostly waiting, which on-CPU profiles cannot show. A trace will reveal the database, lock or downstream call responsible."
+      },
+      {
+        "id": "a-profile-callcount",
+        "module": "profiling-and-tracing",
+        "skill": "sw.performance-engineering",
+        "prompt": "A profile shows format_money with 2.9 s of self time over 48,000 calls (about 60 microseconds each). What is the best interpretation?",
+        "choices": [
+          "format_money is extremely slow and needs to be rewritten in a faster style",
+          "The profiler overhead is the only cause, so the figures can be ignored",
+          "Nothing can be concluded without also producing a flame graph",
+          "Each call is cheap; the defect is that it is called far too often, so fix the callers"
+        ],
+        "answer": 3,
+        "explanation": "Dividing self time by call count shows each call is modest. The leverage is in reducing or batching calls."
+      },
+      {
+        "id": "a-memory-growth",
+        "module": "profiling-and-tracing",
+        "skill": "sw.performance-engineering",
+        "prompt": "Memory climbs steadily under constant load. Two tracemalloc snapshots show most growth at one line that inserts into a module-level dictionary keyed by request id. Which fix addresses the cause?",
+        "choices": [
+          "Bound the structure with an eviction policy or a maximum size, then re-run to confirm growth stops",
+          "Increase the container memory limit so that the service survives longer between restarts",
+          "Restart the service every night and leave the code as it is, so memory never reaches the limit",
+          "Call the garbage collector more often, since uncollected garbage is filling the dictionary"
+        ],
+        "answer": 0,
+        "explanation": "The dictionary keeps references so nothing can be collected. A bound removes the unbounded growth; a larger limit or restarts only delay failure."
+      },
+      {
+        "id": "a-staircase",
+        "module": "profiling-and-tracing",
+        "skill": "sw.web-performance",
+        "prompt": "A page endpoint trace shows three independent downstream calls of 200, 250 and 400 ms placed one after another. Browser TTFB is about 950 ms. Which change is most likely to lower TTFB meaningfully?",
+        "choices": [
+          "Minify the page's CSS so that the browser parses the stylesheet faster",
+          "Reduce the number of web fonts that the page requests after the first paint",
+          "Run the independent calls concurrently so the phase costs about 400 ms instead of 850 ms",
+          "Compress the hero image further so that the largest element downloads sooner"
+        ],
+        "answer": 2,
+        "explanation": "The calls do not depend on each other, so concurrency cuts the data phase to roughly the longest call, lowering TTFB and so the floor for LCP."
+      },
+      {
+        "id": "a-hidden-quadratic",
+        "module": "algorithms-and-data-shapes",
+        "skill": "sw.performance-engineering",
+        "prompt": "A function runs in 0.5 s for 10,000 items and 2.0 s for 20,000 items. About how long will 80,000 items take if growth continues?",
+        "choices": [
+          "About 4 seconds",
+          "About 8 seconds",
+          "About 32 seconds",
+          "About 2 seconds"
+        ],
+        "answer": 2,
+        "explanation": "Doubling quadrupled the time, so growth is quadratic. Going from 20,000 to 80,000 is a factor of 4, so time grows by 16: 2.0 x 16 = 32 s."
+      },
+      {
+        "id": "a-index-once",
+        "module": "algorithms-and-data-shapes",
+        "skill": "sw.performance-engineering",
+        "prompt": "Code joins 100,000 invoices to 8,000 customers with a nested loop comparing ids. What is the best fix?",
+        "choices": [
+          "Sort both lists again after every comparison so that matching ids become adjacent",
+          "Reduce the number of invoices processed in each run by sampling them",
+          "Run the same nested loop in a faster language without changing its structure",
+          "Build a dictionary keyed by customer id once, then look up each invoice's customer"
+        ],
+        "answer": 3,
+        "explanation": "A one-time dictionary build turns 800 million comparisons into about 108,000 operations."
+      },
+      {
+        "id": "a-batch-limits",
+        "module": "algorithms-and-data-shapes",
+        "skill": "sw.performance-engineering",
+        "prompt": "A job sends 1 million events to an API one request each, taking hours. Someone proposes one request with all 1 million events. What is the most sensible approach?",
+        "choices": [
+          "Send batches of a measured moderate size with a cap, retrying failed batches",
+          "Keep sending one event at a time, because each request is simple and easy to retry",
+          "Send all 1 million events in one request, since fewer calls are always faster",
+          "Send only a sample of the events, since the rest are unlikely to matter to the consumer"
+        ],
+        "answer": 0,
+        "explanation": "Batching cuts fixed per-request costs, but an enormous single request risks timeouts, memory pressure and total failure. Measure to choose a capped size."
+      },
+      {
+        "id": "a-n-plus-one-count",
+        "module": "database-access-from-code",
+        "skill": "sw.performance-engineering",
+        "prompt": "A list endpoint returns 150 rows and issues 151 statements; the slow-query log is empty and every query takes under 1 ms in the database. Why is the endpoint still slow?",
+        "choices": [
+          "Indexes are missing on every table, and the slow-query log does not report missing indexes",
+          "The slow-query log only records read statements, so it cannot show this endpoint",
+          "151 sequential round trips add up, each with network overhead, though no single query is slow",
+          "The database reports query time incorrectly, so the real cost is hidden from the log"
+        ],
+        "answer": 2,
+        "explanation": "N+1 hides because each statement is fast. The cost is the sum of round trips, so count statements per request."
+      },
+      {
+        "id": "a-keyset",
+        "module": "database-access-from-code",
+        "skill": "sw.performance-engineering",
+        "prompt": "An infinite-scroll feed of 5 million rows uses OFFSET and gets slower as users scroll deeper. Which redesign fixes the root cause?",
+        "choices": [
+          "Remove the ORDER BY, so the database can return rows in whichever order is cheapest",
+          "Use keyset pagination with a cursor of (created_at, id) and an index matching the order",
+          "Cache page 1 only, since most users never scroll beyond the first page",
+          "Increase LIMIT to 5000, so that users need fewer requests to reach deep pages"
+        ],
+        "answer": 1,
+        "explanation": "Keyset pagination begins at the last seen position, so cost does not grow with depth, and the id tie-breaker keeps the order stable."
+      },
+      {
+        "id": "a-pool-wait",
+        "module": "database-access-from-code",
+        "skill": "sw.performance-engineering",
+        "prompt": "Requests wait for a connection although database CPU is 25 percent. Traces show a transaction held open while calling a third-party API for 400 ms. What is the best fix?",
+        "choices": [
+          "Raise the pool size to the maximum number of connections the server allows",
+          "Remove connection pooling, so each request opens its own connection when it needs one",
+          "Do the external call outside the transaction so connections are held only for database work",
+          "Lower the database CPU further, because the pool waits are caused by slow queries"
+        ],
+        "answer": 2,
+        "explanation": "Holding time drives pool demand. Shorten it by moving non-database work out; enlarging the pool only pushes load to the database."
+      },
+      {
+        "id": "a-loop-block",
+        "module": "concurrency-and-saturation",
+        "skill": "sw.performance-engineering",
+        "prompt": "After adding an async endpoint that hashes uploaded files in pure Python, unrelated JSON endpoints show p95 spikes. The event loop lag monitor reports about 350 ms bursts. What is the best response?",
+        "choices": [
+          "Raise the logging level so that slow requests are recorded in more detail",
+          "Treat the bursts as normal, since an event loop is always expected to pause now and then",
+          "Add await in front of the hashing call, so the loop can run other tasks while it works",
+          "Move the CPU-bound hashing to a process pool or worker, with a bounded queue and timeout"
+        ],
+        "answer": 3,
+        "explanation": "An await on non-async work does not yield. CPU-bound pure Python needs another process; threads share one interpreter lock."
+      },
+      {
+        "id": "a-amdahl",
+        "module": "concurrency-and-saturation",
+        "skill": "sw.performance-engineering",
+        "prompt": "A batch job has 10 percent serial work. Management proposes going from 8 workers to 64 for an 8-fold speedup. What is the best estimate of the real speedup?",
+        "choices": [
+          "About 8 times, as management expects, because each added worker contributes the same capacity",
+          "About 1.9 times faster than with 8 workers (4.7 times a single worker against 8.8 times)",
+          "No change at all, because a job with 10 percent serial work cannot use additional workers",
+          "More than 8 times faster, because larger worker pools also shrink the serial fraction"
+        ],
+        "answer": 1,
+        "explanation": "Speedup at 8 workers is about 4.7; at 64 about 8.8. The limit is 10, so 8x more workers gives well under 2x more speed."
+      },
+      {
+        "id": "a-collapse",
+        "module": "concurrency-and-saturation",
+        "skill": "sw.production-reliability",
+        "prompt": "A service with capacity 100 requests per second receives 120 and queues the surplus without limit. Clients time out at 5 seconds and retry. What do you expect, and what do you change?",
+        "choices": [
+          "Faster responses over time, because the queue lets the server work at a steady pace without bursts",
+          "Growing waits, abandoned work and retry amplification; add a concurrency limit, deadlines and fast 503s with backoff",
+          "No lasting effect, because retries from timed-out clients are rare and add almost no extra load",
+          "Stable operation, because 120 requests per second is only slightly above capacity; change nothing"
+        ],
+        "answer": 1,
+        "explanation": "The backlog grows 20 per second, waits pass the client timeout within about 25 seconds, and retries add load. Bounded concurrency with early rejection keeps accepted work healthy."
+      },
+      {
+        "id": "a-knee",
+        "module": "load-testing-and-regression-control",
+        "skill": "sw.production-reliability",
+        "prompt": "In a stepped test, 100 req/s offered gives 100 throughput and p95 90 ms; 150 offered gives throughput 112, p95 1,400 ms; application CPU is 45 percent and DB pool is 20 of 20 in use with waiters. What do you conclude?",
+        "choices": [
+          "The service is healthy, because application CPU at 45 percent shows plenty of spare capacity",
+          "Scale the application CPU, because latency rose when throughput stopped following offered load",
+          "The load generator must be at fault, so the result should be ignored and the test rerun",
+          "The knee is between 100 and 150 and the connection pool is saturated, so inspect connection hold time"
+        ],
+        "answer": 3,
+        "explanation": "Throughput stopped following offered load, latency exploded and the pool is exhausted. The queue is at the pool, not at the CPU."
+      },
+      {
+        "id": "a-closed-loop",
+        "module": "load-testing-and-regression-control",
+        "skill": "sw.production-reliability",
+        "prompt": "A load test uses 50 virtual users who each send a request, wait for the response, then send the next. When the server slows, the test shows only a mild latency rise. Why might this understate the problem?",
+        "choices": [
+          "Percentiles cannot be calculated for tests that use a fixed number of virtual users",
+          "The server is faster than the generator, so the generator becomes the bottleneck first",
+          "Closed-loop users send fewer requests as the server slows, hiding the overload real arrivals would cause",
+          "Fifty virtual users are too few to produce meaningful load, whatever the arrival model is"
+        ],
+        "answer": 2,
+        "explanation": "Real users arrive regardless of response times. An arrival-rate (open) model keeps offered load constant and exposes queueing."
+      },
+      {
+        "id": "a-ci-gate",
+        "module": "load-testing-and-regression-control",
+        "skill": "sw.performance-engineering",
+        "prompt": "Your team wants a per-commit guard against a list endpoint regressing into an N+1 pattern, on shared CI runners with noisy timing. Which check is best?",
+        "choices": [
+          "Assert the statement count is at most 3 at both 20 and 200 seeded rows",
+          "Assert the request finishes in under 25 ms, measured with the runner's wall clock",
+          "Run a manual test of the list endpoint before each release",
+          "Assert that the response includes a Content-Type header and a 200 status"
+        ],
+        "answer": 0,
+        "explanation": "Statement counts are deterministic and catch growth with N. Wall-clock thresholds flake on shared hardware."
+      },
+      {
+        "id": "a-capacity-policy",
+        "module": "load-testing-and-regression-control",
+        "skill": "sw.production-reliability",
+        "prompt": "Staging shows one instance sustains 200 req/s before the knee. The team's policy is to scale out at 60 percent of the ceiling. Production demand is growing. At what sustained per-instance rate do you add capacity?",
+        "choices": [
+          "At 60 req/s",
+          "At 120 req/s",
+          "At 200 req/s",
+          "At 260 req/s"
+        ],
+        "answer": 1,
+        "explanation": "Sixty percent of 200 is 120. Scaling before the knee preserves headroom for bursts and instance failure."
+      }
+    ]
+  },
+  "project": {
+    "title": "Find, fix and defend the bottlenecks in a small service",
+    "brief": "Build or choose a small HTTP service backed by PostgreSQL or SQLite (about 300 lines is plenty) with a list endpoint, a detail endpoint and one write or export endpoint, and seed it with at least 200,000 synthetic rows. Plant or discover at least four realistic defects, for example an N+1 lookup, offset pagination, a blocking call in an async handler, an unbounded in-memory cache, or row-by-row inserts. Set a numeric target for each endpoint, measure a baseline with a repeatable method (warm-up, interleaved runs, medians and spread), locate each cause with a profile, allocation snapshot, trace or statement log, fix them one at a time, and re-measure each time. Then run a stepped arrival-rate load test before and after to find the knee and name the saturated resource, add at least two regression guards (one deterministic proxy test and one benchmark or budget check), and write a one-page capacity note. Constraints: all data synthetic; one change per measurement; never claim an improvement the numbers do not support; keep raw measurement output.",
+    "deliverables": [
+      "Repository or archive with the service, the seed script and the benchmark and load test scripts, runnable from a README",
+      "A measurement log: for each defect the target, baseline, evidence of cause (profile, trace, statement log or snapshot), the change made and the after measurement with spread",
+      "Before and after stepped load test results showing the knee, throughput, p95 and the saturated resource, with the USE data you collected",
+      "At least two regression guards in the code base plus a demonstration that each fails on a deliberately reintroduced defect",
+      "A one-page capacity note with measured ceiling, first saturated resource, headroom policy, assumptions and a review date"
+    ],
+    "rubric": [
+      {
+        "criterion": "Measurement rigour",
+        "weight": 0.25,
+        "excellent": "Targets are numeric and verifiable; every baseline and result uses warm-up, repeated or interleaved runs, medians with spread and a stated workload; inconclusive results are reported as such.",
+        "adequate": "Targets and baselines exist and runs are repeated, but spread, workload or conditions are partly missing, or one comparison relies on a single run.",
+        "insufficient": "Claims rest on single runs or averages, targets are vague, or improvements are asserted without before and after numbers."
+      },
+      {
+        "criterion": "Diagnosis and evidence of cause",
+        "weight": 0.25,
+        "excellent": "Each fix is preceded by tool evidence (profile, trace, statement counts, allocation snapshot or lock data) that identifies the cause and its share of time; changes are made one at a time.",
+        "adequate": "Most fixes are backed by evidence, but at least one is justified by reading the code or the share of time was not computed.",
+        "insufficient": "Fixes are guesses or several changes are bundled so that no improvement can be attributed to a cause."
+      },
+      {
+        "criterion": "Technical quality of fixes",
+        "weight": 0.2,
+        "excellent": "Fixes address root causes correctly (batched queries, keyset pagination, offloaded blocking work, bounded caches), handle edge cases such as missing keys and ties, and keep results identical to the original.",
+        "adequate": "Fixes work and improve the metric, but some edge cases are untested or one fix treats a symptom.",
+        "insufficient": "Fixes break behaviour, hide errors, or only move the bottleneck without acknowledging it."
+      },
+      {
+        "criterion": "Load test and saturation analysis",
+        "weight": 0.15,
+        "excellent": "An open-model stepped test finds the knee before and after; USE data names the saturated resource and the explanation is consistent with the numbers (for example Little's law check).",
+        "adequate": "A stepped test is run and the knee is found, but the resource attribution is partial or the before and after workloads differ slightly.",
+        "insufficient": "Test is closed-loop or single-level, no resource data is collected, or the bottleneck is asserted without evidence."
+      },
+      {
+        "criterion": "Regression control and capacity note",
+        "weight": 0.15,
+        "excellent": "Two or more guards, including a deterministic proxy, fail on a reintroduced defect; the capacity note has consistent numbers, a headroom policy, assumptions and a review date.",
+        "adequate": "Guards exist and pass but are demonstrated for only one defect, or the capacity note omits assumptions or review conditions.",
+        "insufficient": "No working guard, guards rely only on wall-clock thresholds, or the note contains inconsistent or unsupported numbers."
+      }
+    ],
+    "skills": [
+      "sw.performance-engineering",
+      "sw.production-reliability",
+      "sw.web-performance"
+    ],
+    "estimatedHours": 12
+  },
+  "simulation": {
+    "title": "Checkout API latency incident after a release",
+    "scenario": "You are the backend engineer on call at a small online shop (a fictional company). Since yesterday's release, p95 latency for POST /checkout has risen from 280 ms to 1.9 s at similar traffic of about 60 requests per second, and the product list endpoint has also slowed. The release added loyalty-point lookups for each cart line, an async PDF receipt generator written in pure Python, and a page-view counter on a single row. Database CPU is 55 percent, application CPU is 35 percent, and the connection pool metric shows 20 of 20 connections in use at peak. You have the repository, traces, statement logs, dashboards and a staging environment. The team lead wants a short written plan within two hours and a safe mitigation before the evening sale.",
+    "tasks": [
+      "Rewrite the complaint as measurable targets and list which RED and USE signals you check first, in order, and why",
+      "From the release contents, form three ranked hypotheses with a testable prediction for each (for example statements per checkout request, event loop lag, lock waits), and name the cheapest measurement that would confirm or reject each",
+      "Propose a safe mitigation for the evening sale that you can ship without a full fix, such as moving the receipt work off the event loop, shortening the transaction or reducing the load shed threshold, and state its risk",
+      "Design the verification: the load test shape, the metrics you will compare before and after, and the regression guards you would add so the same defects cannot return",
+      "Write the five-line message to the team lead summarising findings, confidence level, mitigation and what remains unproven"
+    ],
+    "rubric": [
+      {
+        "criterion": "Prioritised, evidence-seeking diagnosis",
+        "weight": 0.35,
+        "excellent": "Hypotheses are ranked by expected share of time, each has a falsifiable prediction and a cheap measurement, and the order of checks follows RED then USE sensibly.",
+        "adequate": "Hypotheses are plausible and tied to the release, but predictions or measurements are vague for at least one.",
+        "insufficient": "The plan is a list of fixes with no way to confirm causes, or it jumps to a rewrite."
+      },
+      {
+        "criterion": "Safe mitigation and honesty about risk",
+        "weight": 0.3,
+        "excellent": "The mitigation is small, reversible and matched to the evidence, with its risks, rollback and monitoring stated; unknowns are named.",
+        "adequate": "The mitigation is reasonable but risks or rollback are only partly described.",
+        "insufficient": "The mitigation is risky, irreversible or unrelated to the evidence, or the message overclaims certainty."
+      },
+      {
+        "criterion": "Verification and guards",
+        "weight": 0.35,
+        "excellent": "An open-model load test, before and after metrics at percentiles, and at least one deterministic regression guard are specified precisely enough for someone else to run them.",
+        "adequate": "Verification is described but is missing either the metric definitions or a regression guard.",
+        "insufficient": "Verification relies on average latency, a single run or manual checking only."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "Python documentation: The Python Profilers",
+      "url": "https://docs.python.org/3/library/profile.html",
+      "note": "Official reference for cProfile and pstats, including how to read ncalls, tottime and cumtime."
+    },
+    {
+      "title": "Python documentation: tracemalloc",
+      "url": "https://docs.python.org/3/library/tracemalloc.html",
+      "note": "How to take allocation snapshots and compare them to find lines where retained memory grows."
+    },
+    {
+      "title": "PostgreSQL documentation: Using EXPLAIN",
+      "url": "https://www.postgresql.org/docs/current/using-explain.html",
+      "note": "Reading query plans, estimated versus actual rows and buffer usage when a query inside a loop or a page is slow."
+    },
+    {
+      "title": "Grafana k6 documentation",
+      "url": "https://grafana.com/docs/k6/latest/",
+      "note": "Reference for scenarios, arrival-rate executors and thresholds used in the stepped load test; confirm option names against the current version."
+    },
+    {
+      "title": "W3C: Server Timing",
+      "url": "https://www.w3.org/TR/server-timing/",
+      "note": "The specification for the Server-Timing response header used to expose backend stage durations to the browser."
+    },
+    {
+      "title": "Brendan Gregg: The USE Method",
+      "url": "https://www.brendangregg.com/usemethod.html",
+      "note": "A practitioner's description of checking utilisation, saturation and errors for each resource when locating bottlenecks."
+    },
+    {
+      "title": "OpenTelemetry documentation",
+      "url": "https://opentelemetry.io/docs/",
+      "note": "Vendor-neutral reference for adding traces, spans and attributes to a service, as used in the request-trace lesson."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "system-design"
+  ],
+  "accessibilityNotes": "All content is text-first: code, SQL, HTTP headers and tables appear in plain text blocks that screen readers can navigate, and tables have header rows. No information is carried by colour alone; flame graphs and charts have text equivalents (sorted profile tables, trace span lists, numeric result tables), and exercises ask learners to read those. Every exercise can be completed with a keyboard, terminal and text editor, without a mouse. Latency and timing are always given as numbers with units rather than described by appearance.",
+  "reviewVolatility": "medium",
+  "lastReviewed": "2026-10-25"
+}
