@@ -32,7 +32,7 @@ The per-milestone matrix with evidence is in `docs/MILESTONES.md`. Summary:
 | --- | --- | --- |
 | M11 Career intelligence, evidence ledger, diagnosis | PASS (local) | Deterministic; coverage % is requirement coverage, never hiring probability |
 | M12–M13 Learn runtime, mastery, lecturer, bridge | PASS (local) | Lecturer runs against a fake model; no real AI provider verified |
-| **M14 Providia Learn: 200+ real courses** | **PARTIAL — 127 of 200** | Owner paused authoring. All 127 pass the quality gate. AI school 100/100, software 27/50, leadership 0/30, career 0/20. 73 remaining are listed in `docs/COURSE_STATUS.md`. `COURSE_STRICT=1` is expected to fail until they exist. |
+| **M14 Providia Learn: 200+ real courses** | **PASS — 200 of 200** | All 200 pass the quality gate and the strict whole-matrix gate. The last 73 (software 23, leadership 30, career 20) were written on 2026-10-29, each reviewed by an independent reviewer. Not done: expert sign-off, running the code samples, a live check of every reference link. |
 | M15–M19 Career Launch, Career Twin, Growth OS, Authority Engine | PASS (local) | Senders are dry-run; no real email, WhatsApp or Telegram verified |
 | M20–M24 Machine discovery, source recheck, experiments, Opportunity OS expansion | PASS (local) | Recheck worker is real code with SSRF defences; not run against live sources |
 | M25 Graph pages | PASS | `/careers`, `/skills`, `/learn/paths` with JSON-LD, breadcrumbs, pagination |
@@ -55,7 +55,7 @@ Details in `docs/LEADS_AND_BRIEFING.md` (migration `0114`). Admin pages `/admin/
 
 ## 4. Course library (not met)
 
-127 courses, 720 modules, 1,616 lessons, 2,136 assessment items, 127 projects, 39 learning paths. The 200-course target is **not** reached and nothing was padded to look complete. Reference links: 389 unique URLs, 0 confirmed dead, 17 bot-blocked (403), 6 unreachable from this sandbox (`docs/COURSE_REFERENCES_CHECK.md`).
+200 courses, 1,127 modules, 2,521 lessons (about 1.35 million words of teaching text), 3,412 assessment items, 200 projects and 200 simulations, 39 learning paths. Reference links: see `docs/COURSE_REFERENCES_CHECK.md`. No expert has reviewed the new 73 courses; treat their facts as reviewed but not certified.
 
 ## 5. Residual risks
 
@@ -71,5 +71,5 @@ Details in `docs/LEADS_AND_BRIEFING.md` (migration `0114`). Admin pages `/admin/
 2. Set `GROWTH_OPERATOR_TOKEN`, `CRON_SECRET`, `INDEXNOW_KEY` and the sender credentials in Vercel.
 3. Turn on "Confirm email" in Supabase auth; add the Vercel firewall rate-limit rules.
 4. Supply a Paystack test key and plan to unblock recurring billing.
-5. Resume authoring the remaining 73 courses when quota allows, using the plan files in `content/courses/_matrix/`.
+5. Have a subject-matter owner skim the 73 courses added on 2026-10-29 before promoting them, starting with the high-volatility ones (DevOps, AI-assisted engineering, digital marketing, leading in the AI era).
 6. Re-check the 6 unreachable reference URLs from an unrestricted network.

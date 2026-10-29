@@ -1,0 +1,1323 @@
+{
+  "slug": "database-design",
+  "version": "1.0.0",
+  "title": "Database Design",
+  "summary": "Design relational databases that stay correct as applications grow. You will turn written requirements into entities, keys and constraints, normalise to third normal form and decide with evidence when to denormalise, choose precise PostgreSQL types, model trees, history and time ranges, design indexes from real queries and verify them with query plans, evolve a live schema without downtime, and protect data from concurrent writers. The course ends with a complete schema project for a synthetic booking system.",
+  "school": "sw",
+  "cluster": "Advanced Engineering",
+  "level": "intermediate",
+  "estimatedHours": 14,
+  "audience": "Developers who can already write joins, aggregates and basic transactions in SQL and now need to design the tables, constraints and indexes behind an application rather than only query them.",
+  "learnerOutcome": "Given a written requirement, you can produce a justified PostgreSQL schema with keys, constraints, appropriate types and indexes, verify it on realistic synthetic data, and plan a safe live migration and a concurrency strategy for its riskiest rules.",
+  "prerequisites": [
+    "sql-for-developers"
+  ],
+  "prerequisiteKnowledge": "You can write SELECT queries with joins, GROUP BY and subqueries, run INSERT, UPDATE and DELETE, understand transactions at a basic level, and can run PostgreSQL locally to try the examples.",
+  "objectives": [
+    "Derive entities, relationships, cardinality and keys from a written requirement and express them as tables",
+    "Normalise a table to third normal form using functional dependencies and verify the decomposition is lossless",
+    "Justify a denormalisation or snapshot with a measurement and protect it with a reconciliation query",
+    "Encode business rules as NOT NULL, CHECK, UNIQUE, foreign key, partial index and exclusion constraints",
+    "Select appropriate PostgreSQL types for money, time, text, status values and semi-structured data",
+    "Model hierarchies, soft deletion, audit trails and effective-dated data with the right integrity rules",
+    "Design and test indexes from query access paths using EXPLAIN (ANALYZE, BUFFERS) on realistic data",
+    "Plan live schema changes and concurrency-safe writes with expand-migrate-contract steps, low-lock DDL, atomic updates and idempotency keys"
+  ],
+  "skills": [
+    {
+      "skill": "sw.database-design",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "sw.sql-querying",
+      "upTo": "assessed"
+    },
+    {
+      "skill": "sw.postgresql-operations",
+      "upTo": "practised"
+    }
+  ],
+  "roles": [
+    "backend-engineer",
+    "full-stack-engineer",
+    "software-architect-foundations",
+    "data-engineer-foundations"
+  ],
+  "modules": [
+    {
+      "id": "modelling-from-requirements",
+      "title": "Modelling from requirements",
+      "summary": "Turn written requirements into entities, relationships and keys, and make business identity explicit in the schema rather than in application code.",
+      "lessons": [
+        {
+          "id": "entities-and-relationships",
+          "title": "From requirements to entities and relationships",
+          "minutes": 50,
+          "objectives": [
+            "Extract entities, attributes and relationships from a written requirement and list them as nouns and verbs",
+            "State the cardinality and optionality of each relationship in plain sentences",
+            "Resolve a many-to-many relationship into a junction table that carries its own attributes"
+          ],
+          "explanation": "A schema is a set of claims about the world, so design starts with the words people use, not with tables. Take the requirement text and underline nouns that have identity and lifespan of their own: those are candidate **entities**. Underline verbs that connect them: those are candidate **relationships**. Adjectives and measurements that describe one entity are **attributes**.\n\nThen interrogate every relationship with two questions in each direction: \"how many at most?\" and \"at least one required?\" That gives **cardinality** (one-to-one, one-to-many, many-to-many) and **optionality**. \"A member can borrow many items; an item is borrowed by one member at a time\" is already a design decision, and it should be written down as a sentence before it becomes SQL.\n\nIn a relational database each one-to-many relationship becomes a foreign key on the \"many\" side. A many-to-many relationship cannot be stored in a single column without breaking first normal form, so it becomes a **junction table** holding one foreign key per side. Crucially, the junction table is usually an entity in its own right: a loan has a start date, a due date and a return date, and those attributes belong to the pairing, not to the member or the item.\n\n```sql\nCREATE TABLE member (\n  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  email text NOT NULL UNIQUE,\n  full_name text NOT NULL\n);\nCREATE TABLE item (\n  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  label text NOT NULL,\n  serial_no text UNIQUE\n);\nCREATE TABLE loan (\n  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  member_id bigint NOT NULL REFERENCES member(id),\n  item_id bigint NOT NULL REFERENCES item(id),\n  lent_at timestamptz NOT NULL DEFAULT now(),\n  due_on date NOT NULL,\n  returned_at timestamptz\n);\n-- At most one open loan per item:\nCREATE UNIQUE INDEX one_open_loan_per_item ON loan (item_id) WHERE returned_at IS NULL;\n```\n\nNotice what the model enforces. The last statement turns a business rule (\"an item cannot be out twice\") into something the database refuses to violate, whatever application code or script writes to it. Rules that live only in application code are suggestions to every other writer.\n\nCommon failure modes: modelling a **state** as an entity (a \"late loan\" table instead of a computed condition), storing a value that can be derived (days overdue), and merging two concepts because they share a name today. If \"customer\" and \"supplier\" are sometimes the same company, ask whether they are one entity with roles or two entities, and decide deliberately. Always record the decision and the reason.",
+          "example": {
+            "title": "Reading a requirement for a tool library",
+            "body": "Synthetic requirement: 'Members borrow tools from our library. A tool can be lent to one person at a time. We want to know who had a drill last month and which tools are overdue.' Nouns: member, tool (item), loan. Verb 'borrow' links member and item and carries dates, so it becomes the loan entity. 'At a time' gives a rule, one open loan per item. 'Overdue' is not a table: it is the condition due_on < current_date AND returned_at IS NULL, computed in a query or view. The question 'who had a drill last month' is answered by joining loan to member and item with a date-range filter, which tells us loan needs lent_at and returned_at, not just a flag."
+          },
+          "workedExample": {
+            "title": "Turning a sentence into a junction table",
+            "steps": [
+              "Write the many-to-many in words: a workshop can have many attendees and a person can attend many workshops.",
+              "Ask what is known about the pairing itself: registration date, payment status, dietary note. If anything exists, the pairing is an entity, so name it (registration).",
+              "Create registration with a foreign key to each side, NOT NULL on both.",
+              "Choose the key: either a composite primary key (workshop_id, person_id) or a surrogate id plus a UNIQUE (workshop_id, person_id) constraint. Pick based on whether other tables will reference registration.",
+              "Add the optionality: if a person may register twice for the same workshop on purpose, the unique constraint is wrong; confirm with the requirement owner.",
+              "Test the model by writing the three most important questions as queries before accepting it."
+            ]
+          },
+          "misconception": {
+            "belief": "A many-to-many relationship is stored by putting a list of ids in a column, such as attendee_ids = '3,9,14'.",
+            "correction": "A delimited list breaks first normal form: the database cannot enforce that the ids exist, cannot index them well, and cannot join on them without parsing. The correct structure is a junction table with one row per pairing and real foreign keys on both sides."
+          },
+          "exercise": {
+            "prompt": "Design from this synthetic requirement: 'A community pool runs swimming courses. Each course has a coach and several weekly sessions. Swimmers enrol in courses and the pool records whether each swimmer attended each session.' List the entities, then write the relationships as sentences with cardinality and optionality, and write CREATE TABLE statements for them.",
+            "guidance": "Underline nouns first. Decide whether enrolment and attendance are separate entities and what each one's key is. Add at least one rule that you enforce with a constraint, not application code. Keep names singular and consistent.",
+            "selfCheck": "You can point to an entity for every noun that has its own attributes; every many-to-many is a table with two foreign keys; attendance is tied to a session and a swimmer, not just a course; at least one business rule is enforced by UNIQUE, CHECK or a foreign key."
+          },
+          "checkpoint": [
+            {
+              "question": "A requirement says 'a customer places many orders, and an order belongs to exactly one customer'. Where does the foreign key go?",
+              "choices": [
+                "On the customer table, as an array of order ids kept in step by the application",
+                "On both tables, so that either side can find the other without a join",
+                "In a separate junction table, because the relationship has two directions",
+                "On the order table, as a NOT NULL customer_id referencing customer"
+              ],
+              "answer": 3,
+              "explanation": "A one-to-many relationship is stored on the many side. NOT NULL captures 'exactly one'. A junction table is only needed for many-to-many, and duplicating the reference on both sides invites contradictions."
+            },
+            {
+              "question": "Registrations in a workshop system have a payment status and a registered_at timestamp. What does that tell you about the model?",
+              "choices": [
+                "The attributes should be added to the person table, one column per workshop",
+                "The attributes should be added to the workshop table, one column per person",
+                "The pairing of person and workshop is itself an entity and deserves its own table",
+                "A junction table is not allowed to hold attributes of its own, only the two foreign keys"
+              ],
+              "answer": 2,
+              "explanation": "Attributes that describe the pairing cannot live on either side without repeating or losing information. A junction table holding its own attributes is normal and often the most important table in the schema."
+            },
+            {
+              "question": "Which statement is most likely to be a derived value that should not be stored as a column?",
+              "choices": [
+                "lent_at on a loan row, recorded when the item leaves the library",
+                "days_overdue on a loan row",
+                "member_id on a loan row, chosen when the loan is created",
+                "serial_no on an item row, printed on the tool when it is bought"
+              ],
+              "answer": 1,
+              "explanation": "days_overdue changes every day without any row being written, so a stored copy goes stale. It is computed from due_on and the current date. The other columns are facts recorded at an event."
+            }
+          ],
+          "recap": "Entities come from the nouns with their own identity, relationships from the verbs, and cardinality and optionality come from questioning the requirement in both directions. One-to-many becomes a foreign key on the many side; many-to-many becomes a junction table that often carries its own attributes. Push rules like 'one open loan per item' into the schema so every writer obeys them."
+        },
+        {
+          "id": "keys-and-identity",
+          "title": "Primary keys, surrogate ids and natural keys",
+          "minutes": 45,
+          "objectives": [
+            "Compare natural, surrogate and composite keys and choose one for a given table with a stated reason",
+            "Declare identity columns and UNIQUE constraints so both technical and business identity are enforced",
+            "Explain why exposing sequential ids or using random UUIDs as primary keys has consequences"
+          ],
+          "explanation": "Every table needs a **primary key**: a column or set of columns that is unique, never NULL, and stable for the life of the row, because other tables will point at it. Three families of key exist, and the interesting question is which one earns the job.\n\nA **natural key** is a value from the real world that already identifies the thing: an ISO country code, a tax number, an email. Natural keys are meaningful, but real-world identifiers change (people change email addresses), get reused, or turn out not to be unique. When a primary key changes, every referencing row must change with it, so natural keys are risky for entities whose attributes people edit.\n\nA **surrogate key** is a meaningless value generated by the database: an identity integer or a UUID. It never needs to change, it is small, and foreign keys stay narrow. The cost is that surrogate keys say nothing about duplicates. If you add `id` and forget the business rule, you can now store the same email twice under different ids. The discipline is: *surrogate primary key plus a UNIQUE constraint on the natural identity*.\n\nA **composite key** uses several columns, typical for junction tables where (workshop_id, person_id) is both the identity and the key. It is correct and compact, but every table referencing it must carry both columns.\n\n```sql\nCREATE TABLE account (\n  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  public_id uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE,\n  email text NOT NULL,\n  CONSTRAINT account_email_unique UNIQUE (email)\n);\n```\n\nChoosing between integer and UUID surrogates is a trade-off. A 64-bit identity is small, indexes well because new values are appended in order, and is easy to read in logs. It also leaks information (how many accounts exist) and is guessable, so do not make it the only protection for a URL; authorise access on the server. Random UUIDs (version 4) are unguessable and can be generated anywhere, but they scatter inserts across the whole index, which costs cache locality on large tables. Time-ordered UUID variants reduce that, and newer PostgreSQL releases add generators for them; check the current documentation for what your version provides. A common compromise, shown above, is an internal bigint key for joins plus a separate public identifier for APIs.\n\nWhatever you pick, prefer `GENERATED ... AS IDENTITY` over the older serial shorthand in new designs, and remember that gaps in a sequence are normal: rolled-back transactions consume values. Never use the id's value as a count or a business number such as an invoice number that must be gapless; that needs a deliberate design of its own.",
+          "example": {
+            "title": "Why email is a poor primary key",
+            "body": "Invented scenario: a table users uses email as its primary key, and eight other tables reference users(email). A customer, Dara, asks to change her address from dara@oldmail.example to dara@newmail.example. The change must update one row in users and every referencing row in orders, sessions, notifications and so on, in one transaction, or foreign keys fail. With a surrogate id=4821 the same request is a single UPDATE of one column, and foreign keys keep pointing at 4821. Keep UNIQUE on email (lower-cased) so two accounts still cannot claim one address."
+          },
+          "workedExample": {
+            "title": "Choosing a key for four tables",
+            "steps": [
+              "List the tables: country, account, enrolment (account in a course), invoice.",
+              "country: ISO 3166 alpha-2 code is stable, short and meaningful, so a natural key char(2) or text with a CHECK is defensible; confirm it is not edited by users.",
+              "account: identity must survive email and name changes, so use a bigint identity primary key and UNIQUE on lower(email) (an expression index or a citext column).",
+              "enrolment: composite primary key (account_id, course_id) is enough unless another table references an enrolment, in which case add a surrogate id and keep the UNIQUE pair.",
+              "invoice: use a surrogate id for joins and a separate invoice_number with its own UNIQUE constraint, generated by a deliberate process because legal numbering can require no gaps.",
+              "Write down one sentence per table explaining why the key was chosen; reviewers can then challenge the reason, not just the syntax."
+            ]
+          },
+          "misconception": {
+            "belief": "A surrogate id makes a table safe, so a UNIQUE constraint on the business identity is redundant.",
+            "correction": "A surrogate id guarantees only that rows are distinguishable from one another, not that they represent different real-world things. Without UNIQUE on the natural identity (email, serial number, course code) duplicates accumulate silently and later reports disagree."
+          },
+          "exercise": {
+            "prompt": "A table stores products identified by an SKU such as 'TSH-RED-M' that the warehouse team occasionally renames. Propose the primary key, the extra constraint, and what happens in your design when an SKU is renamed. Then do the same for a table of ISO currency codes.",
+            "guidance": "Decide key type for each table and justify it in one sentence. State what referencing tables hold. Consider who edits the value and how often, and what you would do if two systems both generate ids.",
+            "selfCheck": "Product has a stable surrogate key with UNIQUE on sku, so a rename is one UPDATE; currency may use the code itself as a natural key because it is standardised and effectively never edited; each choice has a reason tied to stability and who controls the value."
+          },
+          "checkpoint": [
+            {
+              "question": "Which property is the most important for a primary key that other tables will reference?",
+              "choices": [
+                "It is human readable, so that people can recognise the row in a query result",
+                "It never changes for the life of the row",
+                "It contains the entity's name, so that rows are easy to find in a report",
+                "It is assigned by the user at signup, so that it reflects a real choice"
+              ],
+              "answer": 1,
+              "explanation": "Foreign keys copy the value, so a changing primary key forces cascades through every referencing table. Readability is nice but secondary; user-supplied values are the least stable."
+            },
+            {
+              "question": "A team adds an identity id to the account table and drops the unique index on email 'because id is the key now'. What is the likely consequence?",
+              "choices": [
+                "Lookups by id become slower, because the identity column is no longer the only index",
+                "Foreign keys to account stop working, because they relied on the unique email",
+                "The identity column starts reusing values after the first unique violation",
+                "Two rows can hold the same email, and the application has to detect it"
+              ],
+              "answer": 3,
+              "explanation": "The identity column only distinguishes rows. Business uniqueness needs its own UNIQUE constraint; otherwise duplicates appear whenever two requests race or a script inserts directly."
+            },
+            {
+              "question": "Why might a public API expose a random UUID instead of the bigint primary key?",
+              "choices": [
+                "Sequential ids reveal volume and are guessable; an unguessable public id limits enumeration",
+                "UUIDs make joins faster than integers, because they are compared as a single block",
+                "A bigint cannot be used in a URL without being converted to a string first",
+                "UUIDs remove the need for authorisation checks, because nobody can guess them"
+              ],
+              "answer": 0,
+              "explanation": "Hiding sequence numbers helps against enumeration and leaks, but it is not authorisation: the server must still check that the caller may see the record. UUIDs are larger and generally not faster to join."
+            }
+          ],
+          "recap": "Pick keys for stability: a surrogate identity key for most entities, a composite key for pure junction tables, a natural key only when the value is standardised and not user-edited. Always add UNIQUE on the real-world identity, and treat integer versus UUID as a trade-off between size and index locality on one side and guessability and portability on the other."
+        }
+      ]
+    },
+    {
+      "id": "normalisation-in-practice",
+      "title": "Normalisation and its limits",
+      "summary": "Use functional dependencies to find redundancy, normalise to third normal form, then decide with evidence where controlled denormalisation is justified.",
+      "lessons": [
+        {
+          "id": "functional-dependencies-and-normal-forms",
+          "title": "Functional dependencies and normal forms",
+          "minutes": 55,
+          "objectives": [
+            "Identify functional dependencies in a table and name the anomalies they cause",
+            "Decompose a table into third normal form by following the key, the whole key and nothing but the key",
+            "Verify a decomposition by rejoining the tables and checking that no rows appear or vanish"
+          ],
+          "explanation": "Normalisation is not a ritual of numbered forms; it is a way to find where one fact is stored in more than one place. The tool is the **functional dependency**: column set A determines column set B if every row with the same A has the same B. Written A -> B. In an invoice line table, product_id -> product_name holds, because a product has one name.\n\nTrouble starts when a table mixes dependencies with different determinants. Consider a synthetic table invoice_line(invoice_id, line_no, product_id, product_name, customer_id, customer_city, quantity). The key is (invoice_id, line_no), but product_name depends only on product_id, and customer_city depends on customer_id, which depends only on invoice_id. Each such table produces three **anomalies**: update anomaly (rename a product and you must edit thousands of rows, miss one and the data disagrees), insertion anomaly (you cannot record a product that has no invoice yet), deletion anomaly (deleting the last invoice line erases the only record of the product).\n\nThe classic forms are checkpoints for removing these:\n\n- **1NF**: each cell holds one atomic value and rows are distinguishable. No comma lists, no repeating columns such as phone1, phone2, phone3.\n- **2NF**: no non-key column depends on only *part* of a composite key. In invoice_line, customer_id is fixed by invoice_id alone, which is just half of the key (invoice_id, line_no), so the invoice-level facts move to an invoice table.\n- **3NF**: no non-key column depends on another non-key column. product_name depends on product_id and customer_city on customer_id, and neither of those is the key of the line, so each moves to its own table. The memorable summary: every non-key attribute depends on the key, the whole key, and nothing but the key.\n- **BCNF** tightens 3NF: every determinant must be a candidate key. Violations are rare and usually involve overlapping candidate keys.\n\n```sql\n-- Decomposed, each fact stored once:\n-- product(id PK, name)\n-- customer(id PK, city)\n-- invoice(id PK, customer_id FK, issued_on)\n-- invoice_line(invoice_id FK, line_no, product_id FK, quantity,  PRIMARY KEY (invoice_id, line_no))\n```\n\nA good decomposition is **lossless**: joining the pieces back gives exactly the original rows. Test it with a query that compares row counts or uses EXCEPT in both directions. One caution: normalise facts, not coincidences. Two columns that happen to match today are not a dependency until the business says they must. Equally, an attribute that must be a snapshot, such as the unit price charged on that day, is *not* redundant even though it looks like product price; it is a different fact (see the next lesson).",
+          "example": {
+            "title": "Splitting a spreadsheet-shaped table",
+            "body": "Fictional rows from invoice_line: (1001, 1, P7, 'Desk lamp', C3, 'Leeds', 2), (1001, 2, P9, 'Cable ties', C3, 'Leeds', 10), (1002, 1, P7, 'Desk lamp', C5, 'Bath', 1). 'Desk lamp' appears twice and 'Leeds' appears twice. If the lamp is renamed 'Desk lamp mk2' and one UPDATE misses row (1002,1), the same product has two names, an update anomaly. Splitting into product, customer, invoice and invoice_line stores 'Desk lamp' once; product_id in invoice_line is a foreign key, and queries that need the name join to product."
+          },
+          "workedExample": {
+            "title": "Normalise a table to 3NF and prove it lossless",
+            "steps": [
+              "Write the table and its key: enrolment(student_id, course_id, course_title, teacher_id, teacher_office, grade) with key (student_id, course_id).",
+              "List dependencies you believe from the requirement: course_id -> course_title, teacher_id; teacher_id -> teacher_office; (student_id, course_id) -> grade.",
+              "Remove the partial dependency (2NF): create course(course_id PK, course_title, teacher_id) so title and teacher depend on the whole key of their own table.",
+              "Remove the transitive dependency (3NF): create teacher(teacher_id PK, teacher_office) and keep only teacher_id in course.",
+              "Leave enrolment(student_id, course_id, grade) with foreign keys to student and course.",
+              "Prove losslessness: SELECT ... FROM enrolment JOIN course USING (course_id) JOIN teacher USING (teacher_id) and compare with the original with EXCEPT in both directions; both results should be empty."
+            ]
+          },
+          "misconception": {
+            "belief": "Normalisation is mainly about saving disk space.",
+            "correction": "Space is a side effect. The real purpose is correctness: each fact is stored once, so it cannot contradict itself, and the schema can accept new facts (a product with no sales yet) without placeholder rows."
+          },
+          "exercise": {
+            "prompt": "Take the synthetic table shipment(shipment_id, warehouse_id, warehouse_address, carrier_code, carrier_name, parcel_count) with primary key shipment_id. Assume warehouse_id -> warehouse_address and carrier_code -> carrier_name. Identify the anomalies, decompose to 3NF with CREATE TABLE statements, and write the check that proves the decomposition is lossless.",
+            "guidance": "Name the determinants first. Decide what each new table's primary key is and where the foreign keys sit. For the check, write a SELECT that rebuilds the original columns by joining, then compare it with the original table.",
+            "selfCheck": "You have warehouse and carrier tables keyed by their ids; shipment keeps only the foreign keys; you name one update, one insertion and one deletion anomaly; the comparison query returns no rows in either direction."
+          },
+          "checkpoint": [
+            {
+              "question": "A table order_line has key (order_id, line_no) and a column product_name that depends only on product_id. Which normal form does this violate, and what is the fix?",
+              "choices": [
+                "First normal form; split product_name into several columns, one per word",
+                "No form is violated, because product_id is already in the table",
+                "Third normal form; move product_name into a product table keyed by product_id",
+                "Second normal form only; add product_name to the key so it is covered"
+              ],
+              "answer": 2,
+              "explanation": "product_name depends on a non-key column (product_id), a transitive dependency, which is a 3NF violation. Putting it in the key would make things worse. The fix is a product table and a foreign key."
+            },
+            {
+              "question": "What does it mean for a decomposition to be lossless?",
+              "choices": [
+                "Joining the pieces reproduces exactly the original rows",
+                "The new tables use less storage than the original table did",
+                "Every new table has a surrogate key of its own",
+                "No foreign keys are needed any more, because each fact is stored once"
+              ],
+              "answer": 0,
+              "explanation": "Losslessness is about information: you must be able to reconstruct the original data. A bad split can produce extra, spurious rows when rejoined. Space and key style are unrelated."
+            },
+            {
+              "question": "A tags column holds 'red,blue,green'. Which normal form is broken first?",
+              "choices": [
+                "Third normal form, because the tags depend on other columns of the row",
+                "BCNF, because the tags column is not a candidate key",
+                "None; delimited text is allowed when the list is short",
+                "First normal form, because the cell is not atomic"
+              ],
+              "answer": 3,
+              "explanation": "A list in a cell breaks atomicity, which is the 1NF requirement, regardless of length. The relational fix is a separate row per tag, normally in a junction table."
+            }
+          ],
+          "recap": "Normalisation finds facts stored in more than one place by following functional dependencies. Aim for 3NF by making each non-key column depend on the key, the whole key and nothing but the key, check decompositions for losslessness, and keep point-in-time snapshots as distinct facts rather than treating them as duplicates."
+        },
+        {
+          "id": "denormalisation-trade-offs",
+          "title": "Denormalisation, derived data and snapshots",
+          "minutes": 50,
+          "objectives": [
+            "Distinguish a legitimate historical snapshot from harmful redundancy",
+            "Choose between computing on read, a view, a materialized view, a generated column and a maintained column",
+            "Write a reconciliation query that detects drift in a denormalised value"
+          ],
+          "explanation": "Having learned to remove redundancy, you now need the judgement to reintroduce it on purpose. **Denormalisation** is a deliberate departure from 3NF to make a specific read cheaper, accepting responsibility for keeping copies consistent. Start from the normalised design, measure a real problem, and only then pick the least dangerous option.\n\nFirst, separate three things that look alike. A **snapshot** records a fact as it was at an event: the unit price charged on invoice line 7 is not a copy of today's product price; it is history, and it must not change when the catalogue price does. A **derived value** can always be recomputed from other columns (order total from lines). A **performance copy** duplicates a value only so a query can avoid a join or aggregate. Snapshots are correct design. The other two need a plan.\n\nOptions for derived data, from safest to riskiest:\n\n1. **Compute on read.** Aggregate in the query. Slow only if profiling shows it.\n2. **View.** A named query; no stored data, no drift, no speed gain.\n3. **Materialized view.** Stored result refreshed with REFRESH MATERIALIZED VIEW (a CONCURRENTLY variant exists and requires a unique index). Stale between refreshes, which is fine for dashboards.\n4. **Generated column.** `GENERATED ALWAYS AS (expr) STORED` computes from other columns *of the same row*; the database keeps it correct, but it cannot reference other tables.\n5. **Maintained column** (a counter or total updated by triggers or application code). Fastest reads, highest risk, because every writer path must update it atomically.\n\n```sql\nCREATE TABLE invoice_line (\n  invoice_id bigint NOT NULL,\n  line_no int NOT NULL,\n  quantity int NOT NULL CHECK (quantity > 0),\n  unit_price_cents int NOT NULL CHECK (unit_price_cents >= 0),\n  line_total_cents bigint GENERATED ALWAYS AS (quantity::bigint * unit_price_cents) STORED,\n  PRIMARY KEY (invoice_id, line_no)\n);\n\n-- Reconciliation for a maintained invoice.total_cents column:\nSELECT i.id, i.total_cents, s.calc\nFROM invoice i\nJOIN (SELECT invoice_id, sum(line_total_cents) AS calc FROM invoice_line GROUP BY invoice_id) s\n  ON s.invoice_id = i.id\nWHERE i.total_cents <> s.calc;\n-- Invoices with no lines at all need a LEFT JOIN and COALESCE(s.calc, 0) to be checked too.\n```\n\nRules that keep denormalisation survivable: give every copied value a single owner (one code path that writes it), keep the source of truth normalised, write a reconciliation query like the one above and run it on a schedule, and document why the copy exists with the measurement that justified it. If you cannot name the slow query, you are not ready to denormalise. Also check the cheaper fixes first: an index, a rewritten query or caching often removes the need.",
+          "example": {
+            "title": "A product price change must not rewrite old invoices",
+            "body": "Made-up data: product P7 costs 1,200 cents on 1 June, when invoice 5001 line 1 is created for 2 units. On 1 July the price becomes 1,500 cents. If invoice_line stored only product_id, reprinting invoice 5001 on 2 July would show 3,000 cents instead of 2,400, a wrong legal document. Storing unit_price_cents = 1200 on the line is a snapshot, not redundancy. The generated column line_total_cents then equals 2 * 1200 = 2400 and stays right forever."
+          },
+          "workedExample": {
+            "title": "Deciding how to serve a dashboard total",
+            "steps": [
+              "State the problem with numbers: the dashboard sums 4 million invoice_line rows per customer page and takes seconds; the target is under 200 ms.",
+              "Check cheaper fixes: confirm an index on invoice_line(invoice_id) and on invoice(customer_id) exists and EXPLAIN shows it used.",
+              "If still slow, try a materialized view customer_totals refreshed every 15 minutes; decide whether 15-minute staleness is acceptable to the business.",
+              "If real-time is required, add invoice.total_cents maintained by one function called inside the same transaction that inserts or changes lines.",
+              "Add the reconciliation query to a scheduled job and an alert for any returned row.",
+              "Record the decision, the measurement, the owner of the write path, and the date to re-evaluate."
+            ]
+          },
+          "misconception": {
+            "belief": "Storing the product name or price on an order line is always bad redundancy.",
+            "correction": "Copying a value that must reflect a past moment, such as the price and tax rate charged, is correct modelling because the historical fact is different from the current catalogue value. Redundancy is harmful only when two stored values are supposed to be the same fact and can drift."
+          },
+          "exercise": {
+            "prompt": "A synthetic forum has post(id, thread_id, ...) and thread(id, title, reply_count). Moderators complain reply_count sometimes disagrees with the number of posts. Write the reconciliation SELECT that finds mismatches, then list two ways to keep reply_count correct and say which you would pick for a site with 50 posts per minute and why.",
+            "guidance": "Count posts per thread with GROUP BY and compare. For the options, consider computing on read with an index, a trigger, a single application function, or a periodic refresh, and mention concurrency.",
+            "selfCheck": "Your SELECT joins thread to a grouped count and filters on inequality, including threads with zero posts via LEFT JOIN or COALESCE; you name at least two options with a trade-off each and justify the pick with the stated traffic."
+          },
+          "checkpoint": [
+            {
+              "question": "Which column is the best example of a snapshot rather than harmful redundancy?",
+              "choices": [
+                "customer_city copied onto every order row so that it displays faster",
+                "unit_price_cents copied onto an invoice line at the moment of sale",
+                "product_name copied onto a shopping cart row that is rebuilt on every request",
+                "A reply_count column on a thread, maintained by hand by moderators"
+              ],
+              "answer": 1,
+              "explanation": "A price charged on a past sale is a historical fact and must not follow later catalogue changes. The other copies are meant to equal a current source value and can drift."
+            },
+            {
+              "question": "A generated STORED column can reference which data?",
+              "choices": [
+                "Other columns of the same row only",
+                "Any column in any table, through a subquery in the expression",
+                "Columns of a parent row, reached through the foreign key",
+                "The result of an aggregate over the child rows"
+              ],
+              "answer": 0,
+              "explanation": "Generated columns are computed from the same row, which keeps them trivially consistent. Totals over child rows need a view, materialized view, or a maintained column."
+            },
+            {
+              "question": "Before denormalising a slow report, what should you do first?",
+              "choices": [
+                "Add duplicated columns to every table that might be queried by the report",
+                "Switch the database engine to one that handles aggregation faster",
+                "Remove foreign keys to reduce the cost of the joins in the report",
+                "Identify the slow query with a measurement and try indexes or a rewrite"
+              ],
+              "answer": 3,
+              "explanation": "Denormalisation costs correctness, so it needs evidence of a problem and a check that cheaper fixes fail. Removing foreign keys only removes protection, not the join work."
+            }
+          ],
+          "recap": "Distinguish snapshots, which record history and are correct, from derived values and performance copies, which can drift. Prefer the safest option that meets a measured need: compute, view, materialized view, generated column, then maintained column, and always pair a stored copy with a single writer and a reconciliation query."
+        }
+      ]
+    },
+    {
+      "id": "constraints-and-types",
+      "title": "Constraints and data types",
+      "summary": "Encode business rules as constraints and choose precise types so that invalid data is rejected by the database itself.",
+      "lessons": [
+        {
+          "id": "declarative-constraints",
+          "title": "Constraints that make bad data impossible",
+          "minutes": 50,
+          "objectives": [
+            "Choose NOT NULL, CHECK, UNIQUE and foreign key actions to encode a stated business rule",
+            "Write a partial unique index and a composite foreign key that enforce a rule across columns",
+            "Add a constraint to a populated table by locating violating rows first"
+          ],
+          "explanation": "Application validation is a courtesy; constraints are the guarantee. Anything that can reach the database (a second service, a migration, an engineer in a console) bypasses your validation code but not your constraints. A well-designed schema makes the common invalid states unrepresentable.\n\nThe toolbox, in the order you should reach for it:\n\n- **NOT NULL** on every column that must have a value. NULL means \"unknown or absent\", and it complicates every comparison, so make it the exception that you choose.\n- **CHECK** for row-level rules: `CHECK (quantity > 0)`, `CHECK (ends_on >= starts_on)`. A CHECK sees only the current row, and it passes when the expression is NULL, so pair it with NOT NULL.\n- **UNIQUE** for identity rules, including multi-column ones and, with a **partial unique index**, conditional ones.\n- **FOREIGN KEY** for existence rules, with a deliberate action when the parent changes: `ON DELETE RESTRICT` (the default NO ACTION is similar) blocks deletion of a parent that has children, `CASCADE` deletes the children, `SET NULL` detaches them. Cascade is right for true ownership (an order's lines), dangerous for shared reference data.\n\nMulti-tenant systems show why composite constraints matter. If every row carries a tenant_id, a plain foreign key lets a project in tenant 1 point to a user of tenant 2. Making tenant_id part of the referenced key closes the hole:\n\n```sql\nCREATE TABLE app_user (\n  tenant_id bigint NOT NULL,\n  id bigint GENERATED ALWAYS AS IDENTITY,\n  email text NOT NULL,\n  PRIMARY KEY (id),\n  UNIQUE (tenant_id, id),\n  UNIQUE (tenant_id, email)\n);\nCREATE TABLE project (\n  tenant_id bigint NOT NULL,\n  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  owner_id bigint NOT NULL,\n  FOREIGN KEY (tenant_id, owner_id) REFERENCES app_user (tenant_id, id)\n);\n```\n\nNow the owner must belong to the same tenant, enforced by the engine. Conditional rules use a partial index: `CREATE UNIQUE INDEX one_default_address ON address (customer_id) WHERE is_default` allows many addresses but only one default per customer.\n\nAdding a constraint to a table that already holds data can fail, or lock the table while it scans. First find the violators with a SELECT that mirrors the rule (for example `WHERE ends_on < starts_on`), fix or quarantine them, then add the constraint. On large tables, PostgreSQL lets you add a CHECK or foreign key as `NOT VALID` (new writes are checked immediately, existing rows are not) and then run `VALIDATE CONSTRAINT` separately, which takes a weaker lock. Always name constraints so error messages and migration scripts are readable.",
+          "example": {
+            "title": "One default address per customer",
+            "body": "Synthetic requirement: a customer may keep several delivery addresses, but exactly one may be marked default. A plain UNIQUE (customer_id, is_default) would allow only one non-default address, which is wrong. The partial index CREATE UNIQUE INDEX one_default_address ON address (customer_id) WHERE is_default; allows unlimited non-default rows and rejects a second default with a duplicate key error. Two concurrent requests that both try to set a default cannot both succeed, which application-level 'check then insert' code cannot promise."
+          },
+          "workedExample": {
+            "title": "Adding a CHECK to a table that already contains bad rows",
+            "steps": [
+              "State the rule: a booking must end after it starts, ends_at > starts_at.",
+              "Find violators first: SELECT id, starts_at, ends_at FROM booking WHERE ends_at <= starts_at; and note the count.",
+              "Decide what to do with them with the data owner: correct, delete, or move to a quarantine table; do not guess.",
+              "Add the constraint without a long lock: ALTER TABLE booking ADD CONSTRAINT booking_end_after_start CHECK (ends_at > starts_at) NOT VALID;",
+              "Run ALTER TABLE booking VALIDATE CONSTRAINT booking_end_after_start; after the cleanup, which scans without blocking normal writes.",
+              "Confirm by trying to insert a violating row in staging and reading the error message."
+            ]
+          },
+          "misconception": {
+            "belief": "If the application already validates input, database constraints are duplicated effort.",
+            "correction": "Validation in one service protects only writes that pass through that service. Concurrent requests, batch jobs, other applications and manual fixes bypass it, and race conditions defeat check-then-insert logic. Constraints are the single enforcement point that every writer shares."
+          },
+          "exercise": {
+            "prompt": "A synthetic subscription table has columns customer_id, plan_id, starts_on, ends_on (nullable for open-ended), status. Rules: ends_on must not precede starts_on, each customer can have at most one active subscription (status = 'active'), and deleting a customer must not silently delete billing history. Write the CREATE TABLE with constraints and name each one, then say which ON DELETE action you chose for customer_id and why.",
+            "guidance": "Use CHECK with a NULL-aware expression for the date rule, a partial unique index for the active rule, and restrict deletes. Think about what a NULL ends_on does to the CHECK.",
+            "selfCheck": "The date CHECK passes for NULL ends_on by design; a partial unique index on (customer_id) WHERE status = 'active' exists; the foreign key uses RESTRICT or NO ACTION with a reason about preserving history; every constraint has a descriptive name."
+          },
+          "checkpoint": [
+            {
+              "question": "A table has CHECK (discount_pct BETWEEN 0 AND 100) and discount_pct allows NULL. A row is inserted with discount_pct NULL. What happens?",
+              "choices": [
+                "The insert succeeds, because a CHECK that gives NULL passes",
+                "The insert fails because NULL is not between 0 and 100",
+                "The insert succeeds and the stored value becomes 0",
+                "The insert fails with a foreign key error on the discount column"
+              ],
+              "answer": 0,
+              "explanation": "CHECK rejects only rows where the expression is FALSE. UNKNOWN (from NULL) passes, so add NOT NULL when the value is mandatory."
+            },
+            {
+              "question": "In a multi-tenant schema, how do you stop a project in tenant 1 from referencing a user in tenant 2?",
+              "choices": [
+                "Check the tenant in application code only, before each insert",
+                "Reference a composite key (tenant_id, id) so the tenant must match",
+                "Use ON DELETE CASCADE on the user foreign key",
+                "Add a CHECK on project.owner_id > 0 to reject unknown owners"
+              ],
+              "answer": 1,
+              "explanation": "Including tenant_id in the referenced unique key makes the database verify tenant equality on every insert and update. Application checks can be bypassed and CASCADE addresses deletion, not membership."
+            },
+            {
+              "question": "Which ON DELETE action best fits order_line rows that have no meaning without their order?",
+              "choices": [
+                "SET NULL, so that the lines survive without an order",
+                "No foreign key at all, so that deletes are never blocked",
+                "CASCADE, because the lines are owned by the order",
+                "RESTRICT, so that orders can never be deleted while lines exist"
+              ],
+              "answer": 2,
+              "explanation": "Owned child rows are typically deleted with the parent. SET NULL would leave orphaned lines that violate NOT NULL, and RESTRICT would be right only if orders must never be removed."
+            }
+          ],
+          "recap": "Use NOT NULL, CHECK, UNIQUE and foreign keys so invalid states cannot be stored, extend them with partial indexes and composite keys for conditional and tenant rules, and add constraints to live data by finding violators first and using NOT VALID then VALIDATE on large tables."
+        },
+        {
+          "id": "data-types-money-time-and-json",
+          "title": "Choosing types: money, time, text and JSON",
+          "minutes": 50,
+          "objectives": [
+            "Select appropriate PostgreSQL types for money, instants, dates and free text and justify each choice",
+            "Decide when a status should be a lookup table, a CHECK, or an enum type",
+            "Explain when jsonb is appropriate and which guarantees you give up by using it"
+          ],
+          "explanation": "A column's type is its first and cheapest constraint. Choosing well removes whole categories of bugs before any code runs.\n\n**Money.** Never use floating point (`real`, `double precision`): binary fractions cannot represent 0.10 exactly and errors accumulate across sums. Two sound options: integers in minor units (`amount_cents bigint`) with a separate currency code, or `numeric(12,2)`, which is exact. Integers are fast and unambiguous; numeric is convenient for currencies with other decimal places, as long as you store the currency explicitly. Whichever you choose, never add amounts in different currencies without conversion rules.\n\n**Time.** `timestamptz` stores an instant in time (internally UTC) and displays it in the session's time zone; use it for events that happened. Plain `timestamp` has no zone and silently loses meaning when servers move. `date` fits calendar facts such as a due date or birthday. For a future appointment at \"9:00 in Lisbon\", an instant alone is not enough, because the zone rules might change before the meeting; store the local date-time plus a zone name when the *local* wall-clock time is the requirement.\n\n**Text.** In PostgreSQL, `text` and `varchar(n)` perform the same; use `text` with a CHECK on length when a limit is a real rule. Store email and similar identifiers in a normalised form (lower-case) and enforce uniqueness on that form.\n\n**Status columns.** Three honest options: a CHECK (`CHECK (status IN ('draft','sent','paid'))`) is simple and easy to change in a migration; a native `enum` is compact but adding or reordering values is awkward and removing is not supported; a **lookup table** with a foreign key lets you attach attributes (a label, a sort order, an active flag) and change data without DDL. Pick the lookup table when the list is business-owned, the CHECK when it is small and developer-owned.\n\n**jsonb.** It is excellent for payloads you store and return as a unit, and for sparse, varying attributes. You give up: type checking, foreign keys into the contents, and column statistics, so the planner estimates poorly on keys inside. Anything you filter, join, sort or constrain on belongs in a real column.\n\n```sql\nCREATE TABLE payment (\n  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  amount_cents bigint NOT NULL CHECK (amount_cents > 0),\n  currency char(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),\n  paid_at timestamptz NOT NULL DEFAULT now(),\n  provider_payload jsonb NOT NULL DEFAULT '{}'::jsonb\n);\n```",
+          "example": {
+            "title": "Why 0.1 + 0.2 breaks invoices",
+            "body": "Invented example: an invoice has 3,000 lines each priced at 0.10 in a double precision column. Summing in binary floating point can give 300.00000000000006 instead of 300, and a comparison total = 300 fails intermittently. Storing price_cents = 10 as a bigint gives exactly 30,000 cents, displayed as 300.00 by the formatting layer. Rounding rules (for tax) must still be decided and documented, since exactness does not choose the rounding mode for you."
+          },
+          "workedExample": {
+            "title": "Choosing types for an events booking table",
+            "steps": [
+              "List the facts: event title, price, start of event at a physical venue, when the booking was made, status, free-form attendee preferences.",
+              "title: text NOT NULL with CHECK (length(title) BETWEEN 1 AND 200) because 200 is a real limit.",
+              "price: price_cents bigint plus currency char(3), both NOT NULL.",
+              "event start: the venue's local wall-clock time matters, so store starts_local timestamp (no zone) plus venue_zone text such as 'Europe/Lisbon'; booked_at is an instant so it is timestamptz DEFAULT now().",
+              "status: business changes it rarely and developers own it, so a CHECK constraint with three values is enough; if marketing asked to add labels, use a lookup table.",
+              "preferences: jsonb is acceptable because nobody filters on it; if reporting later needs 'vegetarian' counts, promote it to a column."
+            ]
+          },
+          "misconception": {
+            "belief": "Storing prices as floating point is fine as long as you round for display.",
+            "correction": "Rounding at display time hides the error but does not remove it: sums, comparisons and equality checks operate on the stored inexact values. Exact types (integer minor units or numeric) make arithmetic reliable, and rounding becomes an explicit business rule."
+          },
+          "exercise": {
+            "prompt": "A synthetic clinic needs a table for follow-up reminders: a patient reference, a reminder date (calendar day), the time the reminder was created, the amount of a booking deposit in a currency, an urgency level (low, medium, high) the clinic manager wants to rename occasionally, and a free-form notes blob from an external system. Choose a PostgreSQL type for each field and justify any choice where more than one is plausible.",
+            "guidance": "Think about instant versus calendar day, exact money, and who owns the urgency list. Decide whether the notes blob is queried or just returned.",
+            "selfCheck": "Date uses date, creation uses timestamptz, deposit is integer minor units or numeric plus currency, urgency is a lookup table because a business user renames it, and notes uses text or jsonb with a stated reason that nothing filters on it."
+          },
+          "checkpoint": [
+            {
+              "question": "Which pair best represents a price in a system that handles several currencies?",
+              "choices": [
+                "price double precision and a notes column recording the currency",
+                "price real, with 2 decimals written into the column name",
+                "amount_cents bigint and a currency code column",
+                "price text with the currency symbol included, such as '£12.50'"
+              ],
+              "answer": 2,
+              "explanation": "Integer minor units plus an explicit currency give exact arithmetic and unambiguous meaning. Floating point is inexact, and text with symbols cannot be summed or constrained reliably."
+            },
+            {
+              "question": "A server in one region is moved to another and shows event times shifted by two hours. Which column type most likely caused this?",
+              "choices": [
+                "timestamptz, which stores the instant in UTC",
+                "date, which carries no time of day at all",
+                "bigint holding Unix seconds, which is unambiguous",
+                "timestamp without time zone"
+              ],
+              "answer": 3,
+              "explanation": "A zone-less timestamp stores a wall-clock reading with no instant attached, so its meaning depends on the writer's settings. timestamptz stores an unambiguous instant."
+            },
+            {
+              "question": "You want to filter bookings by dietary preference and require every preference to be one of five known values. Where should the preference live?",
+              "choices": [
+                "Inside a jsonb column, validated by the application",
+                "In its own column or table with a CHECK or foreign key",
+                "Inside a comma-separated text column, split when queried",
+                "In a log file that is linked to the booking by id"
+              ],
+              "answer": 1,
+              "explanation": "Filtering and validating on values calls for real columns or a related table where constraints and statistics apply. jsonb offers neither foreign keys nor reliable estimates for inner keys."
+            }
+          ],
+          "recap": "Pick exact types for money, timestamptz for instants, date for calendar days, text with CHECKs for strings, a CHECK or lookup table for status lists, and reserve jsonb for payloads you rarely filter on. Types are constraints: the more precise they are, the fewer bugs reach production."
+        }
+      ]
+    },
+    {
+      "id": "modelling-patterns",
+      "title": "Common modelling patterns",
+      "summary": "Apply proven structures for hierarchies, soft deletion, audit trails and time-based data, with the integrity rules each one needs.",
+      "lessons": [
+        {
+          "id": "hierarchies-and-trees",
+          "title": "Modelling hierarchies and trees",
+          "minutes": 50,
+          "objectives": [
+            "Compare adjacency list, materialized path and closure table designs for a category tree",
+            "Write a recursive CTE that walks a tree and guards against cycles",
+            "Pick a tree model by stating which operations must be cheap"
+          ],
+          "explanation": "Categories inside categories, an org chart, threaded comments, a folder structure: hierarchies are everywhere and relational tables have no native tree type, so you choose a representation. Each makes some questions cheap and others expensive; name the dominant question first.\n\n**Adjacency list.** Each row stores its parent: `parent_id bigint REFERENCES category(id)`, NULL for roots. It is the simplest, keeps moves trivial (change one value) and enforces integrity with an ordinary foreign key. Its weakness is reading a whole subtree, which needs a **recursive common table expression**:\n\n```sql\nWITH RECURSIVE subtree AS (\n  SELECT id, parent_id, name, ARRAY[id] AS path\n  FROM category WHERE id = 10\n  UNION ALL\n  SELECT c.id, c.parent_id, c.name, s.path || c.id\n  FROM category c\n  JOIN subtree s ON c.parent_id = s.id\n  WHERE NOT c.id = ANY (s.path)\n)\nSELECT * FROM subtree;\n```\n\nThe anchor query seeds the recursion; the second part joins children to rows found so far; the path array stops infinite loops if bad data created a cycle. Recent PostgreSQL versions also offer a CYCLE clause; check the documentation for your version.\n\n**Materialized path.** Store the ancestry in the row, for example `path text` like `/1/10/42/`, or use the `ltree` extension. Subtree queries become prefix matches that an index can serve, and breadcrumbs need no recursion. A move requires rewriting the path of every descendant, and nothing stops a path from disagreeing with parent_id unless you add constraints or triggers.\n\n**Closure table.** A separate table `category_closure(ancestor_id, descendant_id, depth)` holds one row for every ancestor-descendant pair, including each node to itself. Subtree, ancestors and depth-limited queries are single indexed joins, and foreign keys work. The costs are extra storage that grows with depth times node count, and more writes on insert or move.\n\n**Decision guide.** Mostly reads of whole subtrees on a moderately sized tree: adjacency list with recursive CTE is usually enough, and is the right starting point. Heavy subtree reads with rare moves: materialized path. Frequent arbitrary ancestor queries with integrity requirements: closure table.\n\nWhatever you pick, decide how to prevent a node becoming its own ancestor (the recursive guard above, or a trigger), what happens to children when a parent is deleted (usually RESTRICT or reparenting), and whether sibling order matters, which needs a position column with a UNIQUE (parent_id, position).",
+          "example": {
+            "title": "Threaded comments on a blog",
+            "body": "Fictional data: comment rows (1, parent NULL, 'Great post'), (2, parent 1, 'Agree'), (3, parent 2, 'Same'), (4, parent NULL, 'Typo in para 2'). Showing a thread means fetching comment 1 and all its descendants, ordered for display. With an adjacency list, the recursive CTE above seeded with id = 1 returns rows 1, 2, 3 with paths {1}, {1,2}, {1,2,3}; ordering by path gives the display order. If threads are capped at five levels and read thousands of times a day, that query is cheap enough; a closure table would be overkill here."
+          },
+          "workedExample": {
+            "title": "Choosing a tree model for a product category tree",
+            "steps": [
+              "Write down the operations: show breadcrumbs for a product, list all products under a category and its descendants, move a category to a new parent a few times a month, trees up to 6 levels and about 2,000 nodes.",
+              "Evaluate adjacency list: breadcrumbs and subtree both need a recursive CTE, which is fast at 2,000 nodes with indexes on id and parent_id.",
+              "Evaluate materialized path: both queries are one indexed prefix lookup, but each move rewrites many descendants and needs consistency checks.",
+              "Evaluate closure table: reads are simplest, but each move deletes and inserts closure rows.",
+              "Decide: adjacency list plus recursive CTE, because the data is small and moves are rare; revisit if profiling shows category queries on the critical path.",
+              "Record the revisit trigger, for example 'tree above 100,000 nodes or p95 category query above 50 ms'."
+            ]
+          },
+          "misconception": {
+            "belief": "A recursive query is always slow, so trees should be avoided in relational databases.",
+            "correction": "A recursive CTE over an indexed parent_id walks only the rows in the subtree, which is cheap for typical category and comment trees. It becomes costly for very large or deep trees, which is when materialized paths or closure tables are worth their write-time complexity."
+          },
+          "exercise": {
+            "prompt": "A synthetic company has employee(id, name, manager_id). Write a recursive query that returns all reports (direct and indirect) of employee 7 along with their depth below employee 7, with cycle protection. Then state which model you would move to if the company asked for 'everyone in this division' reports to be loaded on every page view of a 200,000-person directory, and why.",
+            "guidance": "Seed the recursion with direct reports or with employee 7 at depth 0. Carry a depth integer and a path array. For the second part, compare cost of repeated recursion with the cost of maintaining stored paths.",
+            "selfCheck": "Your query has an anchor, a recursive member joining on manager_id, a depth that increases by one, and a path guard; your recommendation names materialized path or closure table with a reason tied to read frequency versus move frequency."
+          },
+          "checkpoint": [
+            {
+              "question": "Which representation makes moving a node to a new parent the cheapest?",
+              "choices": [
+                "Adjacency list, because only one parent_id value changes",
+                "Materialized path, because the path is already stored on every row",
+                "Closure table, because all ancestor pairs are precomputed",
+                "They cost the same in every model, since a move changes one node"
+              ],
+              "answer": 0,
+              "explanation": "In an adjacency list a move updates one row. Materialized paths must rewrite all descendants, and closure tables must delete and recreate pair rows."
+            },
+            {
+              "question": "What is the role of the path array in the recursive CTE shown in this lesson?",
+              "choices": [
+                "It sorts the tree alphabetically by node name for display",
+                "It makes the query run in parallel across the branches of the tree",
+                "It records visited ids so recursion stops if the data has a cycle",
+                "It stores the depth of each node below the starting row"
+              ],
+              "answer": 2,
+              "explanation": "Without a guard, a loop such as 1 -> 2 -> 1 would recurse forever. Checking the id is not already in the path stops it. Depth would need its own counter."
+            },
+            {
+              "question": "A tree has 300 nodes, a depth of 4 and moves a few times a year. Which model is the most sensible starting point?",
+              "choices": [
+                "Closure table with triggers keeping the pairs in step",
+                "Adjacency list with a recursive CTE",
+                "A separate table per level of the tree",
+                "Storing the whole tree as one text column"
+              ],
+              "answer": 1,
+              "explanation": "At small size the simplest model meets the need and keeps integrity checks trivial. More elaborate models add write complexity that only pays off at scale or with demanding read patterns."
+            }
+          ],
+          "recap": "Pick the tree model by the operation that must be cheap: adjacency lists for simplicity and cheap moves, materialized paths for cheap subtree reads, closure tables for flexible ancestor queries with integrity. Guard recursion against cycles, define delete behaviour, and revisit the choice only with measurements."
+        },
+        {
+          "id": "history-soft-delete-and-time-ranges",
+          "title": "Keeping history: soft delete, audit trails and time ranges",
+          "minutes": 55,
+          "objectives": [
+            "Replace a naive deleted flag with a design that keeps uniqueness rules working",
+            "Design an effective-dated table that forbids overlapping periods using a range type and exclusion constraint",
+            "Choose between an audit log, a history table and an event stream for a stated need"
+          ],
+          "explanation": "\"Never lose data\" and \"let users delete things\" collide quickly. There are three different needs hiding under the word history, and each has a different design.\n\n**1. Recoverable deletion (soft delete).** Add `deleted_at timestamptz` instead of removing the row. It protects against accidents, but it silently changes the meaning of every query (each one must remember `WHERE deleted_at IS NULL`) and of every unique rule. If an email must be unique among live accounts only, a plain UNIQUE constraint blocks re-registration after deletion; use a partial unique index: `CREATE UNIQUE INDEX account_email_live ON account (lower(email)) WHERE deleted_at IS NULL`. Hide the filter inside a view or a row-level policy so developers cannot forget it, and decide how long deleted rows are kept, since privacy law and policy may require true erasure (confirm obligations with your organisation's counsel; do not assume soft delete satisfies them).\n\n**2. Who changed what (audit trail).** An append-only table recording table name, row key, operation, old and new values (often jsonb), actor and time. Fill it from triggers if every writer must be covered, or from the application if you also need the reason. Audit rows are written once and never edited; restrict privileges accordingly.\n\n**3. Facts that are valid for a period (temporal data).** Prices, rates, job titles, room allocations: the truth *at a date* matters. Model rows with a validity range and let the database forbid overlap:\n\n```sql\nCREATE EXTENSION IF NOT EXISTS btree_gist;\n\nCREATE TABLE room_booking (\n  room_id bigint NOT NULL REFERENCES room(id),\n  during tstzrange NOT NULL,\n  booked_by bigint NOT NULL REFERENCES member(id),\n  EXCLUDE USING gist (room_id WITH =, during WITH &&)\n);\n\nINSERT INTO room_booking VALUES (1, tstzrange('2026-11-03 09:00+00','2026-11-03 11:00+00'), 5);\n-- Overlapping 10:00-12:00 for room 1 now fails with an exclusion violation.\n```\n\nThe range type makes \"does this period contain time T?\" a single operator (`during @> T`). The exclusion constraint generalises UNIQUE to \"no two rows may conflict under these operators\", which here means same room and overlapping time. Ranges are half-open by default (`[start, end)`), so back-to-back bookings 9-11 and 11-13 do not clash.\n\nChoosing: soft delete when users need undo; an audit log when you must answer who and when; effective-dated rows when business logic needs values as of a date; an append-only event stream when the history itself is the source of truth and current state is derived. Combining them without a clear purpose gives tables nobody trusts.",
+          "example": {
+            "title": "Price lists that change over time",
+            "body": "Made-up data: product 7 costs 1,200 cents from 1 June to 30 June and 1,500 cents from 1 July onward. As price_period rows with a daterange, the current and historical price are one query: SELECT unit_price_cents FROM price_period WHERE product_id = 7 AND during @> DATE '2026-06-15' returns 1200. An exclusion constraint on (product_id WITH =, during WITH &&) means nobody can insert a second price covering 15 June, so a report run next year cannot find two answers for the same day."
+          },
+          "workedExample": {
+            "title": "Making email unique among live accounts after soft deletion",
+            "steps": [
+              "Observe the failure: account has UNIQUE(email) and deleted_at; user ana@x.example deletes her account, then tries to sign up again and gets a duplicate key error.",
+              "Drop the plain unique constraint (ALTER TABLE account DROP CONSTRAINT account_email_key).",
+              "Create CREATE UNIQUE INDEX account_email_live ON account (lower(email)) WHERE deleted_at IS NULL;",
+              "Create a view live_account AS SELECT * FROM account WHERE deleted_at IS NULL and point application reads at the view.",
+              "Test: insert a live row, soft delete it, insert a new live row with the same email (works), try a second live row (fails).",
+              "Decide and document the retention rule: after N days a job removes or anonymises soft-deleted rows."
+            ]
+          },
+          "misconception": {
+            "belief": "Soft delete is the safe default for every table.",
+            "correction": "Soft delete makes every query and unique rule more complex, keeps personal data you may be obliged to erase, and clutters tables. Use it where undo is a real requirement; use hard deletes plus an audit log for the rest."
+          },
+          "exercise": {
+            "prompt": "A synthetic tool-hire shop wants to record, for each tool, which member holds it and for which period, so staff can see who had tool 12 on any date and so nobody can hold a tool in two overlapping periods. Write the CREATE TABLE with a range column and an exclusion constraint, one INSERT that works, one that fails, and the query that finds the holder of tool 12 on 14 March 2027.",
+            "guidance": "Use daterange or tstzrange, include btree_gist, and remember half-open range semantics. Use the containment operator @> in the query.",
+            "selfCheck": "Your exclusion constraint pairs tool_id WITH = and the range WITH &&; the failing insert overlaps an existing period; the query uses @> and returns exactly one row for a covered date."
+          },
+          "checkpoint": [
+            {
+              "question": "A table has UNIQUE (email) and a soft-delete column. After a user deletes their account they cannot sign up again with the same email. What is the best fix?",
+              "choices": [
+                "Remove uniqueness entirely, since the email column no longer identifies anyone",
+                "Append a random suffix to deleted emails in the application whenever users complain",
+                "Replace the constraint with a partial unique index on live rows",
+                "Convert the email column to jsonb so that duplicate values can coexist"
+              ],
+              "answer": 2,
+              "explanation": "A partial unique index WHERE deleted_at IS NULL keeps the rule for live rows and ignores deleted ones. Removing uniqueness loses the guarantee."
+            },
+            {
+              "question": "What does an exclusion constraint on (room_id WITH =, during WITH &&) forbid?",
+              "choices": [
+                "Two rooms that share the same name",
+                "Any single booking longer than one day",
+                "Bookings that start in the same minute in different rooms",
+                "Two rows for the same room whose time ranges overlap"
+              ],
+              "answer": 3,
+              "explanation": "The operators define what counts as a conflict: equal room and overlapping range. Different rooms never conflict, and duration is not limited by this constraint."
+            },
+            {
+              "question": "You must be able to answer 'which user changed this price and what was it before?' Which design fits best?",
+              "choices": [
+                "An append-only audit log capturing old and new values and the actor",
+                "A deleted_at column on the price row, so that removed prices stay visible",
+                "A status column on the price with values draft and final",
+                "A materialized view of current prices, refreshed every night"
+              ],
+              "answer": 0,
+              "explanation": "Questions about who changed what and previous values require recorded change events. Soft delete tracks removal only, and a materialized view stores current state, not changes."
+            }
+          ],
+          "recap": "Separate three needs: recoverable deletion needs soft delete with partial unique indexes, accountability needs an append-only audit log, and as-of-date facts need effective-dated rows with range types and exclusion constraints. Choose the lightest design that answers the questions the business will actually ask."
+        }
+      ]
+    },
+    {
+      "id": "indexing-and-plans",
+      "title": "Indexes and query plans",
+      "summary": "Design indexes from access paths and use query plans on realistic data to check that the design actually performs.",
+      "lessons": [
+        {
+          "id": "designing-indexes-for-access-paths",
+          "title": "Designing indexes for real access paths",
+          "minutes": 55,
+          "objectives": [
+            "Choose the column order of a composite B-tree index from a query's equality, range and sort requirements",
+            "Use partial, expression and covering indexes where they fit and explain their costs",
+            "Identify foreign key columns that need an index and justify indexes you decline to create"
+          ],
+          "explanation": "An index is a second copy of some columns, kept in sorted order, that lets the database jump to rows instead of scanning the whole table. Design starts from the queries the application actually runs, not from the table definition.\n\nA **B-tree index**, the default, supports equality and range comparisons and ordered output. For a composite index `(a, b, c)` the entries are sorted by a, then b within a, then c. Therefore the index can be used efficiently when the query constrains a *leftmost prefix*: a; a and b; a, b and c. A query filtering only on b cannot use it well, because matching entries are scattered.\n\nColumn order rule of thumb: put columns tested with **equality** first, then the column used for a **range or ordering** last. For the synthetic query `WHERE tenant_id = 5 AND status = 'open' ORDER BY created_at DESC LIMIT 20`, the index `(tenant_id, status, created_at)` finds the first twenty matches already in order and stops early. Reversing to `(created_at, tenant_id, status)` would force a scan of recent entries to filter out other tenants.\n\n```sql\nCREATE INDEX ticket_open_by_tenant ON ticket (tenant_id, created_at DESC) WHERE status = 'open';\nCREATE INDEX account_email_lower ON account (lower(email));\nCREATE INDEX order_by_customer_cover ON customer_order (customer_id) INCLUDE (total_cents);\n```\n\nThose three show variants. A **partial index** stores only rows matching a predicate: smaller, faster to maintain, ideal when queries target a small hot subset such as open tickets. An **expression index** supports `WHERE lower(email) = ...`, but only when the query uses the identical expression. A **covering index** with INCLUDE lets some queries be answered from the index alone (an index-only scan), though it still depends on the table's visibility information being up to date.\n\nEvery index has a price: each insert, update of an indexed column, and delete must maintain it, indexes consume disk and memory, and extra indexes make the planner's job harder. Do not index low-selectivity columns alone (a boolean that is true for half the rows), and drop indexes that statistics views show are never used.\n\nPostgreSQL automatically indexes primary keys and UNIQUE constraints, but **not the referencing column of a foreign key**. Deleting a parent row, or joining parent to children, scans the child table without an index on the foreign key column. Index referencing columns that are joined or deleted through.\n\nFinally, indexes are a hypothesis: confirm with EXPLAIN (next lesson) that the planner uses them on realistic data volumes.",
+          "example": {
+            "title": "Ordering columns for a ticket inbox",
+            "body": "Synthetic table ticket(id, tenant_id, status, assignee_id, created_at) with 5 million rows across 400 tenants, of which about 2 percent are open. The inbox query is WHERE tenant_id = $1 AND status = 'open' ORDER BY created_at DESC LIMIT 20. A partial index (tenant_id, created_at DESC) WHERE status = 'open' holds only the open rows, roughly 100,000 entries instead of 5 million, matches the equality first and gives the sort order for free. A separate index on status alone would be nearly useless because it would still point to 100,000 rows to refine."
+          },
+          "workedExample": {
+            "title": "Designing the index set for three queries",
+            "steps": [
+              "List the queries with frequency: Q1 fetch by id (constantly), Q2 list a customer's orders newest first (very frequent), Q3 nightly report of orders from the last 24 hours across all customers.",
+              "Q1 is served by the primary key; do nothing.",
+              "Q2 needs equality on customer_id then ordering by placed_at: create (customer_id, placed_at DESC); this also serves the foreign key on customer_id so no separate index is required.",
+              "Q3 filters a range on placed_at only: a separate index on (placed_at) helps, but for a nightly job on a small recent slice check first whether a sequential scan is acceptable.",
+              "Estimate write cost: orders are inserted often, so each extra index slows every insert; keep the two indexes unless EXPLAIN shows Q3 is a problem.",
+              "Review quarterly: query the index usage statistics and drop any index with no scans."
+            ]
+          },
+          "misconception": {
+            "belief": "Adding an index on every column makes every query fast.",
+            "correction": "Each index slows writes, uses memory that competes with data pages, and an index on a column the query does not constrain usefully will be ignored. Indexes are designed per access path, with column order matching how queries filter and sort."
+          },
+          "exercise": {
+            "prompt": "Given the synthetic table shipment(id, warehouse_id, carrier_id, status, shipped_at) with 20 million rows and these queries: (1) WHERE warehouse_id = $1 AND status = 'in_transit' ORDER BY shipped_at DESC LIMIT 50; (2) WHERE carrier_id = $1 for a weekly report; (3) DELETE of a carrier row occasionally. State the CREATE INDEX statements you would add, in what column order, whether any should be partial, and which existing foreign keys need an index and why.",
+            "guidance": "Apply equality first then ordering. Think about what share of rows are in_transit. Remember that foreign keys do not create indexes on the referencing side.",
+            "selfCheck": "Query 1 gets a composite index with warehouse_id first and shipped_at last, possibly partial on status; carrier_id is indexed because of the report and delete checks; you say what you would not index and why."
+          },
+          "checkpoint": [
+            {
+              "question": "A composite index is (tenant_id, status, created_at). Which query can use it most effectively?",
+              "choices": [
+                "WHERE tenant_id = 5 AND status = 'open' ORDER BY created_at",
+                "WHERE status = 'open' only, with no tenant condition",
+                "WHERE created_at > now() - interval '1 day' only",
+                "WHERE lower(status) = 'open', matching a case-insensitive search"
+              ],
+              "answer": 0,
+              "explanation": "The index serves queries that constrain a leftmost prefix, and here equality columns are followed by the ordering column. The others skip the leading column or wrap a column in a function."
+            },
+            {
+              "question": "What does PostgreSQL do automatically when you declare a foreign key on orders.customer_id?",
+              "choices": [
+                "It creates an index on orders.customer_id automatically",
+                "It checks referential integrity but does not create an index on orders.customer_id",
+                "It creates an index on customer.id only, never on the referencing side",
+                "It caches all orders for each customer in memory"
+              ],
+              "answer": 1,
+              "explanation": "Primary keys and UNIQUE constraints get indexes; the referencing column of a foreign key does not. Without one, parent deletes and joins from parent to child can scan the child table."
+            },
+            {
+              "question": "Why might a partial index (WHERE status = 'open') be better than a full index when 2 percent of rows are open and queries target open rows?",
+              "choices": [
+                "It supports every possible status value, including the closed ones",
+                "It removes the need for a primary key on the table",
+                "It makes the table read-only for rows that are not open",
+                "It is much smaller, so it is cheaper to maintain and scan"
+              ],
+              "answer": 3,
+              "explanation": "A partial index contains only matching rows, reducing size and write overhead. It only helps queries whose predicate implies the index predicate."
+            }
+          ],
+          "recap": "Design indexes from queries: equality columns first, then range or sort, using partial, expression and covering indexes when they match a real access path. Index foreign key columns that are joined or deleted through, weigh every index against write and memory cost, and verify use on realistic data."
+        },
+        {
+          "id": "reading-query-plans-and-realistic-data",
+          "title": "Reading query plans against realistic data",
+          "minutes": 55,
+          "objectives": [
+            "Run EXPLAIN (ANALYZE, BUFFERS) safely and identify the scan, join and sort nodes in the output",
+            "Compare estimated and actual row counts to diagnose stale statistics or a poor index",
+            "Generate synthetic data at realistic volume to test a schema before launch"
+          ],
+          "explanation": "A design that works on 50 rows tells you nothing about 50 million. The tool for seeing what the database will really do is `EXPLAIN`, which prints the **query plan**: a tree of nodes such as sequential scan, index scan, hash join, sort. `EXPLAIN` alone shows the planner's estimate; `EXPLAIN (ANALYZE, BUFFERS)` actually runs the statement and adds measured time, actual row counts, and buffer usage (how many pages came from cache versus disk).\n\nBecause ANALYZE executes the statement, wrap data-changing statements in a transaction you roll back:\n\n```sql\nBEGIN;\nEXPLAIN (ANALYZE, BUFFERS)\n  UPDATE ticket SET status = 'closed' WHERE tenant_id = 5 AND status = 'stale';\nROLLBACK;\n```\n\nRead a plan from the innermost, most indented node outwards. For each node note the type, the cost estimate, `rows=` (estimated) versus `actual ... rows=` (measured), and `loops`. Three habits catch most problems.\n\n1. **Compare estimated and actual rows.** A large mismatch, say an estimate of 10 and an actual of 400,000, means the planner chose a plan for the wrong world. Common causes: stale statistics (run `ANALYZE table_name`), correlated columns the planner treats as independent, or expressions it cannot estimate, such as conditions on keys inside jsonb.\n2. **Do not fear sequential scans.** Reading the whole table is the right choice when the query needs a large share of the rows or the table is small. An index scan that visits half the table randomly can be slower than a sequential scan. Judge by actual time and rows removed by filter, not by node name.\n3. **Look at where the time goes.** With ANALYZE, per-node timing shows the expensive node. A `Sort` with `Sort Method: external merge Disk` spilled to disk; a nested loop with a huge loop count and an inner sequential scan is the signature of a missing index on the join column.\n\nData volume and shape matter as much as the query. Planner choices depend on table size, value distribution and statistics, so test on data resembling production. `generate_series` creates large synthetic tables quickly:\n\n```sql\nINSERT INTO ticket (tenant_id, status, created_at)\nSELECT 1 + (g % 397),   -- 397 is prime, so tenant and status do not line up by accident\n       CASE WHEN g % 50 = 0 THEN 'open' ELSE 'closed' END,\n       now() - (g % 365) * interval '1 day'\nFROM generate_series(1, 5000000) AS g;\nANALYZE ticket;\n```\n\nSkewed data (one huge tenant, many tiny ones) is where plans diverge, so include skew deliberately. Never run exploratory ANALYZE statements that modify data against production without a transaction and approval.",
+          "example": {
+            "title": "A missing foreign key index shows up in the plan",
+            "body": "Invented situation: DELETE FROM customer WHERE id = 42 takes 11 seconds on a table of 3 million orders. EXPLAIN (ANALYZE) on the delete, run inside a transaction that is rolled back, shows the DELETE node itself finishing in under a millisecond, while a line such as `Trigger for constraint orders_customer_id_fkey: time=10950 calls=1` accounts for nearly all of the 11 seconds. That trigger looks up child rows by customer_id, and with no index on that column the lookup is a sequential scan of 3 million rows. Creating CREATE INDEX CONCURRENTLY orders_customer_id_idx ON orders (customer_id) turns that check into an index lookup, and the delete completes in milliseconds. The cause was visible only because the statement was run against a table the size of production."
+          },
+          "workedExample": {
+            "title": "Diagnosing a slow query from its plan",
+            "steps": [
+              "Run EXPLAIN (ANALYZE, BUFFERS) on the exact query with realistic parameter values, inside a transaction if it writes.",
+              "Find the node with the largest actual time; ignore the total cost number, which is only the planner's estimate.",
+              "Compare rows= against actual rows= for that node. If they differ by orders of magnitude, run ANALYZE on the tables and re-run.",
+              "If a Seq Scan reads many rows but returns few (a large 'Rows Removed by Filter'), consider an index that matches the WHERE columns in equality-then-range order.",
+              "Create the candidate index on the test copy, re-run, and compare time and buffers; keep it only if the improvement is meaningful for the query's frequency.",
+              "Re-test with a differently distributed parameter, such as the biggest tenant, to avoid optimising only for the typical case."
+            ]
+          },
+          "misconception": {
+            "belief": "If EXPLAIN shows a Seq Scan, the query needs an index.",
+            "correction": "A sequential scan can be the fastest plan for small tables or queries returning a large fraction of rows. The question is whether time is spent reading many rows to return few; the plan's rows removed by filter and actual timings answer that, not the node's name."
+          },
+          "exercise": {
+            "prompt": "Create a synthetic orders table with 2 million rows spread over 500 customers, where one customer owns 20 percent of the rows. Run EXPLAIN (ANALYZE, BUFFERS) for 'latest 20 orders for customer X' before any secondary index, then add the index you think is right, re-run for a small customer and for the giant customer, and write three sentences comparing the plans and timings. Mention whether the plan changed between customers.",
+            "guidance": "Use generate_series with a CASE to create skew, run ANALYZE after loading, and record node types, actual time and rows. Remember to wrap any writes in a transaction when explaining them.",
+            "selfCheck": "Your notes include before and after node types, timings for both customers, an observation about whether the estimate matched actual rows, and a conclusion tied to the evidence rather than to assumption."
+          },
+          "checkpoint": [
+            {
+              "question": "Why does EXPLAIN (ANALYZE) on an UPDATE need a transaction you roll back?",
+              "choices": [
+                "ANALYZE only works on statements that are inside an open transaction block",
+                "ANALYZE actually executes the statement, so the change would otherwise be applied",
+                "ROLLBACK makes the reported plan faster to compute and easier to read",
+                "UPDATE statements cannot be planned at all outside a transaction block"
+              ],
+              "answer": 1,
+              "explanation": "EXPLAIN without ANALYZE only plans, but with ANALYZE the statement really runs and its writes persist unless rolled back."
+            },
+            {
+              "question": "A node shows rows=10 estimated and actual rows=400000. What is the most sensible first step?",
+              "choices": [
+                "Refresh statistics with ANALYZE and re-run, then look at correlation and expressions",
+                "Drop every index on the table and test again from a clean slate with no hints",
+                "Increase the server's memory and re-run the query without further analysis",
+                "Ignore it, because the estimate is informational and the actual time is what counts"
+              ],
+              "answer": 0,
+              "explanation": "A large estimate error usually leads the planner to pick a bad plan. Fresh statistics are the cheapest remedy; if the gap remains, look at correlation, skew and unestimable expressions."
+            },
+            {
+              "question": "Which observation most clearly points to a missing index on a join column?",
+              "choices": [
+                "A single sequential scan on a table that holds only 40 rows in total",
+                "A Sort node that finishes quickly in memory with a small footprint",
+                "A nested loop whose inner side is a seq scan run hundreds of thousands of times",
+                "A plan that uses a hash join between two large tables with equality conditions"
+              ],
+              "answer": 2,
+              "explanation": "Repeating a full table scan once per outer row is the classic cost of an unindexed join column. Small-table scans and hash joins are normal."
+            }
+          ],
+          "recap": "Use EXPLAIN (ANALYZE, BUFFERS), wrapped in a rolled-back transaction for writes, to see where time goes, compare estimated and actual rows, and test on synthetic data with realistic size and skew. A sequential scan is not automatically wrong; judge plans by measured work."
+        }
+      ]
+    },
+    {
+      "id": "change-and-concurrency",
+      "title": "Change and concurrency",
+      "summary": "Evolve schemas safely under traffic and design tables so concurrent writers and retried requests cannot corrupt data.",
+      "lessons": [
+        {
+          "id": "evolving-a-live-schema",
+          "title": "Evolving a live schema without downtime",
+          "minutes": 55,
+          "objectives": [
+            "Split a breaking schema change into expand, migrate and contract steps that are each safe to deploy",
+            "Apply NOT NULL, foreign key and index changes to a large table using the low-lock forms",
+            "Write a rollback and a verification query for each migration step"
+          ],
+          "explanation": "Requirements change, so a schema is never finished. On a table that serves traffic, the danger is not the SQL but the interaction between the change, locks, and the application versions running during the deploy. For a short window old and new code both run against the same database, so every step must be compatible with both. The pattern is **expand, migrate, contract**.\n\nSuppose users.full_name must become first_name and last_name. A single ALTER that drops the old column would break every running instance. Instead:\n\n1. **Expand**: add the new nullable columns. Adding a nullable column, or one with a constant default on modern PostgreSQL, is a quick metadata change. Deploy code that writes both old and new columns.\n2. **Migrate**: backfill existing rows in small batches so that no single transaction updates millions of rows or holds locks for long.\n3. **Switch reads**: deploy code that reads the new columns, and verify with a query that old and new agree.\n4. **Contract**: after no running code reads the old column, add `NOT NULL` or constraints, then drop the old column in a later release.\n\n```sql\nALTER TABLE users ADD COLUMN first_name text, ADD COLUMN last_name text;\n\n-- Backfill in batches; repeat until 0 rows are updated.\n-- (Rows with a NULL full_name never get a first_name, so they must be excluded or the loop never ends.)\nUPDATE users SET first_name = split_part(full_name, ' ', 1),\n                 last_name  = substr(full_name, length(split_part(full_name, ' ', 1)) + 2)\nWHERE id IN (SELECT id FROM users WHERE first_name IS NULL AND full_name IS NOT NULL ORDER BY id LIMIT 5000);\n\n-- Constraints without a long exclusive lock:\nALTER TABLE users ADD CONSTRAINT users_first_name_nn CHECK (first_name IS NOT NULL) NOT VALID;\nALTER TABLE users VALIDATE CONSTRAINT users_first_name_nn;\n\nCREATE INDEX CONCURRENTLY users_last_name_idx ON users (last_name);\n```\n\nWhy these forms? A plain `ALTER TABLE ... ADD FOREIGN KEY` or `SET NOT NULL` scans the whole table while holding a strong lock; the NOT VALID plus VALIDATE route does the scan with a weaker lock. A plain `CREATE INDEX` blocks writes for its duration, whereas `CONCURRENTLY` allows them (it cannot run inside a transaction block, and a failed run leaves an invalid index to drop). Set `lock_timeout` for DDL sessions so a migration that cannot get its lock fails fast instead of queueing and blocking everything behind it. Confirm exact lock levels for your PostgreSQL version in the official documentation.\n\nTreat every step as a small deploy with a verification query, a rollback, and an owner. Never mix schema changes and large data rewrites in one transaction. Rehearse on a restored copy of production-sized data; timing there is the evidence.",
+          "example": {
+            "title": "Renaming a column the safe way",
+            "body": "Fictional plan: rename orders.cust_ref to customer_id while three application instances run. Day 1 (expand): add customer_id nullable, deploy code that writes both. Day 1 (migrate): backfill in batches of 10,000 with a 100 ms pause between batches, verify with SELECT count(*) FROM orders WHERE customer_id IS DISTINCT FROM cust_ref; expecting 0. Day 2: deploy code that reads customer_id only. Day 9 (contract): after logs show no reads of cust_ref, drop it. Each step can be rolled back because the old column is untouched until the last one; a direct ALTER ... RENAME would have broken old instances mid-deploy."
+          },
+          "workedExample": {
+            "title": "Adding a NOT NULL foreign key to a 200-million-row table",
+            "steps": [
+              "Add the column nullable: ALTER TABLE event ADD COLUMN source_id bigint; this is quick and does not rewrite the table.",
+              "Deploy code that sets source_id on every new row.",
+              "Backfill existing rows in batches of a few thousand by primary key range, committing after each batch, monitoring replication lag and lock waits.",
+              "Add the foreign key as NOT VALID: ALTER TABLE event ADD CONSTRAINT event_source_fk FOREIGN KEY (source_id) REFERENCES source(id) NOT VALID; then VALIDATE CONSTRAINT in a separate statement.",
+              "Add a NOT VALID CHECK (source_id IS NOT NULL), validate it, and only then consider SET NOT NULL, which can use the validated check to skip a full scan on recent PostgreSQL versions (verify in the docs for your version).",
+              "Create the supporting index with CREATE INDEX CONCURRENTLY, and keep a written rollback for each step."
+            ]
+          },
+          "misconception": {
+            "belief": "A migration that works on a developer laptop is safe to run in production.",
+            "correction": "Laptop tables are tiny and idle. In production the same statement may scan hundreds of millions of rows, wait for locks behind a long transaction, and block every query queued behind it. Safety is established by rehearsal on production-sized data and by choosing low-lock forms."
+          },
+          "exercise": {
+            "prompt": "Plan, as numbered steps with SQL, the change 'split orders.address text into street, city and postcode columns' for a live 80-million-row table with three running application instances. Include expand, backfill batching, the verification query, the switch of reads, the contract step, and a rollback for each step. State which statements you would run with a lock_timeout and why.",
+            "guidance": "Follow expand, migrate, contract. Keep each step independently deployable, make the backfill resumable, and give a query that proves old and new data agree before you drop anything.",
+            "selfCheck": "No step makes old code fail; the backfill is batched and resumable; a verification query exists before the drop; every step lists a rollback; you set lock_timeout for DDL and explain that it fails fast instead of queueing."
+          },
+          "checkpoint": [
+            {
+              "question": "Why is dropping a column immediately in the same deploy that stops using it risky?",
+              "choices": [
+                "Old application instances still running during rollout may still use it",
+                "PostgreSQL forbids dropping any column that was ever part of an index or key",
+                "Dropping a column forces a full table rewrite that cannot be rolled back at all",
+                "It marks indexes on other tables invalid until someone rebuilds them by hand"
+              ],
+              "answer": 0,
+              "explanation": "Deploys are not instantaneous; versions overlap. Contracting happens only after nothing reads the column, usually in a later release."
+            },
+            {
+              "question": "What is the purpose of adding a constraint as NOT VALID and validating it later?",
+              "choices": [
+                "It disables the constraint permanently, which is why it is used on large tables",
+                "New writes are checked at once; the full-table check runs later with a weaker lock",
+                "It makes the constraint apply only to rows that have already been soft-deleted",
+                "It converts the constraint into an index on the same columns for faster checking"
+              ],
+              "answer": 1,
+              "explanation": "NOT VALID enforces the rule for new and changed rows without scanning old ones; VALIDATE then verifies existing rows in a separate, less blocking step."
+            },
+            {
+              "question": "Which statement cannot be run inside a transaction block?",
+              "choices": [
+                "ALTER TABLE ... ADD COLUMN, which only changes the catalogue",
+                "UPDATE with a WHERE clause, which changes rows",
+                "CREATE INDEX CONCURRENTLY",
+                "CREATE TABLE, which creates a new relation"
+              ],
+              "answer": 2,
+              "explanation": "CONCURRENTLY builds the index in several phases that need to see committed data from other sessions, so it must run outside an explicit transaction. A failed build leaves an invalid index that should be dropped."
+            }
+          ],
+          "recap": "Change live schemas in expand, migrate, contract steps so old and new code both keep working, use batching, NOT VALID with VALIDATE and CREATE INDEX CONCURRENTLY to avoid long locks, set lock timeouts, and give every step a verification query and a rollback, rehearsed on realistic data."
+        },
+        {
+          "id": "concurrency-and-transactional-design",
+          "title": "Designing for concurrent writers",
+          "minutes": 55,
+          "objectives": [
+            "Explain how a lost update or double-booking arises under the default isolation level",
+            "Choose between a constraint, an atomic conditional UPDATE, a row lock and serializable isolation for a given race",
+            "Design an idempotency key table so a retried request does not repeat its effect"
+          ],
+          "explanation": "Two requests arrive within the same millisecond. Both read that 1 seat remains, both decide \"I can book it\", and both write. This is a **race condition**, and it is a data-model problem as much as a code problem: the schema decides which races are even possible.\n\nPostgreSQL's default isolation level, READ COMMITTED, means each statement sees data committed before that statement began. It prevents dirty reads, but a read-then-write sequence in application code is not atomic, so two sessions can act on the same stale value. The remedies, in rough order of preference:\n\n1. **Make the database refuse the bad state.** A UNIQUE or exclusion constraint cannot be raced: the second insert fails with a violation you handle. \"One seat per person per show\" is `UNIQUE (show_id, seat_no)`.\n2. **Use an atomic conditional write** that checks and changes in one statement:\n\n```sql\nUPDATE stock\nSET quantity = quantity - 1\nWHERE product_id = 7 AND quantity >= 1;\n-- Check the affected row count: 0 rows means sold out.\n```\n\n   There is no gap between check and change, and a CHECK (quantity >= 0) acts as a backstop.\n3. **Lock the row** you are about to reason about: `SELECT ... FOR UPDATE` blocks other writers of that row until you commit. It suits multi-step logic, but lock rows in a consistent order across code paths, since two transactions locking A then B and B then A cause a **deadlock**, which the database resolves by aborting one.\n4. **Raise the isolation level** to SERIALIZABLE for invariants that span several rows, and be ready to retry on serialisation failures. Keep transactions short so retries are cheap.\n\nDistinct from races is **retry safety**. Networks time out and clients resend, so a payment request may arrive twice. Give each operation a client-supplied idempotency key and let a UNIQUE constraint decide:\n\n```sql\nCREATE TABLE payment_request (\n  idempotency_key text PRIMARY KEY,\n  payment_id bigint REFERENCES payment(id),\n  created_at timestamptz NOT NULL DEFAULT now()\n);\n-- In the transaction:\nINSERT INTO payment_request (idempotency_key) VALUES ($1) ON CONFLICT DO NOTHING;\n-- If no row was inserted, return the stored result instead of charging again.\n```\n\nPractical rules: keep transactions short and never wait on a network call while holding locks, always handle serialisation and deadlock errors with a bounded retry, and test with concurrent clients; a race that appears once per million requests will appear in production. Exact isolation behaviour is documented per version, so confirm in the official manual.",
+          "example": {
+            "title": "Selling the last ticket twice",
+            "body": "Made-up scenario: ticket_stock has quantity = 1 for show 12. Naive code runs SELECT quantity ... (sees 1), then in application code decides yes, then UPDATE ... SET quantity = 0. Two requests interleave: both read 1, both write 0, two tickets are sold for one seat. Replacing it with UPDATE ticket_stock SET quantity = quantity - 1 WHERE show_id = 12 AND quantity >= 1 makes the second request update zero rows because, once the first commits, quantity is 0 and the WHERE no longer matches. The application then reports sold out."
+          },
+          "workedExample": {
+            "title": "Making a booking endpoint safe against double clicks and races",
+            "steps": [
+              "Identify the invariants: a seat can be held by at most one booking, and a repeated request must not create a second booking.",
+              "Encode the first invariant in the schema: UNIQUE (show_id, seat_no) on booking.",
+              "Encode the second: require an Idempotency-Key header and store it in booking_request with a primary key on the key.",
+              "In one short transaction: insert the idempotency row with ON CONFLICT DO NOTHING; if it already exists, return the stored booking; otherwise insert the booking and update the request row with the booking id.",
+              "Handle a unique violation on (show_id, seat_no) by returning a clear 'seat taken' response, not a 500.",
+              "Test by firing 50 concurrent requests for one seat and 50 duplicate requests with one key; expect exactly one booking in each case."
+            ]
+          },
+          "misconception": {
+            "belief": "Wrapping the code in a transaction automatically prevents race conditions.",
+            "correction": "Under READ COMMITTED a transaction does not stop another transaction from changing the rows you read between your statements. You need constraints, atomic conditional updates, explicit locks or a stronger isolation level, plus retry handling, for the specific invariant at risk."
+          },
+          "exercise": {
+            "prompt": "A synthetic wallet table has account_id and balance_cents. Transfers move money between two accounts. Describe two concurrent transfer scenarios that go wrong with read-then-write code (one lost update, one deadlock), then write SQL for a safe transfer: conditional debit, credit, consistent lock order, and a CHECK constraint. Say how the application should react to a deadlock error.",
+            "guidance": "Use UPDATE ... WHERE balance_cents >= amount and check the row count. Lock or update the accounts in order of account_id. Explain bounded retry for deadlock or serialisation failures.",
+            "selfCheck": "Your debit is atomic and conditional, both rows are touched in a fixed order, a CHECK (balance_cents >= 0) exists as backstop, and you describe a limited retry with a fresh transaction on deadlock."
+          },
+          "checkpoint": [
+            {
+              "question": "Which approach to 'no two bookings for the same seat' cannot be defeated by a race?",
+              "choices": [
+                "A UNIQUE constraint on (show_id, seat_no)",
+                "Checking availability with a SELECT before inserting",
+                "A comment in the code reminding developers to check first",
+                "A mutex in the application server around the booking code"
+              ],
+              "answer": 0,
+              "explanation": "A constraint is enforced by the database for every writer. A separate SELECT leaves a gap another request can use, and an in-process mutex does not span multiple servers."
+            },
+            {
+              "question": "Transaction A locks account 1 then account 2; transaction B locks account 2 then account 1, concurrently. What is the likely outcome and the design fix?",
+              "choices": [
+                "Both succeed in parallel; no change is needed",
+                "A deadlock; always lock accounts in the same order such as ascending id",
+                "A silent lost update; switch the balance column to a bigger integer",
+                "Data corruption; disable transactions for transfers"
+              ],
+              "answer": 1,
+              "explanation": "Opposite lock orders create a cycle of waits. The database aborts one transaction, and a consistent ordering removes the cycle."
+            },
+            {
+              "question": "A client times out and resends a payment request. What design prevents a double charge?",
+              "choices": [
+                "Increasing the server timeout so that clients rarely retry",
+                "Charging only on weekdays, when traffic is lower",
+                "A client-supplied idempotency key stored with a UNIQUE constraint",
+                "Deleting duplicate rows each night with a clean-up job"
+              ],
+              "answer": 2,
+              "explanation": "A unique idempotency key lets the server recognise the retry and return the first result. Timeouts and clean-up jobs do not stop the second charge."
+            }
+          ],
+          "recap": "Races are prevented by the schema and by atomic statements before application logic: constraints first, conditional single-statement updates next, row locks or serializable isolation for multi-row invariants, consistent lock order to avoid deadlocks, short transactions with bounded retries, and idempotency keys for repeated requests."
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "a-junction-attributes",
+        "module": "modelling-from-requirements",
+        "skill": "sw.database-design",
+        "prompt": "A studio lets many clients enrol in many classes, and it must record the date each client enrolled and whether they paid. Where should enrolled_on and paid live?",
+        "choices": [
+          "In an enrolment junction table keyed by client and class, one row per pairing",
+          "As a comma-separated list stored on each client row, one entry per class",
+          "On the class row, with one enrolled_on and one paid column for each client",
+          "In the client table as enrolled_on_1, enrolled_on_2 and so on, up to the largest class count"
+        ],
+        "answer": 0,
+        "explanation": "Attributes of the pairing belong to the pairing. Lists and repeating columns break first normal form and cannot be constrained or queried properly."
+      },
+      {
+        "id": "a-natural-key-risk",
+        "module": "modelling-from-requirements",
+        "skill": "sw.database-design",
+        "prompt": "A staff member's email is the primary key of employee and is referenced by nine tables. What problem will appear when someone changes email?",
+        "choices": [
+          "The database refuses the change, because primary key values can never be updated once rows reference them",
+          "The index on the email column is dropped and must be rebuilt before later queries can use it",
+          "Every referencing row must be updated in step, which turns a simple edit into a cascading change",
+          "Nothing, because email addresses almost never change for staff, so the key is stable enough"
+        ],
+        "answer": 2,
+        "explanation": "Primary keys should be stable. A surrogate key with UNIQUE on email would make the change a single-row update."
+      },
+      {
+        "id": "a-unique-business-key",
+        "module": "modelling-from-requirements",
+        "skill": "sw.database-design",
+        "prompt": "A developer adds a bigint identity key to the product table and removes the unique constraint on sku. A month later two rows share sku 'TSH-01'. What was the design error?",
+        "choices": [
+          "Using a bigint identity instead of a UUID, which would have prevented duplicate sku values",
+          "Treating the surrogate key as a substitute for enforcing the real-world identity of a product",
+          "Choosing a table name that is too short to make the sku rule obvious to other developers",
+          "Indexing the identity column, which lets rows with the same sku be inserted separately"
+        ],
+        "answer": 1,
+        "explanation": "Surrogate keys only distinguish rows. Business identity needs its own UNIQUE constraint."
+      },
+      {
+        "id": "a-normal-form-diagnosis",
+        "module": "normalisation-in-practice",
+        "skill": "sw.database-design",
+        "prompt": "The table order_line(order_id, line_no, product_id, product_name, qty) has key (order_id, line_no). Renaming a product requires updating many rows. Which description is correct?",
+        "choices": [
+          "The table violates first normal form because it has more than three columns, so rows cannot be told apart",
+          "The table is fully normalised because every column holds a single atomic value",
+          "product_name should be added to the primary key so that each name is stored with its own row",
+          "product_name depends on product_id, a non-key column, so it is a transitive dependency that causes update anomalies"
+        ],
+        "answer": 3,
+        "explanation": "Atomic columns satisfy 1NF but not 3NF. Moving product_name to a product table stores the name once."
+      },
+      {
+        "id": "a-snapshot-vs-copy",
+        "module": "normalisation-in-practice",
+        "skill": "sw.database-design",
+        "prompt": "A reviewer flags unit_price_cents on invoice_line as redundant with product.price_cents and asks you to remove it. What do you do?",
+        "choices": [
+          "Remove it and join to product.price_cents at read time, so that the price is stored only once",
+          "Keep it and explain it is a snapshot of the price charged, which must not change when the catalogue changes",
+          "Keep it but refresh it nightly from product.price_cents so that the two values never disagree for long",
+          "Move it into a jsonb column so that it is less visible and stops being flagged as redundant"
+        ],
+        "answer": 1,
+        "explanation": "Historic charges are facts about the sale. Reading today's price would silently rewrite old invoices."
+      },
+      {
+        "id": "a-denorm-first-step",
+        "module": "normalisation-in-practice",
+        "skill": "sw.postgresql-operations",
+        "prompt": "A dashboard query summing invoice lines takes four seconds. A colleague proposes a maintained total column. What should you check first?",
+        "choices": [
+          "Which trigger language is best for keeping a new total column up to date on every insert",
+          "Whether the primary key can be removed from invoice_line to speed up the writes that feed the total",
+          "Whether EXPLAIN shows missing indexes or a rewritable query, and what staleness the business will accept",
+          "Whether the table could be moved to a different database engine that is faster at aggregation"
+        ],
+        "answer": 2,
+        "explanation": "Maintained totals add write-path risk. Cheaper fixes and the freshness requirement come first; if a copy is justified, add a reconciliation query."
+      },
+      {
+        "id": "a-check-null",
+        "module": "constraints-and-types",
+        "skill": "sw.database-design",
+        "prompt": "A column has CHECK (rating BETWEEN 1 AND 5) and allows NULL. Which statement is true?",
+        "choices": [
+          "A row with a NULL rating passes the CHECK; add NOT NULL if a value is required",
+          "A NULL rating is rejected by the CHECK, because NULL is not between 1 and 5",
+          "A NULL rating is stored as 0, because a CHECK constraint applies a default value",
+          "The CHECK also stops the column from being updated to NULL once a value has been stored"
+        ],
+        "answer": 0,
+        "explanation": "CHECK rejects only rows where the expression is false; unknown passes."
+      },
+      {
+        "id": "a-money-type",
+        "module": "constraints-and-types",
+        "skill": "sw.database-design",
+        "prompt": "You must store prices in GBP and EUR with exact arithmetic and totals that match to the cent. Which design is sound?",
+        "choices": [
+          "price double precision, rounded to two decimals in the user interface before display",
+          "price text such as '£12.50', which keeps the symbol next to the number it belongs to",
+          "price real, with a trigger that rounds each value when it is read",
+          "amount_cents bigint plus a currency code column with a CHECK on the allowed values"
+        ],
+        "answer": 3,
+        "explanation": "Integer minor units or numeric give exact sums, and the currency must be stored explicitly. Floating-point values and text are inexact or unsummable."
+      },
+      {
+        "id": "a-partial-unique",
+        "module": "constraints-and-types",
+        "skill": "sw.sql-querying",
+        "prompt": "Customers may have many addresses but only one default. Which statement enforces this?",
+        "choices": [
+          "ALTER TABLE address ADD CONSTRAINT one_default UNIQUE (customer_id, is_default)",
+          "CREATE UNIQUE INDEX one_default ON address (customer_id) WHERE is_default",
+          "ALTER TABLE address ADD CONSTRAINT one_default CHECK (is_default)",
+          "CREATE INDEX one_default ON address (customer_id, is_default)"
+        ],
+        "answer": 1,
+        "explanation": "A partial unique index limits duplicates only among rows meeting the predicate. The plain composite unique would allow just one non-default address."
+      },
+      {
+        "id": "a-tree-model",
+        "module": "modelling-patterns",
+        "skill": "sw.database-design",
+        "prompt": "A category tree of about 1,500 nodes is read often but a category moves only a few times per month. Which starting design is most defensible?",
+        "choices": [
+          "A table per level of the hierarchy, so that each level can be queried without recursion",
+          "A single text column holding the whole tree as JSON, rewritten on every move",
+          "An adjacency list with parent_id and a recursive CTE, adding a heavier model only if measurements demand it",
+          "A closure table maintained by hand from day one, so that ancestor queries are single joins"
+        ],
+        "answer": 2,
+        "explanation": "Small size and rare moves favour the simplest model that keeps integrity easy. Complexity is justified by evidence, not by default."
+      },
+      {
+        "id": "a-soft-delete-unique",
+        "module": "modelling-patterns",
+        "skill": "sw.postgresql-operations",
+        "prompt": "After soft-deleting an account, the user cannot register again with the same email because of a UNIQUE (email) constraint. Which fix keeps uniqueness for live accounts?",
+        "choices": [
+          "Replace it with a unique index on lower(email) WHERE deleted_at IS NULL",
+          "Change the constraint to UNIQUE (email, deleted_at) and change nothing else",
+          "Drop the unique constraint and rely on application checks before each insert",
+          "Store emails in a jsonb column, which allows duplicate values to coexist"
+        ],
+        "answer": 0,
+        "explanation": "A partial unique index scopes the rule to live rows. Removing the constraint loses the guarantee under concurrency."
+      },
+      {
+        "id": "a-overlap-exclusion",
+        "module": "modelling-patterns",
+        "skill": "sw.database-design",
+        "prompt": "Staff double-booked a meeting room for overlapping times even though the app checks availability first. Which change makes the double booking impossible?",
+        "choices": [
+          "A longer timeout on the booking request, so the availability check has time to finish",
+          "An exclusion constraint on (room_id WITH =, during WITH &&) over a range column",
+          "A UNIQUE constraint on room_id alone, so that each room can have only one booking",
+          "An index on the start time, so the availability check can find overlapping bookings faster"
+        ],
+        "answer": 1,
+        "explanation": "The check-then-insert gap allows races. An exclusion constraint makes the database reject overlapping ranges for the same room."
+      },
+      {
+        "id": "a-index-order",
+        "module": "indexing-and-plans",
+        "skill": "sw.postgresql-operations",
+        "prompt": "A query is WHERE tenant_id = $1 AND status = 'open' ORDER BY created_at DESC LIMIT 20 on a large table. Which index fits best?",
+        "choices": [
+          "(created_at, tenant_id, status)",
+          "(status) alone",
+          "(created_at DESC) alone",
+          "(tenant_id, status, created_at DESC)"
+        ],
+        "answer": 3,
+        "explanation": "Equality columns first and the ordering column last allows seeking to the first match in order and stopping after twenty rows."
+      },
+      {
+        "id": "a-plan-estimate",
+        "module": "indexing-and-plans",
+        "skill": "sw.postgresql-operations",
+        "prompt": "In an EXPLAIN ANALYZE output a Nested Loop's inner node estimated 5 rows but actually returned 300,000 per loop across many loops. What should you suspect and do?",
+        "choices": [
+          "A wrong server clock that distorts the timings; restart the database and measure again",
+          "A planner that is wrongly choosing sequential scans, which should be disabled globally with a setting",
+          "Poor estimates from stale statistics or correlated data; run ANALYZE, then consider an index or query change",
+          "Nothing unusual, because the estimate is only informational and the plan is correct whatever it says"
+        ],
+        "answer": 2,
+        "explanation": "A large estimate error leads to poor plan choice. Refresh statistics first, then examine indexes, joins and skew."
+      },
+      {
+        "id": "a-expand-contract",
+        "module": "change-and-concurrency",
+        "skill": "sw.postgresql-operations",
+        "prompt": "You must replace column cust_ref with customer_id on a busy table with rolling deploys. What is the safest first migration step?",
+        "choices": [
+          "Add customer_id as a nullable column and deploy code that writes both",
+          "Rename cust_ref to customer_id in one statement while the deployment is running",
+          "Drop cust_ref and add customer_id in one transaction, which is atomic and therefore safe",
+          "Lock the table until every application instance has restarted on the new version"
+        ],
+        "answer": 0,
+        "explanation": "Expand first so old and new versions both work; backfill, switch reads, and only then contract."
+      },
+      {
+        "id": "a-lost-update",
+        "module": "change-and-concurrency",
+        "skill": "sw.sql-querying",
+        "prompt": "Two checkout requests both read stock = 1, both decide to sell, and stock ends at 0 with two orders. Which fix is best?",
+        "choices": [
+          "Read stock twice before writing, and proceed only if both reads agree",
+          "UPDATE stock SET quantity = quantity - 1 WHERE product_id = $1 AND quantity >= 1, then check affected rows",
+          "Add a short sleep between the read and the write so that the other request finishes first",
+          "Wrap the same read-then-write in BEGIN and COMMIT and change nothing else"
+        ],
+        "answer": 1,
+        "explanation": "The single conditional statement removes the gap between check and change. A bare transaction at READ COMMITTED does not prevent the race."
+      },
+      {
+        "id": "a-idempotency",
+        "module": "change-and-concurrency",
+        "skill": "sw.database-design",
+        "prompt": "A mobile client retries a POST /payments after a timeout, and customers report being charged twice. Which schema-level measure addresses the cause?",
+        "choices": [
+          "Add an index on the payment amount so that duplicate charges can be found quickly",
+          "Make payments soft-deletable so that a duplicate can be hidden after the fact",
+          "Store an idempotency key with a UNIQUE constraint and return the stored result on conflict",
+          "Raise the isolation level to read uncommitted so that retries can see the first attempt"
+        ],
+        "answer": 2,
+        "explanation": "A unique key lets the server detect the repeat. Indexing the amount or soft deletes do not identify duplicates; PostgreSQL does not offer read uncommitted semantics anyway."
+      }
+    ]
+  },
+  "project": {
+    "title": "Design, index and evolve a workshop booking database",
+    "brief": "A synthetic community arts centre runs workshops in several rooms. Staff create workshops (title, description, capacity, price, a lead tutor), schedule sessions of each workshop in rooms at specific times, and members register for workshops and are marked present or absent per session. Members can cancel before the start; refunds follow a price that was valid when they paid. Rooms must never be double-booked; a workshop cannot exceed capacity; deleted members must be removable on request while payment history stays valid. Produce a PostgreSQL schema and evidence that it works. Work from the written requirement only: all names, rows and volumes are synthetic. Use PostgreSQL 15 or later locally (Docker or a local install is fine). You must justify keys, normal form, constraints, types, at least one deliberate denormalisation or the reason you rejected one, and a concurrency approach to capacity. Then plan one live change: add support for recurring sessions to the live system without downtime.",
+    "deliverables": [
+      "An ER description: entities, attributes, relationships with cardinality and optionality written as sentences, and a diagram drawn as text (for example Mermaid or ASCII)",
+      "A runnable SQL script that creates the schema with keys, named constraints, types, an exclusion constraint for rooms, and comments explaining the reasoning for each non-obvious choice",
+      "A short design decision record (maximum two pages) covering normal form, key choices, the money and time types, deletion and history handling, and the capacity-race solution",
+      "Synthetic data generation SQL (at least 200,000 registrations with skew) plus two EXPLAIN (ANALYZE, BUFFERS) outputs for your most important queries before and after your index set, with a written comparison",
+      "A migration plan in expand, migrate, contract steps for recurring sessions, with verification queries and rollback for every step"
+    ],
+    "rubric": [
+      {
+        "criterion": "Model correctness and normalisation",
+        "weight": 0.25,
+        "excellent": "Entities, keys and relationships match the requirement; schema is in 3NF with each exception justified; junction and snapshot tables (such as price paid) are modelled correctly; business identity is enforced with UNIQUE constraints.",
+        "adequate": "Model is workable and mostly normalised, but one relationship, key or snapshot is questionable or a justification is missing.",
+        "insufficient": "Repeating groups or duplicated facts remain, surrogate keys have no natural uniqueness enforced, or entities do not match the requirement."
+      },
+      {
+        "criterion": "Integrity rules and types",
+        "weight": 0.25,
+        "excellent": "Rules such as no room double-booking, positive capacity and registration uniqueness are enforced by constraints; money and time types are exact and justified; deletion and history choices keep payment records valid.",
+        "adequate": "Most rules are enforced in the schema, with one important rule left to application code or a type choice that is defensible but unjustified.",
+        "insufficient": "Key rules rely on application code, money uses floating point, or time handling loses meaning."
+      },
+      {
+        "criterion": "Concurrency and indexing evidence",
+        "weight": 0.2,
+        "excellent": "Capacity is protected by an atomic or locking approach with a concurrent test described; indexes follow query access paths, include foreign keys; before and after plans on skewed synthetic data show measured improvement and honest interpretation.",
+        "adequate": "Indexes are sensible and plans are included, but the concurrency approach is only described or the comparison does not explain the plan nodes.",
+        "insufficient": "No concurrency solution, indexes added without queries, or plans missing or misread."
+      },
+      {
+        "criterion": "Live migration plan",
+        "weight": 0.15,
+        "excellent": "Every step is compatible with old and new code, uses low-lock forms, includes a batched backfill, a verification query and a rollback, and states timeouts.",
+        "adequate": "Steps are mostly safe but one lacks a rollback or verification, or a risky lock is not mentioned.",
+        "insufficient": "A one-shot ALTER or table rewrite with no consideration of running traffic."
+      },
+      {
+        "criterion": "Communication and reproducibility",
+        "weight": 0.15,
+        "excellent": "Script runs top to bottom on a clean database; decision record is concise, names trade-offs and what would change the decision; assumptions and synthetic status of data are stated.",
+        "adequate": "Script runs with minor fixes; decisions are described but trade-offs are thin.",
+        "insufficient": "Script fails or is incomplete, or the decision record is missing reasoning."
+      }
+    ],
+    "skills": [
+      "sw.database-design",
+      "sw.sql-querying",
+      "sw.postgresql-operations"
+    ],
+    "estimatedHours": 6
+  },
+  "simulation": {
+    "title": "Inheriting a shop database that double-sells stock",
+    "scenario": "You have joined a small online shop as its first backend engineer. The PostgreSQL database was designed by a contractor. Synthetic findings from your first week: the products table stores price as double precision; orders reference customers by email text with no foreign key; order_lines repeat product_name and product_price copied from the catalogue, and finance says reprinted invoices sometimes show new prices; stock is decremented in application code after a SELECT, and last weekend 14 units of a limited item were sold when only 10 existed; the nightly sales report takes 9 minutes; and the owner wants a customer deletion feature to meet erasure requests without breaking order history. The site must stay up, and you have a staging copy of production-sized data. You have two weeks and may make schema changes, but you must justify each.",
+    "tasks": [
+      "Write a prioritised findings list (maximum ten items) that names each design defect, the failure it causes, and your severity ranking with reasons, separating real snapshot fields from harmful duplicates",
+      "Propose the target schema changes as SQL for the three most important fixes (money type, customer foreign key, stock overselling), with the expand, migrate, contract plan for the highest-risk one and a verification query for each",
+      "Design the customer erasure approach that keeps order history valid, and explain in plain language what is kept, what is anonymised, and what you would confirm with the business or legal owner",
+      "Diagnose the 9-minute report using EXPLAIN (ANALYZE, BUFFERS) on staging, state the likely categories of cause you would check, and write the message to the owner explaining what you will change first and what it will and will not fix"
+    ],
+    "rubric": [
+      {
+        "criterion": "Diagnosis and prioritisation",
+        "weight": 0.3,
+        "excellent": "Defects are correctly identified and ranked by impact (overselling and money precision first), distinguishing snapshots from redundancy and explaining consequences concretely.",
+        "adequate": "Most defects found and ranked sensibly but with thin reasoning or one misclassification.",
+        "insufficient": "Major defects missed or ranking is arbitrary."
+      },
+      {
+        "criterion": "Safe change design",
+        "weight": 0.3,
+        "excellent": "SQL is correct and low-lock; plan is compatible with running traffic, includes batching, verification and rollback; overselling fix is atomic and tested.",
+        "adequate": "Plan is mostly safe but missing one of verification, rollback or lock consideration.",
+        "insufficient": "Destructive one-shot changes or fixes that leave the race in place."
+      },
+      {
+        "criterion": "Data protection and honesty",
+        "weight": 0.2,
+        "excellent": "Erasure design separates identity from transactional facts, states assumptions, and defers legal specifics to the right owner without claiming compliance.",
+        "adequate": "Reasonable approach but unclear on what is retained or over-confident on legal outcomes.",
+        "insufficient": "Deletes history or ignores the requirement, or asserts legal conclusions."
+      },
+      {
+        "criterion": "Communication",
+        "weight": 0.2,
+        "excellent": "Owner message is plain, honest about uncertainty and limits, and orders work by business risk.",
+        "adequate": "Clear but technical or missing what will not be fixed.",
+        "insufficient": "Unclear, alarmist or promises results that cannot be guaranteed."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "PostgreSQL documentation: Data definition (constraints, types, indexes)",
+      "url": "https://www.postgresql.org/docs/current/ddl.html",
+      "note": "Official reference for CREATE TABLE, constraints, generated columns and ALTER TABLE; the place to confirm syntax and lock behaviour for your version."
+    },
+    {
+      "title": "PostgreSQL documentation: Indexes",
+      "url": "https://www.postgresql.org/docs/current/indexes.html",
+      "note": "Explains B-tree, multicolumn, partial, expression and covering indexes and when the planner uses them."
+    },
+    {
+      "title": "PostgreSQL documentation: Using EXPLAIN",
+      "url": "https://www.postgresql.org/docs/current/using-explain.html",
+      "note": "Walks through reading plan nodes, estimates versus actual rows, and BUFFERS output."
+    },
+    {
+      "title": "PostgreSQL documentation: Concurrency control",
+      "url": "https://www.postgresql.org/docs/current/mvcc.html",
+      "note": "Describes isolation levels, row locking and serialisation failures that underpin the concurrency lesson."
+    },
+    {
+      "title": "Codd, E. F. (1970) A Relational Model of Data for Large Shared Data Banks",
+      "url": "https://dl.acm.org/doi/10.1145/362384.362685",
+      "note": "The paper that introduced the relational model, with relations, keys and the idea of atomic values; the second and third normal forms came in Codd's later papers. Useful historical context for why tables and keys work as they do."
+    },
+    {
+      "title": "Use The Index, Luke",
+      "url": "https://use-the-index-luke.com/",
+      "note": "Free online guide to SQL indexing and performance across databases, good for building intuition about composite index order."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "backend-architecture",
+    "system-design"
+  ],
+  "accessibilityNotes": "All teaching is text-first: SQL and diagrams are given as plain text in code blocks that screen readers can read line by line, and no information depends on colour. Every exercise can be completed with a keyboard in a terminal or SQL console and written answers; Mermaid or ASCII diagrams are accompanied by prose descriptions of entities and relationships. Plan output is described in words, and learners can take extra time on the timed-free self-checks.",
+  "reviewVolatility": "low",
+  "lastReviewed": "2026-10-25"
+}

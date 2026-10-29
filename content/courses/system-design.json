@@ -1,0 +1,1538 @@
+{
+  "slug": "system-design",
+  "version": "1.0.0",
+  "title": "System Design",
+  "summary": "Learn to design systems that hold up under load and failure: derive rates, storage and fleet size from business numbers, shape schemas and shard keys around access patterns, and reason about replication lag, quorums and fencing. You will size queues and caches with arithmetic, explain tail latency and retry storms, set recovery targets, and write a reviewable design document that states every trade-off. The course ends with a full design project and a simulated design review.",
+  "school": "sw",
+  "cluster": "Advanced Engineering",
+  "level": "advanced",
+  "estimatedHours": 22,
+  "audience": "Working backend or full-stack engineers, and advanced students, who can build a database-backed service and now need to design systems whose load, data or failure behaviour exceeds a single server.",
+  "learnerOutcome": "Produce a defensible design for a high-traffic, multi-component system: a constraint sheet with derived numbers, data and partitioning choices, consistency decisions per feature, queue and cache sizing, a failure analysis and recovery targets, all written as a design document that survives review.",
+  "prerequisites": [
+    "backend-engineering",
+    "database-design"
+  ],
+  "prerequisiteKnowledge": "You can build an HTTP service backed by a relational database, write SQL with joins and indexes, understand transactions and idempotent operations, and read basic Python and TypeScript.",
+  "objectives": [
+    "Derive request rates, storage growth, fleet size and queue bounds from stated business numbers using explicit, labelled assumptions",
+    "Design schemas, indexes, partition keys and replication routing from the real access patterns of a workload",
+    "Assign a consistency guarantee to each feature and reason about quorums, conflicts and fencing tokens",
+    "Size and protect queues, caches and fan-out paths, and explain tail latency with percentiles and deadlines",
+    "Prevent retry storms and plan regional failure using recovery point and recovery time objectives",
+    "Write and review a design document that records alternatives, failure behaviour and the costs of each trade-off"
+  ],
+  "skills": [
+    {
+      "skill": "sw.system-design",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "sw.database-design",
+      "upTo": "assessed"
+    },
+    {
+      "skill": "sw.caching",
+      "upTo": "practised"
+    },
+    {
+      "skill": "sw.performance-engineering",
+      "upTo": "practised"
+    }
+  ],
+  "roles": [
+    "backend-engineer",
+    "software-architect-foundations",
+    "data-engineer-foundations"
+  ],
+  "modules": [
+    {
+      "id": "requirements-and-load",
+      "title": "Requirements, Load and Capacity",
+      "summary": "Turns an open-ended prompt into measurable constraints and a defensible capacity model, using arithmetic and queueing behaviour rather than guesses.",
+      "lessons": [
+        {
+          "id": "prompt-to-constraints",
+          "title": "From a vague prompt to design constraints",
+          "minutes": 40,
+          "objectives": [
+            "Separate functional requirements from the non-functional ones that actually drive architecture",
+            "Derive average and peak request rates, storage growth and read/write ratio from stated business numbers",
+            "Write down the consistency, latency and availability targets a design must meet before drawing boxes"
+          ],
+          "explanation": "A system design starts with numbers and decisions, not with boxes. The prompt \"build a link shortener\" fits a weekend project and a service handling tens of thousands of requests per second; the architecture differs completely, so your first job is to pin down which one it is.\n\nSplit requirements into two groups. **Functional requirements** say what the system does: create a short link, redirect, expire links. **Non-functional requirements** say how well: how many requests per second, how fast, how available, how consistent, how durable, and how long data is kept. The second group chooses the architecture. Two systems with identical features but a 100x difference in write rate need different storage.\n\nExtract five quantities before designing anything:\n\n1. **Rates.** Writes and reads per second, average and peak. Convert monthly volumes: a month has about 2.6 million seconds. Peak is often a small multiple of average, but ask rather than assume; a ticket sale can be 50x.\n2. **Read/write ratio.** A 100:1 read-heavy system rewards caching and replicas. A write-heavy one pushes you toward partitioning and queues.\n3. **Data volume.** Bytes per record times records per year times retention. This decides whether one database node can hold it.\n4. **Targets.** A latency objective stated as a percentile (\"redirect p99 under 100 ms\"), an availability objective (\"99.9% of requests succeed per month\"), and durability (\"an acknowledged link is never lost\").\n5. **Consistency needs.** Is it acceptable if a new link takes two seconds to work in another region? If yes, you may use asynchronous replication. If no, the design changes.\n\nAsk for the **hard parts** early. In a shortener, generating unique codes without collisions at scale is the hard part, not storing them. In a chat product it is ordering and delivery. Spending your time on the hard part is how you avoid a design that is polished everywhere except where it breaks.\n\nWrite assumptions down and label them. If an interviewer or stakeholder corrects one, only the affected numbers change. A common failure is silent assumptions: the design assumes eventual consistency, the business expected instant visibility, and nobody found out until launch. Another is designing for a number you never derived, such as \"must scale to a billion users\" with no request rate attached.\n\nFinish with a one-page constraint sheet. It becomes the test for every later decision: does this component help meet a stated target, or is it there because it is fashionable?",
+          "example": {
+            "title": "Constraint sheet for a link shortener (synthetic numbers)",
+            "body": "Stakeholder says: 100 million new links per month, 100 reads per link created, links kept 5 years, redirect must feel instant. Synthetic figures for practice.\n\n```\nwrites   : 100,000,000 / 2,600,000 s  = ~38 writes/s average\nreads    : 38 * 100                    = ~3,800 reads/s average\npeak     : assume 3x average           = ~11,400 reads/s, ~115 writes/s\nstorage  : 100M * 12 * 5 yr = 6 billion rows\n           6e9 rows * 500 bytes        = ~3 TB (before indexes/replicas)\ntargets  : redirect p99 < 100 ms, 99.9% monthly availability,\n           acknowledged links durable, new link visible globally < 5 s\nhard part: unique short code generation; hot links (viral) on reads\n```\nThe 3 TB figure is the finding: one large node could hold it, but not comfortably with indexes and a replica, so partitioning is plausible but not forced on day one. The read rate is trivial for a cache."
+          },
+          "workedExample": {
+            "title": "Deriving peak read rate and storage from a monthly volume",
+            "steps": [
+              "Convert the monthly write volume to a rate: 100,000,000 links / 2,600,000 seconds per month is about 38 writes per second on average.",
+              "Apply the stated read/write ratio of 100:1 to get average reads: 38 x 100 = 3,800 reads per second.",
+              "Apply a labelled peak factor of 3 (an assumption to confirm): 3,800 x 3 = 11,400 reads per second at peak, and 38 x 3 = about 115 writes per second.",
+              "Compute total rows over retention: 100 million per month x 12 months x 5 years = 6 billion rows.",
+              "Multiply by a labelled record size of 500 bytes: 6e9 x 500 B = 3e12 B, about 3 TB, then note indexes and replicas multiply it by roughly two to three.",
+              "State what the numbers imply (read path is cache-friendly, storage is single-node borderline) and list the assumptions to be confirmed."
+            ]
+          },
+          "misconception": {
+            "belief": "Good system design means picking the right technologies, so I should start by choosing a database and a message queue.",
+            "correction": "Technology choices are the last step. They only make sense against derived rates, volumes, latency targets and consistency needs. The same feature set needs a different design at 40 writes per second than at 40,000, and a team that picks tools first usually discovers the mismatch in production."
+          },
+          "exercise": {
+            "prompt": "A product owner asks for a photo-comment service: 20 million comments per day, each about 300 bytes, average 40 reads per comment, comments kept forever, and a new comment must appear for its author immediately. Produce a one-page constraint sheet with rates, peak, storage per year, targets and at least three explicit assumptions.",
+            "guidance": "Use 86,400 seconds per day. Choose a peak factor and justify it. Compute storage per year before indexes. State which consistency guarantee the author-sees-own-comment rule implies, and what you would ask the product owner next.",
+            "selfCheck": "Your sheet shows about 230 writes/s average and about 9,300 reads/s average, roughly 2.2 TB of raw data per year, every number has its unit, the assumptions are listed as questions, and the read-your-own-write requirement is called out as a consistency constraint."
+          },
+          "checkpoint": [
+            {
+              "question": "Which of these is a non-functional requirement that would most strongly influence the storage design?",
+              "choices": [
+                "Users can edit a comment within five minutes of posting it",
+                "Comments must survive the loss of a single data centre without losing acknowledged writes",
+                "The comment box supports emoji and common text formatting",
+                "Comments display the author's avatar next to the text"
+              ],
+              "answer": 1,
+              "explanation": "Durability across a data-centre loss forces replication and write acknowledgement rules. The others describe features, which matter but do not by themselves choose the storage architecture."
+            },
+            {
+              "question": "A stakeholder gives 30 million events per month. Roughly what average write rate is that?",
+              "choices": [
+                "About 1 per second",
+                "About 120 per second",
+                "About 1,200 per second",
+                "About 12 per second"
+              ],
+              "answer": 3,
+              "explanation": "A month is about 2.6 million seconds, so 30 million divided by 2.6 million is about 11.5 per second. Peak will be a multiple of this, which you must ask about."
+            },
+            {
+              "question": "Why should assumptions be written down and labelled?",
+              "choices": [
+                "A corrected assumption then changes only the numbers that depend on it, and nobody is surprised later",
+                "So the document looks complete to the reviewers reading it",
+                "Because interviewers require a fixed template for every design",
+                "Because assumptions become facts once they are written down"
+              ],
+              "answer": 0,
+              "explanation": "Labelled assumptions let you update the design when someone corrects them, and surface mismatches such as consistency expectations before launch rather than after."
+            }
+          ],
+          "recap": "Derive rates, ratio, volume, targets and consistency needs from the prompt before choosing components. Convert monthly numbers using about 2.6 million seconds, label peak factors as assumptions, and find the hard part of the problem early."
+        },
+        {
+          "id": "utilisation-and-queueing",
+          "title": "Capacity, utilisation and why latency explodes",
+          "minutes": 45,
+          "objectives": [
+            "Apply Little's law to relate throughput, latency and concurrency",
+            "Predict how mean response time grows as server utilisation approaches 100 percent",
+            "Size a fleet from a per-instance service rate, a target utilisation and a failure allowance"
+          ],
+          "explanation": "Capacity planning fails most often because people assume latency stays flat until a server is full. It does not. Latency bends upward long before saturation, and that bend is why you leave headroom.\n\n**Little's law** is the first tool. In any stable system, the average number of requests in the system equals arrival rate times average time spent: L = lambda x W. If an endpoint takes 50 ms on average and receives 400 requests per second, about 20 requests are in flight at any moment. That gives you connection pool sizes, thread counts and memory per request without any simulation. It holds regardless of arrival distribution, as long as the system is stable and you measure consistently.\n\nThe second tool is the shape of waiting. For a single server with random arrivals, a standard simplified model (M/M/1) gives mean response time W = S / (1 - rho), where S is the service time and rho is utilisation, the fraction of time the server is busy. Plug in values:\n\n| Utilisation | Mean response time |\n|---|---|\n| 50% | 2 x S |\n| 80% | 5 x S |\n| 90% | 10 x S |\n| 95% | 20 x S |\n\nReal systems are not exactly M/M/1, and several workers behave better than one, but the shape is reliable: past roughly 70 to 80 percent, small increases in load buy large increases in delay, and tail latency suffers first. A queue with no bound then grows without limit when arrivals exceed capacity, and requests time out even though the server is \"working\".\n\nFrom this, fleet sizing follows a recipe. Measure the **service time** under realistic data, compute raw capacity per instance (workers divided by service time), choose a **target utilisation** such as 60 percent, derive requests per second per instance, and divide peak load by it. Then add a **failure allowance**: if you run three zones and must survive losing one, you need the load to fit on two thirds of the fleet.\n\nTwo failure modes recur. Sizing from averages instead of peak means the daily spike lands on a saturated fleet. And measuring service time on an empty database gives optimistic numbers; the test must use production-sized data and cold caches too.",
+          "example": {
+            "title": "Sizing an API fleet (synthetic)",
+            "body": "An API instance runs 8 worker processes. Measured service time on production-sized data: 20 ms. Peak load from the link-shortener sheet: 11,400 requests per second. Plan for one of three zones failing.\n\n```python\nworkers, service_s = 8, 0.020\nraw_rps = workers / service_s            # 400 rps at 100% busy\ntarget_util = 0.60\nsafe_rps = raw_rps * target_util         # 240 rps per instance\nin_flight = safe_rps * service_s         # Little: 4.8 busy workers (60% of 8)\npeak = 11_400\ninstances = peak / safe_rps              # 47.5 -> 48\n# survive loss of 1 of 3 zones: remaining 2/3 must carry peak\nwith_zone_loss = peak / (safe_rps * 2/3) # 71.25 -> 72 instances, 24 per zone\nprint(instances, with_zone_loss)\n```\nResult: 48 instances if capacity loss is ignored, 72 if one zone may fail. The difference is the cost of the availability target, which is a business decision."
+          },
+          "workedExample": {
+            "title": "From measured service time to a fleet size",
+            "steps": [
+              "Measure service time with production-sized data: assume 20 ms per request and 8 workers per instance.",
+              "Compute raw capacity: 8 workers / 0.020 s = 400 requests per second at 100 percent busy.",
+              "Pick a target utilisation of 60 percent, giving 240 requests per second per instance; at that point mean response time is about 2.5 x 20 ms = 50 ms.",
+              "Use Little's law to check concurrency: 240 x 0.020 = 4.8 requests in flight per instance, so a connection pool of 8 has headroom.",
+              "Divide peak load by safe capacity: 11,400 / 240 = 47.5, rounded to 48 instances.",
+              "Apply the failure allowance for losing one of three zones: 11,400 / (240 x 2/3) = 71.25, rounded to 72 instances spread 24 per zone."
+            ]
+          },
+          "misconception": {
+            "belief": "If CPU is at 85 percent the server still has 15 percent spare capacity, so response times will barely change.",
+            "correction": "Queueing makes delay grow non-linearly with utilisation. Going from 50 to 85 percent busy multiplies mean waiting by several times under random arrivals, and tail percentiles worsen even more. Spare capacity is what keeps latency flat, not an inefficiency to be squeezed out."
+          },
+          "exercise": {
+            "prompt": "A batch of image-resize workers each take 250 ms per image and each runs 4 concurrent jobs per instance. Peak arrival is 600 images per second. You want 65 percent target utilisation and must tolerate losing 1 of 4 equal instance groups at once. Compute instances needed, show Little's law for in-flight images at target load, and state what happens to a naive 100 percent-utilisation plan when arrival rises 10 percent.",
+            "guidance": "Raw capacity per instance is 4 / 0.25. Apply the 65 percent target, divide peak by it, then scale for the survivors after losing a quarter of the fleet. For the final part use W = S / (1 - rho) at rho just below 1.",
+            "selfCheck": "You get raw 16 rps per instance, safe about 10.4 rps, 58 instances before the failure allowance and about 77 with it; in-flight per instance is about 2.6; and you explain that at 100 percent plus 10 percent more arrivals the queue grows without bound."
+          },
+          "checkpoint": [
+            {
+              "question": "An endpoint averages 80 ms and receives 250 requests per second. By Little's law, about how many requests are in flight on average?",
+              "choices": [
+                "3",
+                "80",
+                "20",
+                "320"
+              ],
+              "answer": 2,
+              "explanation": "L = lambda x W = 250 x 0.080 = 20. Use it to size connection pools and memory per request."
+            },
+            {
+              "question": "Using the simple single-server model, what is mean response time at 90 percent utilisation relative to service time S?",
+              "choices": [
+                "About 1.1 S",
+                "About 2 S",
+                "About 90 S",
+                "About 10 S"
+              ],
+              "answer": 3,
+              "explanation": "W = S / (1 - 0.9) = 10 S. The steep growth near saturation is why teams target 60 to 70 percent at peak."
+            },
+            {
+              "question": "Why is service time measured on an empty development database misleading?",
+              "choices": [
+                "An empty database over-estimates the time, so capacity is understated",
+                "Production-sized data, cold caches and contention usually make requests slower, so capacity is overstated",
+                "Empty databases cannot be queried by the load-testing tools",
+                "Service time does not depend on data size, so the figure is fine"
+              ],
+              "answer": 1,
+              "explanation": "Optimistic service time inflates computed capacity, which then fails at peak. Always measure with realistic data volume and cache state."
+            }
+          ],
+          "recap": "Little's law links rate, latency and concurrency; queueing makes delay rise sharply past about 70 to 80 percent utilisation. Size fleets from measured service time, a target utilisation below that knee, peak load and an explicit failure allowance."
+        }
+      ]
+    },
+    {
+      "id": "data-at-scale",
+      "title": "Data Models, Partitioning and Replication",
+      "summary": "Shapes relational schemas and indexes around real access paths, chooses shard keys that avoid hot spots, and handles the staleness that replication introduces.",
+      "lessons": [
+        {
+          "id": "access-patterns-drive-schema",
+          "title": "Letting access patterns drive schema and indexes",
+          "minutes": 45,
+          "objectives": [
+            "List the queries a feature needs and design a composite index that serves each one in order",
+            "Replace offset pagination with keyset pagination and explain why it stays fast",
+            "Decide when to denormalise a value and name the consistency cost"
+          ],
+          "explanation": "Normalised tables describe the data truthfully; access patterns decide whether reading it is cheap. At scale you design the two together: write down the five or six queries that make up almost all traffic, then check that each has an index path that touches few rows.\n\nTake the query \"the newest 50 messages in conversation X\". A table indexed only by primary key forces a scan. An index on `(conversation_id)` finds the conversation's rows but still sorts them. A composite index `(conversation_id, created_at DESC, id DESC)` matches the filter, the order and the tie-break, so the database reads exactly 50 index entries and stops. Column order matters: equality columns first, then the sort columns.\n\n**Offset pagination** (`LIMIT 50 OFFSET 100000`) makes the database walk and discard 100,000 rows; cost grows with page depth, and rows inserted meanwhile shift pages so users see duplicates or gaps. **Keyset pagination** remembers the last row seen and asks for rows after it, so each page costs the same and is stable under inserts. Its trade-off is that you cannot jump to \"page 400\"; you move forward and backward only.\n\n**Denormalisation** copies data to avoid joins or aggregates, for example a `reply_count` column on a post instead of counting replies on every read. The price is a second place that can disagree with the truth. You must decide who updates it (the same transaction, a trigger, or an asynchronous job), what staleness is acceptable, and how to repair it with a recount job. Denormalise only after measuring that the join or aggregate is the bottleneck.\n\nWatch for indexes that hurt. Each index adds write cost and storage, and a low-cardinality leading column such as a boolean `is_deleted` rarely helps alone (a partial index on live rows often does). Use the database's explain output on production-sized data to confirm the plan; the planner chooses by statistics, and a plan that is perfect on 1,000 rows may flip to a scan on 100 million.\n\nFinally, think about which queries you refuse to support. Arbitrary sorting by any column, or counting all rows matching a free-form filter, is how a service ends up with a query that works in tests and stalls production. Naming unsupported queries is part of the design.",
+          "example": {
+            "title": "Chat message history with keyset pagination",
+            "body": "Table and index for the \"newest first\" query, in PostgreSQL syntax:\n\n```sql\nCREATE TABLE messages (\n  id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  conversation_id bigint      NOT NULL,\n  sender_id       bigint      NOT NULL,\n  body            text        NOT NULL,\n  created_at      timestamptz NOT NULL DEFAULT now()\n);\n\nCREATE INDEX messages_conv_time\n  ON messages (conversation_id, created_at DESC, id DESC);\n\n-- first page\nSELECT id, sender_id, body, created_at\nFROM messages\nWHERE conversation_id = $1\nORDER BY created_at DESC, id DESC\nLIMIT 50;\n\n-- next page: $2,$3 are created_at and id of the last row returned\nSELECT id, sender_id, body, created_at\nFROM messages\nWHERE conversation_id = $1\n  AND (created_at, id) < ($2, $3)\nORDER BY created_at DESC, id DESC\nLIMIT 50;\n```\nThe row-value comparison `(created_at, id) < ($2, $3)` handles messages with identical timestamps because `id` breaks ties. The API returns an opaque cursor encoding the last pair."
+          },
+          "workedExample": {
+            "title": "Designing the index for one access path",
+            "steps": [
+              "Write the query in plain words: newest 50 messages in one conversation, then the next 50 on request.",
+              "Identify the equality filter (conversation_id) and the ordering (created_at descending, then id for ties).",
+              "Create a composite index with the equality column first, then the sort columns in the same direction: (conversation_id, created_at DESC, id DESC).",
+              "Replace OFFSET with a keyset condition using the last row's (created_at, id) so every page costs the same.",
+              "Run the explain output on a production-sized copy and confirm an index scan reading about 50 entries, not a sort of the whole conversation.",
+              "Record the unsupported queries (jump to page N, sort by sender) so nobody adds them later without a design review."
+            ]
+          },
+          "misconception": {
+            "belief": "Adding an index on every column that appears in a WHERE clause makes all queries fast.",
+            "correction": "Each index slows every write and consumes memory, and a single-column index often cannot serve a filter plus ordering. Design composite indexes for the specific queries, in the order equality then sort, and verify the plan on realistic data."
+          },
+          "exercise": {
+            "prompt": "An orders table has (id, customer_id, status, total_cents, placed_at). The app needs: (a) a customer's latest 20 orders, (b) all orders with status 'pending' older than 1 hour for a back-office job, (c) a customer's order count shown on every page. Write the CREATE INDEX statements, the keyset query for (a), and decide whether (c) should be denormalised, with the update strategy.",
+            "guidance": "For (b) consider a partial index on status = 'pending'. For (c) first estimate how often the count is read versus how often orders are placed, then decide who maintains the counter and how you would repair drift.",
+            "selfCheck": "Your (a) index starts with customer_id then placed_at DESC with id tie-break; (b) uses a partial index or leading status plus placed_at; the keyset query uses a row-value comparison; and your answer for (c) states a staleness tolerance and a recount job."
+          },
+          "checkpoint": [
+            {
+              "question": "Why does OFFSET pagination get slower on deep pages?",
+              "choices": [
+                "The server must walk and discard all earlier rows before returning the page",
+                "Indexes are switched off whenever OFFSET appears in a query",
+                "OFFSET forces a table lock for the duration of the read",
+                "Deep pages are stored on slower disks than shallow ones"
+              ],
+              "answer": 0,
+              "explanation": "The database still produces the skipped rows. Keyset pagination starts from the last seen key, so cost stays constant."
+            },
+            {
+              "question": "For WHERE conversation_id = ? ORDER BY created_at DESC, which composite index fits best?",
+              "choices": [
+                "(created_at, conversation_id)",
+                "(conversation_id) only",
+                "(conversation_id, created_at DESC)",
+                "(body, created_at)"
+              ],
+              "answer": 2,
+              "explanation": "Equality columns come first, then the sort column, so the index delivers rows already filtered and ordered."
+            },
+            {
+              "question": "What is the main cost of storing a reply_count column on a post?",
+              "choices": [
+                "Queries on the post table can no longer be indexed",
+                "It breaks foreign keys between posts and replies",
+                "The value can disagree with the real replies, so you need an update and repair strategy",
+                "It prevents the table from being replicated"
+              ],
+              "answer": 2,
+              "explanation": "A denormalised value is a second copy of truth. Decide who updates it, how stale it may be, and how to recount."
+            }
+          ],
+          "recap": "Start from the real queries, build composite indexes in equality-then-sort order, prefer keyset over offset pagination, and denormalise only with a stated staleness limit and repair path. Verify with explain on production-sized data."
+        },
+        {
+          "id": "choosing-shard-keys",
+          "title": "Sharding: keys, hot spots and rebalancing",
+          "minutes": 45,
+          "objectives": [
+            "Compare hash, range and directory partitioning for a given access pattern",
+            "Identify a hot-partition risk from a key's distribution",
+            "Explain why consistent hashing moves far fewer keys than modulo hashing when nodes change"
+          ],
+          "explanation": "Partitioning splits one logical dataset across nodes so that no single machine must hold all of it or serve all of its traffic. Introduce it when data size, write rate or working set outgrows one node after the cheaper options (better indexes, caching, read replicas, a larger machine) are exhausted; it permanently complicates queries and transactions.\n\nThe **partition key** decides everything. A good key has high cardinality, spreads load evenly and appears in the dominant queries so each is answered by one partition. Three common strategies:\n\n- **Hash partitioning**: node = hash(key) mod N or a position on a hash ring. Even spread, but range scans over the key touch every node.\n- **Range partitioning**: contiguous key ranges per node. Range scans are cheap, but monotonic keys (timestamps, auto-increment ids) send all new writes to the last range, a classic hot spot.\n- **Directory partitioning**: a lookup table maps each key (or tenant) to a node. Flexible and good for moving a huge tenant, but the directory becomes critical infrastructure.\n\n**Hot partitions** come from skew, not from the algorithm. Sharding comments by `post_id` is even until one post goes viral; sharding by `country` puts one country on one node. Mitigations are to add a salt to hot keys (`post_id#0..9`) and merge on read, to isolate known heavy tenants, or to buffer writes in a queue.\n\n**Resharding** is the hidden cost. With `hash(key) mod N`, changing N from 4 to 5 remaps most keys, causing a mass data move. **Consistent hashing** places nodes and keys on a ring and assigns each key to the next node clockwise; adding a node takes over only the keys between it and its predecessor, roughly 1/N of the data. Using many virtual nodes per physical node smooths the load.\n\nSharding also changes what you can do. Queries across shards need scatter-gather, joins turn into application code, and a transaction spanning shards needs a coordination protocol or must be redesigned (keep related rows on one shard by choosing the key so). Unique constraints hold only within a shard unless the key is part of them. Global secondary indexes are either local to each shard, requiring fan-out reads, or maintained globally with extra write cost.\n\nAlways ask: which query will cross shards, how often, and can I live with it?",
+          "example": {
+            "title": "A small consistent hash ring",
+            "body": "Python sketch with virtual nodes (illustrative, not production code):\n\n```python\nimport bisect, hashlib\n\ndef h(s: str) -> int:\n    return int(hashlib.md5(s.encode()).hexdigest(), 16)\n\nclass Ring:\n    def __init__(self, nodes, vnodes=100):\n        self.ring = []                       # sorted list of (hash, node)\n        for n in nodes:\n            self.add(n, vnodes)\n\n    def add(self, node, vnodes=100):\n        for i in range(vnodes):\n            bisect.insort(self.ring, (h(f\"{node}#{i}\"), node))\n\n    def lookup(self, key: str):\n        pos = bisect.bisect(self.ring, (h(key), \"\"))\n        return self.ring[pos % len(self.ring)][1]\n\nbefore = Ring([\"a\", \"b\", \"c\", \"d\"])\nafter = Ring([\"a\", \"b\", \"c\", \"d\"]); after.add(\"e\")\nkeys = [f\"user:{i}\" for i in range(10_000)]\nmoved = sum(before.lookup(k) != after.lookup(k) for k in keys)\nprint(moved / len(keys))      # roughly 0.2, i.e. about 1/5 of keys\n```\nWith modulo hashing going from 4 to 5 nodes, about 80 percent of keys would change owner, because a key stays only when hash mod 4 equals hash mod 5."
+          },
+          "workedExample": {
+            "title": "Choosing a shard key for an orders system",
+            "steps": [
+              "List dominant queries: fetch an order by id, list a customer's orders, nightly revenue per day across all orders.",
+              "Evaluate order_id as key: perfectly even, but listing a customer's orders hits every shard.",
+              "Evaluate customer_id as key: a customer's orders and their history share one shard, so the common query is single-shard.",
+              "Check skew: if a few business customers place 5,000 times more orders than the median, plan a salt or a dedicated shard for them.",
+              "Choose hash(customer_id) on a consistent ring with virtual nodes so adding a shard moves about 1/N of the data.",
+              "Accept the cost: the nightly revenue report becomes scatter-gather or is fed from a separate analytics copy, and this decision is recorded."
+            ]
+          },
+          "misconception": {
+            "belief": "Hashing the key spreads load evenly, so a hot partition cannot happen.",
+            "correction": "A hash spreads distinct keys evenly, but it sends all traffic for one key to one place. If a single celebrity, tenant or product receives most requests, that partition is hot whatever the hash. Skew in the workload needs salting, isolation or caching, not a better hash function."
+          },
+          "exercise": {
+            "prompt": "A ride-sharing service stores trip events (trip_id, driver_id, city, started_at, payload). Queries: trips of a driver in the last week; a single trip by id; city-level counts per hour. 60 percent of traffic is in two cities. Choose a partition key and strategy for the trip store, explain how you handle the two busy cities, and name which query becomes cross-shard and how you would serve it.",
+            "guidance": "Compare driver_id, trip_id and city as keys against the three queries. Consider that city as a key is both skewed and hot. A separate aggregate store fed from the events is acceptable for the city counts.",
+            "selfCheck": "You reject city as the primary key because of skew, justify driver_id (or trip_id with a driver index) with the queries it serves, say what is cross-shard, and describe an asynchronous aggregation path for city counts."
+          },
+          "checkpoint": [
+            {
+              "question": "Going from 4 to 5 nodes with hash(key) mod N, roughly what fraction of keys changes node?",
+              "choices": [
+                "About 4/5",
+                "About 1/5",
+                "About 1/2",
+                "None"
+              ],
+              "answer": 0,
+              "explanation": "A key stays only if hash mod 4 equals hash mod 5, which is rare, so about 80 percent move. Consistent hashing moves about 1/N."
+            },
+            {
+              "question": "Why does range partitioning on an auto-increment id create a hot spot?",
+              "choices": [
+                "Auto-increment ids are not guaranteed to be unique",
+                "Range partitions cannot be replicated to other nodes",
+                "Reads can only be served from the first partition",
+                "All new writes land on the partition holding the highest range"
+              ],
+              "answer": 3,
+              "explanation": "Monotonic keys append at one end of the key space, so a single partition absorbs all inserts."
+            },
+            {
+              "question": "One tenant generates most of the traffic in a hash-sharded store. What is the best first response?",
+              "choices": [
+                "Switch to a different hash function to spread the keys",
+                "Isolate or split that tenant, for example with a directory entry or salted keys",
+                "Add more small nodes everywhere in the cluster",
+                "Disable sharding until the tenant's traffic falls"
+              ],
+              "answer": 1,
+              "explanation": "Skew is a property of the workload. A different hash does not divide one key's traffic, but isolation or salting does."
+            }
+          ],
+          "recap": "Pick a partition key that is high-cardinality, evenly loaded and present in the dominant queries; expect skew and plan for it. Consistent hashing limits data movement when nodes change, and sharding always trades away cross-shard queries and transactions."
+        },
+        {
+          "id": "replication-lag-and-read-your-writes",
+          "title": "Replication lag and read-your-writes",
+          "minutes": 40,
+          "objectives": [
+            "Describe how asynchronous replication produces stale reads and where users notice them",
+            "Implement a routing rule that guarantees a user sees their own recent write",
+            "Choose between synchronous and asynchronous replication given a durability and latency target"
+          ],
+          "explanation": "Read replicas are the cheapest way to multiply read capacity: the primary accepts writes and streams its log to replicas that serve reads. The catch is timing. With **asynchronous replication** the primary acknowledges a write before replicas apply it, so there is a window, normally milliseconds but sometimes seconds or minutes under load, in which a replica returns old data. That window is **replication lag**.\n\nLag produces specific anomalies users notice:\n\n- **Read-your-writes violation**: you post a comment, the page reloads from a replica, and your comment is missing.\n- **Non-monotonic reads**: a refresh goes to a more up-to-date replica, then the next to a lagging one, and data seems to go backwards in time.\n- **Broken causality**: a reply appears before the message it answers because they travel along different replication paths.\n\n**Synchronous replication** makes the primary wait for at least one replica to confirm before acknowledging. That shrinks the window for data loss (important for durability) but adds latency to every write and can stall writes if the replica is down. Many systems use a mixed arrangement: one synchronous standby for durability, further asynchronous replicas for read scale. Note that synchronous durability does not automatically make every replica read fresh; only the confirming standby is guaranteed current.\n\nPractical techniques for reads:\n\n1. **Read from the primary after a write**: pin the user to the primary for a short window (longer than typical lag) after any write.\n2. **Position tokens**: the write returns a log position (in PostgreSQL, a WAL LSN); the next read goes to a replica only if it has replayed at least that position, otherwise to the primary.\n3. **Sticky routing**: the same user always uses the same replica, which fixes non-monotonic reads but not read-your-writes.\n4. **Route by sensitivity**: dashboards and search tolerate staleness; checkout, balances and permission checks should read the primary.\n\nMonitor lag as a first-class metric and set a threshold above which replicas leave the read pool. A failure mode is a lagging replica silently serving hours-old data after a long-running query or a network issue.\n\nFinally, remember promotion: if the primary fails, an asynchronous replica may miss the latest acknowledged writes. That loss window is your recovery point objective, covered later in this course.",
+          "example": {
+            "title": "Pinning reads to the primary after a write",
+            "body": "A TypeScript sketch of a router that gives read-your-writes using a per-user timestamp kept in a short-lived store (a cookie or cache). The window is an assumption to tune from measured lag.\n\n```ts\nconst PIN_MS = 5_000; // choose > p99 replication lag, measured, not guessed\n\ninterface Db { query(sql: string, args: unknown[]): Promise<unknown[]> }\n\nexport function makeRouter(primary: Db, replicas: Db[], lagOk: (r: Db) => boolean) {\n  const lastWrite = new Map<string, number>(); // userId -> epoch ms (use a shared cache in production)\n\n  return {\n    async write(userId: string, sql: string, args: unknown[]) {\n      const rows = await primary.query(sql, args);\n      lastWrite.set(userId, Date.now());\n      return rows;\n    },\n    async read(userId: string, sql: string, args: unknown[]) {\n      const recent = Date.now() - (lastWrite.get(userId) ?? 0) < PIN_MS;\n      const healthy = replicas.filter(lagOk);\n      const target = recent || healthy.length === 0\n        ? primary\n        : healthy[Math.floor(Math.random() * healthy.length)];\n      return target.query(sql, args);\n    },\n  };\n}\n```\nIf the replica pool is empty or too laggy, everything falls back to the primary, which protects correctness but can overload it; that is why lag monitoring and capacity for the fallback matter."
+          },
+          "workedExample": {
+            "title": "Fixing a missing-comment bug caused by lag",
+            "steps": [
+              "Reproduce: post a comment, then reload within a second and observe the comment missing because the reload read from a replica.",
+              "Measure replication lag during the incident window and find the p99, for example 800 ms during a bulk import.",
+              "Choose the technique: for a comment list, pin the author's reads to the primary for 5 seconds after any write by that user.",
+              "Implement the pin with a per-user last-write timestamp in a shared cache so every app server sees it.",
+              "Add a lag threshold so replicas with more than the allowed delay are removed from the read pool automatically.",
+              "Verify by test: write, then read immediately as the same user, and assert the new row is present; also assert other users may still read from replicas."
+            ]
+          },
+          "misconception": {
+            "belief": "Replicas are copies of the primary, so reading from a replica is always equivalent to reading from the primary.",
+            "correction": "Under asynchronous replication a replica is the primary as it was a moment ago, and that moment can stretch. Whether the difference matters depends on the read: a feed can be slightly stale, a just-confirmed payment cannot."
+          },
+          "exercise": {
+            "prompt": "A user profile service uses one primary and three asynchronous replicas. Users complain that after changing their display name the old one shows for several seconds, and moderators complain that a banned user appears active for up to a minute. Propose routing rules for these two read types, a monitoring threshold for lag, and a statement of the staleness each path may show.",
+            "guidance": "Treat the self-view after an edit and the moderation check as different sensitivity classes. Decide the pin window from measured lag, and say what the system does when every replica is too laggy.",
+            "selfCheck": "Your answer pins post-edit reads for the author, sends moderation and authorization checks to the primary or a position-checked replica, names a lag threshold in seconds with a fallback behaviour, and states the acceptable staleness for ordinary profile views."
+          },
+          "checkpoint": [
+            {
+              "question": "A user saves a setting and immediately sees the old value. What is the most likely cause?",
+              "choices": [
+                "The primary rejected the write without telling the client",
+                "A replica that had not yet applied the write served the read",
+                "The table has too many indexes for the write to finish",
+                "Hash collisions in the cache returned the wrong entry"
+              ],
+              "answer": 1,
+              "explanation": "Asynchronous replication acknowledges before replicas apply the change. Routing that user's near-term reads to the primary fixes it."
+            },
+            {
+              "question": "What does a log-position token let the system do?",
+              "choices": [
+                "Send a read to a replica only when it has replayed at least that position",
+                "Skip replication entirely",
+                "Merge conflicting writes",
+                "Encrypt the replica traffic"
+              ],
+              "answer": 3,
+              "explanation": "The token marks how fresh a read must be. A replica that has not reached the position cannot answer, so another replica or the primary does."
+            },
+            {
+              "question": "Which read is the strongest candidate for the primary rather than an asynchronous replica?",
+              "choices": [
+                "An authorization check just after a permission was revoked",
+                "A public blog post listing sorted by date",
+                "A trending topics widget on the home page",
+                "A search suggestions list for the query box"
+              ],
+              "answer": 0,
+              "explanation": "A stale permission check can allow access that should be denied. Content that tolerates staleness is fine on replicas."
+            }
+          ],
+          "recap": "Asynchronous replicas lag, which causes read-your-writes, monotonic-read and causality anomalies. Route sensitive reads to the primary or by log position, pin recent writers, monitor lag with a removal threshold, and know that lag also defines data loss on failover."
+        }
+      ]
+    },
+    {
+      "id": "consistency-and-coordination",
+      "title": "Consistency, Quorums and Coordination",
+      "summary": "Defines the consistency guarantees a feature needs, uses quorum arithmetic and conflict rules to reason about replicated data, and applies leases with fencing tokens for safe coordination.",
+      "lessons": [
+        {
+          "id": "consistency-models-and-cap",
+          "title": "Consistency models and what CAP really says",
+          "minutes": 40,
+          "objectives": [
+            "Distinguish linearizable, causal and eventual consistency by an observable behaviour",
+            "State the CAP trade-off precisely as a choice made during a network partition",
+            "Assign a consistency requirement to each feature in a product instead of one setting for the whole system"
+          ],
+          "explanation": "Consistency is a promise about what a reader can observe after writes happen on a replicated system. The promises form a ladder, and each rung costs coordination.\n\n**Linearizable** (strong) consistency makes the system behave as if there were one copy and every operation took effect instantly at some point between its start and end. Once any client sees a new value, no client sees an older one. It is what people mean by \"just like a single database\", and it needs coordination on each operation, so it costs latency and availability.\n\n**Causal consistency** guarantees that if one event could have influenced another, everyone sees them in that order: a reply never appears before the message it answers. Unrelated events may appear in different orders to different people. It is cheaper than linearizability because only related operations are ordered.\n\n**Eventual consistency** only promises that if writes stop, replicas converge. In between, anything goes: stale reads, reordering, temporary conflicts. It is fast and available, and it pushes work onto the application to tolerate that.\n\n**CAP** is often misquoted as \"pick two of three\". The accurate statement: when a network partition separates nodes, a replicated system must choose between **consistency** (refuse or delay operations that cannot be coordinated, giving up availability on the minority side) and **availability** (keep answering, possibly with stale or conflicting data). Partitions are not optional in a real network, so the live question is what to do when one happens. CAP says nothing about normal operation. The **PACELC** refinement adds that even without a partition there is a trade-off between latency and consistency, which is why a strongly consistent system is slower in every request, not just in failures.\n\nThe design consequence is to decide per feature, not per system:\n\n- Account balance transfer, seat reservation, unique username: need a single authoritative decision, so choose consistency and accept refusals during partitions.\n- Like counts, view counters, recommendation lists: tolerate staleness, so choose availability and low latency.\n- Comment threads: need causal order, not global order.\n\nA frequent failure is claiming \"eventual consistency\" without defining the user-visible anomalies and what repairs them. A second is demanding strong consistency everywhere because it feels safe, then discovering that the multi-region latency makes the product unusably slow.",
+          "example": {
+            "title": "A consistency table for a marketplace (synthetic product)",
+            "body": "Each row is a feature, the guarantee it needs, and the consequence during a network partition between two regions.\n\n```\nfeature               needed guarantee         during partition\n--------------------  -----------------------  ---------------------------------\nplace order (stock)   linearizable on item     minority side rejects orders\nunique seller handle  linearizable on handle   minority side rejects sign-ups\nreview thread         causal order             both sides accept; merge on heal\nproduct view count    eventual                 both sides accept; sum on heal\nsearch index          eventual (seconds)       serve last known index\n```\nReading the table: only two of five features pay the coordination price. A single \"strongly consistent everywhere\" policy would slow the other three for no user benefit, and a single \"eventual everywhere\" policy would oversell stock."
+          },
+          "workedExample": {
+            "title": "Assigning guarantees to features",
+            "steps": [
+              "List the product's features that read or write replicated data: checkout, inventory, reviews, view counts, search, profile edits.",
+              "For each, ask what the worst user-visible anomaly is and what it costs: overselling a single item is costly, a view count off by 3 is not.",
+              "Mark features where two concurrent writes must not both succeed (stock for the last unit, unique handle) as needing a single authoritative decision.",
+              "Mark features where order matters only between related items (reviews and replies) as causal.",
+              "Mark the rest as eventual and write down the repair mechanism, for example counters summed on partition heal.",
+              "State the partition behaviour for each class so product, support and engineering agree on what users will see."
+            ]
+          },
+          "misconception": {
+            "belief": "CAP means every system must permanently sacrifice one of consistency, availability or partition tolerance.",
+            "correction": "Partitions are something that happens to a network, not a feature you can decline. CAP describes the choice you make while a partition is in progress: refuse some operations to stay consistent, or answer them and risk divergence. When the network is healthy you can have both, with latency as the remaining trade-off."
+          },
+          "exercise": {
+            "prompt": "For a ticket-resale app with these features, assign a consistency level (linearizable, causal or eventual) and the behaviour during a regional partition: reserving a specific seat, showing remaining ticket count on the event page, chat messages between buyer and seller, the seller's payout balance, and the 'trending events' list. Justify each in one sentence naming the worst anomaly.",
+            "guidance": "Think of the worst visible mistake for each feature, and whether two writers can conflict. Seat and balance decisions involve scarce or monetary state; chat involves ordering of replies.",
+            "selfCheck": "Seat reservation and payout balance are linearizable with refusal during partitions, chat is causal, the remaining count and trending list are eventual, and each line names a concrete anomaly such as a double-sold seat or a reply shown before its question."
+          },
+          "checkpoint": [
+            {
+              "question": "What does linearizability guarantee?",
+              "choices": [
+                "Replicas converge eventually once the writes stop",
+                "Writes are never lost when a disk fails",
+                "Once a new value is read by anyone, no later read returns an older one, as if there were a single copy",
+                "All operations complete in the same amount of time"
+              ],
+              "answer": 2,
+              "explanation": "Linearizability is about the visible order of operations, behaving like a single up-to-date copy. Durability and speed are separate properties."
+            },
+            {
+              "question": "A network partition isolates one node group. A system that keeps serving writes on both sides is choosing which property?",
+              "choices": [
+                "Consistency over availability",
+                "Neither, it is impossible",
+                "Durability over latency",
+                "Availability over consistency"
+              ],
+              "answer": 3,
+              "explanation": "Answering on both sides means accepting that they may diverge, which is the availability choice. The conflicts must be reconciled afterwards."
+            },
+            {
+              "question": "Why use causal consistency for a comment thread?",
+              "choices": [
+                "It makes every operation globally ordered across all regions",
+                "It ensures a reply is never shown before the comment it answers, without ordering unrelated comments",
+                "It removes the need for replication across regions",
+                "It guarantees that concurrent writes never conflict"
+              ],
+              "answer": 1,
+              "explanation": "Causal consistency orders only related events, which is enough for threads and cheaper than full linearizability."
+            }
+          ],
+          "recap": "Consistency models trade guarantees for coordination cost. CAP is a choice during partitions, PACELC adds latency in normal operation, and the practical skill is assigning a guarantee per feature with the partition behaviour written down."
+        },
+        {
+          "id": "quorums-and-conflict-resolution",
+          "title": "Quorums, conflicts and version tracking",
+          "minutes": 45,
+          "objectives": [
+            "Compute whether a read and write quorum configuration guarantees overlap using R + W > N",
+            "Explain how last-write-wins can silently discard a legitimate update",
+            "Choose between last-write-wins, version vectors and mergeable data types for a given field"
+          ],
+          "explanation": "In leaderless replicated stores a value lives on **N** replicas. A write is considered successful when **W** replicas acknowledge it, and a read asks **R** replicas and takes the most recent answer. If **R + W > N**, every read set overlaps every write set in at least one replica, so a read includes at least one node that saw the latest acknowledged write. With N = 3, W = 2, R = 2 the sets must overlap. With W = 1, R = 1 they need not, and a read can miss a write.\n\nTuning moves cost around. High W makes writes slow and less available but reads can use low R. W = N means one down replica blocks writes. Many stores allow tunable levels per request, so a fast, low-value write and a careful write can coexist.\n\nTwo cautions keep this honest. First, overlap does not by itself produce linearizability: edge cases such as concurrent writes, a write that fails after reaching only some replicas, or sloppy quorums (accepting writes on stand-in nodes during failures) can still produce surprising reads. Treat quorum settings as a tool for probabilistic or bounded freshness unless the store documents stronger behaviour. Second, a minority of replicas can be behind, so reads often repair them in the background.\n\nWhen writes happen concurrently on different replicas you get **conflicts**, and you must decide how to resolve them:\n\n- **Last-write-wins (LWW)**: keep the value with the highest timestamp. Simple, but clocks on different machines disagree, and the loser is discarded silently even if both writers had valid information.\n- **Version vectors**: each replica keeps a counter per node. Comparing vectors shows whether one write happened after another or whether they were concurrent; concurrent versions are kept as siblings and the application merges them.\n- **Mergeable data types (CRDTs)**: structures defined so any order of merging gives the same result, such as grow-only counters or sets with add/remove tags.\n\nPick per field. A shopping cart merged as a union of items avoids lost additions (at the cost of an occasional resurrected removed item). A \"display name\" can safely use LWW. A balance should not use LWW at all; it needs a single authority.\n\nNever use wall-clock timestamps to order writes if losing data is unacceptable. NTP keeps clocks within some bound, but not zero, and a machine that was recently set back will produce \"older\" timestamps for newer writes.",
+          "example": {
+            "title": "Quorum check and a lost update under LWW",
+            "body": "Python illustrating both ideas with synthetic values:\n\n```python\ndef overlaps(n: int, r: int, w: int) -> bool:\n    return r + w > n\n\nprint(overlaps(3, 2, 2))   # True : read always meets a node with the latest write\nprint(overlaps(3, 1, 1))   # False: a read can hit a replica that missed the write\nprint(overlaps(5, 2, 3))   # False: 2 + 3 = 5 is not > 5\nprint(overlaps(5, 3, 3))   # True\n\n# Last-write-wins losing an update. Two devices edit the same note offline.\nnote = {\"text\": \"milk\", \"ts\": 1000}\nphone  = {\"text\": \"milk, eggs\",  \"ts\": 1005}   # device clock slightly ahead\nlaptop = {\"text\": \"milk, bread\", \"ts\": 1003}\nwinner = max([phone, laptop], key=lambda v: v[\"ts\"])\nprint(winner[\"text\"])      # \"milk, eggs\": the bread update is discarded silently\n```\nNeither edit was wrong. A version vector would show the edits as concurrent and let the application merge both lines, while LWW chose by clock reading and hid the loss."
+          },
+          "workedExample": {
+            "title": "Choosing N, R, W and a conflict rule for a session store",
+            "steps": [
+              "State the requirement: sessions must survive the loss of one replica, writes must stay available if one replica is down, and reads must not return a revoked session.",
+              "Pick N = 3 for the one-failure tolerance, then W = 2 so a write still succeeds with one replica down.",
+              "Pick R = 2 so R + W = 4 > 3 and each read overlaps the latest acknowledged write.",
+              "Check the revocation requirement: logout writes a tombstone with W = 2, so a later quorum read sees it; document that stale single-node reads are forbidden for this check.",
+              "Choose the conflict rule: LWW is acceptable for session metadata because the last activity time is the meaningful value.",
+              "Test by killing one replica and verifying writes and reads still succeed, then killing two and verifying writes are refused rather than accepted unsafely."
+            ]
+          },
+          "misconception": {
+            "belief": "Last-write-wins is safe because the newest write is obviously the correct one.",
+            "correction": "'Newest' is determined by clocks that drift and by arrival order, and it ignores the content of the loser. Concurrent writes may both be valid, and LWW deletes one without telling anyone. It is fine only for fields where overwriting is the intended meaning."
+          },
+          "exercise": {
+            "prompt": "A collaborative shopping-list app stores lists on 5 replicas. Requirements: adding an item must work even with 2 replicas down; two family members adding different items at the same time must both keep their items; removing an item should stay removed. Choose N, W, R values with justification, a conflict-resolution strategy for the item set, and describe one edge case your choice does not solve.",
+            "guidance": "Work out which W survives two failures with N = 5. Consider a set with per-item add and remove markers rather than a single timestamped value. The unsolved edge case might be an add and a remove of the same item made concurrently.",
+            "selfCheck": "You use N = 5 with W = 3 (survives two down) and R = 3 (3 + 3 > 5), choose a mergeable set with add and remove tags instead of LWW, and honestly identify a concurrent add-versus-remove ambiguity with a stated rule such as add wins."
+          },
+          "checkpoint": [
+            {
+              "question": "With N = 5, W = 2, R = 3, can a read miss the latest acknowledged write?",
+              "choices": [
+                "Yes, because R + W = 5 is not greater than N",
+                "No, since R is larger than W",
+                "No, since 2 + 3 equals the replica count",
+                "Only if N is even"
+              ],
+              "answer": 0,
+              "explanation": "Overlap needs R + W > N. Here the sets can be disjoint, so a read set of 3 may avoid the 2 replicas that took the write."
+            },
+            {
+              "question": "Which field is the worst fit for last-write-wins?",
+              "choices": [
+                "A user display name",
+                "A last-seen timestamp",
+                "An account balance updated by deposits from several services",
+                "A preferred colour theme"
+              ],
+              "answer": 2,
+              "explanation": "Concurrent deposits must both count. LWW would keep one and drop the other, so a balance needs a single authority or a mergeable counter."
+            },
+            {
+              "question": "What advantage do version vectors have over timestamps?",
+              "choices": [
+                "They take less space than a timestamp on every record",
+                "They remove the need for more than one replica",
+                "They reveal whether two versions are concurrent, rather than guessing by clock, so neither is silently lost",
+                "They make every write linearizable across the cluster"
+              ],
+              "answer": 2,
+              "explanation": "Vectors capture causality: if neither version includes the other, they are concurrent and the application can merge."
+            }
+          ],
+          "recap": "R + W > N forces read and write sets to overlap, but it is not a full linearizability proof, especially with sloppy quorums. Resolve concurrent writes per field with LWW only where overwriting is acceptable, otherwise version vectors or mergeable types."
+        },
+        {
+          "id": "leases-and-fencing-tokens",
+          "title": "Locks, leases and fencing tokens",
+          "minutes": 35,
+          "objectives": [
+            "Explain why a lease with a timeout can still let two clients act as the lock holder",
+            "Implement a fencing-token check that rejects stale writers at the resource",
+            "Decide when to use a consensus-backed coordination service instead of a cache-based lock"
+          ],
+          "explanation": "Some work must be done by only one actor at a time: running a nightly job, being the primary for a partition, or updating a shared file. A **distributed lock** coordinates this. Because a client can crash while holding it, locks are given as **leases**: a lock that expires after a time limit unless renewed. Expiry prevents a dead client from blocking everyone forever.\n\nThe danger is that the client holding the lease does not know it has expired. Consider this sequence. Client A acquires a lease valid for 30 seconds, then pauses for 40 seconds, because of a long garbage-collection pause, a stalled virtual machine or a slow network call. The lease expires, client B acquires it and starts writing. A wakes up, still believes it holds the lock, and writes too. The checks A made before pausing are now false, and no amount of careful code in A can detect this, because the pause can occur between the check and the write.\n\nThe fix lives at the resource, with a **fencing token**: a number that increases every time the lock is granted. Each holder sends its token with every write. The resource remembers the highest token it has seen and rejects any request with a lower one. A's late write carries token 33 while B already used 34, so the write is refused.\n\nWhere tokens come from matters. A coordination service built on a **consensus** protocol (Raft or a similar protocol, as in etcd or ZooKeeper) can issue monotonically increasing values reliably, tolerating failures of some of its nodes. A lock built on a single cache node or on independent timestamps cannot offer the same guarantee: the node can fail over and forget grants, and clocks disagree. Such locks are acceptable as an **efficiency** measure (avoid running a job twice most of the time) but not as a **correctness** measure (two runs corrupt data).\n\nDesign questions to ask: What is the damage if two holders act together? If the damage is only wasted work, a simple lease is fine and the job should be idempotent anyway. If the damage is corruption, you need a fencing token checked by the resource, or a design that avoids locks, for instance an atomic conditional write (\"update where version = 7\") that lets the storage layer arbitrate.\n\nPrefer conditional writes and idempotent operations over locks when you can; they have fewer failure cases.",
+          "example": {
+            "title": "A resource that enforces fencing tokens",
+            "body": "A storage service that accepts writes only from the newest lock holder. Python, single process for clarity; in a real service the highest token must be stored durably with the data.\n\n```python\nclass FencedStore:\n    def __init__(self):\n        self.highest = 0\n        self.value = None\n\n    def write(self, token: int, value):\n        if token < self.highest:\n            raise PermissionError(f\"stale token {token}, current {self.highest}\")\n        self.highest = token\n        self.value = value\n\nstore = FencedStore()\nstore.write(33, \"A: first write\")   # A held the lock with token 33\n# A pauses, the lease expires, B is granted token 34\nstore.write(34, \"B: takeover\")\ntry:\n    store.write(33, \"A: late write\")   # A wakes up and tries again\nexcept PermissionError as e:\n    print(e)                           # stale token 33, current 34\n```\nThe same effect can be achieved with a SQL conditional update: `UPDATE docs SET body = $1, fence = $2 WHERE id = $3 AND fence <= $2`, checking that one row was affected."
+          },
+          "workedExample": {
+            "title": "Making a nightly report job safe against double execution",
+            "steps": [
+              "Define the damage of two runs: both write the same totals table, producing duplicate rows, so correctness is at stake.",
+              "Obtain the lease from a consensus-backed service, which returns a lease id and a monotonically increasing fencing token.",
+              "Pass the token with every database write by including it in an UPDATE condition (WHERE fence <= token) and recording it.",
+              "Check the affected-row count; if zero, the job stops because a newer holder exists.",
+              "Make the job idempotent as well, keying output rows by report date so a rerun replaces rather than duplicates.",
+              "Test by pausing the job process past its lease, letting a second instance run, then resuming the first and confirming its writes are rejected."
+            ]
+          },
+          "misconception": {
+            "belief": "If I check that I still hold the lock immediately before writing, my write is safe.",
+            "correction": "A pause between the check and the write is enough to lose the lock without noticing. Safety has to be enforced where the write lands, by rejecting stale fencing tokens or by using a conditional write, not by a check on the client."
+          },
+          "exercise": {
+            "prompt": "A service elects a leader to compact a log segment store. The lease is 20 seconds and renewals happen every 5 seconds. Describe a timeline in which two nodes both believe they lead and corrupt a segment, then specify the fencing mechanism: where the token is issued, what the segment store checks, and what the old leader does when rejected. Also say what you would do if the only available lock service is a single non-replicated cache node.",
+            "guidance": "Include a long pause on the old leader exceeding 20 seconds. The store must persist the highest token per segment. For the cache-only case decide whether the job is merely an efficiency measure and make it idempotent.",
+            "selfCheck": "Your timeline contains a pause longer than the lease, a second grant with a higher token, a late write rejected by the store, and an old leader that steps down; for the cache-only case you declare the lock advisory and make compaction idempotent or conditional."
+          },
+          "checkpoint": [
+            {
+              "question": "What does a fencing token prevent?",
+              "choices": [
+                "A stale lock holder's late write being accepted after a newer holder has acted",
+                "A client process crashing while it holds the lock",
+                "Clock drift between the servers in the cluster",
+                "Replica lag on the node that stores the lock"
+              ],
+              "answer": 0,
+              "explanation": "The resource compares tokens and refuses lower ones, so a paused client that resumes cannot overwrite newer work."
+            },
+            {
+              "question": "Where must the fencing check be performed to be reliable?",
+              "choices": [
+                "In the client just before the write",
+                "In the lock service only",
+                "In a load balancer",
+                "At the resource that receives the write"
+              ],
+              "answer": 3,
+              "explanation": "Only the resource sees every write and can compare tokens atomically with applying the change. Client-side checks can be overtaken by a pause."
+            },
+            {
+              "question": "A lock on a single cache node is acceptable when:",
+              "choices": [
+                "Two holders acting together would corrupt financial data",
+                "Duplicate execution only wastes work and the job is idempotent",
+                "The cache has never failed",
+                "The lease is very long"
+              ],
+              "answer": 1,
+              "explanation": "Such a lock is an efficiency aid. When correctness depends on mutual exclusion you need a consensus-backed service plus fencing, or a conditional write."
+            }
+          ],
+          "recap": "Leases expire, so a holder can act after losing the lock. Make the resource enforce increasing fencing tokens or use conditional writes; use consensus-backed coordination when correctness depends on exclusion, and treat cache-based locks as efficiency aids with idempotent work."
+        }
+      ]
+    },
+    {
+      "id": "asynchronous-pipelines",
+      "title": "Queues, Streams and Fan-out",
+      "summary": "Uses queues to absorb bursts without collapsing, applies backpressure and load shedding, and designs fan-out and partitioned consumers around ordering and lag.",
+      "lessons": [
+        {
+          "id": "queues-backpressure-and-shedding",
+          "title": "Bounded queues, backpressure and load shedding",
+          "minutes": 40,
+          "objectives": [
+            "Explain why an unbounded queue turns an overload into a delay and memory crisis",
+            "Implement a bounded queue that rejects work with a clear signal when full",
+            "Choose between backpressure, shedding and scaling out for a given overload"
+          ],
+          "explanation": "A queue between a producer and a consumer smooths bursts: when arrivals briefly exceed processing speed, work waits instead of failing. This works only while the **average** arrival rate stays below the average processing rate. If arrivals exceed capacity for long, the queue just grows, and what you built is a delay machine.\n\nAn **unbounded queue** hides overload. The producer sees success, memory climbs, and by the time the consumer reaches an item it may be minutes old and useless: the user has retried, the page was closed, the deadline passed. Waiting work also holds resources (memory, database connections, sockets), so the system degrades as a whole. Using Little's law, a queue of 60,000 items served at 200 per second means each new arrival waits 300 seconds, which is far beyond any sensible timeout.\n\nThe remedy is a **bound** plus a policy for what happens at the bound:\n\n- **Backpressure**: slow or block the producer so the demand matches capacity. Works when the producer can wait, such as an internal pipeline stage or a client that can be told to retry later. With TCP and streaming protocols, flow control does this natively.\n- **Load shedding**: reject some work immediately, ideally the least valuable, with a fast error such as HTTP 503 or 429 and a `Retry-After` header. A fast refusal costs almost nothing, whereas accepting everything and answering late costs everyone.\n- **Scaling out**: add consumers. This helps only if the bottleneck can be parallelised; a shared database may simply move the queue there.\n\nShedding needs a **priority rule**. Health checks and payments may outrank thumbnails and analytics. Also set a **deadline** on each queued item; a consumer that dequeues an item already past its deadline should drop it rather than process dead work.\n\nBeware of retry feedback. If rejected clients retry immediately, shedding multiplies the arrival rate. Hence clients should back off with jitter, a topic returned to in the reliability module.\n\nObserve: queue depth, age of the oldest item, and the ratio of rejected to accepted requests. Oldest-item age is the most honest signal, because depth alone does not tell you how long waiting takes. Alert on age relative to the deadline.\n\nDesign checklist: bound, policy at the bound, deadline per item, priority classes, and a metric for age.",
+          "example": {
+            "title": "A bounded asyncio queue that sheds with a clear signal",
+            "body": "Python worker pipeline with a bound, a deadline and an explicit rejection. Synthetic parameters; tune from measurement.\n\n```python\nimport asyncio, time\n\nMAX_QUEUE = 500\nDEADLINE_S = 5.0\nqueue: asyncio.Queue = asyncio.Queue(maxsize=MAX_QUEUE)\n\nclass Overloaded(Exception):\n    retry_after_s = 2\n\nasync def submit(job: dict) -> None:\n    try:\n        queue.put_nowait((time.monotonic(), job))     # never block the request path\n    except asyncio.QueueFull:\n        raise Overloaded()                            # map to HTTP 503 + Retry-After: 2\n\nasync def worker(handle):\n    while True:\n        enqueued, job = await queue.get()\n        try:\n            if time.monotonic() - enqueued > DEADLINE_S:\n                continue                              # stale: caller has given up\n            await handle(job)\n        finally:\n            queue.task_done()\n```\nWith 4 workers each taking 100 ms, throughput is about 40 jobs per second, so a full queue of 500 means about 12.5 seconds of waiting, longer than the 5 second deadline. The bound should therefore be nearer 200 (5 s x 40/s) if every accepted job is expected to finish in time."
+          },
+          "workedExample": {
+            "title": "Sizing the bound from a deadline",
+            "steps": [
+              "Measure the processing rate: 4 workers at 100 ms each give about 4 / 0.1 = 40 jobs per second.",
+              "State the deadline users will tolerate: 5 seconds from submission to completion.",
+              "Compute the maximum useful queue length: 40 jobs per second x 5 seconds = 200 jobs; deeper queues mostly hold jobs that will expire.",
+              "Set the bound to 200 (or slightly less to allow processing time) and reject beyond it with a 503 and a Retry-After header.",
+              "Add a staleness check at dequeue time so expired jobs are dropped without running.",
+              "Alert when the oldest queued item exceeds half the deadline, and add priority classes so critical jobs bypass shedding."
+            ]
+          },
+          "misconception": {
+            "belief": "A bigger queue makes the system more reliable because fewer requests are rejected.",
+            "correction": "Past the point where waiting time exceeds what callers will tolerate, extra queue capacity only converts rejections into timeouts and wasted work. A smaller bound with a fast, honest refusal protects latency and resources and gives clients information to back off."
+          },
+          "exercise": {
+            "prompt": "An email-sending service accepts requests at up to 300 per second during campaigns, but the provider limits it to 100 sends per second. Design the intake: queue bound, deadline, shedding policy with priorities (password resets vs marketing), the client-facing error, and the metrics you alert on. State what happens to marketing mail when the campaign exceeds capacity for ten minutes.",
+            "guidance": "Compute how long a queue of a given depth takes to drain at 100 per second and choose deadlines per class. Marketing can be deferred or dropped; resets cannot. Think about whether the producers are internal (backpressure) or external (shedding).",
+            "selfCheck": "You separate the queues or priority classes, bound the marketing queue by its deadline times 100 per second, give resets reserved capacity, return 429 or 503 with Retry-After on shed, alert on oldest-item age, and explain the ten-minute behaviour numerically."
+          },
+          "checkpoint": [
+            {
+              "question": "A queue holds 12,000 jobs and workers finish 60 per second. About how long does a newly accepted job wait?",
+              "choices": [
+                "About 2 seconds",
+                "About 200 seconds",
+                "About 20 seconds",
+                "About 2,000 seconds"
+              ],
+              "answer": 1,
+              "explanation": "Waiting is depth divided by rate: 12,000 / 60 = 200 seconds, likely beyond any deadline. This is Little's law applied to the queue."
+            },
+            {
+              "question": "Which metric best reveals that a queue is hurting users?",
+              "choices": [
+                "Number of workers currently running",
+                "Total jobs processed yesterday",
+                "CPU use of the producer service",
+                "Age of the oldest queued item compared with the deadline"
+              ],
+              "answer": 3,
+              "explanation": "Depth alone does not say how long waiting takes. The oldest item's age is the waiting time a user is experiencing."
+            },
+            {
+              "question": "Why add jitter to client retries after a 503?",
+              "choices": [
+                "It stops all rejected clients retrying at the same instant and re-creating the overload",
+                "It makes errors look random to the people who read the logs",
+                "It reduces the size of each retried payload",
+                "It lets retried requests bypass the queue"
+              ],
+              "answer": 0,
+              "explanation": "Synchronised retries form a burst. Spreading them out lets the system recover."
+            }
+          ],
+          "recap": "Queues absorb bursts but not sustained overload. Bound them using deadline times throughput, refuse fast with a retry hint, drop expired work, give priority classes reserved capacity, and watch the age of the oldest item."
+        },
+        {
+          "id": "fanout-and-partitioned-consumers",
+          "title": "Fan-out strategies and partition ordering",
+          "minutes": 45,
+          "objectives": [
+            "Compare fan-out on write with fan-out on read using a worked write-amplification estimate",
+            "Design a hybrid strategy for accounts with extreme follower counts",
+            "Use a partition key to preserve per-entity ordering and reason about consumer lag"
+          ],
+          "explanation": "A feed shows each reader the recent posts of the accounts they follow. There are two ways to build it, and the choice is a trade between work at write time and work at read time.\n\n**Fan-out on read** (pull): store each post once. When a reader opens the feed, fetch the latest posts of each followed account and merge them. Writes are cheap; reads are expensive and slow if the reader follows thousands of accounts, and read traffic is usually far larger than write traffic.\n\n**Fan-out on write** (push): when a post is created, copy its id into a precomputed feed list for every follower. Reads become a single fast lookup. The cost is **write amplification**: one post causes F writes, where F is the follower count. For an account with 2 million followers posting 50 times a day, that is 100 million feed writes per day from one account, mostly for followers who will never open the app.\n\nReal systems use a **hybrid**. Push for ordinary accounts, because their F is small and reads dominate; pull for very high-follower accounts, merging their recent posts into the precomputed feed at read time. A threshold on F (decided from measured cost, not folklore) chooses the path. Also skip pushing to inactive users, rebuilding their feed lazily when they return.\n\nFan-out is done through a queue so a post is acknowledged immediately and followers' lists update asynchronously. That brings ordering questions. In a log-based system such as Kafka, a topic is split into **partitions**; each partition is an append-only ordered sequence, and a record's **key** is hashed to choose its partition. Ordering is guaranteed only inside a partition, so everything that must stay in order (all events for one user or order) needs the same key. Within a consumer group each partition is read by one consumer, which bounds parallelism by partition count.\n\n**Consumer lag** is the number of records (or time) between the newest record and what the consumer has processed. Rising lag means consumers are slower than producers. Handle slow records without blocking a partition by sending poison messages to a retry or dead-letter queue after limited attempts, while accepting that this relaxes ordering for those records.\n\nChoose the partition count with future parallelism in mind; adding partitions later changes key-to-partition mapping and disturbs ordering guarantees.",
+          "example": {
+            "title": "Write amplification and key-based partitioning (synthetic)",
+            "body": "Estimate the load of push fan-out, then show how a key keeps one user's events ordered.\n\n```python\n# synthetic accounts: (name, followers, posts_per_day)\naccounts = [(\"typical\", 300, 2), (\"busy\", 20_000, 10), (\"celebrity\", 2_000_000, 50)]\nfor name, f, p in accounts:\n    print(name, \"feed writes/day:\", f * p)\n# typical    600\n# busy       200000\n# celebrity  100000000\n\nimport zlib\nPARTITIONS = 12\ndef partition_for(user_id: str) -> int:\n    return zlib.crc32(user_id.encode()) % PARTITIONS   # same user -> same partition\n\nevents = [(\"u42\", \"post\"), (\"u42\", \"delete\"), (\"u7\", \"post\")]\nfor uid, ev in events:\n    print(uid, ev, \"-> partition\", partition_for(uid))\n```\nBoth u42 events go to the same partition, so a consumer sees post before delete. A hybrid design with a follower threshold of, say, 50,000 pushes for the first two accounts and pulls the celebrity's posts at read time, removing 100 million writes per day for that one account."
+          },
+          "workedExample": {
+            "title": "Choosing push, pull or hybrid for a feed",
+            "steps": [
+              "Collect the numbers: median follower count 300, 99th percentile 20,000, a few accounts above 1 million, and reads about 50 times more frequent than posts.",
+              "Estimate push cost for the top accounts: 2,000,000 followers x 50 posts = 100 million feed writes per day from one account.",
+              "Estimate pull cost for a heavy reader following 2,000 accounts: 2,000 recent-post lookups per open, multiplied by millions of opens.",
+              "Choose a hybrid with a follower threshold derived from a cost model, for example push below 50,000 followers and pull above.",
+              "Skip pushing to users inactive for 30 days and rebuild their feed on return.",
+              "Partition the fan-out stream by follower or author id as needed, set retry and dead-letter handling, and alert on consumer lag."
+            ]
+          },
+          "misconception": {
+            "belief": "A message queue or log delivers messages in the order they were produced, so my consumers always see events in order.",
+            "correction": "Order is guaranteed only within one partition (or one queue consumer). Events with different keys, or events for the same entity sent with different keys, may be processed in any relative order, and retries can reorder further. Choose a key that groups what must stay ordered."
+          },
+          "exercise": {
+            "prompt": "A marketplace emits order events (created, paid, shipped, cancelled) consumed by a warehouse service. Choose the partition key and partition count for a stream of about 200 events per second where each consumer instance handles roughly 25 events per second. Explain how you prevent 'shipped' being processed before 'paid' for one order, what you do about a poison event, and which lag number you alert on.",
+            "guidance": "Key by order id so one order's events share a partition. Compute the minimum consumers and add headroom, then round partitions up so you can scale. For poison events consider a bounded retry then dead-letter queue and a manual review path.",
+            "selfCheck": "The key is order_id, you need at least 8 consumers so choose 12 or 16 partitions, you describe retry limits and a dead-letter queue, and you alert on time lag compared with the business deadline as well as record count."
+          },
+          "checkpoint": [
+            {
+              "question": "An account with 2 million followers posts 10 times. With pure push fan-out, how many feed writes result?",
+              "choices": [
+                "10",
+                "2 million",
+                "20 million",
+                "200 million"
+              ],
+              "answer": 2,
+              "explanation": "Each post is copied to every follower: 10 x 2,000,000 = 20,000,000 writes. That multiplication is write amplification."
+            },
+            {
+              "question": "Two events for the same order are sent with different partition keys. What can happen?",
+              "choices": [
+                "Nothing happens, because ordering is global across the topic",
+                "The broker rejects the second event as a duplicate",
+                "The events are merged automatically into one record",
+                "Different keys can land on different partitions, so consumers may process the events in either order"
+              ],
+              "answer": 3,
+              "explanation": "Different keys can land on different partitions, which have no relative ordering guarantee. Use one key for what must remain ordered."
+            },
+            {
+              "question": "What does rising consumer lag indicate?",
+              "choices": [
+                "Producers are failing to send new records",
+                "Consumers are processing records more slowly than they arrive",
+                "Partitions are being deleted from the topic",
+                "The topic has been switched to encrypted storage"
+              ],
+              "answer": 1,
+              "explanation": "Lag is the gap between the newest record and what consumers have handled. If it grows, add capacity, fix slow handlers or reduce incoming load."
+            }
+          ],
+          "recap": "Push fan-out trades read speed for write amplification and pull the reverse, so large systems use a hybrid with a measured threshold. Ordering exists per partition, chosen by key; watch consumer lag and route poison messages aside."
+        }
+      ]
+    },
+    {
+      "id": "caching-and-latency",
+      "title": "Caching Layers and Tail Latency",
+      "summary": "Designs multi-layer caches with a hit-ratio model and invalidation strategy, and explains and reduces tail latency in systems that fan out to many dependencies.",
+      "lessons": [
+        {
+          "id": "layered-caching-design",
+          "title": "Designing caches in layers with a hit-ratio model",
+          "minutes": 45,
+          "objectives": [
+            "Place caching at browser, edge, application and database layers according to what each can safely hold",
+            "Calculate the backend load and average latency produced by a given hit ratio",
+            "Handle hot keys and invalidation with versioned keys and request coalescing"
+          ],
+          "explanation": "A cache keeps a copy of a result closer to the consumer so repeated requests skip expensive work. In a large system there are several, stacked: the **browser** and **CDN edge** for content identical across users, an **application-local** in-memory cache for tiny hot values, a **shared cache** such as Redis for data used across servers, and the **database's own buffer cache**. Each layer has a different scope, size and invalidation story, so decide what lives where rather than caching everything everywhere. The operational details of one such cache (data types, eviction, stampede protection) belong to the dedicated caching course; here the question is architectural.\n\nStart with arithmetic. If a request costs `c` at the cache and `d` more at the database, and the hit ratio is `h`, then average latency is c + (1 - h) x d, and database load is (1 - h) x total requests. Notice that going from 90 to 95 percent halves database load, because misses drop from 10 percent to 5 percent. The metrics that matter are therefore the **miss rate** and what the backend does at that rate, not the hit ratio alone.\n\nCapacity: the cache must hold the **working set**, the data actually requested within a window, not the whole dataset. A catalogue of 10 million items where 2 percent receive 90 percent of requests needs far less memory than the full catalogue. Measure by sampling real traffic.\n\n**Invalidation** is the hard part. Options: short TTLs (simple, bounded staleness), explicit deletion on write (fresh, but a failed delete leaves stale data), and **versioned keys** such as `product:42:v17` where a write increments the version so old entries are never read and simply expire. Versioned keys convert a delete problem into a naming problem, which is easier to make correct.\n\n**Hot keys** are single entries that receive disproportionate traffic: a viral product page, a front-page config. One cache node serving all of them becomes a bottleneck. Mitigate with a very small local cache in front of the shared one (even one second removes most load), by replicating the hot key under several suffixed names, and by **request coalescing**, where concurrent misses for one key share a single backend fetch.\n\nDefine failure behaviour explicitly: if the shared cache is down, does the backend receive the full load? If so, protect the backend with limits or serve stale data, because a cache outage is often the trigger of a database outage.\n\nNever cache per-user private data in a shared edge cache, and never cache error responses with long lifetimes.",
+          "example": {
+            "title": "What a hit-ratio change does (synthetic numbers)",
+            "body": "A product page endpoint receives 5,000 requests per second. Redis lookup costs about 1 ms; a database read costs an additional 20 ms. All figures are synthetic.\n\n```\nhit ratio   db reads/s   avg latency (ms)\n  80%         1000        1 + 0.20*20 = 5.0\n  90%          500        1 + 0.10*20 = 3.0\n  95%          250        1 + 0.05*20 = 2.0\n  99%           50        1 + 0.01*20 = 1.2\n```\nMoving from 90 to 95 percent halves database reads and cuts mean latency by a third. But the table hides the tail: the 5 percent of requests that miss still take about 21 ms, and if the cache dies the database sees 5,000 reads per second, ten times its comfortable load at 90 percent. The design therefore needs a protection plan, such as rate limiting database access and serving stale pages, not only a good hit ratio."
+          },
+          "workedExample": {
+            "title": "Designing the caches for a product page",
+            "steps": [
+              "Classify the page content: public product data (same for all users), price (changes hourly), stock level (changes constantly), user-specific recommendations (private).",
+              "Give public product data a CDN lifetime of 60 seconds plus a versioned asset URL for images, so it never touches the application on a hit.",
+              "Cache price and the product record in the shared cache with versioned keys, incrementing the version in the same transaction as the price update.",
+              "Do not cache stock level at the edge; read it with a 1 second application-local cache to protect the database from a hot product.",
+              "Keep recommendations out of shared caches and compute per user, or cache per user key with a short TTL.",
+              "Write the cache-down behaviour: limit concurrent database fetches per key with request coalescing and serve a stale copy for up to 5 minutes when the database is slow."
+            ]
+          },
+          "misconception": {
+            "belief": "A cache with a 95 percent hit ratio means the backend is basically safe from load.",
+            "correction": "The remaining 5 percent are real requests, and if the cache is cold, restarted or evicted, 100 percent hit the backend at once. Capacity planning must include the backend load on a cold cache and a plan for it, such as request coalescing, warming and limits."
+          },
+          "exercise": {
+            "prompt": "A news site serves article pages at 8,000 requests per second at peak; a database read costs 30 ms and a cache read 2 ms. Compute database reads per second and mean latency at 90, 95 and 98 percent hit ratios. Then design layers (CDN, local, shared) for three content types: the public article body, the comment count, and a logged-in user's saved-articles list. Describe invalidation for article edits and what happens during a cache restart.",
+            "guidance": "Use latency = 2 + (1 - h) x 30. Public bodies suit CDN with purge or versioned URLs, comment counts tolerate seconds of staleness, and saved lists are private so must stay out of shared edge caches. Plan for the restart by limiting concurrent fetches.",
+            "selfCheck": "Database reads are 800, 400 and 160 per second; mean latency 5, 3.5 and 2.6 ms; the private list is not edge-cached; edits use purge or version bump; and the restart plan includes coalescing, a database concurrency cap or stale serving."
+          },
+          "checkpoint": [
+            {
+              "question": "Going from a 90 to a 98 percent hit ratio changes database load by what factor?",
+              "choices": [
+                "Reduced by about a factor of 5",
+                "Reduced by about 8 percent",
+                "Doubled",
+                "Unchanged"
+              ],
+              "answer": 0,
+              "explanation": "Misses fall from 10 percent to 2 percent, so database load drops to a fifth. Hit ratio gains near the top matter a lot."
+            },
+            {
+              "question": "What is the main benefit of versioned cache keys such as product:42:v17?",
+              "choices": [
+                "They make the keys shorter, saving memory on every entry",
+                "They disable expiry so entries stay for ever",
+                "A write bumps the version so stale entries are never read, with no reliance on a delete succeeding",
+                "They encrypt the values held in the cache"
+              ],
+              "answer": 2,
+              "explanation": "Readers move to the new key when the version changes, and old entries simply expire. It sidesteps the failure where an explicit delete is lost."
+            },
+            {
+              "question": "A single product becomes viral and one Redis node saturates. Which mitigation fits best?",
+              "choices": [
+                "Raise the TTL for that key to a year",
+                "Store the entry in each user's session",
+                "Add a one-second local cache in the app servers and coalesce concurrent misses",
+                "Turn off caching for that product entirely"
+              ],
+              "answer": 2,
+              "explanation": "A tiny local layer absorbs repeated reads of the hot key on each server, and coalescing prevents many simultaneous misses from hitting the backend."
+            }
+          ],
+          "recap": "Place each kind of data in the layer that can safely hold it, model backend load as the miss rate, size the cache to the working set, use versioned keys for invalidation, tame hot keys with local caches and coalescing, and plan for cold-cache and cache-down behaviour."
+        },
+        {
+          "id": "tail-latency-and-fan-out",
+          "title": "Tail latency in fan-out systems",
+          "minutes": 40,
+          "objectives": [
+            "Compute the chance that a request fanning out to many dependencies hits at least one slow response",
+            "Explain why averages and averaged percentiles mislead and what to measure instead",
+            "Apply deadlines and hedged requests with appropriate safeguards"
+          ],
+          "explanation": "Users experience your slowest relevant call, not your average. A percentile describes it: **p99** is the latency under which 99 percent of requests finish. In a service that fans out to many dependencies, the tail of each dependency compounds into the typical experience of the whole request.\n\nSuppose each of 20 backends responds slower than its own p99 on 1 percent of calls, independently. A page that waits for all 20 is slow if any one is slow: probability = 1 - 0.99^20, about 18 percent. So 18 percent of page loads hit a \"p99\" event. With 100 backends it is 1 - 0.99^100, about 63 percent. Fan-out turns rare events into common ones. (The independence assumption is idealised; correlated slowness from shared causes makes things different but not better.)\n\nMeasurement mistakes hide this. **Averages** bury the tail; one response of 5 s among 1,000 at 50 ms barely moves the mean. **Averaging percentiles** across servers is mathematically meaningless, since the p99 of the combined traffic is not the mean of each server's p99. Use **histograms** (fixed buckets) that can be summed across instances and compute percentiles from the merged counts. Also watch out for **coordinated omission** in load tests: if the test client waits for a slow reply before sending the next request, it under-samples exactly the slow periods.\n\nCauses of tail latency include garbage-collection pauses, queueing behind a slow request, a cold cache entry, a noisy neighbour, a lock held too long, or a retry after a timeout.\n\nMitigations:\n\n- **Deadlines**: pass a total time budget down the call chain, so each hop uses the remaining time and abandons work nobody is waiting for.\n- **Hedged requests**: if a call has not returned by roughly its p95 latency, send the same idempotent request to a second replica and use whichever answers first, cancelling the other. This cuts the tail at a small extra load, but only for safe, idempotent reads, and hedging must be capped so it does not amplify an overload.\n- **Partial results and fallbacks**: render the page without the slow recommendation panel rather than waiting; make non-essential dependencies optional.\n- **Shrink fan-out**: batch, cache or precompute so fewer calls sit on the critical path.\n\nAlways attribute latency by stage with tracing before optimising; the slow stage is frequently not the one assumed.",
+          "example": {
+            "title": "Fan-out probability and a deadline-aware call (TypeScript)",
+            "body": "First the arithmetic, then a call that respects a shared deadline and falls back for optional parts.\n\n```python\nfor n in (1, 10, 20, 50, 100):\n    print(n, round(1 - 0.99**n, 3))\n# 1 0.01   10 0.096   20 0.182   50 0.395   100 0.634\n```\n\n```ts\nasync function fetchWithin<T>(url: string, ms: number): Promise<T | null> {\n  try {\n    const res = await fetch(url, { signal: AbortSignal.timeout(ms) });\n    return res.ok ? ((await res.json()) as T) : null;\n  } catch {\n    return null; // timeout or network error: caller decides on a fallback\n  }\n}\n\nexport async function productPage(id: string) {\n  const deadline = Date.now() + 300;               // total budget 300 ms\n  const left = () => Math.max(0, deadline - Date.now());\n  const [core, reviews, recs] = await Promise.all([\n    fetchWithin(`https://catalog.internal/p/${id}`, left()),      // essential\n    fetchWithin(`https://reviews.internal/p/${id}`, left() - 50), // optional\n    fetchWithin(`https://recs.internal/p/${id}`, left() - 100),   // optional\n  ]);\n  if (!core) throw new Error(\"catalog unavailable\");   // essential dependency\n  return { core, reviews: reviews ?? [], recs: recs ?? [] };\n}\n```\nThe essential dependency fails the request; optional ones degrade to empty lists. The URLs are fictional."
+          },
+          "workedExample": {
+            "title": "Diagnosing and reducing a slow page",
+            "steps": [
+              "Observe: page p50 is 120 ms but p99 is 2.4 seconds, and users complain about 'random slowness'.",
+              "Compute the fan-out effect: the page calls 12 services; if each is slow 1 percent of the time, about 1 - 0.99^12 = 11 percent of pages hit a slow call.",
+              "Trace a sample of slow requests and group by stage; find the recommendations service accounts for most of the slow ones, with periodic 2 second pauses.",
+              "Make recommendations optional with a 100 ms budget and a fallback of a cached popular list.",
+              "Add a hedged request to the catalogue read (idempotent) after 40 ms, capped at 5 percent extra requests, with cancellation of the loser.",
+              "Re-measure with merged histograms, not averaged percentiles, and confirm p99 under the 300 ms target while watching the extra load from hedging."
+            ]
+          },
+          "misconception": {
+            "belief": "If every service meets a p99 of 200 ms, the page that calls them will have a p99 of about 200 ms.",
+            "correction": "A page waiting on many calls experiences the maximum of their latencies. Rare slow responses become common at the page level, so the page p99 is determined by deeper percentiles of each dependency, which is why budgets, optional calls and fan-out reduction are needed."
+          },
+          "exercise": {
+            "prompt": "A dashboard calls 30 internal APIs in parallel and shows a spinner until all return. Each API is slow (over its p99 threshold) on 0.5 percent of calls. Compute the chance a dashboard load includes a slow call. Then propose a design with a deadline budget, which calls are essential versus optional, one place where a hedged request is safe and one where it is not, and the metric you would record to verify the fix, noting how you would merge latency data across instances.",
+            "guidance": "Use 1 - 0.995^30. Hedging suits idempotent reads; it is unsafe for non-idempotent writes such as creating an order unless an idempotency key exists. Use histograms and mention coordinated omission if load testing.",
+            "selfCheck": "You get about 14 percent, label some panels optional with partial rendering, choose a read endpoint for hedging and exclude a write, record bucketed histograms merged across instances, and avoid averaging p99 values."
+          },
+          "checkpoint": [
+            {
+              "question": "A request calls 50 independent services, each slow on 1 percent of calls. About what fraction of requests see at least one slow call?",
+              "choices": [
+                "About 40 percent",
+                "About 1 percent",
+                "About 5 percent",
+                "About 99 percent"
+              ],
+              "answer": 0,
+              "explanation": "1 - 0.99^50 is about 0.395. Fan-out multiplies the chance of meeting a rare slow event."
+            },
+            {
+              "question": "Why is averaging each server's p99 to report the service p99 wrong?",
+              "choices": [
+                "Servers have different clocks, so the values cannot be compared",
+                "p99 is always identical on every server in a healthy fleet",
+                "Averaging is wrong only for p50 and fine for higher percentiles",
+                "Percentiles of combined traffic cannot be derived from averages of per-server percentiles; histograms can be merged correctly"
+              ],
+              "answer": 3,
+              "explanation": "The percentile depends on the distribution of the combined samples. Summable histogram buckets preserve it, averaged percentiles do not."
+            },
+            {
+              "question": "When is a hedged request appropriate?",
+              "choices": [
+                "For non-idempotent writes such as charging a card",
+                "For idempotent reads, sent to another replica after a delay near the p95, with a cap on extra load",
+                "For every call, sent at time zero to two replicas",
+                "Only after the first request has failed permanently"
+              ],
+              "answer": 1,
+              "explanation": "Hedging duplicates work, so it is safe only when duplicates are harmless, and it must be limited so it does not worsen overload."
+            }
+          ],
+          "recap": "Fan-out makes rare slow calls common at the page level, so measure tails with mergeable histograms, attribute time by stage, pass deadlines through the call chain, make non-essential calls optional, and hedge only safe idempotent reads with a cap."
+        }
+      ]
+    },
+    {
+      "id": "reliability-and-review",
+      "title": "Failure Handling and Design Review",
+      "summary": "Prevents retry storms and cascading failure, sets recovery targets for regional loss, and turns a design into a reviewable document with explicit trade-offs.",
+      "lessons": [
+        {
+          "id": "retries-timeouts-and-breakers",
+          "title": "Retries, timeouts and circuit breakers without a storm",
+          "minutes": 45,
+          "objectives": [
+            "Calculate retry amplification across layered services",
+            "Implement exponential backoff with full jitter and a retry budget",
+            "Describe the three states of a circuit breaker and when each transition happens"
+          ],
+          "explanation": "Calls between services fail for transient reasons: a dropped packet, a restarting instance, a brief overload. Retrying often succeeds, which is why retries are everywhere, and why they are one of the most common causes of outages getting worse.\n\nRetries **multiply** across layers. If the gateway makes up to 3 attempts at a call, the service behind it makes up to 3 attempts at its database call, and the database client itself makes up to 3, a single user request can generate 3 x 3 x 3 = 27 attempts against the deepest dependency when that dependency is struggling. A system running at 70 percent load that suddenly slows down receives several times its normal traffic precisely when it can least afford it. This is a **retry storm**, and it can keep a recovering service down.\n\nRules that prevent it:\n\n1. **Retry at one layer**, usually the outermost that can safely do so, not at every layer.\n2. **Only retry what is safe**: idempotent operations, or ones carrying an idempotency key (see the backend engineering course for the mechanism). Retrying \"charge the card\" without a key double-charges.\n3. **Bound the budget**: allow a retry only if retries are under a fraction (say 10 percent) of recent requests, so a total outage cannot triple traffic.\n4. **Back off exponentially with jitter**: wait base x 2^attempt, picking a random value between zero and that cap (\"full jitter\"). Randomisation spreads clients so they do not return together.\n5. **Always set a timeout** on every network call, shorter than the caller's own deadline. A call with no timeout holds a thread or connection indefinitely, and enough of them exhaust the pool.\n\nA **circuit breaker** stops calling a dependency that is clearly failing. In the **closed** state calls flow and failures are counted. When failures cross a threshold in a window, it **opens**: calls fail immediately without touching the dependency, which gives it room to recover and frees your threads. After a cooldown it becomes **half-open**, letting a few trial calls through; success closes it, failure re-opens it. Pair the breaker with a fallback: a cached value, a default, or a clear error.\n\nFailure modes of the breaker itself: thresholds too sensitive open it on noise; no fallback turns \"fast failure\" into \"fast outage\"; and breakers per instance can disagree. Always expose breaker state in metrics.",
+          "example": {
+            "title": "Backoff with full jitter and a retry budget",
+            "body": "Python helper; parameters are illustrative and should come from measured latency and error behaviour.\n\n```python\nimport random, time\n\nclass RetryBudget:\n    def __init__(self, ratio=0.1, min_tokens=10):\n        self.ratio, self.tokens = ratio, float(min_tokens)\n        self.cap = float(min_tokens) * 10\n    def on_request(self):                 # every first attempt earns a fraction\n        self.tokens = min(self.cap, self.tokens + self.ratio)\n    def try_spend(self) -> bool:          # a retry costs one token\n        if self.tokens >= 1:\n            self.tokens -= 1\n            return True\n        return False\n\ndef call_with_retries(fn, budget, attempts=4, base=0.1, cap=2.0):\n    budget.on_request()\n    for i in range(attempts):\n        try:\n            return fn(timeout=1.0)        # per-attempt timeout, always set\n        except TransientError:\n            if i == attempts - 1 or not budget.try_spend():\n                raise\n            time.sleep(random.uniform(0, min(cap, base * 2 ** i)))  # full jitter\n```\n`TransientError` stands for errors known to be retryable, such as a connection reset or a 503. A 400 response must never be retried. During a full outage the budget runs dry after a few retries, so traffic towards the dependency stays near the normal level instead of quadrupling."
+          },
+          "workedExample": {
+            "title": "Taming a retry storm after an incident",
+            "steps": [
+              "Read the incident timeline: the database slowed at 10:00, and request volume to it rose from 2,000 to 9,000 per second within a minute while user traffic stayed flat.",
+              "Count retry layers: gateway (3 attempts), orders service (3), database client (3), giving up to 27 attempts per user request.",
+              "Remove retries from the database client and the orders service; keep one retry layer at the gateway for idempotent GETs only.",
+              "Add a retry budget of 10 percent and full-jitter backoff so retries are spread and capped.",
+              "Place a circuit breaker around the database-backed recommendations call, with a fallback to a cached list, and set per-call timeouts below the caller's deadline.",
+              "Test with a fault-injection run that makes the database 5 times slower, and verify traffic stays within 1.2 times normal."
+            ]
+          },
+          "misconception": {
+            "belief": "Retrying more times and more quickly makes a system more resilient to failures.",
+            "correction": "Resilience comes from retrying selectively. Aggressive retries at several layers multiply traffic during an incident and prevent recovery. Limit retries to one layer, safe operations, a budget and jittered backoff, and combine them with timeouts and circuit breakers."
+          },
+          "exercise": {
+            "prompt": "Service A calls B, B calls C, C calls a payments provider. Each hop currently makes up to 3 attempts with no delay and no timeout. Calculate worst-case attempts at the provider per user request. Redesign the retry policy: which layer retries, which operations, the budget, the backoff, per-hop timeouts that nest correctly under a 2 second user deadline, and the circuit breaker placement. Include what happens to a 'create charge' call.",
+            "guidance": "Nest timeouts so each inner call is shorter than the outer one. The charge call is not safely retryable without an idempotency key, so decide to send a key or not retry. Choose where the breaker's fallback is meaningful.",
+            "selfCheck": "You compute 27 attempts, keep retries at a single layer for idempotent calls, set timeouts like 1.8 s, 1.2 s and 0.8 s inward, use a retry budget with jittered backoff, and require an idempotency key for the charge or disable retry on it."
+          },
+          "checkpoint": [
+            {
+              "question": "Three layers each make up to 3 attempts at a failing call. Worst-case attempts at the deepest dependency per user request?",
+              "choices": [
+                "9",
+                "27",
+                "12",
+                "81"
+              ],
+              "answer": 1,
+              "explanation": "Retries multiply: 3 x 3 x 3 = 27. This is why retry at one layer only."
+            },
+            {
+              "question": "What does full jitter do?",
+              "choices": [
+                "It removes the delay between retries entirely",
+                "It doubles the number of retries each client makes",
+                "It disables timeouts so slow calls can finish",
+                "It picks a random wait between zero and the exponential cap, so clients do not retry in lockstep"
+              ],
+              "answer": 3,
+              "explanation": "Randomised waits spread retrying clients over time, preventing synchronised bursts."
+            },
+            {
+              "question": "A circuit breaker is in the half-open state. What happens next?",
+              "choices": [
+                "A few trial calls are allowed; success closes it and failure re-opens it",
+                "All traffic resumes at once, as the cooldown has ended",
+                "It stays open permanently until an engineer resets it",
+                "It deletes the dependency from the service registry"
+              ],
+              "answer": 0,
+              "explanation": "Half-open probes recovery cautiously with a small number of calls before returning to normal."
+            }
+          ],
+          "recap": "Retries multiply across layers, so retry in one place, only for safe operations, with timeouts, jittered exponential backoff and a budget. Circuit breakers fail fast so a struggling dependency can recover, and they need fallbacks and visible state."
+        },
+        {
+          "id": "regions-failover-and-recovery-targets",
+          "title": "Regions, failover and recovery targets",
+          "minutes": 40,
+          "objectives": [
+            "Define recovery point objective and recovery time objective and derive design needs from them",
+            "Compare active-passive and active-active multi-region designs by data and operational cost",
+            "Plan a failover drill that tests restoration, not just replication"
+          ],
+          "explanation": "Eventually something large fails: a zone loses power, a region's network is cut, a bad deployment or a deleted table damages data everywhere. Design starts by stating how much loss and downtime the business can accept, then paying only for that.\n\nTwo targets drive everything. **Recovery Point Objective (RPO)** is how much recent data you can afford to lose, measured in time. **Recovery Time Objective (RTO)** is how long you can be down. An RPO of zero demands that every acknowledged write exists in two failure domains before acknowledgement (synchronous replication across them, with latency cost). An RPO of five minutes can be met with asynchronous replication that is monitored to stay under five minutes. An RTO of four hours allows restoring from backup in a standby region; an RTO of two minutes needs a warm, already-running environment and automatic failover.\n\nCommon topologies, from cheaper to costlier:\n\n- **Backup and restore**: data copied to another region; infrastructure built on demand. Slow RTO, cheap.\n- **Active-passive (warm standby)**: a second region runs scaled-down capacity with replicated data; on failure you promote it and scale up. Moderate cost, tens of minutes of RTO if practised.\n- **Active-active**: both regions serve traffic. Best RTO, but you must solve concurrent writes in two places, using region-owned data (each user has a home region), or conflict resolution as in the consistency module, or a globally consistent database with its latency cost.\n\nFailure modes of failover itself matter more than the diagram. **Split brain** occurs when both regions believe they are primary and accept writes; prevent it with a single authoritative decision (fencing, a quorum-based coordinator) and by forcing the old primary to demote. Asynchronous replication means promotion may lose the last seconds of writes, and that gap is your actual RPO, so measure lag continuously. DNS-based traffic shifting is limited by caching, so depend on clients and resolvers honouring short lifetimes only as far as tested.\n\nReplication is not backup: a bad `DELETE` replicates instantly. Keep point-in-time recovery and immutable backups, and **test restores**, because an untested backup is a hope. Run game-day drills that perform the promotion, the traffic shift and the return (failback), and record the actual times against the objectives.",
+          "example": {
+            "title": "Mapping objectives to a design (synthetic business)",
+            "body": "A booking service states: RPO 1 minute, RTO 30 minutes, region loss is a plausible event.\n\n```\nrequirement          consequence\n-------------------  -------------------------------------------------------\nRPO 1 min            async cross-region replication with alert at 30 s lag;\n                     if lag exceeds 60 s the on-call is paged, because the\n                     objective is already breached\nRTO 30 min           warm standby: database replica running, app tier at 25%\n                     capacity, autoscaling rules and runbook rehearsed\ndata corruption      point-in-time recovery enabled, daily immutable backup;\n                     replication does NOT protect against a bad migration\nsplit brain          promotion done by one coordinator; old primary fenced\n                     (writes rejected) before the standby is promoted\ndrill                quarterly: promote standby, move 100% traffic, measure\n                     RTO and the number of lost writes; then fail back\n```\nActive-active was considered and rejected: it would meet a 2 minute RTO nobody asked for, while requiring conflict handling for bookings, which are scarce-resource writes. That reasoning is recorded in the design document."
+          },
+          "workedExample": {
+            "title": "Choosing a topology from RPO and RTO",
+            "steps": [
+              "Get the business to state RPO and RTO per data class: payments RPO 0, user profiles RPO 5 minutes, analytics RPO 24 hours.",
+              "Map payments to synchronous replication inside the region plus a synchronous or consensus-replicated write across failure domains, accepting extra write latency.",
+              "Map profiles to asynchronous cross-region replication with a lag alert at half the RPO.",
+              "Map analytics to daily backups copied to another region, restored on demand.",
+              "Pick active-passive for the application tier because the RTO is 30 minutes and the cost of active-active conflict handling is not justified.",
+              "Schedule a drill that promotes the standby, measures the real RTO and counts missing writes, and fix gaps found before they happen in an incident."
+            ]
+          },
+          "misconception": {
+            "belief": "With data replicated to a second region, we are protected against data loss, so backups are redundant.",
+            "correction": "Replication copies mistakes as quickly as it copies good data: a faulty migration or a deleted table is mirrored within seconds. Backups with point-in-time recovery protect against logical damage, and only a restore test shows that they work."
+          },
+          "exercise": {
+            "prompt": "A clinic-booking platform (synthetic) has these needs: appointment writes must not be lost (RPO 0 within a region, 1 minute across regions), the site may be down for at most 45 minutes after losing a region, and patients need a read-only view of upcoming appointments even during failover. Choose the topology, replication modes, what stays available during promotion, how you prevent split brain, and write a 6-step drill plan with the numbers you will measure.",
+            "guidance": "Separate the in-region and cross-region guarantees. Consider a read-only mode served from the standby while writes are paused. Define the measurements: time to detect, to decide, to promote, to shift traffic, and lost write count.",
+            "selfCheck": "You specify synchronous in-region replication and asynchronous cross-region with lag alert, a warm standby sized for the 45 minute RTO, a read-only mode, fencing of the old primary, and a drill that records detection, promotion, traffic shift and lost writes against the targets."
+          },
+          "checkpoint": [
+            {
+              "question": "Your RPO is 5 minutes. Cross-region replication lag spikes to 12 minutes. What does this mean?",
+              "choices": [
+                "Nothing, because RPO applies only to backups and not to replication",
+                "The RTO has been met, because the standby is still running",
+                "A failure now would lose more data than the objective allows, so it is an incident to act on",
+                "The standby is promoted automatically to catch up"
+              ],
+              "answer": 2,
+              "explanation": "Lag is the data you would lose if the primary vanished. Exceeding RPO means the objective is currently breached."
+            },
+            {
+              "question": "What is split brain?",
+              "choices": [
+                "A database divided into shards across several nodes",
+                "A cache divided into layers with different lifetimes",
+                "A deployment pipeline that runs two stages in parallel",
+                "Two regions both accept writes, each believing it is the primary"
+              ],
+              "answer": 3,
+              "explanation": "It leads to diverging data that is hard to merge. Fencing and a single authoritative coordinator prevent it."
+            },
+            {
+              "question": "Which statement about backups is most accurate?",
+              "choices": [
+                "Replication makes backups unnecessary",
+                "A backup is trustworthy only when restores have been tested and time-measured",
+                "Backups should be stored in the same failure domain for speed",
+                "RTO is irrelevant to restores"
+              ],
+              "answer": 1,
+              "explanation": "An untested backup may be incomplete, corrupt or too slow to restore. Drills turn assumptions into measured RTO and RPO."
+            }
+          ],
+          "recap": "State RPO and RTO per data class, buy the cheapest topology that meets them, prevent split brain with fencing and one coordinator, remember that replication is not backup, and rehearse promotion, traffic shift and failback with measured times."
+        },
+        {
+          "id": "running-a-design-review",
+          "title": "Writing and reviewing a design document",
+          "minutes": 45,
+          "objectives": [
+            "Structure a design document around requirements, key decisions, alternatives and risks",
+            "Review a design by tracing one request and one failure end to end",
+            "Write a decision record that states what was traded away"
+          ],
+          "explanation": "A design is only as good as the discussion it survives. A written design document lets colleagues find holes before code exists, and a good review finds the expensive mistakes while they are still cheap to fix.\n\nA useful document is short and ordered by reader need:\n\n1. **Context and goals**: the problem, who is affected, and explicit **non-goals** so scope does not drift.\n2. **Constraints**: the sheet from the first lesson, with labelled assumptions.\n3. **Proposed design**: a text diagram, the data model, the main flows, and the numbers showing the design fits the load.\n4. **Key decisions and alternatives**: for each major choice (storage, consistency, sync versus async), the options considered, why you chose one, and what it costs you.\n5. **Failure analysis**: what happens when each component or dependency fails, how it is detected, and what users see.\n6. **Rollout and operations**: migration, monitoring, runbooks, and a way back.\n7. **Open questions**.\n\nReviewing is a skill of its own. Do not start with taste; start with traces. Follow **one write** from the client to durable storage and ask where it can be lost, duplicated or reordered. Follow **one read** and ask how stale it can be and who sees it. Then **break each box** in turn. Ask the questions that expose weak designs: What is the single point of failure? What happens at 10 times the load? Which number here is an assumption nobody validated? What do we do when a message is delivered twice? Who is paged and what do they look at?\n\nCheck for design smells: a component added with no requirement it satisfies, technology named before the constraint, \"eventually consistent\" with no description of the anomalies, a queue with no bound, a cache with no invalidation story, and a trade-off that is claimed to have no cost.\n\nA **decision record** captures the outcome for the future: context, decision, alternatives, consequences (positive and negative), and the conditions under which to revisit it, for example \"revisit if write rate exceeds 2,000 per second\". Records keep teams from re-arguing settled questions and from reversing a decision without understanding why it was made.\n\nReceiving review matters too: separate the critique of the design from the author, record every objection even if declined, and give a reason for each declined one.",
+          "example": {
+            "title": "A review excerpt and the resulting decision record (synthetic)",
+            "body": "Design under review: a notification service. Reviewer traces one write and one failure.\n\n```\nReviewer trace (write path)\n 1. API accepts POST /notify, writes row to notifications (DB), returns 202\n 2. Separate step publishes event to the queue            <-- gap\n Q: if the process dies between 1 and 2, what happens?\n A: row exists, event never published; user never notified. No repair job.\n Finding: needs an outbox (publish from the DB transaction) or a sweeper.\n\nReviewer trace (failure)\n Queue broker is down for 20 min. API returns 202 and rows accumulate.\n Q: is there a bound? A: no. Finding: add backlog alert + max age.\n```\n\n```\nDECISION RECORD 7: Use a transactional outbox for notification events\nContext  : 202 is returned after DB write; publish can fail separately.\nDecision : write the event row to an outbox table in the same transaction;\n           a relay publishes and marks rows sent.\nAlternatives: dual write (rejected: loses events), 2PC (rejected: operational cost).\nConsequences: + no lost events; - at-least-once delivery, so consumers must\n           be idempotent; - extra table and relay to operate.\nRevisit if: outbox relay lag exceeds 5 s at p99 or volume exceeds 5,000 events/s.\n```"
+          },
+          "workedExample": {
+            "title": "Reviewing a design by tracing and breaking",
+            "steps": [
+              "Read the goals and non-goals first, and check that the stated numbers match the constraint sheet; flag any figure with no source.",
+              "Trace one write end to end, marking each hop with what is acknowledged to the client and what is durable at that point.",
+              "Trace one read, noting which store serves it and how stale it can be, including the cache and replica paths.",
+              "Remove each component in turn (database primary, cache, queue, a downstream API, one region) and record user-visible behaviour and detection.",
+              "Apply load at 10 times: find the first resource to saturate and whether the design sheds or collapses.",
+              "Write findings as specific questions with a severity and proposed options, and record accepted trade-offs in decision records with revisit conditions."
+            ]
+          },
+          "misconception": {
+            "belief": "A good design document shows the final architecture diagram and the technologies chosen; discussing alternatives and failures just makes it longer.",
+            "correction": "The diagram is the least informative part. Reviewers learn most from the constraints, the rejected alternatives, the failure analysis and the stated costs. Without them, nobody can tell whether the design fits the problem or can be changed safely later."
+          },
+          "exercise": {
+            "prompt": "Review this proposal in writing: 'Video comments service. Clients post to an API server; the server writes to one PostgreSQL primary and publishes a Kafka event; a worker updates a Redis comment count; a read replica serves the comment list; if Kafka is slow we retry.' Produce at least six specific review findings from a write trace, a read trace and component-removal questions, rank them by severity, and write one decision record for the most important fix.",
+            "guidance": "Look for the dual write between the database and Kafka, replica lag for the author's own view, the cache count drifting from the truth, retries without budgets or idempotency, missing bounds, and absent numbers. Phrase each finding as a question with a proposed option.",
+            "selfCheck": "You identify the database-then-publish gap, read-your-writes and stale replica reads, count drift and a repair job, unbounded retries or consumer idempotency, absence of load numbers, and your decision record includes alternatives, consequences and a revisit condition."
+          },
+          "checkpoint": [
+            {
+              "question": "What belongs in a decision record besides the decision?",
+              "choices": [
+                "Context, alternatives considered, consequences including costs, and conditions to revisit",
+                "The technology vendor's description of the chosen product",
+                "A list of the engineers who attended the review",
+                "The full source code of the prototype"
+              ],
+              "answer": 0,
+              "explanation": "Without the alternatives and costs a future reader cannot judge whether the decision still holds. Revisit conditions turn it into a living agreement."
+            },
+            {
+              "question": "Which review question best exposes a lost-event risk?",
+              "choices": [
+                "Which colour scheme does the operations dashboard use?",
+                "How many engineers are on the team that owns the service?",
+                "If the process crashes after the database write but before the event is published, what repairs it?",
+                "Is the logo on the status page a vector image?"
+              ],
+              "answer": 2,
+              "explanation": "Tracing a write across two systems reveals the dual-write gap. An outbox or sweeper is the usual repair."
+            },
+            {
+              "question": "A design says 'eventually consistent' and nothing more. What is missing?",
+              "choices": [
+                "Nothing, the term is a sufficient description of the behaviour",
+                "A larger cache in front of the database",
+                "The user-visible anomalies, how long inconsistency may last, and how staleness or conflicts are repaired",
+                "A second region to hold a copy of the data"
+              ],
+              "answer": 2,
+              "explanation": "The phrase hides a set of behaviours. The document must say what users can observe and who repairs divergence."
+            }
+          ],
+          "recap": "A design document leads with constraints, decisions with alternatives, failure analysis and operations. Review by tracing one write, one read and removing each component; record trade-offs with revisit conditions."
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "derive-rates",
+        "module": "requirements-and-load",
+        "skill": "sw.system-design",
+        "prompt": "A product owner says the service will receive 52 million new records per month and reads are 50 times more frequent than writes. Which pair is the best estimate of average writes and reads per second?",
+        "choices": [
+          "About 2 writes per second and 100 reads per second",
+          "About 20 writes per second and 1,000 reads per second",
+          "About 200 writes per second and 10,000 reads per second",
+          "About 20 writes per second and 50 reads per second"
+        ],
+        "answer": 1,
+        "explanation": "A month is about 2.6 million seconds, so 52 million divided by 2.6 million is 20 writes per second. Multiplying by 50 gives 1,000 reads per second. Peak factors are then applied as labelled assumptions."
+      },
+      {
+        "id": "fleet-sizing",
+        "module": "requirements-and-load",
+        "skill": "sw.performance-engineering",
+        "prompt": "Each API instance has 10 workers and a measured service time of 25 ms on production-sized data. Peak load is 6,000 requests per second. You target 60 percent utilisation and must survive losing one of three equal zones. About how many instances do you need?",
+        "choices": [
+          "About 15 instances",
+          "About 25 instances",
+          "About 38 instances",
+          "About 75 instances"
+        ],
+        "answer": 2,
+        "explanation": "Raw capacity per instance is 10 / 0.025 = 400 rps; at 60 percent that is 240. Without a failure allowance 6,000 / 240 = 25. If one of three zones can fail, only two thirds of the fleet remains, so 6,000 / (240 x 2/3) = 37.5, rounded to 38. The 15 ignores headroom, the 25 ignores the zone loss."
+      },
+      {
+        "id": "utilisation-latency",
+        "module": "requirements-and-load",
+        "skill": "sw.performance-engineering",
+        "prompt": "A team notices that a service at 90 percent CPU has mean latency about ten times its idle service time, and wants to run the whole fleet at 95 percent to save money. What does queueing behaviour predict?",
+        "choices": [
+          "Mean latency would roughly double to about twenty times service time, with a worse tail, so the saving costs speed",
+          "Latency would rise by about 5 percent, since 95 is only slightly above 90 on the same scale",
+          "Latency would stay flat until CPU reaches exactly 100 percent, because queues form only at saturation",
+          "Latency would fall, because busier servers batch their work more efficiently and waste less time idle"
+        ],
+        "answer": 0,
+        "explanation": "Under the simple model W = S / (1 - rho): at 0.90 it is 10 S and at 0.95 it is 20 S. Delay grows non-linearly near saturation, and percentiles degrade first. Headroom is what keeps latency flat."
+      },
+      {
+        "id": "index-for-feed",
+        "module": "data-at-scale",
+        "skill": "sw.database-design",
+        "prompt": "A query lists the 30 newest orders for one customer: WHERE customer_id = ? ORDER BY placed_at DESC LIMIT 30. Which index serves it best?",
+        "choices": [
+          "(placed_at, customer_id)",
+          "(customer_id) only, leaving the database to sort",
+          "(status, placed_at)",
+          "(customer_id, placed_at DESC)"
+        ],
+        "answer": 3,
+        "explanation": "Equality column first, then the sort column in the same direction, so the database reads 30 index entries already filtered and ordered. Putting placed_at first cannot narrow to one customer, and a customer-only index still sorts all that customer's rows."
+      },
+      {
+        "id": "choose-shard-key",
+        "module": "data-at-scale",
+        "skill": "sw.database-design",
+        "prompt": "A messaging product stores messages and mostly reads one conversation at a time. One group chat with 400,000 members produces 30 percent of all traffic. Which approach is the soundest starting point?",
+        "choices": [
+          "Shard by message id, so that every read is spread evenly across all of the shards in the cluster",
+          "Shard by conversation id, and give the giant conversation special handling such as salting or its own shard",
+          "Shard by country, because users and their conversations cluster geographically and so should their data",
+          "Shard by sender id, so that each user's messages are stored together on one shard with their profile"
+        ],
+        "answer": 1,
+        "explanation": "Keying by conversation makes the common read single-shard. The one skewed conversation is a workload hot spot that no hash function fixes, so it is isolated or salted. Message id spreads data but makes every conversation read a scatter-gather."
+      },
+      {
+        "id": "stale-after-write",
+        "module": "data-at-scale",
+        "skill": "sw.database-design",
+        "prompt": "Users report that after editing their address the old address shows for a few seconds, but orders always ship to the new one because checkout reads the primary. Which diagnosis and action fit best?",
+        "choices": [
+          "A corrupted index on the address table; rebuild every index on it during the next maintenance window",
+          "A cache stampede on the profile page; disable the cache permanently until the load has been analysed",
+          "Replica lag on the profile view; pin the editor's reads to the primary briefly or use a log-position check",
+          "Clock skew between application servers; synchronise their clocks and change nothing else in the system"
+        ],
+        "answer": 2,
+        "explanation": "Checkout reading the primary and the profile page reading a replica points to replication lag. Read-your-writes can be restored by pinning recent writers to the primary or requiring a replica to reach the write's log position."
+      },
+      {
+        "id": "cap-meaning",
+        "module": "consistency-and-coordination",
+        "skill": "sw.system-design",
+        "prompt": "Which statement about the CAP theorem is accurate?",
+        "choices": [
+          "A system must permanently give up one of consistency, availability or partition tolerance when it is designed",
+          "CAP says that no system can be both fast and consistent, even while the network is entirely healthy",
+          "Partition tolerance is an optional property, so that single-region systems can safely leave it out",
+          "During a partition a system must choose between refusing some operations to stay consistent and serving them with possible divergence"
+        ],
+        "answer": 3,
+        "explanation": "Partitions are events that occur in networks. CAP describes the choice while one is in progress. The latency versus consistency trade-off in normal operation is the PACELC extension, not CAP itself."
+      },
+      {
+        "id": "assign-consistency",
+        "module": "consistency-and-coordination",
+        "skill": "sw.system-design",
+        "prompt": "A booking app has: (1) reserving the last seat, (2) a 'viewed 1,240 times' counter, (3) replies in a discussion thread. Which assignment of guarantees is most appropriate?",
+        "choices": [
+          "Seat reservation linearizable, counter eventual, thread causal",
+          "All three linearizable, to be safe",
+          "Seat reservation eventual, counter linearizable, thread eventual",
+          "Seat reservation causal, counter causal, thread linearizable"
+        ],
+        "answer": 0,
+        "explanation": "Only the scarce-resource decision needs a single authoritative outcome. A counter off by a few is harmless, and a thread needs replies after the posts they answer, which is causal ordering. Applying strong consistency everywhere adds latency without user benefit."
+      },
+      {
+        "id": "quorum-overlap",
+        "module": "consistency-and-coordination",
+        "skill": "sw.system-design",
+        "prompt": "A store keeps 5 replicas with writes acknowledged by 2 and reads taken from 3. A client reads straight after a successful write. What can happen?",
+        "choices": [
+          "The read always includes a replica with the write, because 3 is larger than 2",
+          "The write is rejected, because W must equal N for the store to accept it",
+          "The read set may avoid both replicas that took the write, because 2 + 3 is not greater than 5",
+          "The read is guaranteed to be the newest value, because reads use a majority"
+        ],
+        "answer": 2,
+        "explanation": "Overlap requires R + W > N. Here 2 + 3 = 5, so a read of 3 replicas can consist entirely of the 3 that did not receive the write. W = 3 and R = 3, or W = 4 and R = 2, would force overlap."
+      },
+      {
+        "id": "fencing-scenario",
+        "module": "consistency-and-coordination",
+        "skill": "sw.system-design",
+        "prompt": "A job holds a 30 second lease, then freezes for a 45 second pause and resumes writing to shared storage while a second instance has taken over. Which control actually prevents the corruption?",
+        "choices": [
+          "The job checks that it still holds the lease immediately before each write",
+          "The storage layer rejects writes carrying a fencing token lower than the highest it has seen",
+          "A longer lease of 10 minutes, so that pauses can no longer exceed it",
+          "Retrying lock acquisition with exponential backoff after the pause"
+        ],
+        "answer": 1,
+        "explanation": "A client-side check can be overtaken by a pause between the check and the write. Only the resource can reliably refuse stale holders, using monotonically increasing tokens or a conditional write."
+      },
+      {
+        "id": "queue-bound",
+        "module": "asynchronous-pipelines",
+        "skill": "sw.performance-engineering",
+        "prompt": "A queue is drained at 50 jobs per second and callers give up after 4 seconds. The queue is currently capped at 10,000 jobs and users complain that actions 'hang then fail'. What is the best correction?",
+        "choices": [
+          "Raise the cap to 100,000 so that no request is ever rejected during a burst of traffic from callers",
+          "Remove the cap altogether, so that the queue can absorb any burst that the callers happen to send",
+          "Keep the cap at 10,000 but double the number of retries that each client makes after a failure",
+          "Cap the queue near 200 jobs (4 s x 50/s), reject beyond it with a fast 503 and Retry-After, and drop expired jobs"
+        ],
+        "answer": 3,
+        "explanation": "A full 10,000 job queue means a 200 second wait, far beyond the 4 second tolerance, so accepted work times out anyway. A cap equal to throughput times deadline with fast refusal and dropping stale jobs protects latency and resources."
+      },
+      {
+        "id": "partition-ordering",
+        "module": "asynchronous-pipelines",
+        "skill": "sw.system-design",
+        "prompt": "An order stream is consumed by a billing service. Occasionally an 'order cancelled' event is processed before 'order paid' for the same order, causing a wrong refund. Events are keyed by random UUID per event. What is the right fix?",
+        "choices": [
+          "Key every event by order id, so one order's events share a partition and are consumed in order",
+          "Increase the partition count so that every event gets a partition of its own",
+          "Add more consumers to the group so that events are processed faster",
+          "Switch to larger messages so that fewer events are sent for each order"
+        ],
+        "answer": 0,
+        "explanation": "Order is guaranteed only within a partition. A per-event random key scatters one order's events. Keying by the entity that must stay ordered fixes it; more partitions or consumers make reordering more likely."
+      },
+      {
+        "id": "hit-ratio-load",
+        "module": "caching-and-latency",
+        "skill": "sw.caching",
+        "prompt": "An endpoint receives 4,000 requests per second. A cache hit takes 1 ms and a miss costs another 25 ms at the database. Moving the hit ratio from 90 to 96 percent changes database reads per second from 400 to what, and mean latency from about 3.5 ms to what?",
+        "choices": [
+          "240 reads per second and about 3.0 ms",
+          "160 reads per second and about 1 ms",
+          "160 reads per second and about 2 ms",
+          "400 reads per second and about 2 ms"
+        ],
+        "answer": 2,
+        "explanation": "Misses are 4 percent of 4,000 = 160. Mean latency = 1 + 0.04 x 25 = 2.0 ms. Backend load depends on the miss rate, so small hit-ratio gains near the top remove a large share of the remaining load."
+      },
+      {
+        "id": "hot-key",
+        "module": "caching-and-latency",
+        "skill": "sw.caching",
+        "prompt": "A single product page cached in a shared cache receives 40 percent of all reads after a promotion and its cache node saturates, while TTLs and hit ratio look fine. What is the most targeted mitigation?",
+        "choices": [
+          "Increase the cache TTL to 24 hours so that fewer entries expire",
+          "Add a short-lived in-process cache on each app server and coalesce concurrent misses for that key",
+          "Add more nodes to the cache cluster so that the key is spread across all of them",
+          "Store the page in each user's session cookie so the shared cache is bypassed"
+        ],
+        "answer": 1,
+        "explanation": "A hot key concentrates load on one node regardless of hit ratio. A one-second local cache removes most repeated reads before they reach the shared node, and coalescing stops simultaneous misses from stampeding the backend."
+      },
+      {
+        "id": "fanout-tail",
+        "module": "caching-and-latency",
+        "skill": "sw.performance-engineering",
+        "prompt": "A page waits for 40 independent backend calls. Each is slower than its own p99 threshold on 1 percent of requests. Roughly what share of page loads include at least one such slow call, and what helps most?",
+        "choices": [
+          "About 33 percent; make non-essential calls optional, set deadlines and cut fan-out on the critical path",
+          "About 1 percent; no action is needed because each individual call is slow only rarely",
+          "About 40 percent; averaging each service's p99 gives the page p99, so report that number",
+          "About 4 percent; add more retries to every call to cover the slow ones as they occur"
+        ],
+        "answer": 0,
+        "explanation": "1 - 0.99^40 is about 0.33. Fan-out makes rare slow events common. Deadlines, optional panels, hedging for safe reads and fewer calls reduce the tail, while retries would add load. Percentiles must not be averaged across services."
+      },
+      {
+        "id": "retry-storm",
+        "module": "reliability-and-review",
+        "skill": "sw.performance-engineering",
+        "prompt": "During a database slowdown, traffic to the database rises from 2,000 to 12,000 requests per second although user traffic is unchanged. The gateway, service and client library each make up to 3 attempts without delay. What is the best first change?",
+        "choices": [
+          "Raise every layer's retry count to 5, so that more of the failing requests eventually succeed",
+          "Remove all timeouts, so that slow calls are given enough time to finish before the next try",
+          "Add a second database replica and keep the current retry policy exactly as it is today",
+          "Retry in one layer only, for safe requests, with a retry budget, jittered backoff and per-call timeouts"
+        ],
+        "answer": 3,
+        "explanation": "Three layers multiply to 27 attempts. Controlling retries to one layer with a budget and jitter, plus timeouts and a breaker, stops amplification. Extra replicas do not fix a policy that scales load by retrying exactly when the system is weakest."
+      },
+      {
+        "id": "rpo-rto",
+        "module": "reliability-and-review",
+        "skill": "sw.system-design",
+        "prompt": "A service has RPO 1 minute and RTO 30 minutes. Asynchronous cross-region lag has been running at 4 minutes for an hour, with no alerts. How should this be judged?",
+        "choices": [
+          "Acceptable, since RPO applies only to restores from backup and not to cross-region replication lag",
+          "The RPO is breached: a region loss would lose about 4 minutes of writes, so the lag needs an alert and a fix",
+          "Acceptable, because the RTO of 30 minutes already covers any extra lag that has built up over time",
+          "Irrelevant, since replication already protects against any data loss in the event of a region failure"
+        ],
+        "answer": 1,
+        "explanation": "Replication lag is the data at risk on promotion, so it is the live measure of RPO. RTO measures downtime, a separate objective. Alerting at a fraction of the RPO keeps the objective visible."
+      },
+      {
+        "id": "review-finding",
+        "module": "reliability-and-review",
+        "skill": "sw.system-design",
+        "prompt": "A design handles 'create comment' by writing to the database and then publishing to a message broker in separate steps, returning 201 in between. Which review finding is most important?",
+        "choices": [
+          "The comment table should have more columns, to hold the metadata that the broker attaches to each message",
+          "The broker should be replaced with a faster one, to shorten the gap between the two steps of the request",
+          "A crash between the two steps leaves a comment with no event; use a transactional outbox or a repair sweeper",
+          "The API should return 200 rather than 201 once the event has been published to the broker successfully"
+        ],
+        "answer": 2,
+        "explanation": "This is the dual-write gap: two systems updated without a shared transaction. The outbox writes the event in the same database transaction and publishes it afterwards, accepting at-least-once delivery and idempotent consumers."
+      }
+    ]
+  },
+  "project": {
+    "title": "Design a flash-sale ticketing platform",
+    "brief": "Produce a complete design document for a synthetic ticketing platform that sells 40,000 tickets for a single event in the first 10 minutes, with an expected 600,000 people trying to buy, each making about 15 requests during the sale, while ordinary browsing continues at about 800 requests per second. Tickets for specific seats must never be sold twice. Payments go through an external provider that allows 300 requests per second. Choose and justify the data model, partitioning, consistency per feature, queueing or waiting-room approach, caches, retry policy, and regional failure plan. Use only the numbers given, label every added assumption, and keep the document to what a reviewer could read in 20 minutes.",
+    "deliverables": [
+      "A constraint sheet with derived peak request rates, storage estimate, fleet size at a stated utilisation (with arithmetic shown) and explicit labelled assumptions",
+      "A design section with a text diagram, the table schemas and indexes for seat inventory and orders, the partition or sharding choice, and the consistency decision for each feature",
+      "A load-management plan covering queue or waiting-room bounds, load shedding, cache layers with hit-ratio arithmetic, and the retry and timeout policy toward the payment provider",
+      "A failure analysis table that removes each major component and states detection, user-visible behaviour and recovery, with RPO and RTO targets and a drill plan",
+      "Two decision records with alternatives, consequences and revisit conditions"
+    ],
+    "rubric": [
+      {
+        "criterion": "Requirements and capacity arithmetic",
+        "weight": 0.2,
+        "excellent": "All rates, storage and fleet figures follow correctly from the given numbers, assumptions are labelled, and the 300 requests per second payment limit is used to derive an admission rate and expected wait.",
+        "adequate": "Most figures are derived correctly with minor arithmetic or unit errors, and assumptions are mostly stated, but the payment bottleneck is only mentioned qualitatively.",
+        "insufficient": "Numbers are asserted without derivation, peak load is ignored, or the payment limit does not influence the design."
+      },
+      {
+        "criterion": "Data model, partitioning and consistency",
+        "weight": 0.3,
+        "excellent": "Schema and indexes serve named queries, the seat-claim path is a single authoritative conditional write that prevents double selling, partition choice addresses the hot event, and each feature has a justified consistency level with partition behaviour.",
+        "adequate": "The design prevents double selling and has reasonable tables, but skew on the single event, replica staleness or per-feature consistency is treated shallowly.",
+        "insufficient": "Double selling is possible under concurrency, or consistency is declared uniformly without reasoning about the features."
+      },
+      {
+        "criterion": "Load management and performance",
+        "weight": 0.25,
+        "excellent": "Queue or waiting-room bounds derive from throughput and deadline, shedding and priorities are explicit, cache layers have hit-ratio arithmetic and a cold-cache plan, and retries are single-layer with timeouts, jitter and idempotency keys for payments.",
+        "adequate": "Bounds and caches exist with some arithmetic, but cold-cache behaviour, shedding priorities or retry amplification are incomplete.",
+        "insufficient": "Unbounded queues, caching of private or stock data without invalidation, or retries at several layers without budgets."
+      },
+      {
+        "criterion": "Failure analysis, recovery and review quality",
+        "weight": 0.25,
+        "excellent": "Every major component is removed in the analysis with detection and user impact, RPO and RTO are justified by data class, split brain is addressed, and decision records state alternatives, costs and revisit conditions.",
+        "adequate": "Failure analysis covers most components and recovery targets are stated, but detection or the costs of decisions are thin.",
+        "insufficient": "Failure behaviour is described only for the happy path, recovery targets are missing, or decision records list no alternatives or costs."
+      }
+    ],
+    "skills": [
+      "sw.system-design",
+      "sw.database-design",
+      "sw.caching",
+      "sw.performance-engineering"
+    ],
+    "estimatedHours": 10
+  },
+  "simulation": {
+    "title": "Design review and incident at ten times traffic",
+    "scenario": "You are the on-call design owner for a reservations service (synthetic). Last night a partner promotion sent about ten times normal traffic for 40 minutes. The timeline you are given: p99 latency rose from 180 ms to 6 seconds; the cache hit ratio fell from 94 to 71 percent after a node restart; database CPU reached saturation; the gateway, service and database client each make up to three attempts at failed calls; a queue for confirmation emails grew to 900,000 messages; and some users saw their new booking missing for several seconds after confirming it. A review meeting with the engineering director is in two hours. You have the dashboards, the design document and the on-call notes, and must explain what happened and what to change.",
+    "tasks": [
+      "Reconstruct the incident chain using numbers: compute retry amplification, the extra database load from the lower hit ratio, and the queue wait implied by 900,000 messages at the consumer rate you assume, labelling assumptions.",
+      "Write the findings list for the review: at least five specific design flaws (for example unbounded queue, multi-layer retries, cold-cache behaviour, replica reads after writes) each with the evidence, the user impact and a proposed fix with its cost.",
+      "Propose the sequence of changes in priority order for the next two weeks, with the metrics and alerts that would show each fix works, and one decision record for the most consequential trade-off.",
+      "Plan a game-day test that would have revealed the problem before the promotion, specifying the fault injected, the load shape, what is measured and the pass criteria."
+    ],
+    "rubric": [
+      {
+        "criterion": "Quantitative reconstruction",
+        "weight": 0.3,
+        "excellent": "Retry amplification (27 attempts), load from the hit-ratio change and queue wait are all computed correctly with labelled assumptions and tied to observed symptoms.",
+        "adequate": "Some figures are computed correctly but one link in the causal chain is asserted without arithmetic.",
+        "insufficient": "The analysis is qualitative only or contains arithmetic that contradicts the dashboards given."
+      },
+      {
+        "criterion": "Quality of findings and fixes",
+        "weight": 0.4,
+        "excellent": "Five or more distinct, evidence-backed findings, each with a proportionate fix, its cost, and the correct mechanism such as outbox, bounded queue, single-layer jittered retries, coalescing and primary or position-based reads.",
+        "adequate": "Several valid findings with fixes, but evidence or costs are missing for some, or a fix is generic.",
+        "insufficient": "Findings are vague, blame individuals, or propose fixes that would worsen the failure such as more retries or larger queues."
+      },
+      {
+        "criterion": "Prioritisation and verification",
+        "weight": 0.3,
+        "excellent": "Changes are sequenced by risk and effort, each has a measurable success signal, and the game-day plan injects the right faults with explicit pass criteria.",
+        "adequate": "A sensible ordering exists, but verification metrics or pass criteria are partly unspecified.",
+        "insufficient": "No ordering, or no way to tell whether a fix worked."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "Designing Data-Intensive Applications (Martin Kleppmann), book website",
+      "url": "https://dataintensive.net/",
+      "note": "The standard book on replication, partitioning, consistency and stream processing; use it to deepen each module."
+    },
+    {
+      "title": "Site Reliability Engineering (Google), online book",
+      "url": "https://sre.google/sre-book/table-of-contents/",
+      "note": "Free chapters on service level objectives, handling overload, cascading failures and managing load."
+    },
+    {
+      "title": "The Tail at Scale (Dean and Barroso, Communications of the ACM)",
+      "url": "https://research.google/pubs/the-tail-at-scale/",
+      "note": "The source for tail latency amplification under fan-out and for hedged requests."
+    },
+    {
+      "title": "In Search of an Understandable Consensus Algorithm (Raft), project site",
+      "url": "https://raft.github.io/",
+      "note": "Paper and visualisation of the Raft consensus algorithm that underlies many coordination services."
+    },
+    {
+      "title": "Dynamo: Amazon's Highly Available Key-value Store",
+      "url": "https://www.allthingsdistributed.com/2007/10/amazons_dynamo.html",
+      "note": "Introduces quorum tuning, sloppy quorums, vector clocks and eventual consistency in a production design."
+    },
+    {
+      "title": "PostgreSQL documentation",
+      "url": "https://www.postgresql.org/docs/current/",
+      "note": "Authoritative reference for indexes, EXPLAIN, replication and WAL positions; confirm current syntax here."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "software-architecture"
+  ],
+  "accessibilityNotes": "All content is text-first: diagrams are given as text blocks and tables, and all code and calculations are in plain text that screen readers can read in order. No information is carried by colour alone. Exercises use pen-and-paper or keyboard-only editing of text and small scripts, and no timed activity is required. Numbers are always shown with units so they can be read without a chart.",
+  "reviewVolatility": "low",
+  "lastReviewed": "2026-10-25"
+}

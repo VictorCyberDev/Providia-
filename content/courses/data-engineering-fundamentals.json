@@ -1,0 +1,1338 @@
+{
+  "slug": "data-engineering-fundamentals",
+  "version": "1.0.0",
+  "title": "Data Engineering Fundamentals",
+  "summary": "Learn to build data pipelines that move data between systems reliably. You will extract from paginated APIs and messy files, clean and model data in SQL, load it so that reruns and backfills never duplicate rows, check quality and reconcile against the source, and schedule, log and monitor the whole thing. The course ends with a project in which you build, break and repair a small incremental ETL pipeline.",
+  "school": "sw",
+  "cluster": "Advanced Engineering",
+  "level": "intermediate",
+  "estimatedHours": 20,
+  "audience": "Developers who can write basic SQL and Python and now need to move and prepare data between systems: backend and full-stack engineers, DevOps engineers, and people moving towards data engineering roles.",
+  "learnerOutcome": "You can design, build and operate a small batch pipeline: extract from an API and a file, transform with SQL, load idempotently, prove quality with checks and reconciliation, and run it on a schedule with logs and alerts.",
+  "prerequisites": [
+    "sql-for-developers",
+    "python-fundamentals"
+  ],
+  "prerequisiteKnowledge": "You can write SELECT queries with joins, GROUP BY and window functions, run INSERT and UPDATE statements, and write Python functions, loops, exceptions and file handling. You have used a terminal.",
+  "objectives": [
+    "Explain the stages of a pipeline and choose between ETL and ELT and between full refresh and incremental loading",
+    "Extract data from paginated HTTP APIs and CSV files with retries, explicit schemas and safe handling of bad rows",
+    "Write SQL staging and reporting models with deduplication, a stated grain and no join fan-out",
+    "Make loads idempotent with upserts or partition replacement inside transactions and run backfills by logical date",
+    "Write data quality checks, quarantine invalid rows and reconcile source and target counts and amounts",
+    "Schedule tasks with dependencies, prevent overlapping runs, and add structured logging, metrics and alerts",
+    "Respond to a failed or suspicious run with a repeatable procedure and document the lesson"
+  ],
+  "skills": [
+    {
+      "skill": "sw.data-pipelines",
+      "upTo": "demonstrated"
+    },
+    {
+      "skill": "sw.sql-querying",
+      "upTo": "assessed"
+    },
+    {
+      "skill": "sw.python-automation",
+      "upTo": "practised"
+    }
+  ],
+  "roles": [
+    "backend-engineer",
+    "full-stack-engineer",
+    "devops-engineer",
+    "security-engineer-foundations",
+    "data-engineer-foundations"
+  ],
+  "modules": [
+    {
+      "id": "pipeline-foundations",
+      "title": "What a data pipeline is and how it moves",
+      "summary": "Defines the stages every pipeline shares, the difference between ETL and ELT, and the choice between rebuilding everything and loading only what changed using a watermark.",
+      "lessons": [
+        {
+          "id": "anatomy-of-a-pipeline",
+          "title": "Anatomy of a pipeline: sources, layers and sinks",
+          "minutes": 35,
+          "objectives": [
+            "Name the stages of a pipeline (extract, land, transform, load, serve) and say what each one is responsible for",
+            "Explain the difference between ETL and ELT and choose between them for a stated situation",
+            "Draw a layered stage map for a described source system, marking where raw data is kept untouched"
+          ],
+          "explanation": "A **data pipeline** is a repeatable program that moves data from where it is produced to where it is analysed, and changes its shape on the way. The word that matters is *repeatable*: a one-off export is a script, but a pipeline runs every hour or every night, must give the same answer when run twice, and must tell someone when it breaks.\n\nAlmost every pipeline has the same five stages.\n\n1. **Extract** reads from a **source**: an application database, a vendor HTTP API, a folder of CSV files, an event stream.\n2. **Land** stores exactly what was received, unmodified, in a *raw* area, together with when it arrived and which run fetched it.\n3. **Transform** cleans, reshapes and combines data: casting types, removing duplicates, joining reference data, computing measures.\n4. **Load** writes the result into a **sink**, usually a warehouse or reporting database.\n5. **Serve** exposes tidy tables to dashboards, analysts or other services.\n\n**ETL** (extract, transform, load) transforms in the pipeline code before data reaches the warehouse. **ELT** loads raw data first and transforms inside the warehouse with SQL. ELT dominates today because warehouses are powerful, SQL is the shared language of analysts, and keeping raw data means you can fix a transformation bug and replay history without asking the source again. ETL still makes sense when data must be filtered or masked *before* it may be stored, for example removing a national identifier you are not allowed to keep.\n\nThe most important design habit is **layering**. A common naming is `raw` (as received), `staging` (typed and cleaned, one table per source table) and `marts` (business-shaped tables). Each layer is rebuilt from the one before it, so a bug found in a mart is fixed by editing SQL and rerunning, never by editing data by hand.\n\nTrade-offs to expect: landing raw data costs storage and creates a place where sensitive fields may sit, so raw needs the same access control as the source. More layers mean more tables to name and document. Failure modes you will meet again in this course: a source that silently changes a column, a job that runs twice and doubles the numbers, and a transformation that quietly drops rows.\n\n```text\norders API  --extract-->  raw.orders_json  --transform-->  staging.orders  --transform-->  marts.daily_revenue\n(vendor)                  (append-only)                    (typed, deduped)                (one row per day)\n```",
+          "example": {
+            "title": "Stage map for a small shop",
+            "body": "A shop (all names synthetic) has three sources: a Postgres database holding `orders` and `customers`, a payment provider API that returns refunds as JSON, and a weekly CSV from the warehouse team with stock levels. The analyst wants one table, daily net revenue per country.\n\nStage map: extract orders and customers with a SQL query filtered by `updated_at`, call the refunds API with a date range, and read the CSV from a drop folder. Land all three in `raw.orders`, `raw.refunds_json` and `raw.stock_csv`, each row stamped with `_run_id` and `_loaded_at`. Transform into `staging.orders` (amounts cast to integer cents, duplicates removed), `staging.refunds` (JSON flattened) and `staging.customers`. Build `marts.daily_net_revenue` as paid orders minus refunds, grouped by order date and country. The CSV is landed but not yet used, which is fine: raw keeps it for the day someone needs it. The refund JSON contains the customer's email, which the analytics team does not need, so the staging model drops it and raw access is restricted to the data engineers."
+          },
+          "workedExample": {
+            "title": "Designing a stage map from a request",
+            "steps": [
+              "Write the question the consumer wants answered as one sentence, for example 'net revenue per country per day', and note who will read it.",
+              "List every source needed to answer it and, for each, how you can read it (query, API, file) and how often it changes.",
+              "For each source decide the raw landing table and the metadata columns to add: run id, load time and source file name or request URL.",
+              "Decide the staging tables, one per source table, and write one line per table naming the cleaning it needs (types, duplicates, renamed columns).",
+              "Define the mart by its grain, such as one row per day and country, and list which staging tables feed it.",
+              "Mark which data is sensitive, and decide whether it is dropped before landing (ETL style) or kept raw with restricted access (ELT style)."
+            ]
+          },
+          "misconception": {
+            "belief": "A pipeline is just a script that copies data from one place to another.",
+            "correction": "Copying is the easy third of the job. A pipeline must also be safe to rerun, validate what it moves, keep raw data so mistakes can be replayed, and report failures. A copy script that doubles the rows when run twice, or fails silently, is the cause of most data incidents."
+          },
+          "exercise": {
+            "prompt": "A learning platform (synthetic) stores `enrolments(id, learner_id, course_id, status, updated_at)` in its application database and receives a daily `completions.csv` from a partner. Management wants a weekly report of completion rate per course. Draw a stage map in plain text with source, raw, staging and mart tables, name the metadata columns you add on landing, state the mart's grain, and say whether you choose ETL or ELT for this case and why.",
+            "guidance": "Use the five stages as a checklist. Keep raw tables append-only. Give every table a one-line purpose. Think about what could go wrong with each arrow: late files, changed columns, duplicates.",
+            "selfCheck": "Your map has all five stages, raw is untouched and stamped with run id and load time, the mart grain is one row per course per week (or similar, stated precisely), and your ETL/ELT choice gives a concrete reason rather than a preference."
+          },
+          "checkpoint": [
+            {
+              "question": "What is the main reason many teams land raw data before transforming it?",
+              "choices": [
+                "It makes the pipeline run faster than transforming first",
+                "Raw data takes less storage than cleaned data",
+                "It lets you fix a transformation bug and replay history without asking the source again",
+                "Warehouses cannot store typed columns"
+              ],
+              "answer": 2,
+              "explanation": "Keeping the original lets you rebuild every later layer after a bug fix. It does not make the pipeline faster and it costs storage, but the ability to replay is worth it."
+            },
+            {
+              "question": "A regulator says the pipeline may not store a person's national ID anywhere in the warehouse. Which design fits best?",
+              "choices": [
+                "Dropping or masking the field before it is landed, in the extract or an early transform",
+                "ELT with the ID kept in raw and hidden in the mart",
+                "Landing it and deleting it after a month",
+                "Keeping it only in staging"
+              ],
+              "answer": 0,
+              "explanation": "If the data may not be stored at all, it must be removed before it lands. Hiding it in a later layer still stores it, which is exactly what is forbidden."
+            },
+            {
+              "question": "Which statement describes a mart layer?",
+              "choices": [
+                "The first copy of the data exactly as received",
+                "A temporary folder for failed files",
+                "A backup of the source system",
+                "Tables shaped for a business question, rebuilt from staging"
+              ],
+              "answer": 3,
+              "explanation": "Marts are the business-shaped outputs. The as-received copy is raw, and marts are derived so they can be recreated at any time."
+            }
+          ],
+          "recap": "A pipeline extracts, lands, transforms, loads and serves, and it must be repeatable and observable. Keep an untouched raw layer, derive staging and marts from it with rerunnable code, choose ETL only when data must be removed before storage, and define each output by its grain."
+        },
+        {
+          "id": "batch-incremental-and-watermarks",
+          "title": "Full refresh, incremental loads and the watermark",
+          "minutes": 40,
+          "objectives": [
+            "Compare a full refresh with an incremental load in terms of cost, risk and correctness",
+            "Implement a watermark query that reads only rows changed since the last successful run",
+            "Identify at least three ways a naive watermark loses or duplicates rows and apply a defence for each"
+          ],
+          "explanation": "Re-reading ten million rows every night to pick up two thousand changes wastes time and puts load on the source. The alternative is an **incremental load**: remember how far you got, and next run fetch only what is newer. The remembered position is the **watermark** (also called a high-water mark), most often the largest `updated_at` value you have processed.\n\nA **full refresh** reads everything and replaces the target. It is simple and self-healing: a wrong row today is right tomorrow. Choose it for small tables, for sources with no reliable change marker, and for reference data. An incremental load is faster but only as correct as its change marker, so it needs more care.\n\nThe basic pattern keeps the watermark in a small state table:\n\n```sql\nCREATE TABLE etl_state (\n  pipeline   text PRIMARY KEY,\n  watermark  timestamptz NOT NULL\n);\n\n-- extract step, with :last bound from etl_state\nSELECT id, customer_id, status, total_cents, updated_at\nFROM   orders\nWHERE  updated_at > :last\nORDER  BY updated_at, id;\n```\n\nAfter the data is safely loaded, set the watermark to the maximum `updated_at` seen. Advance it *only after* the load succeeds. If you advance first and the load crashes, those rows are skipped forever.\n\nNaive watermarks fail in predictable ways.\n\n- **Ties**: many rows can share one timestamp. With `>` you can miss rows that arrive with the same value after you stopped; with `>=` you reread some. Rereading is harmless if the load is an upsert, so prefer `>=` plus an idempotent load.\n- **Late commits**: a transaction that began before your read may commit with an older `updated_at` after your run. Defend with an **overlap window**: query `updated_at >= watermark - interval '1 hour'` and rely on the upsert to absorb repeats.\n- **Missing change marker**: a row with `updated_at` never touched on edit, or hard deletes, is invisible. Deletes need a soft-delete flag, a change log, or a periodic full comparison.\n- **Clock and timezone**: compare instants (`timestamptz`), and use the source database's clock, not your machine's.\n\nTrade-off: the overlap window adds repeated work but buys safety. A periodic full refresh, say weekly, is a cheap backstop that repairs any drift the incremental path missed.",
+          "example": {
+            "title": "Watermark arithmetic on a tiny batch",
+            "body": "Synthetic table `orders`. The last successful run stored watermark `2026-03-10 02:00:00`. At the next run the source holds these rows with `updated_at` after that point:\n\nid 41 at 02:00:00 (the same instant as the watermark), id 42 at 02:00:05, id 43 at 02:00:05, id 44 at 02:10:00.\n\nWith a strict `updated_at > watermark` filter you read 42, 43, 44 and miss 41 if it was committed just after the previous read. With `>=` you read all four. Using a one hour overlap you also reread everything from 01:00:00, so rows already loaded show up again, which the upsert on `id` quietly overwrites with identical values. Rows read this run: the four rows above plus whatever the overlap window repeats. The new watermark is the maximum `updated_at` seen, `2026-03-10 02:10:00`, written in the same transaction that loads the rows. If the run crashed after reading row 43, nothing is written and the watermark stays put, so the next run simply reads all four again."
+          },
+          "workedExample": {
+            "title": "Making an extract incremental",
+            "steps": [
+              "Pick the change marker: confirm with the source owner that `updated_at` changes on every insert and update, and check how deletes are represented.",
+              "Create the state table and seed it with an old date such as '1970-01-01' so the first run behaves like a full load.",
+              "Write the extract with `WHERE updated_at >= :watermark - interval '1 hour'` and a stable `ORDER BY updated_at, id`.",
+              "Load into the target with an upsert keyed on the primary key so repeated rows overwrite rather than duplicate.",
+              "In the same transaction as the load, set the watermark to `max(updated_at)` of the rows read, and do nothing if zero rows were read.",
+              "Test by running twice with no source changes (target unchanged), then update one source row and run again (exactly that row changes)."
+            ]
+          },
+          "misconception": {
+            "belief": "An incremental load is always better than a full refresh because it does less work.",
+            "correction": "Incremental loads trade simplicity for speed. They miss hard deletes, depend on the change marker being honest, and can drift silently. For small tables a nightly full refresh is cheaper to build and impossible to get subtly wrong, and many teams keep a periodic full refresh as a safety net."
+          },
+          "exercise": {
+            "prompt": "A synthetic table `tickets(id, status, updated_at)` has 3 million rows, about 5,000 changes a day, and rows are deleted by support staff with a real DELETE. Write the extract SQL for an incremental load with a 30 minute overlap, write the statement that updates the watermark, and then explain in four or five sentences what your design misses (deletes) and how you would cover it.",
+            "guidance": "Bind the watermark as a parameter, order deterministically, and place the watermark update in the same transaction as the load. For deletes, consider a soft-delete column, a deletion log table, or a weekly comparison of id lists between source and target.",
+            "selfCheck": "Your SQL uses >= with a subtracted interval, the watermark moves only after a successful load, you name hard deletes as the gap, and your remedy is concrete (for example a weekly id comparison that removes target rows missing from the source)."
+          },
+          "checkpoint": [
+            {
+              "question": "When should the watermark be advanced?",
+              "choices": [
+                "Before extracting, so a crash cannot cause a repeat",
+                "After the extracted rows have been loaded successfully, ideally in the same transaction",
+                "Only once a week",
+                "Whenever the job starts, to the current clock time"
+              ],
+              "answer": 1,
+              "explanation": "Advancing before the load risks skipping rows when the load fails. Advancing to the wall-clock time can also skip rows committed late. Tie it to the data actually loaded."
+            },
+            {
+              "question": "Why is an overlap window safe only if the load is idempotent?",
+              "choices": [
+                "Because overlap makes the source slower",
+                "Because timestamps need to be unique",
+                "Because the watermark must be an integer",
+                "Because repeated rows would otherwise be inserted twice"
+              ],
+              "answer": 3,
+              "explanation": "Overlap rereads rows you already loaded. An upsert makes the repeat harmless, whereas a plain append would create duplicates."
+            },
+            {
+              "question": "A source team hard-deletes rows. Which incremental approach alone will notice those deletions?",
+              "choices": [
+                "WHERE updated_at >= watermark",
+                "None, a deleted row simply never appears in the extract; you need a soft-delete flag, change log or periodic comparison",
+                "Ordering by id",
+                "Lowering the watermark by a day"
+              ],
+              "answer": 1,
+              "explanation": "A row that no longer exists cannot show a new updated_at. Detecting deletions needs a different signal, such as a deleted flag, a log, or comparing key lists."
+            }
+          ],
+          "recap": "Full refresh is simple and self-correcting; incremental loads are faster but depend on an honest change marker. Keep the watermark in a state table, advance it only after a successful load, overlap the window, and pair it with idempotent upserts and a periodic full check."
+        }
+      ]
+    },
+    {
+      "id": "extracting-data",
+      "title": "Extracting data from APIs and files",
+      "summary": "Covers reading from paginated HTTP APIs with retries and rate limits, and from CSV files whose encodings, types and columns change without warning.",
+      "lessons": [
+        {
+          "id": "extracting-from-http-apis",
+          "title": "Calling paginated APIs without losing or hammering",
+          "minutes": 45,
+          "objectives": [
+            "Write a Python extractor that follows cursor pagination until the API reports no more pages",
+            "Decide which HTTP status codes deserve a retry with backoff and which must fail immediately",
+            "Keep credentials out of source code by reading them from the environment"
+          ],
+          "explanation": "Vendor APIs rarely hand over a dataset in one response. They return one **page** at a time, and your extractor has to keep asking until the pages run out. There are two common styles. **Offset pagination** (`?offset=200&limit=100`) is easy but unstable: if a row is inserted while you page, everything shifts and you may see a record twice or skip one. **Cursor pagination** returns an opaque token (`next_cursor`) that marks your position, and is the safer style to prefer when it exists. Whatever the style, read the vendor documentation for the exact parameter names and limits; they differ between services.\n\nNetworks fail, so an extractor needs a policy for errors. HTTP semantics are defined in RFC 9110. The useful split is this:\n\n- **Retry with backoff**: connection errors, timeouts, `429 Too Many Requests` and `5xx` server errors. These are usually temporary. Wait longer after each failure (1s, 2s, 4s) and add a little random **jitter** so many clients do not retry in lockstep. If the response carries a `Retry-After` header, obey it.\n- **Fail at once**: `400`, `401`, `403`, `404`. Retrying a wrong request or a revoked key just repeats the mistake and wastes quota. Raise an error that names the status and URL.\n\nAlways set a **timeout**; a call without one can hang a nightly job forever. Cap the number of attempts so a dead service ends the run instead of looping.\n\n```python\nimport os, random, time\nimport requests  # third-party; confirm usage in its official docs\n\nBASE = \"https://api.example.invalid/v1/orders\"  # synthetic\nTOKEN = os.environ[\"ORDERS_API_TOKEN\"]          # never hard-code secrets\n\ndef get_with_retry(session, params, attempts=5):\n    for n in range(attempts):\n        try:\n            r = session.get(BASE, params=params, timeout=(5, 30))\n        except (requests.ConnectionError, requests.Timeout):\n            r = None\n        if r is not None and r.status_code < 400:\n            return r.json()\n        if r is not None and r.status_code not in (429, 500, 502, 503, 504):\n            r.raise_for_status()               # 4xx: do not retry\n        time.sleep(min(60, 2 ** n) + random.random())\n    raise RuntimeError(\"API still failing after retries\")\n\ndef fetch_all(since):\n    s = requests.Session()\n    s.headers[\"Authorization\"] = f\"Bearer {TOKEN}\"\n    cursor = None\n    while True:\n        params = {\"updated_since\": since, \"limit\": 100}\n        if cursor:\n            params[\"cursor\"] = cursor\n        page = get_with_retry(s, params)\n        yield from page[\"data\"]\n        cursor = page.get(\"next_cursor\")\n        if not cursor:\n            break\n```\n\nUsing a generator (`yield from`) streams records, so memory stays flat. Land each page's raw JSON before cleaning it, so a parsing bug never forces you to call the API again.",
+          "example": {
+            "title": "A rate limit during a nightly run",
+            "body": "The synthetic orders API allows 60 requests per minute. Your nightly job needs 12,000 orders at 100 per page, so 120 requests. The job fires requests as fast as it can; on request 61 the API answers `429` with the header `Retry-After: 20`.\n\nA naive script treats any non-200 as fatal and the whole job dies at 50% with nothing loaded. The script above instead sees 429, sleeps (honouring the delay if you read the header, otherwise the backoff of 1 to 2 seconds, which may fail again and double), then continues from the same cursor, so no page is skipped or fetched twice. Total runtime is about two minutes plus one wait. Had the vendor revoked your key mid-run and returned `401`, the extractor raises immediately, the scheduler marks the run failed, and a human is alerted instead of the job retrying five times against a door that will not open."
+          },
+          "workedExample": {
+            "title": "Hardening an extractor",
+            "steps": [
+              "Read the vendor docs and note the pagination style, page size limit, rate limit, auth scheme and the field that identifies a record.",
+              "Write the single-request function with a timeout and make it return parsed JSON or raise an error naming the status code and URL.",
+              "Add the retry loop for connection errors, 429 and 5xx with exponential backoff, jitter and a maximum number of attempts.",
+              "Wrap pagination in a generator that stops when the cursor is missing, and add a safety cap on the page count to catch a cursor that never ends.",
+              "Write each page's raw JSON to the raw layer with the request parameters and a timestamp before any transformation.",
+              "Test with a fake server or a stubbed session that returns 429 once, then 200, then a page without a cursor, and assert on the records collected."
+            ]
+          },
+          "misconception": {
+            "belief": "If a request fails, the safest thing is to retry it forever until it works.",
+            "correction": "Unlimited retries hide outages, burn rate limits and can lock out your key. Retry only errors that are plausibly temporary, with backoff and a cap, and fail loudly on client errors such as 401 or 404 where a repeat cannot help."
+          },
+          "exercise": {
+            "prompt": "Extend the `get_with_retry` function so that, when a 429 response includes a numeric `Retry-After` header, it sleeps that many seconds instead of the computed backoff. Then write three unit tests using a fake session object that returns, in turn: (a) 503 then 200, (b) 401, (c) 429 with Retry-After 1 then 200. Describe what each test asserts.",
+            "guidance": "A fake session can be a small class with a `get` method that pops responses from a list; each fake response needs `status_code`, `json()` and `raise_for_status()`. Patch `time.sleep` so tests run instantly and so you can assert the sleep duration used.",
+            "selfCheck": "Test (a) returns data after one sleep, test (b) raises without sleeping, test (c) records a sleep of 1 second, and none of the tests makes a real network call or waits in real time."
+          },
+          "checkpoint": [
+            {
+              "question": "Why is cursor pagination usually safer than offset pagination for changing data?",
+              "choices": [
+                "A cursor marks a position that does not shift when rows are inserted during paging",
+                "It returns more rows per request",
+                "It avoids needing authentication",
+                "It works without a limit parameter"
+              ],
+              "answer": 0,
+              "explanation": "With offsets, an insert shifts later rows so you can see one twice or skip one. A cursor anchors to a position. It does not change auth or page size."
+            },
+            {
+              "question": "Your job receives HTTP 403 on every call after a key rotation. What should the extractor do?",
+              "choices": [
+                "Retry five times with backoff",
+                "Sleep an hour and retry",
+                "Fail immediately with a clear error so someone fixes the credential",
+                "Switch to offset pagination"
+              ],
+              "answer": 2,
+              "explanation": "403 means the request is understood but not permitted. Waiting does not change that, so retrying only wastes time and may trip security limits."
+            },
+            {
+              "question": "What is the purpose of jitter in a retry delay?",
+              "choices": [
+                "To make delays shorter on average",
+                "To satisfy the Retry-After header",
+                "To stop many clients from retrying at exactly the same moment",
+                "To encrypt the request"
+              ],
+              "answer": 2,
+              "explanation": "Random jitter spreads out retries so they do not all arrive together and overload a recovering service. It does not reduce the delay or secure anything."
+            }
+          ],
+          "recap": "Page through APIs with cursors, give every call a timeout, retry only temporary errors with capped exponential backoff and jitter, fail fast on client errors, read secrets from the environment, and land the raw response before transforming it."
+        },
+        {
+          "id": "files-encodings-and-schema-drift",
+          "title": "Reading files: encodings, types and schema drift",
+          "minutes": 40,
+          "objectives": [
+            "Read a CSV with an explicit schema and convert each field into a typed value, collecting rows that fail",
+            "Explain why text encoding, delimiters, quoting and empty strings cause silent corruption",
+            "Detect when an incoming file's header no longer matches the expected columns and stop the load"
+          ],
+          "explanation": "Files look simpler than APIs and cause just as many incidents. A **CSV** is plain text with rows on lines and fields separated by a delimiter; RFC 4180 describes the common form but real exporters vary, so treat the format as a negotiated agreement rather than a standard you can assume.\n\nFour traps account for most damage.\n\n1. **Encoding.** Bytes are not text until you know the encoding. Most modern files are UTF-8, but spreadsheet exports often add a byte-order mark (BOM) or use a legacy encoding. Read with `encoding=\"utf-8-sig\"` to strip a BOM, and let a decode error fail loudly rather than replacing characters with `?`.\n2. **Quoting and delimiters.** A field like `\"Smith, Jane\"` contains the delimiter. Use a real parser (Python's `csv` module), never `line.split(\",\")`. Some regions export with semicolons.\n3. **Everything is a string.** The file has no types. `\"007\"` is an identifier, not the number 7; `\"1,234.50\"` is not a float until you decide how to parse it; the empty string might mean NULL or an empty value. Decide per column and write it down.\n4. **Schema drift.** The sender renames `cust_id` to `customer_id`, inserts a column, or reorders them. If you read by position the data shifts one column and loads wrongly with no error at all.\n\nThe defence is an **explicit schema**: a mapping from column name to a parser function, checked against the header before any row is read.\n\n```python\nimport csv\nfrom datetime import date\nfrom decimal import Decimal, InvalidOperation\n\nEXPECTED = [\"order_id\", \"customer_id\", \"amount\", \"order_date\"]\n\ndef parse_row(raw):\n    return {\n        \"order_id\": raw[\"order_id\"].strip(),\n        \"customer_id\": int(raw[\"customer_id\"]),\n        \"amount_cents\": int(Decimal(raw[\"amount\"]) * 100),\n        \"order_date\": date.fromisoformat(raw[\"order_date\"]),\n    }\n\ndef read_orders(path):\n    good, bad = [], []\n    with open(path, newline=\"\", encoding=\"utf-8-sig\") as f:\n        reader = csv.DictReader(f)\n        if reader.fieldnames != EXPECTED:\n            raise ValueError(f\"header changed: {reader.fieldnames}\")\n        for line_no, raw in enumerate(reader, start=2):\n            try:\n                good.append(parse_row(raw))\n            except (ValueError, KeyError, TypeError, InvalidOperation) as e:   # TypeError: short row, missing cell is None\n                bad.append({\"line\": line_no, \"error\": str(e), \"raw\": raw})\n    return good, bad\n```\n\nNotice what the code decides: a changed header stops the load, because guessing is worse than waiting; a single bad row is set aside with its line number instead of crashing the whole file. Money goes through `Decimal`, never `float`. Columnar binary formats such as Parquet carry types and a schema inside the file, which removes the guesswork, but you still compare that schema to your expectation.",
+          "example": {
+            "title": "The shifted column",
+            "body": "A partner emails `orders_2026-04-01.csv` (synthetic). Last month the header was `order_id,customer_id,amount,order_date`. This month they add `currency` after `customer_id`: `order_id,customer_id,currency,amount,order_date`.\n\nA pipeline that reads by position now takes `GBP` as the amount and `12.50` as the date. If its loader is lenient, it might store NULLs and succeed, and the revenue dashboard shows zero for a day with nobody alerted. The explicit-schema reader above compares `reader.fieldnames` with `EXPECTED`, sees five names against four, raises `ValueError: header changed`, and the run fails before touching the database. The engineer then reads the partner's changelog, updates `EXPECTED` and the parser to include currency (and decides what to do about orders in other currencies), and reruns. Cost: one failed run and a few minutes. The alternative cost: a wrong dashboard for days."
+          },
+          "workedExample": {
+            "title": "Making a file reader safe",
+            "steps": [
+              "Open a sample file in a text editor and note the encoding, delimiter, quoting, header row, empty-value convention and date format.",
+              "Write the list of expected columns and, for each, a small parser that returns the right Python type or raises an error.",
+              "Check the header against the expected list before reading data rows, and raise a descriptive error on any difference.",
+              "Parse row by row with the csv module, sending parse failures to a bad-rows list with the line number and original text.",
+              "Decide the tolerance: for example fail the file if more than 1% of rows are bad, otherwise load the good rows and report the bad ones.",
+              "Record the file name, its checksum and row counts in a load log so the same file is never loaded twice by accident."
+            ]
+          },
+          "misconception": {
+            "belief": "Reading a CSV with a library function that guesses the types is fine, because the library will notice if something is wrong.",
+            "correction": "Type inference guesses from the data it happens to see. An identifier like 00123 becomes 123, a column that is empty this week changes type, and a shifted column can still parse. Declare the expected schema and fail on any difference."
+          },
+          "exercise": {
+            "prompt": "Using the `read_orders` function above, create a synthetic test file of six rows in a text editor: three valid rows (give one of them the amount `1234.50`) and three bad rows: one with amount `abc`, one with an empty `customer_id`, and one with date `31/04/2026`. Run the reader and write down what lands in `good` and in `bad`. Then change one header name and show that the run stops.",
+            "guidance": "Remember that `int('')` raises ValueError, that a row with too few cells gives `None` and therefore a TypeError, and that `date.fromisoformat` accepts only YYYY-MM-DD in older Python versions. Save the file with a BOM on one attempt to see the effect of `utf-8-sig`. Print `bad` as indented lines so the reasons are readable.",
+            "selfCheck": "Three rows end up in bad with the right line numbers and different error messages, the valid rows have integer cents and real date objects, and renaming a header produces a ValueError before any row is parsed."
+          },
+          "checkpoint": [
+            {
+              "question": "A numeric-looking column such as customer code '00417' loads as 417. What is the best fix?",
+              "choices": [
+                "Declare the column as text in the explicit schema and parse it as a string",
+                "Accept it, leading zeros do not matter",
+                "Convert all columns to float",
+                "Ask the sender to remove the zeros"
+              ],
+              "answer": 0,
+              "explanation": "Identifiers are labels, not quantities. Declaring the type per column prevents inference from changing the value."
+            },
+            {
+              "question": "The sender reorders two columns but keeps the same names. A reader using csv.DictReader by name:",
+              "choices": [
+                "Reads the wrong columns",
+                "Raises a decoding error",
+                "Must be rewritten from scratch",
+                "Is unaffected, because it uses header names"
+              ],
+              "answer": 3,
+              "explanation": "DictReader maps by header name, so order changes do not matter. This is one reason to read by name rather than position."
+            },
+            {
+              "question": "One row in a 50,000 row file has an unparseable date. What is a sensible default behaviour?",
+              "choices": [
+                "Crash the job and load nothing, always",
+                "Set the row aside with its line number and reason, load the rest if within a stated tolerance, and report it",
+                "Silently drop the row",
+                "Set the date to today and continue"
+              ],
+              "answer": 1,
+              "explanation": "Quarantining bad rows with a reason keeps good data flowing while making the problem visible. Dropping or inventing values hides errors, and always crashing is rarely needed."
+            }
+          ],
+          "recap": "Files need an explicit schema: check the header, parse each field with a deliberate type, treat money as decimal or integer cents, decode with a known encoding, and set bad rows aside with line numbers. Stop the run when the structure changes rather than guessing."
+        }
+      ]
+    },
+    {
+      "id": "transforming-in-sql",
+      "title": "Transforming data with SQL",
+      "summary": "Turns landed raw data into trustworthy tables: typed staging views, deduplication with window functions, and fact and dimension tables with a clearly stated grain.",
+      "lessons": [
+        {
+          "id": "staging-cleaning-and-deduplication",
+          "title": "Staging models: casting, cleaning and keeping the latest row",
+          "minutes": 40,
+          "objectives": [
+            "Write a staging query that casts text columns to proper types and normalises casing, whitespace and empty strings",
+            "Remove duplicate versions of a record with ROW_NUMBER, keeping the most recent",
+            "Explain why staging queries should be deterministic and free of business logic"
+          ],
+          "explanation": "The staging layer has one job: make each raw table *usable* without changing its meaning. Typically that means one staging model per raw table, written as a SQL view or a table that is rebuilt on every run.\n\nTypical staging work:\n\n- **Cast** text to real types (`CAST(total AS integer)`, `CAST(placed_at AS timestamp)`), because raw landing tables often keep everything as text so loads never fail.\n- **Normalise** values: `lower(trim(email))`, upper-case country codes, and `NULLIF(trim(x), '')` to turn empty strings into NULL, which is the honest way to say \"unknown\".\n- **Rename** to consistent names (`cust_id` becomes `customer_id`).\n- **Deduplicate**. Raw data is append-only, so a record that changed three times appears three times.\n\nDeduplication is the part people get wrong. The reliable idiom ranks the versions inside each key and keeps rank 1:\n\n```sql\nCREATE VIEW staging.orders AS\nWITH ranked AS (\n  SELECT\n    CAST(id AS integer)                    AS order_id,\n    CAST(customer_id AS integer)           AS customer_id,\n    lower(trim(status))                    AS status,\n    CAST(total_cents AS integer)           AS total_cents,\n    CAST(updated_at AS timestamp)          AS updated_at,\n    _loaded_at,\n    ROW_NUMBER() OVER (\n      PARTITION BY id\n      ORDER BY updated_at DESC, _loaded_at DESC\n    ) AS rn\n  FROM raw.orders\n)\nSELECT order_id, customer_id, status, total_cents, updated_at\nFROM   ranked\nWHERE  rn = 1;\n```\n\nThe `ORDER BY` inside the window must be a **total order**: if two versions tie on `updated_at` and nothing breaks the tie, the database may pick either, and your table changes between runs. Add `_loaded_at` or another unique column as the final tiebreaker. Using `SELECT DISTINCT` instead is wrong here because versions of a record differ in at least one column, so none are exact duplicates.\n\nKeep business rules out of staging. \"Exclude test customers\" or \"count refunds as negative\" belong in marts, where the analyst can see and challenge them. If staging silently removes rows, nobody downstream can explain why a total differs from the source.\n\nFinally, make a staging model **deterministic**: the same raw data must always produce the same result. Avoid `now()`, random sampling and unordered `LIMIT`. A test that counts distinct keys against total rows (they must be equal after deduplication) catches most mistakes cheaply.",
+          "example": {
+            "title": "Three versions of one order",
+            "body": "Synthetic raw rows for order 7, appended by an incremental load:\n\nload 1: id 7, status 'Pending ', total 2000, updated 09:00, loaded 09:05\nload 2: id 7, status 'paid', total 2000, updated 09:30, loaded 10:05\nload 3: id 7, status 'PAID', total 2500, updated 11:00, loaded 12:05\n\nRaw holds three rows for one order. Staging applies `lower(trim(status))` so the three spellings collapse, and ranks by `updated_at DESC`: load 3 gets rn = 1 and the other two are dropped. The staging row is order 7, 'paid', 2500 cents. Now suppose the source resends order 8 twice with identical `updated_at` 08:00 but loaded at 08:05 and 08:20. Without the `_loaded_at DESC` tiebreaker the view could return either copy, and a daily total could change by the difference between them from one run to the next. With the tiebreaker, the later load always wins. A check `SELECT count(*) - count(DISTINCT order_id) FROM staging.orders` must return 0."
+          },
+          "workedExample": {
+            "title": "Building and testing a staging view",
+            "steps": [
+              "Inspect the raw table: list the columns, sample 20 rows, and note which columns are text, which contain padding or mixed case, and which key identifies a record.",
+              "Write the SELECT that casts and renames every column you need, using NULLIF(trim(col), '') for text that may be empty.",
+              "Add the ROW_NUMBER window partitioned by the record key and ordered by the version column descending, then a tiebreaker column.",
+              "Filter to rn = 1 in an outer query and expose only the cleaned columns, not the helper column.",
+              "Write the uniqueness test (rows minus distinct keys equals zero) and a not-null test for the key and the version column.",
+              "Run the view twice and compare checksums or counts to confirm it is deterministic, then document it in one sentence."
+            ]
+          },
+          "misconception": {
+            "belief": "SELECT DISTINCT is the way to remove duplicates from raw data.",
+            "correction": "DISTINCT only removes rows that are identical in every selected column. Different versions of the same record differ in status or updated_at, so they all survive. To keep one row per key, rank the versions with ROW_NUMBER and choose the latest."
+          },
+          "exercise": {
+            "prompt": "Given a synthetic raw table `raw.customers(id, email, country, updated_at, _loaded_at)` where email has mixed case and trailing spaces, country is sometimes an empty string, and the same id may appear many times, write a staging view `staging.customers` that returns one row per customer with email lower-cased and trimmed, empty country turned to NULL, and the latest version kept. Then write two test queries that should return zero rows.",
+            "guidance": "Use NULLIF(trim(country), ''), a CTE with ROW_NUMBER partitioned by id and ordered by updated_at DESC then _loaded_at DESC, and filter rn = 1. For tests, think about duplicate ids and emails that still contain upper-case letters or spaces.",
+            "selfCheck": "Your view has a total ordering in the window, the empty-string country test returns zero, the duplicate id test (GROUP BY id HAVING count(*) > 1) returns zero, and no business filtering such as removing test users has crept in."
+          },
+          "checkpoint": [
+            {
+              "question": "What is the risk of ordering a dedupe window only by updated_at when two versions share the same timestamp?",
+              "choices": [
+                "The query will not run",
+                "Both rows are kept",
+                "The window function returns NULL",
+                "The database may choose either row and the result can differ between runs"
+              ],
+              "answer": 3,
+              "explanation": "Ties without a tiebreaker make the chosen row arbitrary, which breaks reproducibility. Adding a unique or load-time column gives a total order."
+            },
+            {
+              "question": "Where should the rule 'exclude internal test customers' normally live?",
+              "choices": [
+                "In the staging view, silently",
+                "In the mart, where it is visible and reviewable",
+                "In the raw landing step, deleting them",
+                "In the dashboard colour settings"
+              ],
+              "answer": 1,
+              "explanation": "Business rules belong where analysts can see and challenge them. Hiding them in staging or deleting at landing destroys the ability to explain differences from the source."
+            },
+            {
+              "question": "Which expression best converts an empty-string column to NULL?",
+              "choices": [
+                "NULLIF(trim(col), '')",
+                "trim(col)",
+                "COALESCE(col, '')",
+                "CAST(col AS integer)"
+              ],
+              "answer": 0,
+              "explanation": "NULLIF returns NULL when its two arguments are equal, so an empty string after trimming becomes NULL. COALESCE does the opposite direction."
+            }
+          ],
+          "recap": "Staging makes raw data typed, consistent and unique without adding business meaning. Cast, trim and NULLIF; dedupe with ROW_NUMBER over a total order; keep staging deterministic; and test uniqueness and not-null on the key."
+        },
+        {
+          "id": "grain-facts-and-dimensions",
+          "title": "Grain, facts and dimensions for reporting tables",
+          "minutes": 45,
+          "objectives": [
+            "State the grain of a table as a single sentence and use it to decide what columns belong",
+            "Separate measurements (facts) from descriptive context (dimensions) in a small star schema",
+            "Spot and prevent join fan-out that inflates sums"
+          ],
+          "explanation": "Reporting tables are easiest to trust when each one answers a single question at a single level of detail. That level is the **grain**: what one row means. Write it as a sentence before writing any SQL, for example \"one row per order line\" or \"one row per day per country\". Every column must be true at that grain. A `customer_birth_year` column on an order-line table is allowed because each line belongs to one customer, but an \"order total\" repeated on every line is a trap: summing it counts the order once per line.\n\nThe classic layout separating concerns is the **star schema**. A **fact table** records events or measurements (sales, clicks, shipments) with numeric columns you add up and foreign keys to context. **Dimension tables** hold the descriptive attributes you filter and group by: customers, products, dates. Facts are tall and narrow; dimensions are short and wide.\n\n```sql\nCREATE TABLE dim_product (\n  product_key  integer PRIMARY KEY,   -- surrogate key\n  sku          text NOT NULL,\n  name         text NOT NULL,\n  category     text NOT NULL\n);\n\nCREATE TABLE fact_order_line (          -- grain: one row per order line\n  order_id     integer NOT NULL,\n  line_no      integer NOT NULL,\n  order_date   date    NOT NULL,\n  product_key  integer NOT NULL REFERENCES dim_product (product_key),\n  quantity     integer NOT NULL,\n  net_cents    integer NOT NULL,\n  PRIMARY KEY (order_id, line_no)\n);\n\nSELECT d.category, SUM(f.net_cents) / 100.0 AS revenue\nFROM   fact_order_line f\nJOIN   dim_product d USING (product_key)\nGROUP  BY d.category;\n```\n\nA **surrogate key** (`product_key`) is a meaningless integer the warehouse assigns, so the table does not depend on a source's identifier that might be reused or reformatted. When a dimension attribute changes (a product moves category), you choose a policy: overwrite it (history is lost, last year's sales appear under the new category) or keep versions, known as a **type 2 slowly changing dimension**, with `valid_from`, `valid_to` and a new surrogate key per version. Choose by asking whether the business needs \"as it was then\" or \"as it is now\".\n\n**Fan-out** is the most common reporting bug. Joining orders to a table with several rows per order (payments, tags) repeats each order row, so `SUM(order_total)` inflates. Defences: confirm the grain of both sides before joining, aggregate the many side first in a CTE, and compare the total to the source after every join.",
+          "example": {
+            "title": "The inflated revenue figure",
+            "body": "Synthetic data. Order 100 has total 3000 cents and two payment rows (an instalment of 1000 and one of 2000). Order 101 has total 500 cents and one payment of 500.\n\nQuery A: `SELECT SUM(o.total_cents) FROM orders o JOIN payments p ON p.order_id = o.id` gives 3000 + 3000 + 500 = 6500, because order 100 appears twice after the join. The true order total is 3500.\n\nFix 1: aggregate payments first. `WITH paid AS (SELECT order_id, SUM(amount_cents) AS paid_cents FROM payments GROUP BY order_id) SELECT SUM(o.total_cents) FROM orders o LEFT JOIN paid ON paid.order_id = o.id` joins one row to one row, so the result is 3500. Fix 2: sum from the payments grain instead (`SUM(p.amount_cents)` = 3500) when payments are the thing being measured. The check that exposes the bug is cheap: compare `count(*)` of orders before and after the join. 2 became 3 rows, so the join changed the grain."
+          },
+          "workedExample": {
+            "title": "Designing a small star schema",
+            "steps": [
+              "State the business question, for example 'revenue by product category by month', and the measurements involved.",
+              "Write the grain of the fact table as one sentence and verify the source can supply that level of detail.",
+              "List the numeric measures that are additive at that grain (quantity, net_cents) and keep non-additive values such as ratios out of the fact table.",
+              "List the context columns the question filters or groups by and group them into dimensions: product, customer, date.",
+              "Give each dimension a surrogate key and decide per attribute whether history matters (overwrite or type 2).",
+              "Test the model: the fact table's sum of net_cents must equal the source total for a chosen month, and the primary key must be unique."
+            ]
+          },
+          "misconception": {
+            "belief": "More joins and more columns in one wide table always make reporting easier.",
+            "correction": "A wide table with an unclear grain is where double counting hides. State the grain, keep measures at that grain, and join context from dimensions. Wide convenience tables can be built later from a sound fact table, never the other way round."
+          },
+          "exercise": {
+            "prompt": "A synthetic bookshop has `orders(id, customer_id, placed_at)`, `order_items(order_id, line_no, book_id, quantity, unit_price_cents)` and `books(id, title, genre)`. Write the grain statement for a fact table suitable for 'revenue by genre by month', give the CREATE TABLE statement for the fact table, write the query that produces that report, and then show how joining order_items to a shipments table with two rows for one order would break SUM(quantity).",
+            "guidance": "Compute net as quantity * unit_price_cents at the line level. Use date_trunc('month', ...) or strftime('%Y-%m', ...) depending on your database. For the shipments demonstration, invent three rows and compute the wrong and right totals by hand.",
+            "selfCheck": "Your grain sentence says one row per order line, the report sums line-level amounts, and your shipment example shows quantity counted twice for the shipped-in-two-parcels order along with the aggregate-first fix."
+          },
+          "checkpoint": [
+            {
+              "question": "Which is a well-stated grain?",
+              "choices": [
+                "Sales data",
+                "Everything about customers and products",
+                "One row per order line, per day",
+                "The orders table"
+              ],
+              "answer": 2,
+              "explanation": "A grain says exactly what one row represents. The other options name a topic or a table without saying what a row means."
+            },
+            {
+              "question": "A fact table stores `order_total` on every order-line row. What goes wrong when you SUM it?",
+              "choices": [
+                "Nothing, it is additive at this grain",
+                "The primary key becomes invalid",
+                "Each order total is counted once per line",
+                "Dimensions stop joining"
+              ],
+              "answer": 2,
+              "explanation": "The total belongs to the order grain, so repeating it on lines makes the sum multiply by the number of lines. Put measures at the grain of the table."
+            },
+            {
+              "question": "Last year's sales must remain under the category the product had at the time. Which approach supports it?",
+              "choices": [
+                "A type 2 dimension keeping a row per version with validity dates",
+                "Overwrite the dimension row when the category changes",
+                "Delete the product",
+                "Store category only in the dashboard"
+              ],
+              "answer": 0,
+              "explanation": "Versioned dimension rows preserve history, so each fact points at the version that was current. Overwriting rewrites the past."
+            }
+          ],
+          "recap": "Write the grain first, keep additive measures in fact tables at that grain, put descriptive context in dimensions with surrogate keys, choose overwrite or type 2 by the history the business needs, and check row counts around every join to catch fan-out."
+        }
+      ]
+    },
+    {
+      "id": "loading-and-idempotency",
+      "title": "Loading safely: idempotency, transactions and backfills",
+      "summary": "Makes loads safe to repeat: upserts, partition replacement, atomic transactions, and parameterised runs that can backfill a date range without duplicating data.",
+      "lessons": [
+        {
+          "id": "idempotent-loads",
+          "title": "Idempotent loads: upsert and replace-by-partition",
+          "minutes": 45,
+          "objectives": [
+            "Define idempotency for a load and demonstrate it by running a job twice and comparing results",
+            "Write an upsert with INSERT ... ON CONFLICT DO UPDATE keyed on a natural or business key",
+            "Choose between upsert and delete-then-insert for a given partition of data"
+          ],
+          "explanation": "A load is **idempotent** if running it once or running it five times with the same input leaves the target in the same state. This property is the single most valuable thing you can build into a pipeline, because every real pipeline gets run twice: the scheduler retries after a timeout, an engineer clicks rerun, a backfill overlaps yesterday. Without idempotency each of those events silently doubles rows.\n\nThe broken pattern is a blind append:\n\n```sql\nINSERT INTO fact_orders SELECT * FROM staging_orders;   -- rerun = duplicates\n```\n\nTwo sound patterns replace it.\n\n**1. Upsert (merge) keyed on a unique key.** The target has a uniqueness rule, and the load inserts new keys and updates existing ones. PostgreSQL and SQLite share this syntax:\n\n```sql\nINSERT INTO fact_orders (order_id, customer_id, status, total_cents, updated_at)\nSELECT order_id, customer_id, status, total_cents, updated_at\nFROM   staging_orders\nWHERE  true\nON CONFLICT (order_id) DO UPDATE SET\n  customer_id = excluded.customer_id,\n  status      = excluded.status,\n  total_cents = excluded.total_cents,\n  updated_at  = excluded.updated_at\nWHERE excluded.updated_at >= fact_orders.updated_at;\n```\n\n`excluded` names the row that was rejected by the conflict. The final `WHERE` guards against an older version overwriting a newer one if data arrives out of order. (In SQLite the `WHERE true` after a `SELECT ... FROM` avoids a parsing ambiguity; check the official SQLite and PostgreSQL docs for exact syntax in your version. Other warehouses use `MERGE` instead.) The unique constraint on `order_id` is what makes this safe; without it `ON CONFLICT` has nothing to detect.\n\n**2. Replace a partition.** If each run owns a slice of data, such as one day, delete that slice and insert it again inside one transaction:\n\n```sql\nBEGIN;\nDELETE FROM daily_revenue WHERE day = :day;\nINSERT INTO daily_revenue (day, country, revenue_cents)\nSELECT :day, country, SUM(total_cents) FROM staging_orders\nWHERE  CAST(placed_at AS date) = :day GROUP BY country;\nCOMMIT;\n```\n\nRerunning for the same day gives identical output, and if the insert fails the delete is rolled back.\n\nChoosing: upsert fits record-shaped tables with a stable key and few changes. Replace-by-partition fits aggregates and event data, and it correctly removes rows that no longer belong, which an upsert never does. Both need the target keyed or partitioned in a way that matches how you load. Verify idempotency by test: run the job, record row counts and a checksum such as `SUM(total_cents)`, run again, and assert nothing changed.",
+          "example": {
+            "title": "A retry that doubled the revenue",
+            "body": "A synthetic nightly job appends 1,200 rows into `fact_orders` and takes four minutes. At step 3 of 4 the network drops after 1,200 rows were committed but before the job reported success, so the scheduler retries it. The second run appends 1,200 rows again. Tuesday's revenue shows 2,400 orders and the finance chart is exactly double.\n\nRebuilt with a primary key on `order_id` and an upsert, the retry sends the same 1,200 keys, finds each one already present, and rewrites identical values. Count stays at 1,200 and revenue is unchanged. The guard `WHERE excluded.updated_at >= fact_orders.updated_at` also means that if a straggling older batch arrives after a newer one, it cannot revert an order from 'shipped' back to 'paid'. Verification: before the retry record `SELECT count(*), SUM(total_cents) FROM fact_orders`, and compare after. Same pair means idempotent."
+          },
+          "workedExample": {
+            "title": "Converting an append job to an upsert",
+            "steps": [
+              "Identify the business key of the target (for orders, order_id) and confirm with a query that it is unique in the staging data.",
+              "Add a PRIMARY KEY or UNIQUE constraint on that key in the target table, cleaning existing duplicates first.",
+              "Rewrite the INSERT with ON CONFLICT on the key, setting each non-key column from excluded.",
+              "Add a version guard so an older row cannot overwrite a newer one, using the updated_at column.",
+              "Run the job on a copy of the data, record count and a checksum, run it again, and assert both are unchanged.",
+              "Change one source row, rerun, and assert that exactly that row changed in the target."
+            ]
+          },
+          "misconception": {
+            "belief": "If a job is scheduled once a day, duplicate runs are not something I need to design for.",
+            "correction": "Schedulers retry failed tasks, people rerun jobs by hand, and backfills overlap with normal runs. Duplicate execution is routine, so the load must produce the same result however many times it runs."
+          },
+          "exercise": {
+            "prompt": "In SQLite or PostgreSQL create `daily_signups(day date, plan text, signups integer, PRIMARY KEY (day, plan))` and a synthetic `staging_signups(user_id, plan, signed_up_at)` of at least 12 rows over two days. Write a replace-by-partition load parameterised by day, run it for day one, then run it again and then for day two. Record counts and totals after each run. Finally write the same load as an upsert and explain one situation where the upsert version would leave a stale row but the partition replace would not.",
+            "guidance": "Wrap delete and insert in a transaction. For the stale-row situation, imagine a plan name that disappears from the staging data for a day after being present in an earlier run.",
+            "selfCheck": "Counts after the repeated run for day one equal counts after the first run, day two adds rows without touching day one, and your explanation names the case where a key vanishes from the source and an upsert never deletes it."
+          },
+          "checkpoint": [
+            {
+              "question": "A load appends rows to a table with no unique key and is retried after a timeout. What is the likely outcome?",
+              "choices": [
+                "The retry detects the existing rows automatically",
+                "The table is locked forever",
+                "Nothing, SQL inserts are idempotent",
+                "Duplicate rows and inflated totals"
+              ],
+              "answer": 3,
+              "explanation": "A plain INSERT has no notion of 'already loaded'. Idempotency has to come from a key with an upsert, or from replacing a partition."
+            },
+            {
+              "question": "Which situation favours delete-then-insert of a day's partition over an upsert?",
+              "choices": [
+                "The table has a stable primary key and few changes",
+                "Rows from a day can disappear when recomputed, so stale ones must go",
+                "You want to keep every historical version",
+                "The source is a spreadsheet"
+              ],
+              "answer": 1,
+              "explanation": "Recomputed aggregates may drop groups that no longer exist. Replace-by-partition removes them, whereas an upsert leaves the old row behind."
+            },
+            {
+              "question": "What does the WHERE clause on the DO UPDATE branch (excluded.updated_at >= target.updated_at) prevent?",
+              "choices": [
+                "Inserting new keys",
+                "Unique constraint violations",
+                "Transactions from rolling back",
+                "An older version of a record overwriting a newer one when batches arrive out of order"
+              ],
+              "answer": 3,
+              "explanation": "It makes the update conditional on the incoming row being at least as new. Without it a late, older batch could revert the record."
+            }
+          ],
+          "recap": "Idempotent loads give the same target state however many times they run. Use a unique key with ON CONFLICT upserts for record tables, replace whole partitions inside a transaction for aggregates, guard against out-of-order versions, and prove idempotency by running the job twice."
+        },
+        {
+          "id": "transactions-backfills-and-reruns",
+          "title": "Atomic runs, run state and backfills",
+          "minutes": 45,
+          "objectives": [
+            "Group a load and its bookkeeping into one transaction so a failure leaves no half-written state",
+            "Parameterise a job by logical date so any past day can be rerun",
+            "Plan a backfill over a date range that is safe to interrupt and resume"
+          ],
+          "explanation": "Imagine a job that deletes yesterday's rows, inserts new ones, then updates a watermark. If it crashes between the delete and the insert, the table is missing a day; if it crashes after the insert but before the watermark, the next run reloads the same data. Both outcomes are invisible until someone notices a gap or a spike. A **transaction** removes the in-between states: either every statement in the group takes effect, or none does. In the SQL standard and in PostgreSQL and SQLite this is `BEGIN ... COMMIT`, with `ROLLBACK` on error.\n\nIn Python the `sqlite3` module and most database drivers give you this with a context manager:\n\n```python\nimport sqlite3\n\ndef load_day(conn, day, rows):\n    with conn:                                  # BEGIN ... COMMIT, or ROLLBACK on exception\n        conn.execute(\"DELETE FROM daily_orders WHERE day = ?\", (day,))\n        conn.executemany(\n            \"INSERT INTO daily_orders (day, order_id, total_cents) VALUES (?, ?, ?)\",\n            [(day, r[\"order_id\"], r[\"total_cents\"]) for r in rows],\n        )\n        conn.execute(\n            \"INSERT INTO load_log (day, rows_loaded, loaded_at) VALUES (?, ?, datetime('now')) \"\n            \"ON CONFLICT (day) DO UPDATE SET rows_loaded = excluded.rows_loaded, loaded_at = excluded.loaded_at\",\n            (day, len(rows)),\n        )\n```\n\nData, and the record that says the data was loaded, commit together. One limit: a transaction protects a single database. If a pipeline writes to a database and also to a file store, there is no shared commit, so design each step to be idempotent and record completion last.\n\nThe second habit is the **logical date**. A job should never ask \"what time is it now?\" to decide what to load; it receives the day it is responsible for as an argument. Then \"run for 2026-03-01\" is repeatable next month, and a **backfill** is nothing more than calling the same function for each day in a range.\n\n```python\nfrom datetime import date, timedelta\n\ndef backfill(conn, start, end, fetch):\n    day = start\n    while day <= end:\n        rows = fetch(day)\n        load_day(conn, day, rows)\n        day += timedelta(days=1)\n```\n\nBecause each day is a self-contained, idempotent replace, interrupting the backfill is safe: rerun the same range and finished days are simply rewritten. Backfill carefully: throttle against the source, prefer running outside business hours, and compare results with the old data for one sample day before processing the rest. Long transactions hold locks and bloat logs, so commit per day, not per year.",
+          "example": {
+            "title": "Backfilling March after a bug fix",
+            "body": "A synthetic revenue job had a bug: refunds were not subtracted from 1 to 31 March. The fix is deployed on 2 April. The engineer runs `backfill(conn, date(2026,3,1), date(2026,3,31), fetch)`.\n\nThe job processes one day per transaction. On day 17 the source API returns a 503 and the process stops. Days 1 to 16 are committed and correct; day 17 rolled back, so it still has its old (wrong) values but no half-written ones. The engineer reruns the identical command. Days 1 to 16 are replaced with identical data, day 17 now succeeds, and the run completes. Check before announcing: compare `SELECT SUM(revenue_cents)` for March against the finance system's refund-adjusted figure, and list `load_log` rows to confirm 31 days each with a fresh `loaded_at`. Had the job used `date.today()` internally, the backfill would have loaded 2 April thirty-one times."
+          },
+          "workedExample": {
+            "title": "Making a job rerunnable by date",
+            "steps": [
+              "Change the job's entry point to accept a date argument and remove every call to the current date or time from the data selection logic.",
+              "Make the data selection depend only on that date, for example `placed_at >= :day_start AND placed_at < :day_end`, where the caller computes both bounds from the logical date.",
+              "Write the load as delete-then-insert for that date (or an upsert) inside one transaction that also writes a row to the load log.",
+              "Run the job for yesterday twice and confirm the counts, checksum and load log are identical apart from the timestamp.",
+              "Write a small loop to run a range, committing per day, logging each day's row count, and stopping with a clear error if a day fails.",
+              "Rehearse on a copy: run a three-day backfill, kill the process during day two, rerun it, and confirm the final state equals a clean run."
+            ]
+          },
+          "misconception": {
+            "belief": "A transaction makes a pipeline fully safe from partial failures.",
+            "correction": "A transaction covers one database. If the job also calls an API, writes a file or sends a message, those actions are outside the commit. Make each step idempotent and write the completion record last, so a rerun repairs whatever stopped halfway."
+          },
+          "exercise": {
+            "prompt": "Using SQLite and Python, write `load_day(conn, day, rows)` and a `backfill(conn, start, end, fetch)` for a table `daily_orders(day, order_id, total_cents)` with a `load_log` table. Use a fake `fetch` that returns three synthetic orders per day and raises an exception for one chosen day. Run a backfill over five days, show the state after the failure, fix the fake fetch, rerun the same range, and show that the final table equals a clean run.",
+            "guidance": "Use `with conn:` so exceptions roll back. Print `SELECT day, count(*) FROM daily_orders GROUP BY day` after each stage. Keep the failing day configurable with an environment variable or an argument.",
+            "selfCheck": "After the failure the failing day has no partial rows and earlier days are present; after the rerun every day has exactly three rows and load_log has one row per day; no function reads the current date."
+          },
+          "checkpoint": [
+            {
+              "question": "Why should a job take the day to process as a parameter instead of reading today's date?",
+              "choices": [
+                "It makes the code shorter",
+                "So any past day can be rerun or backfilled with the same code",
+                "Because dates cannot be read inside a transaction",
+                "To avoid time zones entirely"
+              ],
+              "answer": 1,
+              "explanation": "A logical-date argument makes runs repeatable and lets a backfill be a loop over the same function. Reading the clock ties the job to when it happens to run."
+            },
+            {
+              "question": "Why record the load in a load_log table inside the same transaction as the data?",
+              "choices": [
+                "The data and its completion record either both exist or both do not",
+                "The log replaces the need for a primary key",
+                "It speeds up inserts",
+                "It lets two jobs write at once"
+              ],
+              "answer": 0,
+              "explanation": "If the log committed separately it could claim success for data that rolled back, or miss data that landed. Same transaction keeps them consistent."
+            },
+            {
+              "question": "A backfill of 365 days is wrapped in a single transaction. What is a problem with that?",
+              "choices": [
+                "It cannot be rolled back",
+                "It loads rows in the wrong order",
+                "It holds locks and growing state for a long time, and one failure discards all progress",
+                "SQL forbids transactions longer than a day"
+              ],
+              "answer": 2,
+              "explanation": "One huge transaction is slow to commit, can block other work and loses everything on failure. Commit per day so finished work stays done."
+            }
+          ],
+          "recap": "Wrap data and bookkeeping in one transaction, drive each job from a logical date, make each day a self-contained idempotent replace, and commit per unit of work so a backfill can be interrupted and resumed. Transactions protect one database, so design every external step to tolerate reruns."
+        }
+      ]
+    },
+    {
+      "id": "data-quality",
+      "title": "Data quality: checks, quarantine and reconciliation",
+      "summary": "Builds the habit of proving data is right before anyone reads it: SQL checks that return offending rows, a quarantine for bad records, and reconciliation of counts and totals between source and target.",
+      "lessons": [
+        {
+          "id": "writing-quality-checks",
+          "title": "Writing quality checks that return the bad rows",
+          "minutes": 40,
+          "objectives": [
+            "Write SQL checks for uniqueness, nulls, referential integrity, allowed values, ranges and freshness",
+            "Run a set of checks from Python and decide which failures stop the pipeline and which only warn",
+            "Design a check so that its output lets an engineer find and fix the problem quickly"
+          ],
+          "explanation": "Data that loads without an error can still be wrong. A **data quality check** is a query whose result states whether an expectation holds. The most useful form returns the *offending rows*: an empty result means pass, and a non-empty one is both the failure and the evidence.\n\nThe families of checks you will use most:\n\n- **Uniqueness**: the key really is unique. `SELECT order_id FROM staging.orders GROUP BY order_id HAVING count(*) > 1`.\n- **Completeness**: required columns are not NULL. `SELECT * FROM staging.orders WHERE customer_id IS NULL`.\n- **Referential integrity**: every foreign key finds its parent. `SELECT o.order_id FROM staging.orders o LEFT JOIN staging.customers c ON c.customer_id = o.customer_id WHERE c.customer_id IS NULL`.\n- **Validity**: values are in an allowed set or range. `WHERE status NOT IN ('pending','paid','shipped','cancelled') OR total_cents < 0`.\n- **Freshness**: the newest data is recent enough. `SELECT max(updated_at) FROM staging.orders` compared with the expected delay.\n- **Volume**: today's row count is within a plausible band of the recent average. A table that drops from 10,000 rows to 40 is almost certainly broken even if every remaining row is valid.\n\nNot every failure deserves the same response. Give each check a **severity**. An *error* stops downstream steps because publishing wrong numbers is worse than publishing late ones: duplicate keys, negative revenue, a missing day. A *warning* is recorded and reviewed but lets the run continue: a small share of rows with an unknown country code.\n\n```python\nCHECKS = [\n    (\"duplicate_order_id\", \"error\",\n     \"SELECT order_id FROM staging_orders GROUP BY order_id HAVING count(*) > 1\"),\n    (\"negative_total\", \"error\",\n     \"SELECT order_id, total_cents FROM staging_orders WHERE total_cents < 0\"),\n    (\"unknown_country\", \"warn\",\n     \"SELECT order_id FROM staging_orders WHERE country IS NULL\"),\n]\n\ndef run_checks(conn):\n    errors = []\n    for name, severity, sql in CHECKS:\n        bad = conn.execute(sql).fetchall()\n        if bad:\n            print(f\"[{severity}] {name}: {len(bad)} rows, e.g. {bad[:3]}\")\n            if severity == \"error\":\n                errors.append(name)\n    if errors:\n        raise SystemExit(f\"quality gate failed: {errors}\")\n```\n\nTwo cautions. Checks are code, so version them with the pipeline and review them. And a check that has never failed is unproven: test it by feeding it a deliberately bad synthetic row. Avoid piling up dozens of low-value checks; too many noisy warnings teach people to ignore the alerts, which is worse than having fewer checks that people trust.",
+          "example": {
+            "title": "A volume check catches a silent failure",
+            "body": "A synthetic orders table normally receives 9,000 to 11,000 rows a day. One morning the source API deploys a change and returns an empty `data` list with HTTP 200. The extractor sees no error, the load succeeds with 0 new rows, and every row-level check passes because there is nothing to check.\n\nA volume check compares today's count with the median of the previous seven days: `SELECT count(*) FROM staging_orders WHERE day = :day` returned 0 against a median of 10,100. The rule 'error if below 50% of the median' fires, the gate stops publishing, and the on-call engineer is told that the extract returned nothing, instead of the sales team discovering a flat line at noon. The same rule must also tolerate real quiet days (bank holidays) so the band is a starting point you tune, with a person who can override it."
+          },
+          "workedExample": {
+            "title": "Adding a quality gate to an existing pipeline",
+            "steps": [
+              "List the tables the pipeline publishes and, for each, write down its key, required columns, allowed values and expected freshness.",
+              "Turn each expectation into a query that returns the violating rows and name it in plain words, such as negative_total.",
+              "Assign each check a severity by asking whether publishing the data with this problem would mislead someone.",
+              "Create the runner that executes all checks, prints counts with example rows, and raises an error if any error-level check fails.",
+              "Prove each check works by inserting a deliberately bad synthetic row in a test database and confirming the check catches it.",
+              "Place the gate after the load into a staging area and before the step that publishes marts, then record every result in a checks log table."
+            ]
+          },
+          "misconception": {
+            "belief": "If the pipeline finished without errors, the data must be correct.",
+            "correction": "A job succeeding only means no exception was raised. An API returning an empty list, a column of all NULLs or a duplicated batch all complete 'successfully'. Correctness has to be asserted by checks on the data itself."
+          },
+          "exercise": {
+            "prompt": "Create a synthetic `staging_orders(order_id, customer_id, status, total_cents, placed_at)` and `staging_customers(customer_id)` in SQLite with about 15 rows that deliberately include a duplicate order_id, a NULL customer_id, an order for a customer that does not exist, a status of 'refunded' (not in the allowed list), and a negative total. Write one check per problem, return the offending rows, assign each a severity with a reason, and run them with the Python runner above.",
+            "guidance": "Use GROUP BY HAVING for duplicates, a LEFT JOIN with IS NULL on the right side for orphans, and NOT IN for statuses. Write the reason for each severity in a comment so a reviewer can disagree.",
+            "selfCheck": "Each of the five problems is reported by exactly one check, the checks return rows rather than just counts, the error-level ones stop the run, and removing the bad rows makes every check pass."
+          },
+          "checkpoint": [
+            {
+              "question": "Why is returning the offending rows better than returning only a failure count?",
+              "choices": [
+                "It is faster to compute",
+                "Counts cannot be compared",
+                "The rows are the evidence an engineer needs to diagnose and fix the problem",
+                "Databases cannot count rows reliably"
+              ],
+              "answer": 2,
+              "explanation": "Seeing the specific bad rows shortens diagnosis. A bare count says something is wrong but not what."
+            },
+            {
+              "question": "A table receives 0 rows one day and every row-level check passes. What kind of check catches this?",
+              "choices": [
+                "A volume or freshness check against recent history",
+                "A uniqueness check",
+                "A referential integrity check",
+                "A data type check"
+              ],
+              "answer": 0,
+              "explanation": "Row-level checks have nothing to inspect in an empty batch. Volume and freshness checks compare the whole batch to expectations."
+            },
+            {
+              "question": "Which problem is most appropriately an error-level (blocking) check?",
+              "choices": [
+                "2% of rows with an unknown optional country",
+                "A description column that is occasionally long",
+                "A rarely used column that is NULL",
+                "Duplicate primary keys in a table that feeds revenue totals"
+              ],
+              "answer": 3,
+              "explanation": "Duplicate keys inflate sums, so publishing them misleads decisions. Cosmetic or optional issues are better as warnings."
+            }
+          ],
+          "recap": "Write checks as queries that return violating rows, cover uniqueness, completeness, referential integrity, validity, freshness and volume, give each a severity, block publication on errors, and prove each check by feeding it a known bad row."
+        },
+        {
+          "id": "quarantine-reconciliation-and-contracts",
+          "title": "Quarantine, reconciliation and agreements with upstream",
+          "minutes": 40,
+          "objectives": [
+            "Route rows that fail validation into a quarantine table with a reason, instead of dropping them or failing everything",
+            "Reconcile row counts and totals between a source and its loaded copy and explain any difference",
+            "Draft a short data contract that states columns, meaning, freshness and who to contact"
+          ],
+          "explanation": "When some rows fail validation, a pipeline has three bad options and one good one. Failing the whole load punishes thousands of good rows for ten bad ones. Dropping the bad rows hides them. Loading them as they are poisons the tables. The good option is **quarantine**: write failing rows, untouched, to a separate table with the reason and the run that found them, load the rest, and report the count.\n\n```sql\nCREATE TABLE quarantine_orders (\n  run_id      text NOT NULL,\n  reason      text NOT NULL,\n  raw_payload text NOT NULL,       -- the row exactly as received\n  quarantined_at timestamp NOT NULL DEFAULT current_timestamp\n);\n\nINSERT INTO quarantine_orders (run_id, reason, raw_payload)\nSELECT :run_id, 'negative_total', raw_json FROM raw_orders WHERE total_cents < 0;\n```\n\nA quarantine only helps if somebody reads it. Alert when its size crosses a threshold, and make the fix path explicit: correct upstream and replay, or approve a manual correction recorded in writing.\n\n**Reconciliation** answers a different question: did everything I should have received arrive, and nothing extra? Compare simple aggregates between source and target for the same slice, usually per day.\n\n```sql\n-- source side\nSELECT count(*) AS n, SUM(total_cents) AS cents FROM orders\nWHERE  placed_at >= :day_start AND placed_at < :day_end;   -- bounds computed from the logical date\n-- target side\nSELECT count(*) AS n, SUM(total_cents) AS cents FROM fact_orders WHERE day = :day;\n```\n\nExpected relationship: `source = target + quarantined + intentionally excluded`. Write that equation down and let the pipeline check it, so any unexplained gap triggers an investigation. Matching counts alone are weak (one dropped row plus one duplicated row cancels out), so also compare a sum or a checksum such as the sum of order ids.\n\nMany incidents begin upstream, where an owner changes something without knowing you depend on it. A **data contract** is a short written agreement between producer and consumer. It names the dataset, the columns with types and meanings, which are nullable, how often and when it is delivered, how changes are announced, and a contact. It need not be a heavy tool; a reviewed markdown or YAML file in a shared repository works. Its value is shifting surprises from production to a conversation. Contracts do not replace checks: a contract states the promise and your checks verify it is kept.",
+          "example": {
+            "title": "A reconciliation that does not add up",
+            "body": "Synthetic figures for 5 March. Source has 10,240 orders totalling 51,200,000 cents. The warehouse fact table shows 10,228 orders totalling 51,150,000 cents. The quarantine for that run holds 9 rows, and the business rule says 'test accounts' are excluded, which removed 3 rows.\n\nEquation: 10,240 = 10,228 + 9 + 3 = 10,240. Counts reconcile exactly. Now amounts: the missing 50,000 cents must equal the sum of the 12 quarantined or excluded rows. Quarantined rows sum to 38,000 and the 3 excluded test orders sum to 9,500, a total of 47,500. So 2,500 cents remain unexplained even though counts match. That points to a value changed in flight rather than a missing row. The engineer compares order ids and finds one order loaded as 7,500 cents instead of 10,000 because a currency conversion was applied twice. Counts alone would have passed this run."
+          },
+          "workedExample": {
+            "title": "Adding reconciliation to a daily load",
+            "steps": [
+              "Choose the slice (one day) and the measures to compare: a row count and a sum of a monetary column.",
+              "Write the source query and the target query so both use the same date boundaries and the same time zone.",
+              "List every legitimate reason for a difference, such as quarantined rows and excluded test accounts, and make each countable.",
+              "Compute the expected target as source minus those known differences and compare with the actual target.",
+              "Store the result of every comparison in a reconciliation log table with the run id, both figures and the difference.",
+              "Define the action on mismatch: block publication for a difference beyond a tolerance you chose, and open an investigation with the log row attached."
+            ]
+          },
+          "misconception": {
+            "belief": "Matching row counts between source and target prove that the load is correct.",
+            "correction": "Counts can match while content is wrong: one row lost and one duplicated cancel out, and values can change in flight. Compare sums or checksums as well, and account explicitly for every excluded or quarantined row."
+          },
+          "exercise": {
+            "prompt": "For a synthetic `orders` source and `fact_orders` target in SQLite, create 20 source rows of which 2 have negative totals and 1 belongs to a customer flagged as a test account. Build the quarantine table, load valid rows into the target, then write the reconciliation queries and compute the equation for counts and for total cents. Then deliberately corrupt one target amount by hand and show how the totals check finds it while the count check does not.",
+            "guidance": "Hold the exclusion rules in plain SQL conditions so they can be counted. Insert the quarantine rows before loading, then load with NOT EXISTS against the quarantine or with the same WHERE clause negated. Keep a table of the figures at each step.",
+            "selfCheck": "Your count equation balances to zero before corruption, the amount equation also balances, and after corruption the count equation still balances while the amount equation shows a non-zero gap equal to the change you made."
+          },
+          "checkpoint": [
+            {
+              "question": "A batch of 5,000 rows contains 12 invalid rows. Which handling is best?",
+              "choices": [
+                "Fail the whole batch and load nothing",
+                "Quarantine the 12 with a reason, load the other rows, and alert if the quarantine grows",
+                "Delete the 12 rows silently",
+                "Load all 5,000 and fix later"
+              ],
+              "answer": 1,
+              "explanation": "Quarantine keeps good data flowing and makes the bad rows visible and recoverable. Silent deletion and loading invalid rows both hide or spread the problem."
+            },
+            {
+              "question": "Source count equals target count but the sum of amounts differs. What does that most likely indicate?",
+              "choices": [
+                "The reconciliation is working perfectly",
+                "The source table is empty",
+                "The date boundaries are identical so nothing is wrong",
+                "Some values were changed or a lost row was offset by a duplicate"
+              ],
+              "answer": 3,
+              "explanation": "Equal counts with different sums point to altered values or offsetting loss and duplication. This is why reconciliation checks sums as well as counts."
+            },
+            {
+              "question": "What is the main purpose of a data contract between a producer and a consumer?",
+              "choices": [
+                "To encrypt the data in transit",
+                "To make surprises into agreed, announced changes by stating columns, meanings, timing and contacts",
+                "To replace all quality checks",
+                "To speed up queries"
+              ],
+              "answer": 1,
+              "explanation": "A contract records what each side promises so changes are communicated. Your checks still verify the promise is kept."
+            }
+          ],
+          "recap": "Quarantine bad rows with their reason rather than dropping them, reconcile counts and sums per slice with an explicit equation that includes quarantined and excluded rows, and write down the producer's promises in a short contract that your checks then verify."
+        }
+      ]
+    },
+    {
+      "id": "orchestration-and-operations",
+      "title": "Scheduling, monitoring and running pipelines in production",
+      "summary": "Covers how jobs are scheduled and ordered, what to log and measure, and how to respond when a pipeline fails at an inconvenient hour.",
+      "lessons": [
+        {
+          "id": "scheduling-and-dependencies",
+          "title": "Scheduling jobs and ordering them with dependencies",
+          "minutes": 40,
+          "objectives": [
+            "Read and write a cron expression for a daily or hourly job and explain what time zone it runs in",
+            "Express a pipeline as a directed acyclic graph of tasks with dependencies",
+            "Configure sensible retries, timeouts and a lock so overlapping runs cannot corrupt data"
+          ],
+          "explanation": "The simplest scheduler is **cron**, which runs a command at times given by five fields: minute, hour, day of month, month, day of week. `30 2 * * *` means 02:30 every day; `0 */4 * * *` means minute 0 of every fourth hour; `15 6 * * 1` means 06:15 on Mondays. Cron uses the time zone of the machine (often UTC on servers), and a local-time schedule around a daylight-saving change can skip or repeat a run. Many teams therefore schedule in UTC and convert only for people.\n\nCron answers *when*. It does not know that the load must finish before the report builds, it does not retry, and it does not tell you when a task failed. For anything with more than one step you want an **orchestrator**. Tools such as Apache Airflow, Dagster or Prefect exist for this; the concepts matter more than the product, and you should check the current official documentation of whichever you adopt.\n\nThe central idea is the **directed acyclic graph (DAG)**: tasks are nodes, dependencies are arrows pointing forward, and no cycle is allowed, so there is always a valid order.\n\n```text\nextract_orders --> load_raw --> build_staging --> quality_gate --> build_marts --> publish\nextract_refunds -/\n```\n\n`quality_gate` runs only if `build_staging` succeeded, and `build_marts` only if the gate passed. Independent branches such as the two extracts can run in parallel.\n\nOrchestrators attach a **logical date** (also called a data interval) to each run, which is exactly the parameter your idempotent job takes. A run for 2026-03-01 executes after that day has ended, whenever the scheduler actually fires it, and rerunning it later reproduces the same slice.\n\nConfiguration decisions that matter:\n\n- **Retries**: a few, with a delay, for temporary faults; zero for failures that retries cannot fix. Retries are only safe because tasks are idempotent.\n- **Timeouts**: kill a task that exceeds, say, three times its normal duration so a hung connection cannot block everything behind it.\n- **Concurrency**: if a run takes longer than the interval, the next one starts while the first is still writing. Prevent overlap by limiting active runs to one, or take a lock (a lock row in the database, or an advisory lock) at the start and exit if it is held.\n- **Failure behaviour**: decide whether a failed day blocks later days (needed if each day builds on the previous) or lets them proceed.\n\nKeep the schedule file in version control with the pipeline code so a change to timing is reviewed like any other change.",
+          "example": {
+            "title": "Overlapping runs on a Monday",
+            "body": "A synthetic hourly job normally takes 12 minutes. On Monday a large import makes it take 80 minutes. The cron entry `0 * * * *` starts a second copy at 10:00 while the 09:00 copy is still replacing the partition for the same hour. Both delete and insert the same rows; the second deletes data the first just wrote, and the final table is missing half an hour of orders with no error.\n\nFix 1: the orchestrator is set to one active run and `max_active_runs = 1`, so 10:00 waits. Fix 2, in plain scripts: at the start, `INSERT INTO job_lock (name, started_at) VALUES ('hourly_orders', now())` with a primary key on name; if the insert fails the job logs 'previous run still active' and exits, and a `finally` block deletes the row. A lock that never expires after a crash is also dangerous, so store `started_at` and let an operator (or a rule) clear locks older than a limit such as three times the normal duration."
+          },
+          "workedExample": {
+            "title": "Turning a script into a scheduled DAG",
+            "steps": [
+              "Split the monolithic script into tasks that each do one thing and can be rerun alone: extract, load raw, build staging, check, build marts.",
+              "Draw the dependency arrows and confirm that there are no cycles and that independent tasks are not unnecessarily chained.",
+              "Make every task take the logical date as an argument and verify each is idempotent by running it twice.",
+              "Choose a UTC cron schedule that starts after the source has finished producing the day's data, leaving a margin.",
+              "Set retries (for example 2 with a 5 minute delay), a per-task timeout, a single active run and an alert on final failure.",
+              "Simulate a failure in the middle task, fix it, and rerun only from that task to confirm that downstream tasks then run and upstream ones are not repeated."
+            ]
+          },
+          "misconception": {
+            "belief": "Cron is enough to run a data pipeline, since the job only needs to run at a set time.",
+            "correction": "Cron starts commands but knows nothing about task order, retries, run history or overlapping runs. A multi-step pipeline needs explicit dependencies, failure alerts and protection against concurrent runs, which is what an orchestrator or at least a lock and a wrapper script provide."
+          },
+          "exercise": {
+            "prompt": "Write the cron expressions for: (a) every day at 03:10 UTC, (b) every 15 minutes, (c) 07:00 on weekdays, (d) the first day of each month at 04:00. Then, for a pipeline with tasks extract_a, extract_b, merge, check, publish where merge needs both extracts, check needs merge and publish needs check, draw the DAG in text, name which tasks can run in parallel, and describe what should happen when check fails on 14 March.",
+            "guidance": "Cron field order is minute hour day-of-month month day-of-week, with 1 to 5 as Monday to Friday in most implementations. For the failure, decide what is blocked, who is told, and what exactly you rerun after the fix.",
+            "selfCheck": "Your four expressions are 10 3 * * *, */15 * * * *, 0 7 * * 1-5 and 0 4 1 * *; the DAG shows extract_a and extract_b in parallel; and your failure plan blocks publish, notifies a person, and reruns the 14 March logical date from check onward."
+          },
+          "checkpoint": [
+            {
+              "question": "What does a cron schedule of 0 */6 * * * mean?",
+              "choices": [
+                "At minute 0 of every sixth hour",
+                "Every 6 minutes",
+                "Once on the sixth day of the month",
+                "At 06:00 only"
+              ],
+              "answer": 0,
+              "explanation": "The first field is the minute (0) and the second is the hour with a step of 6, giving 00:00, 06:00, 12:00 and 18:00."
+            },
+            {
+              "question": "Why must a DAG be acyclic?",
+              "choices": [
+                "Cycles are slower to draw",
+                "Databases cannot store cycles",
+                "A cycle means tasks wait on each other, so no valid execution order exists",
+                "Orchestrators only support one task"
+              ],
+              "answer": 2,
+              "explanation": "If A depends on B and B on A, neither can start. Acyclic graphs always have at least one valid order."
+            },
+            {
+              "question": "A run takes longer than its interval and the next run starts. What is a reliable protection?",
+              "choices": [
+                "Lower the retry count",
+                "Run the job twice as often",
+                "Allow only one active run, or take a lock and exit if it is held",
+                "Increase the log level"
+              ],
+              "answer": 2,
+              "explanation": "Overlapping runs can overwrite each other's work. A concurrency limit or lock makes the second run wait or exit."
+            }
+          ],
+          "recap": "Cron schedules start commands in a stated time zone; orchestrators add dependencies, logical dates, retries and run history. Model the pipeline as a DAG of idempotent tasks, set retries and timeouts deliberately, and prevent overlapping runs with a concurrency limit or lock."
+        },
+        {
+          "id": "logging-monitoring-and-incidents",
+          "title": "Logging, monitoring and responding to a failed run",
+          "minutes": 40,
+          "objectives": [
+            "Add structured logging with a run id and row counts to a Python pipeline step",
+            "Choose a small set of pipeline health metrics and alert conditions that do not create noise",
+            "Follow a repeatable response to a failed or suspicious run and record what was learned"
+          ],
+          "explanation": "When a pipeline misbehaves at 06:00, you will have only what it recorded earlier. **Logging** should let a stranger reconstruct what happened. Plain `print(\"done\")` does not. Use the standard `logging` module, emit one line per event, and include fields you will want to search by: the pipeline, the **run id** (a unique id generated at start), the logical date and the counts.\n\n```python\nimport json, logging, time, uuid\n\nlogging.basicConfig(level=logging.INFO, format=\"%(message)s\")\nlog = logging.getLogger(\"orders_pipeline\")\n\ndef event(run_id, step, **fields):\n    log.info(json.dumps({\"run_id\": run_id, \"step\": step, **fields}))\n\ndef run(day):\n    run_id = uuid.uuid4().hex[:8]\n    t0 = time.time()\n    event(run_id, \"start\", day=day)\n    rows = extract(day)\n    event(run_id, \"extracted\", rows=len(rows))\n    good, bad = validate(rows)\n    event(run_id, \"validated\", good=len(good), quarantined=len(bad))\n    load(good, day)\n    event(run_id, \"loaded\", rows=len(good), seconds=round(time.time() - t0, 1))\n```\n\nJSON lines are readable by people and trivially parsed by log tools. Never log secrets, tokens or personal data fields; log keys and counts instead.\n\nLogs describe single runs. **Metrics** describe health over time, and a few go a long way: **freshness** (how old is the newest data in the target), **row counts** in and out per run, **duration**, **failure count**, and **quarantine size**. Store them in a table so you can plot trends, and alert on conditions a human must act on, such as \"mart not updated by 08:00\" or \"row count below 50% of the weekly median\". Alert on symptoms that matter to readers rather than on every internal error, because an on-call person who receives thirty noisy alerts stops reading them (**alert fatigue**).\n\nWhen a run fails, work in a fixed order.\n\n1. **Assess impact**: which tables are stale or wrong, and who reads them? Tell them now, even if the cause is unknown.\n2. **Stop the bleeding**: pause downstream publishing so bad data is not consumed.\n3. **Diagnose** from logs: first failing step, error text, the counts before and after.\n4. **Fix and rerun** the failed logical date; idempotent tasks make this safe.\n5. **Verify** with checks and reconciliation, then announce the all-clear.\n6. **Write a short post-incident note** (blameless: what happened, why checks did not catch it, what changes) and turn the lesson into a new check or runbook entry.\n\nA **runbook** is a short document listing, for each known alert, what it means and what to do. Keep it next to the pipeline code.",
+          "example": {
+            "title": "Reading a failed run from its logs",
+            "body": "The 06:00 alert says the daily mart is stale. The engineer searches the logs for the day's run and finds these synthetic lines:\n\n{\"run_id\": \"a41c9e02\", \"step\": \"start\", \"day\": \"2026-05-12\"}\n{\"run_id\": \"a41c9e02\", \"step\": \"extracted\", \"rows\": 0}\n{\"run_id\": \"a41c9e02\", \"step\": \"validated\", \"good\": 0, \"quarantined\": 0}\n{\"run_id\": \"a41c9e02\", \"step\": \"volume_check\", \"status\": \"error\", \"expected_min\": 4800, \"rows\": 0}\n\nThe pipeline did the right thing: the volume check stopped publishing, which is why the mart is stale rather than wrong. The first suspicious event is `extracted rows: 0`. The engineer checks the source API status page and the request log, sees a 200 with an empty list, and finds the vendor changed the name of the `updated_since` parameter. After updating the parameter and rerunning 2026-05-12, the log shows `extracted rows: 5310`, the checks pass, and the mart updates. The follow-up adds a check that fails if the API returns an unknown parameter warning, and a note in the runbook."
+          },
+          "workedExample": {
+            "title": "Instrumenting an existing job",
+            "steps": [
+              "Generate a run id and the logical date at the very start of the job and include both in every log line.",
+              "Log the count of rows at each boundary: extracted, validated, quarantined, loaded, so any loss between steps is visible.",
+              "Write per-run metrics (duration, rows in, rows out, status) to a run_metrics table in the same transaction as the load where possible.",
+              "Define two or three alerts, each with an owner and a threshold, such as freshness older than 26 hours or failed status.",
+              "Write the runbook entry for each alert: meaning, first three things to check, how to rerun a logical date, who to inform.",
+              "Hold a rehearsal: break the source on purpose in a test environment and check that the alert fires and the runbook leads you to the fix."
+            ]
+          },
+          "misconception": {
+            "belief": "More alerts mean safer operations, so every warning should page someone.",
+            "correction": "Too many alerts train people to ignore them, and the real incident gets lost in noise. Alert only on conditions that need a human decision soon, send everything else to a dashboard or daily digest, and review alerts regularly to remove those nobody acts on."
+          },
+          "exercise": {
+            "prompt": "Take the quality-checked pipeline you have so far (or write a ten line stub with extract, validate and load functions on synthetic data) and add structured JSON logging with a run id and counts at each boundary, plus a `run_metrics` table written at the end. Run it three times: once normally, once where extract returns zero rows, once where three rows are invalid. Then write a one-page runbook entry for the alert 'mart stale by 08:00' with at least five concrete steps.",
+            "guidance": "Do not log row contents, only counts and ids. Use a different run id each time. In the runbook, include how to find the run by day, which log lines to read first, how to rerun the logical date, and who must be told.",
+            "selfCheck": "Every log line carries the run id, the zero-row run is visibly different in the logs and metrics table, the invalid rows show as a quarantined count, and your runbook steps could be followed by someone who did not write the pipeline."
+          },
+          "checkpoint": [
+            {
+              "question": "What is the main benefit of a run id in every log line?",
+              "choices": [
+                "It lets you pull all the events of one run out of interleaved logs",
+                "It encrypts the log",
+                "It makes jobs run faster",
+                "It replaces metrics"
+              ],
+              "answer": 0,
+              "explanation": "Many runs and tasks write to the same log stream. A shared id groups one run's events so you can follow its story."
+            },
+            {
+              "question": "Which alert best matches a symptom readers care about?",
+              "choices": [
+                "A single retry happened on a task",
+                "CPU used 70% for a minute",
+                "A log line contained the word warning",
+                "The marts have not been updated for more than 26 hours"
+              ],
+              "answer": 3,
+              "explanation": "Stale data is what consumers experience. Internal events and short spikes belong on dashboards unless they threaten that outcome."
+            },
+            {
+              "question": "A quality gate has blocked publishing and the cause is unknown. What should happen first?",
+              "choices": [
+                "Delete the failed run's data",
+                "Tell the affected readers that data is delayed or unreliable and keep the gate in place",
+                "Disable the gate to publish on time",
+                "Wait until the root cause is found before telling anyone"
+              ],
+              "answer": 1,
+              "explanation": "Communicate impact early and do not publish unverified data. A delayed correct number is better than an on-time wrong one."
+            }
+          ],
+          "recap": "Log one structured line per event with a run id, logical date and counts, never secrets. Track freshness, volumes, duration and failures as metrics, alert only on symptoms a person must act on, and respond to failures in a fixed order: assess, contain, diagnose, rerun, verify, learn."
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "passMark": 0.7,
+    "items": [
+      {
+        "id": "stages-purpose",
+        "module": "pipeline-foundations",
+        "skill": "sw.data-pipelines",
+        "prompt": "Last month a bug in a currency conversion step was found. The team fixed the SQL and wants corrected figures for the past six months without re-calling the vendor API, which only keeps 30 days of history. What makes this possible?",
+        "choices": [
+          "The staging layer, because it is the most recently cleaned copy of the data",
+          "An untouched raw layer from which later layers can be rebuilt after the fix",
+          "The dashboard cache, which stores the last six months",
+          "A full refresh of the mart, which re-reads the vendor API"
+        ],
+        "answer": 1,
+        "explanation": "Only the as-received raw copy still holds six months of data the vendor no longer serves. With it, fixed transformation SQL can rebuild staging and marts. A mart rebuild alone cannot recover data the source has discarded."
+      },
+      {
+        "id": "regulated-field",
+        "module": "pipeline-foundations",
+        "skill": "sw.data-pipelines",
+        "prompt": "A pipeline extracts customer records that include a field the company is legally not allowed to store in its analytics warehouse. Where should the field be removed?",
+        "choices": [
+          "In the dashboard, by hiding the column",
+          "In a mart view, since marts face the users",
+          "In staging, after it has been in raw for a day",
+          "Before the data is landed, in the extract or an early transform step"
+        ],
+        "answer": 3,
+        "explanation": "If the field may not be stored at all, it must be dropped before landing. Hiding it later still leaves it stored in the layers before."
+      },
+      {
+        "id": "watermark-timing",
+        "module": "pipeline-foundations",
+        "skill": "sw.data-pipelines",
+        "prompt": "An incremental job advances its watermark to the current time at the start of each run, then extracts rows with updated_at > watermark. The extract crashes halfway. What is the consequence on the next run?",
+        "choices": [
+          "The rows that were not extracted are skipped because the watermark has already moved past them",
+          "Nothing, the next run restarts at the same place",
+          "The job reloads the whole table",
+          "The watermark rolls back automatically"
+        ],
+        "answer": 0,
+        "explanation": "Advancing before the load succeeds loses the unprocessed rows. Move the watermark only after loading, using the maximum value actually loaded."
+      },
+      {
+        "id": "overlap-window",
+        "module": "pipeline-foundations",
+        "skill": "sw.sql-querying",
+        "prompt": "A source table is read with WHERE updated_at >= :watermark - interval '1 hour'. What must be true of the load for this to be safe?",
+        "choices": [
+          "The watermark must be a string",
+          "The table must have no primary key",
+          "The load must be an idempotent upsert so repeated rows overwrite rather than duplicate",
+          "The extract must run twice"
+        ],
+        "answer": 2,
+        "explanation": "The overlap rereads rows already loaded. An upsert makes the repeat harmless; an append would duplicate them."
+      },
+      {
+        "id": "api-status-policy",
+        "module": "extracting-data",
+        "skill": "sw.python-automation",
+        "prompt": "An extractor receives these responses in turn from an API: 503, 429 with Retry-After: 10, 404. Which policy is most appropriate?",
+        "choices": [
+          "Retry all three with the same short delay",
+          "Fail on all three",
+          "Retry the 503 with backoff, wait the stated time for the 429, and fail immediately on the 404",
+          "Ignore the 404 and continue to the next page"
+        ],
+        "answer": 2,
+        "explanation": "503 and 429 are usually temporary, and the server states how long to wait for 429. A 404 means the resource does not exist, so repeating cannot help."
+      },
+      {
+        "id": "cursor-vs-offset",
+        "module": "extracting-data",
+        "skill": "sw.data-pipelines",
+        "prompt": "Rows are inserted into a source table while your job pages through it with offset pagination. What can go wrong?",
+        "choices": [
+          "Rows can be returned twice or skipped because later rows shift position",
+          "The API returns the data in a different encoding",
+          "The API requires a new password",
+          "The page size doubles"
+        ],
+        "answer": 0,
+        "explanation": "An insert shifts every later row's offset between requests. Cursor pagination anchors to a position and avoids this."
+      },
+      {
+        "id": "csv-header-drift",
+        "module": "extracting-data",
+        "skill": "sw.python-automation",
+        "prompt": "A partner's CSV gains a new column in the middle. Your loader read by column position and still finished successfully. What is the most likely result?",
+        "choices": [
+          "Correct data, because positions are stable",
+          "A load error that identifies the new column",
+          "The file is silently ignored",
+          "Values loaded into the wrong columns without an error"
+        ],
+        "answer": 3,
+        "explanation": "Reading by position shifts the data one column. Typed columns may accept the wrong values with no error. Check the header and read by name."
+      },
+      {
+        "id": "dedupe-latest",
+        "module": "transforming-in-sql",
+        "skill": "sw.sql-querying",
+        "prompt": "A raw table has several versions of each order. Which query keeps exactly the latest version of each order, deterministically?",
+        "choices": [
+          "SELECT DISTINCT * FROM raw.orders",
+          "ROW_NUMBER() OVER (PARTITION BY id ORDER BY updated_at DESC, _loaded_at DESC), then keep rn = 1",
+          "GROUP BY id with SELECT * ",
+          "SELECT * FROM raw.orders LIMIT 1"
+        ],
+        "answer": 1,
+        "explanation": "Ranking inside each key with a total ordering picks one version reproducibly. DISTINCT only removes identical rows, and unordered grouping or LIMIT is not meaningful."
+      },
+      {
+        "id": "fan-out-sum",
+        "module": "transforming-in-sql",
+        "skill": "sw.sql-querying",
+        "prompt": "Order 5 has total 4000 cents and 3 payment rows. A query SUMs orders.total_cents after joining orders to payments. What does it report for this order?",
+        "choices": [
+          "4000",
+          "12000",
+          "1333",
+          "0"
+        ],
+        "answer": 1,
+        "explanation": "The join repeats the order row three times, so the total is counted three times (3 x 4000 = 12000). Aggregate the payments first or sum at the payments grain."
+      },
+      {
+        "id": "grain-statement",
+        "module": "transforming-in-sql",
+        "skill": "sw.data-pipelines",
+        "prompt": "Which grain statement is precise enough to design a fact table from?",
+        "choices": [
+          "Data about shop sales",
+          "The sales table",
+          "Everything the business measures",
+          "One row per product per store per day"
+        ],
+        "answer": 3,
+        "explanation": "A grain says what exactly one row represents. The other options name a topic or table without defining a row."
+      },
+      {
+        "id": "rerun-twice",
+        "module": "loading-and-idempotency",
+        "skill": "sw.data-pipelines",
+        "prompt": "A nightly load appends staged rows to a fact table without a unique key. The scheduler retries it after a timeout that occurred after the commit. What is the state afterwards?",
+        "choices": [
+          "Duplicate rows and overstated totals",
+          "Correct, because the second run sees the commit",
+          "The table is empty",
+          "An error is raised on the second run"
+        ],
+        "answer": 0,
+        "explanation": "A blind append has no notion of already loaded rows. Idempotency requires a unique key with an upsert, or replacement of the partition."
+      },
+      {
+        "id": "partition-vs-upsert",
+        "module": "loading-and-idempotency",
+        "skill": "sw.sql-querying",
+        "prompt": "A job recomputes revenue per country for one day. Yesterday it produced a row for 'NO', but today's recomputation produces no 'NO' row because a late refund cancelled all sales. Which load removes the stale row?",
+        "choices": [
+          "An upsert keyed on (day, country)",
+          "Append the new rows",
+          "Delete the day's rows and insert the recomputed rows in one transaction",
+          "Update only rows that exist in both runs"
+        ],
+        "answer": 2,
+        "explanation": "An upsert never deletes keys that vanished. Replace-by-partition removes the stale row and is atomic when wrapped in a transaction."
+      },
+      {
+        "id": "backfill-design",
+        "module": "loading-and-idempotency",
+        "skill": "sw.python-automation",
+        "prompt": "You must backfill 90 days after fixing a bug. Which design is best?",
+        "choices": [
+          "One function that reads today's date, run 90 times",
+          "One transaction covering all 90 days",
+          "Manually editing rows in the warehouse",
+          "A job taking a logical date, loading each day idempotently in its own transaction, rerunnable over the same range"
+        ],
+        "answer": 3,
+        "explanation": "Per-day idempotent runs with a date parameter can be interrupted and resumed. Using the current date breaks repeatability and a single huge transaction loses everything on failure."
+      },
+      {
+        "id": "quality-empty-batch",
+        "module": "data-quality",
+        "skill": "sw.data-pipelines",
+        "prompt": "An API returns HTTP 200 with an empty list, and the pipeline loads 0 rows. All row-level checks pass. Which check would have caught the problem?",
+        "choices": [
+          "A volume check comparing the row count with recent history",
+          "A uniqueness check on the key",
+          "A check for upper-case status values",
+          "A foreign key check"
+        ],
+        "answer": 0,
+        "explanation": "Row-level checks have nothing to examine in an empty batch. Volume and freshness checks look at the batch as a whole."
+      },
+      {
+        "id": "reconcile-sum",
+        "module": "data-quality",
+        "skill": "sw.sql-querying",
+        "prompt": "Source: 1,000 orders, 500,000 cents. Target: 1,000 orders, 497,500 cents. Quarantine and exclusion hold no rows. What is the best conclusion?",
+        "choices": [
+          "The load is correct because counts match",
+          "The source is wrong",
+          "Values changed in flight or a lost row was offset by a duplicate; investigate by comparing keys and amounts",
+          "Rounding is always responsible"
+        ],
+        "answer": 2,
+        "explanation": "Equal counts with a 2,500 cent gap and no explained exclusions indicate altered values or offsetting loss and duplication. Compare keys and amounts to find it."
+      },
+      {
+        "id": "cron-reading",
+        "module": "orchestration-and-operations",
+        "skill": "sw.python-automation",
+        "prompt": "What does the cron expression 30 1 * * 1-5 mean?",
+        "choices": [
+          "Every 30 minutes on weekdays",
+          "At 01:30 on Monday to Friday",
+          "At 01:30 on the first five days of each month",
+          "At 30 past every hour on Monday"
+        ],
+        "answer": 1,
+        "explanation": "Fields are minute, hour, day of month, month, day of week: minute 30, hour 1, any date, any month, weekdays 1 to 5."
+      },
+      {
+        "id": "overlap-lock",
+        "module": "orchestration-and-operations",
+        "skill": "sw.data-pipelines",
+        "prompt": "An hourly job sometimes takes 90 minutes and two copies then write the same partition. What is the right fix?",
+        "choices": [
+          "Allow one active run or take a lock and exit if held, with expiry for crashed holders",
+          "Increase retries so the second copy tries again later",
+          "Run the job every 30 minutes instead so each run has less to do",
+          "Make the second copy write to a differently named partition"
+        ],
+        "answer": 0,
+        "explanation": "Overlap is prevented by concurrency control. More retries or a shorter interval do not stop two writers touching one partition, and a lock needs a stale-lock rule so a crashed run does not block forever."
+      },
+      {
+        "id": "alert-choice",
+        "module": "orchestration-and-operations",
+        "skill": "sw.data-pipelines",
+        "prompt": "You can only add three alerts. Which set best reflects what readers experience?",
+        "choices": [
+          "Any retry, any warning, any slow query",
+          "CPU above 50%, memory above 50%, disk above 50%",
+          "Run failed, data freshness beyond its limit, row volume far outside the normal band",
+          "Any task that took longer than yesterday's run"
+        ],
+        "answer": 2,
+        "explanation": "Failure, staleness and abnormal volume map to the symptoms readers care about. Internal resource blips create noise and alert fatigue."
+      }
+    ]
+  },
+  "project": {
+    "title": "Build and operate a small incremental ETL pipeline",
+    "brief": "Build a working pipeline in Python and SQL (SQLite or PostgreSQL) that loads clearly synthetic order data from two sources into a reporting table. Source one is a fake paginated API you simulate with a local function returning pages of JSON-like dicts with a cursor, deliberately including one transient failure and a few duplicate and late-updated records. Source two is a CSV file of at least 200 rows with a few bad rows (non-numeric amount, impossible date, missing customer id). The pipeline must land raw data, build a typed deduplicated staging layer in SQL, load a daily revenue table, run quality checks with severities, quarantine bad rows, reconcile source against target, write structured logs with a run id, and take a logical date so any day can be rerun. Demonstrate idempotency by running twice, and demonstrate a backfill over five days that you interrupt and resume. Use only synthetic data and no real credentials.",
+    "deliverables": [
+      "Repository with pipeline.py (extract, load, transform, check steps), schema.sql and staging/mart SQL files that run from an empty database with documented commands",
+      "A checks module or SQL file with at least six checks (uniqueness, completeness, referential, validity, freshness or volume) each with a severity and a test showing it catches a deliberately bad row",
+      "A run log excerpt and a metrics or load_log table showing two identical runs, plus the interrupted and resumed backfill with row counts per day",
+      "reconciliation.md with the count and amount equations for one day including quarantined rows, and a short runbook for the alert 'daily revenue stale'",
+      "design-notes.md of about one page explaining the stage layout, the watermark or logical-date choice, the idempotency strategy and what the pipeline does not handle"
+    ],
+    "rubric": [
+      {
+        "criterion": "Idempotent, rerunnable loading",
+        "weight": 0.3,
+        "excellent": "Runs twice produce identical counts and checksums; the load uses upsert or partition replace in one transaction with the load log; the five-day backfill is interrupted, resumed and equals a clean run, with evidence shown.",
+        "adequate": "Rerunning one day gives the same result and a backfill works, but the interrupted-resume case or the transactional bookkeeping is not demonstrated or is partly manual.",
+        "insufficient": "Running twice duplicates or loses rows, the job reads the current date instead of a logical date, or there is no evidence of rerun testing."
+      },
+      {
+        "criterion": "SQL staging and modelling",
+        "weight": 0.2,
+        "excellent": "Staging casts and cleans correctly, deduplicates with a total ordering, the daily table has a stated grain, and a join-fan-out check shows totals match the source.",
+        "adequate": "Staging and the daily table are correct on the sample data but the dedupe ordering has no tiebreaker, or the grain is implied rather than stated.",
+        "insufficient": "Duplicates remain after staging, totals are inflated by a join, or business rules are hidden inside staging with no explanation."
+      },
+      {
+        "criterion": "Extraction robustness in Python",
+        "weight": 0.2,
+        "excellent": "Pagination follows the cursor to the end, transient failure is retried with capped backoff while client errors fail fast, the CSV header is checked, parsing is explicit with bad rows set aside with line numbers, and no secrets are in code.",
+        "adequate": "Pagination and CSV parsing work and retry exists, but backoff or header checking is missing or the bad-row handling loses line numbers.",
+        "insufficient": "The extractor crashes on the transient failure, reads the CSV by position, or silently drops bad rows."
+      },
+      {
+        "criterion": "Quality checks, quarantine and reconciliation",
+        "weight": 0.2,
+        "excellent": "At least six checks return offending rows with sensible severities and each is proven against a bad row; quarantine records reasons; the reconciliation equation balances counts and amounts and explains every difference.",
+        "adequate": "Checks and quarantine exist and run, but a check is unproven, or reconciliation compares only counts.",
+        "insufficient": "Checks only print counts, bad rows are discarded, or no reconciliation is performed."
+      },
+      {
+        "criterion": "Observability and documentation",
+        "weight": 0.1,
+        "excellent": "Logs are structured with run id, logical date and counts at each boundary; the runbook can be followed by a stranger; design notes honestly state limitations such as hard deletes.",
+        "adequate": "Logging includes counts but not a run id, or the runbook is vague about rerunning.",
+        "insufficient": "Logging is print statements without identifiers, and there is no runbook or design explanation."
+      }
+    ],
+    "skills": [
+      "sw.data-pipelines",
+      "sw.sql-querying",
+      "sw.python-automation"
+    ],
+    "estimatedHours": 8
+  },
+  "simulation": {
+    "title": "The dashboard that doubled overnight",
+    "scenario": "You are the data engineer on call for a small online retailer (all details synthetic). At 07:40 the head of sales messages that the daily revenue dashboard shows roughly double yesterday's figure and the board pack goes out at 09:00. Your pipeline runs hourly, loads orders incrementally into a fact table, and rebuilds the daily revenue table. Overnight the scheduler reported one task timeout and an automatic retry. You have read access to logs, the load_log table and the warehouse, and permission to rerun a logical date. The orders source is an application database; there is no unique constraint on the fact table's order_id because it was dropped last quarter 'for load speed'.",
+    "tasks": [
+      "Write the first message to the head of sales within five minutes: state what you know and do not know, the impact on the dashboard, when you will update next, and a recommendation about the board pack. Do not promise a fix time you cannot justify.",
+      "List the queries you run to diagnose, in order: how you confirm duplicate order_ids in the fact table, how you find which run loaded them using load_log or the run id, and how you check the source count and amount for the day to confirm the true figure.",
+      "Describe the fix: how you remove the duplicates safely (for example rebuild the affected day from staging with a partition replace in one transaction), how you add the missing unique key or an equivalent safeguard so a retry cannot duplicate again, and how you rerun the logical date.",
+      "Define the verification before you announce the all-clear: the reconciliation equation for counts and amounts, the checks that must pass, and a comparison with the source figure.",
+      "Write the follow-up: a five-line blameless incident note naming the cause, why the existing checks did not catch it, and two concrete changes (one preventive, one detective) with owners."
+    ],
+    "rubric": [
+      {
+        "criterion": "Communication under time pressure",
+        "weight": 0.25,
+        "excellent": "The first message is short, honest about uncertainty, states impact, gives a next update time and a clear recommendation on the board pack without blame or speculation presented as fact.",
+        "adequate": "The message conveys the problem and impact but omits an update time or offers an unqualified guess at the cause.",
+        "insufficient": "The message is silent about impact, promises an unjustified fix time, or hides the uncertainty."
+      },
+      {
+        "criterion": "Diagnosis method",
+        "weight": 0.25,
+        "excellent": "Queries are ordered logically, confirm duplicates with GROUP BY HAVING, trace them to a run through the log and compare against the source's count and amount, and conclude the retry after commit as the likely cause with evidence.",
+        "adequate": "Diagnosis finds the duplicates and plausible cause but does not tie them to a specific run or check the source figure.",
+        "insufficient": "The diagnosis jumps to a fix without confirming the cause, or edits data before understanding it."
+      },
+      {
+        "criterion": "Safe repair",
+        "weight": 0.3,
+        "excellent": "The repair rebuilds the affected day idempotently inside a transaction, adds a unique key or upsert so retries cannot recur, reruns by logical date and avoids manual row edits.",
+        "adequate": "The data is repaired correctly but the structural safeguard is left as a suggestion or the transaction boundary is unclear.",
+        "insufficient": "The fix deletes rows by guesswork, leaves the append load unchanged, or cannot be repeated safely."
+      },
+      {
+        "criterion": "Verification and learning",
+        "weight": 0.2,
+        "excellent": "The all-clear depends on a balanced reconciliation and passing checks, and the incident note identifies the missing check and two specific, owned improvements.",
+        "adequate": "Verification is done by eye on the dashboard and the note lists general improvements without owners.",
+        "insufficient": "No verification step before announcing success, or the note blames a person instead of a process gap."
+      }
+    ]
+  },
+  "references": [
+    {
+      "title": "PostgreSQL documentation",
+      "url": "https://www.postgresql.org/docs/current/",
+      "note": "Official manual: INSERT with ON CONFLICT, window functions, transactions and constraints. Confirm syntax and version-specific behaviour here."
+    },
+    {
+      "title": "SQLite documentation",
+      "url": "https://www.sqlite.org/docs.html",
+      "note": "Official reference for the SQLite dialect used in the exercises, including upsert (ON CONFLICT) and date functions."
+    },
+    {
+      "title": "Python standard library documentation",
+      "url": "https://docs.python.org/3/",
+      "note": "Official docs for csv, sqlite3, logging, decimal and datetime used in the extraction and loading code."
+    },
+    {
+      "title": "RFC 4180: Common Format and MIME Type for CSV Files",
+      "url": "https://www.rfc-editor.org/rfc/rfc4180",
+      "note": "The informational description of the CSV format, useful for understanding quoting and why real files vary."
+    },
+    {
+      "title": "RFC 9110: HTTP Semantics",
+      "url": "https://www.rfc-editor.org/rfc/rfc9110",
+      "note": "Defines status codes and headers such as 429 handling and Retry-After that govern API retry policy."
+    },
+    {
+      "title": "Apache Airflow documentation",
+      "url": "https://airflow.apache.org/docs/",
+      "note": "Documentation for one widely used orchestrator: DAGs, schedules, logical dates, retries and concurrency. Compare concepts with other orchestrators."
+    }
+  ],
+  "completion": {
+    "lessons": "all",
+    "assessmentPassMark": 0.7,
+    "projectRequired": true
+  },
+  "nextCourses": [
+    "cloud-fundamentals"
+  ],
+  "accessibilityNotes": "All content is text-first: pipeline diagrams are drawn as plain text arrows and every code sample, query and log line is in a text block that screen readers can read and learners can copy. No meaning depends on colour, images or audio. Every exercise can be completed from a keyboard with a terminal, a text editor, Python and SQLite or psql, so no mouse-only tools are required. Check results are described in words and tables have header rows. Time estimates are guides and learners may pause and repeat lessons at their own pace.",
+  "reviewVolatility": "medium",
+  "lastReviewed": "2026-10-25"
+}

@@ -14,7 +14,7 @@ Columns: **Domain** (pure rules), **Persistence** (migrations and SQL tests), **
 | M12 | Provenance UI and trust layer ([PROVENANCE_UI](PROVENANCE_UI.md)) | PASS [d-pr] | PASS [p-pr] | PASS [a-pr] | PASS [ux-f] | PASS [t-pr] | PASS [int-f] | PASS [x-pr] |
 | M13 | Career Intelligence ([CAREER](CAREER.md)) | PASS [d-ca] | PASS [p-ca] | PASS [a-ca] | PASS [ux-f] | PASS [t-ca] | PASS [i-ca] | PASS [x-ca] |
 | M14 | Learn, with the AI Lecturer ([LEARN](LEARN.md), [LECTURER](LECTURER.md)) | PASS [d-le] | PASS [p-le] | PASS [a-le] | PASS [ux-f] | PASS [t-le] | PASS [int-f] | PARTIAL [x-le] |
-| M14.3 | Course library, 200 courses ([COURSE_STATUS](COURSE_STATUS.md)) | PASS [d-cl] | PASS [p-cl] | PASS [a-cl] | PASS [ux-f] | PASS [t-cl] | PASS [int-f] | PARTIAL [x-cl] |
+| M14.3 | Course library, 200 courses ([COURSE_STATUS](COURSE_STATUS.md)) | PASS [d-cl] | PASS [p-cl] | PASS [a-cl] | PASS [ux-f] | PASS [t-cl] | PASS [int-f] | PASS [x-cl] |
 | M15 | Mastery and proof, with the bridge ([MASTERY](MASTERY.md), [BRIDGE](BRIDGE.md)) | PASS [d-ma] | PASS [p-ma] | PASS [a-ma] | PASS [ux-f] | PASS [t-ma] | PASS [int-f] | PARTIAL [x-ma] |
 | M16 | Career launch: opportunities, matching, next action, interviews ([LAUNCH](LAUNCH.md)) | PASS [d-la] | PASS [p-la] | PASS [a-la] | PASS [ux-f] | PASS [t-la] | PASS [int-f] | PARTIAL [x-la] |
 | M17 | Career Twin, Home, navigation ([TWIN](TWIN.md)) | PASS [d-tw] | PASS [p-tw] | PASS [a-tw] | PASS [ux-f] | PASS [t-tw] | PASS [i-tw] | PASS [x-tw] |
@@ -48,9 +48,9 @@ The matrix was first written before any browser or build had run. These facts we
 - **[ux-f]** UX PASS: a browser spec visited the surface in the final run (`twin-home`, `career-app`, `learn-reader`, `provenance-pages`, `graph-pages`, `discovery-qa`, `a11y-new-surfaces`, `a11y-interaction`, `flows`, `smoke`). Signed-in states that need hosted Supabase were exercised through the demo harness, not real accounts ([Hosted]).
 - **[ux-p-M18/M19/M22/M27/M28]** UX stays PARTIAL where the surface is admin-only or has no end-user UI and no admin-session browser run exists.
 - **[int-f]** Integration PASS: the shared-file changes in `docs/integration/*.md` were applied (tracing, headers and embed exceptions, rewrites, cron routes and schedules, hooks, nav, admin gate, build fields, consent cookie, privacy wording) and `next build` plus the browser suite ran on the result. M30 integration stays PARTIAL because environment values and external senders are owner actions.
-- **M14.3 course library**: the 200-course target is **not met**: 127 of 200 courses are authored and every one passes the quality gate. All 100 AI & Automation courses (the reference vertical) are complete; software 27 of 50; leadership 0 of 30; career 0 of 20. Authoring was paused by the owner. Acceptance is PARTIAL for that reason alone; the remaining 73 are listed in `COURSE_STATUS.md`.
+- **M14.3 course library**: the 200-course target is **met**: all 200 courses are authored and pass the quality gate, including the strict whole-matrix gate (`COURSE_STRICT=1`). AI & Automation 100/100, software 50/50, leadership 30/30, career 20/20. The 73 courses added on 2026-10-29 were each reviewed by an independent reviewer, but no subject-matter expert has signed them off, code samples were checked by reading and not executed, and reference links were checked from a sandbox (see `COURSE_REFERENCES_CHECK.md`). Release status per course is in `COURSE_STATUS.md`.
 - **[d-cl][p-cl][a-cl][t-cl]** `src/domain/learn/course.ts`, `tests/unit/course-audit.spec.ts` (the strict 200-course gate is `COURSE_STRICT=1`), `content/courses/_matrix/*`, `learn-*.spec.ts`.
-- **[x-cl]** Acceptance PARTIAL: 127/200.
+- **[x-cl]** Acceptance PASS: 200/200 on the strict gate; the caveats above stand.
 
 ## Shared reasons
 
