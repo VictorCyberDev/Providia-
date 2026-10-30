@@ -41,7 +41,7 @@ export function OpenNow() {
   const { country } = useViewerCountry();
   const hydrated = useHydrated();
   const user = useStore(selUser);
-  const viewer = country ?? "NG";
+  const viewer = country ?? "";
   const list = useMemo(() => {
     const open = getOpportunities().filter((o) => o.trust === "verified" && daysLeft(o.deadline) >= 0);
     const local = open.filter((o) => o.country === viewer);
@@ -122,8 +122,8 @@ export function SafetySection() {
 
 export function CountryChips() {
   const { country } = useViewerCountry();
-  const viewer = country ?? "NG";
-  const codes = BROWSE_COUNTRIES.includes(viewer as (typeof BROWSE_COUNTRIES)[number]) ? [...BROWSE_COUNTRIES] : [viewer, ...BROWSE_COUNTRIES];
+  const viewer = country ?? "";
+  const codes = !viewer || BROWSE_COUNTRIES.includes(viewer as (typeof BROWSE_COUNTRIES)[number]) ? [...BROWSE_COUNTRIES] : [viewer, ...BROWSE_COUNTRIES];
   return (
     <section id="countries" aria-labelledby="countries-title" className="mx-auto flex max-w-[1440px] scroll-mt-20 flex-col items-center gap-6 px-5 py-14 text-center lg:px-[120px] lg:py-[60px]">
       <h2 id="countries-title" className="text-[28px] font-[740] tracking-[-0.035em] lg:text-[40px]">
