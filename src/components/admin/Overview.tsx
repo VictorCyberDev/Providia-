@@ -71,6 +71,27 @@ export function Overview() {
       </section>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <Panel id="acquisition" title="Where signups come from" meta="First touch recorded at signup. Accounts created before tracking began are shown as unknown, not guessed.">
+          {!live ? (
+            <p className="text-[14px] text-ink-3">–</p>
+          ) : (
+            <ul className="flex flex-col divide-y divide-line text-[14px]">
+              {Object.entries(live.people.acquisition.byChannel)
+                .sort((a, b) => b[1] - a[1])
+                .map(([ch, c]) => (
+                  <li key={ch} className="flex justify-between py-2">
+                    <span>{ch.replace(/_/g, " ")}</span>
+                    <span className="tabular font-semibold">{c}</span>
+                  </li>
+                ))}
+              <li className="flex justify-between py-2 text-ink-3">
+                <span>unknown (no touch recorded)</span>
+                <span className="tabular font-semibold">{live.people.acquisition.unknown}</span>
+              </li>
+            </ul>
+          )}
+        </Panel>
+
         <Panel id="inbox" title="Messages" meta="Support, privacy complaints and reports from the live inbox database. Each one is also emailed to you.">
           {!live?.inbox.recent.length ? (
             <p className="text-[14px] text-ink-3">{live ? "No messages yet." : "–"}</p>

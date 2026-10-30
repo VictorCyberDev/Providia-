@@ -1,0 +1,63 @@
+"use client";
+import { useEffect } from "react";
+import { parseTouch, type Touch } from "@/domain/attribution/touch";
+import { authHeader, supabase } from "@/lib/supabase/client";
+
+/**
+ * Records how this browser arrived (campaign tags, referral code, external referrer host, landing path; never the query string or full
+ * referrer URL) and, once the visitor has an account, sends it to the server once so the signup can be attributed. A direct visit records
+ * nothing. Nothing is sent before sign-in, no third party is involved, no fingerprinting. Renders nothing.
+ */
+const KEY = "pv_touch";
+const SENT = "pv_touch_sent";
+
+function read(): { first: Touch | null; last: Touch | null } {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? "{}") as { first: Touch | null; last: Touch | null };
+  } catch {
+    return { first: null, last: null };
+  }
+}
+
+export function TouchCapture() {
+  useEffect(() => {
+    try {
+      const t = parseTouch(window.location.href, document.referrer);
+      if (t) {
+        const cur = read();
+        localStorage.setItem(KEY, JSON.stringify({ first: cur.first ?? t, last: t }));
+      }
+    } catch {
+      /* storage blocked: attribution stays unknown */
+    }
+    let cancelled = false;
+    const send = async () => {
+      const { first, last } = read();
+      if (cancelled || !first) return;
+      try {
+        if (localStorage.getItem(SENT) === (last ?? first).at) return;
+      } catch {
+        return;
+      }
+      const headers = await authHeader();
+      if (!headers.Authorization) return;
+      const res = await fetch("/api/attribution/claim", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, credentials: "same-origin", keepalive: true, body: JSON.stringify({ first, last: last ?? first }) }).catch(() => null);
+      if (res?.ok) {
+        try {
+          localStorage.setItem(SENT, (last ?? first).at);
+        } catch {
+          /* the server ignores repeats */
+        }
+      }
+    };
+    void send();
+    const sub = supabase()?.auth.onAuthStateChange((_e, session) => {
+      if (session) void send();
+    });
+    return () => {
+      cancelled = true;
+      sub?.data.subscription.unsubscribe();
+    };
+  }, []);
+  return null;
+}

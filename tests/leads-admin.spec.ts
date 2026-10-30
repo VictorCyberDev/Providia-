@@ -73,3 +73,10 @@ test.describe("people and commercial truth (closed without an admin)", () => {
     }
   });
 });
+
+test.describe("attribution claim (closed without a session)", () => {
+  test("refuses an unauthenticated claim and stores nothing", async ({ request }) => {
+    const res = await request.post("/api/attribution/claim", { data: { first: { source: "x", landing: "/", at: new Date().toISOString() }, last: null } });
+    expect([401, 403, 503]).toContain(res.status());
+  });
+});

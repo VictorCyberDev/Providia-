@@ -1,4 +1,5 @@
 import { adminOnly, daysAgo, noStore } from "@/lib/admin-server";
+import { channelOfTouch } from "@/domain/attribution/touch";
 import { commercialState, isRealActivePayer, type PaymentFact } from "@/domain/commercial/entitlement";
 
 /** Admin overview figures, all live from Supabase: people, Plus, usage, messages, collector and errors. */
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
     return n ?? 0;
   };
 
-  const [plus, aiToday, letters, drafts, features, shares, signed, emails7, inbox7, errors24, posts, queued, live, inboxRecent, errorsRecent, state, referrals] = await Promise.all([
+  const [plus, aiToday, letters, drafts, features, shares, signed, emails7, inbox7, errors24, posts, queued, live, inboxRecent, errorsRecent, state, referrals, touches] = await Promise.all([
     // Commercial truth: Plus access is split from verified payment, see src/domain/commercial/entitlement.ts.
     Promise.all([db.from("profiles").select("id, plan, plus_until, plus_source, paid_until").or(`plan.eq.plus,paid_until.not.is.null`), db.from("payments").select("user_id, status, amount_kobo, currency, paid_at, refunded_at")]).then(([pr, py]) => {
       const pays = new Map<string, PaymentFact[]>();
@@ -63,6 +64,7 @@ export async function GET(request: Request) {
     db.from("error_events").select("id, at, source, message, path, deployment_id, git_sha").order("at", { ascending: false }).limit(15).then(({ data }) => data ?? []),
     db.from("collector_state").select("changed_at, deployed_at").eq("id", 1).maybeSingle().then(({ data }) => data),
     count("referrals", ["status", "eq", "confirmed"]),
+    db.from("signup_attribution").select("first_source, first_medium, first_campaign, first_ref, first_referrer_host, first_landing, first_at").limit(5000).then(({ data }) => data ?? []),
   ]);
   const [added, rejected, duplicate] = await Promise.all(["added", "rejected", "duplicate"].map((st) => count("collected_posts", ["status", "eq", st])));
   const statuses = { queued, added, rejected, duplicate };
@@ -78,6 +80,15 @@ export async function GET(request: Request) {
         realActivePayers: plus.payers,
         plusBySource: plus.bySource,
         referrals,
+        // Signups by first-touch channel. Accounts without a recorded touch are "unknown": never guessed or back-filled.
+        acquisition: (() => {
+          const by: Record<string, number> = {};
+          for (const t of touches) {
+            const ch = channelOfTouch({ source: t.first_source as string | null, medium: t.first_medium as string | null, campaign: t.first_campaign as string | null, ref: t.first_ref as string | null, referrerHost: t.first_referrer_host as string | null, landing: (t.first_landing as string) ?? "/", at: (t.first_at as string) ?? "" });
+            by[ch] = (by[ch] ?? 0) + 1;
+          }
+          return { recorded: touches.length, unknown: Math.max(0, users.length - touches.length), byChannel: by };
+        })(),
       },
       usage: { aiToday, lettersThisMonth: letters, draftsThisMonth: drafts, features, shares, signed, emails7 },
       inbox: { last7: inbox7, recent: inboxRecent },

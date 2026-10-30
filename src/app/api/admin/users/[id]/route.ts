@@ -1,5 +1,6 @@
 import { adminOnly, noStore } from "@/lib/admin-server";
 import { commercialState, isRealActivePayer, type PaymentFact } from "@/domain/commercial/entitlement";
+import { channelOfTouch } from "@/domain/attribution/touch";
 import { isConfirmedAdmin } from "@/lib/security/admin-identity";
 
 /**
@@ -16,7 +17,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   const { data: au } = await g.db.auth.admin.getUserById(id);
   if (!au?.user) return Response.json({ reason: "not-found" }, { status: 404 });
   const u = au.user;
-  const [prof, pays, apps, enr, goals, attr, outRefs, rewards] = await Promise.all([
+  const [prof, pays, apps, enr, goals, attr, outRefs, rewards, touch] = await Promise.all([
     g.db.from("profiles").select("full_name, country, level, course, institution, year_of_study, plan, plus_until, plus_source, paid_until, referral_code, referred_by, created_at").eq("id", id).maybeSingle(),
     g.db.from("payments").select("reference, provider, amount_kobo, currency, status, paid_at, created_at, months, starts_at, ends_at, refunded_at").eq("user_id", id).order("created_at", { ascending: false }).limit(50),
     g.db.from("applications").select("id, opportunity_id, status, updated_at, submitted_at").eq("user_id", id).order("updated_at", { ascending: false }).limit(50),
@@ -25,6 +26,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
     g.db.from("referral_attributions").select("referrer_id, channel, campaign, ambassador_id, status, signed_up_at, activated_at").eq("referred_id", id).maybeSingle(),
     g.db.from("referral_attributions").select("referred_id, status, signed_up_at, activated_at").eq("referrer_id", id).order("signed_up_at", { ascending: false }).limit(100),
     g.db.from("referral_rewards").select("activated_count, basis, granted_at").eq("referrer_id", id).order("granted_at", { ascending: false }).limit(20),
+    g.db.from("signup_attribution").select("*").eq("user_id", id).maybeSingle(),
   ]);
   const p = prof.data;
   const payments = (pays.data ?? []) as Array<PaymentFact & Record<string, unknown>>;
@@ -32,6 +34,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
 
   type Ev = { at: string; label: string };
   const timeline: Ev[] = [{ at: u.created_at, label: `Account created (${u.app_metadata?.provider ?? "email"})` }];
+  if (touch.data?.first_at) timeline.push({ at: touch.data.first_at as string, label: `First visit: ${touch.data.first_source ?? touch.data.first_referrer_host ?? "referral"}${touch.data.first_campaign ? ` / ${touch.data.first_campaign}` : ""} → ${touch.data.first_landing ?? "/"}` });
   if (attr.data?.signed_up_at) timeline.push({ at: attr.data.signed_up_at as string, label: `Signup attributed to a referral${attr.data.channel ? ` via ${attr.data.channel}` : ""}` });
   if (attr.data?.activated_at) timeline.push({ at: attr.data.activated_at as string, label: "Referred signup counted as activated" });
   for (const e of enr.data ?? []) timeline.push({ at: e.enrolled_at as string, label: `Enrolled in course ${e.slug}` });
@@ -61,8 +64,10 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
         admin: isConfirmedAdmin(u),
       },
       acquisition: {
-        // Only referral attribution is recorded per account today. Anything else is honestly unknown.
-        recorded: Boolean(attr.data),
+        // Recorded touches (signup_attribution) and invite attribution. Accounts created before capture existed have neither: unknown on purpose.
+        recorded: Boolean(attr.data || touch.data),
+        firstTouch: touch.data ? { channel: channelOfTouch({ source: touch.data.first_source, medium: touch.data.first_medium, campaign: touch.data.first_campaign, ref: touch.data.first_ref, referrerHost: touch.data.first_referrer_host, landing: touch.data.first_landing ?? "/", at: touch.data.first_at ?? "" }), source: touch.data.first_source, medium: touch.data.first_medium, campaign: touch.data.first_campaign, referrerHost: touch.data.first_referrer_host, landing: touch.data.first_landing, at: touch.data.first_at } : null,
+        lastTouch: touch.data ? { channel: channelOfTouch({ source: touch.data.last_source, medium: touch.data.last_medium, campaign: touch.data.last_campaign, ref: touch.data.last_ref, referrerHost: touch.data.last_referrer_host, landing: touch.data.last_landing ?? "/", at: touch.data.last_at ?? "" }), source: touch.data.last_source, medium: touch.data.last_medium, campaign: touch.data.last_campaign, referrerHost: touch.data.last_referrer_host, landing: touch.data.last_landing, at: touch.data.last_at } : null,
         channel: (attr.data?.channel as string) ?? null,
         campaign: (attr.data?.campaign as string) ?? null,
         referrerId: (attr.data?.referrer_id as string) ?? null,
