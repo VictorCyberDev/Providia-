@@ -17,8 +17,8 @@ const PROCESSORS = [
 
 /** "Where your data is stored" — transfers under NDPA 2023 safeguards; demo honesty up top. */
 export function DataStoredSheet({ open, onClose, country }: { open: boolean; onClose: () => void; country: string }) {
-  const home = countryName(country || "NG");
-  const ng = !country || country === "NG";
+  const home = country ? countryName(country) : "your country";
+  const ng = country === "NG";
   return (
     <Sheet
       open={open}

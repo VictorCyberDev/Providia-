@@ -41,7 +41,7 @@ export function TouchCapture() {
       }
       const headers = await authHeader();
       if (!headers.Authorization) return;
-      const res = await fetch("/api/attribution/claim", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, credentials: "same-origin", keepalive: true, body: JSON.stringify({ first, last: last ?? first }) }).catch(() => null);
+      const res = await fetch("/api/attribution/claim", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ first, last: last ?? first }) }).catch(() => null);
       if (res?.ok) {
         try {
           localStorage.setItem(SENT, (last ?? first).at);

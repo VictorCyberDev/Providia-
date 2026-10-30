@@ -1,6 +1,6 @@
 import { PLUS } from "@/lib/company";
 
-/** Currency per country (for display of free-plan zero). Plus is billed in naira everywhere: ₦5,500 a month. */
+/** Currency per country, only for showing the free plan as zero. Plus prices come from the server price book (src/domain/pricing/pricing.ts). */
 const CURRENCY: Record<string, { code: string; symbol: string }> = {
   NG: { code: "NGN", symbol: "₦" },
   GH: { code: "GHS", symbol: "GH₵" },
@@ -34,13 +34,9 @@ const CURRENCY: Record<string, { code: string; symbol: string }> = {
 
 export function currencyFor(country: string) {
   const c = CURRENCY[country] ?? { code: "USD", symbol: "$" };
-  const known = Boolean(CURRENCY[country]);
   return {
     ...c,
-    price: PLUS.label,
     zero: `${c.symbol.trim()}0`,
-    /** Plus is billed in naira; outside Nigeria the bank converts it. */
-    note: country === "NG" || !known ? "Prices in naira (NGN)." : `Billed in naira (NGN). Your bank converts it to ${c.code}.`,
   };
 }
 

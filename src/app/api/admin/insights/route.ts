@@ -115,7 +115,7 @@ export async function POST(request: Request) {
         {
           role: "system",
           content:
-            "You are a growth adviser for Providia, a scholarship app for Nigerian and African students (free plan plus a ₦5,500/month Plus plan; ads on public pages). From the analytics below, give 6 to 8 specific, practical recommendations covering marketing channels, paid ads (where, who, budget split, creative), content/SEO, product changes that would lift sign-ups or Plus upgrades, and what to measure next. Base every point on the numbers; if data is thin, say what to test first. Plain British English, no markdown. Reply as JSON: {\"advice\": [{\"title\": \"...\", \"why\": \"the numbers behind it\", \"action\": \"exactly what to do this week\"}]}",
+            "You are a growth adviser for Providia, a global scholarship, opportunity and career app for students and early-career people worldwide (a free plan plus a paid Plus plan priced per market; ads on public pages). From the analytics below, give 6 to 8 specific, practical recommendations covering marketing channels, paid ads (where, who, budget split, creative), content/SEO, product changes that would lift sign-ups or Plus upgrades, and what to measure next. Base every point on the numbers; if data is thin, say what to test first. Plain British English, no markdown. Reply as JSON: {\"advice\": [{\"title\": \"...\", \"why\": \"the numbers behind it\", \"action\": \"exactly what to do this week\"}]}",
         },
         { role: "user", content: JSON.stringify(summary) },
       ],

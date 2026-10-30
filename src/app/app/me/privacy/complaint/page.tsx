@@ -27,7 +27,7 @@ const TOPICS = [
 
 export default function ComplaintPage() {
   const complaints = useStore(selComplaints) ?? [];
-  const country = useStore(selCountry) || "NG";
+  const country = useStore(selCountry) || "";
   const [topic, setTopic] = useState(TOPICS[0]!);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);

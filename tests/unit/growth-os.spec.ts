@@ -135,3 +135,23 @@ test.describe("morning brief", () => {
     expect(b.recommendations[0]!.text).toMatch(/No evidence-backed/);
   });
 });
+
+import { compileWeekly } from "../../src/domain/growth/weekly";
+test.describe("weekly review", () => {
+  const base = { asOf: NOW.toISOString(), signups: { week: 40, prev: 20 }, activated: { week: 4, prev: 3 }, returning: { week: 6, prev: 5 }, payments: { week: 2, prev: 0, revenueMinorWeek: { NGN: 1100000 } }, refunds: { week: 0 }, currencies: [{ currency: "NGN", priceViews: 90, clicks: 12, checkouts: 4, paid: 2 }], surfaces: [{ surface: "readiness", impressions: 120, clicks: 15, paid: 2 }, { surface: "career_gaps", impressions: 150, clicks: 0, paid: 0 }, { surface: "watch_limit", impressions: 30, clicks: 12, paid: 0 }], markets: [{ country: "unknown", new7: 30, prev7: 10 }, { country: "GH", new7: 6, prev7: 2 }], jobs: { failed7d: 1, lastGrowthRunAt: null }, prospects: { readyForReview: 3, sent: 0, replied: 0 } };
+  test("decisions come from the numbers: scale, kill, fix, pause", () => {
+    const w = compileWeekly(base);
+    const by = Object.fromEntries(w.decisions.map((d) => [d.verdict + ":" + d.text.slice(0, 12), d]));
+    expect(w.decisions.map((d) => d.verdict)).toEqual(expect.arrayContaining(["SCALE", "KILL", "FIX", "PAUSE"]));
+    expect(w.decisions.find((d) => d.verdict === "SCALE")!.text).toMatch(/readiness/);
+    expect(w.decisions.find((d) => d.verdict === "KILL")!.text).toMatch(/career_gaps/);
+    expect(Object.keys(by).length).toBeGreaterThan(3);
+    expect(w.sections.find((s) => s.title === "Acquisition")!.lines[0]).toMatch(/\+100%/);
+    expect(w.sections.find((s) => s.title === "Acquisition")!.lines.join(" ")).not.toMatch(/unknown/);
+  });
+  test("a quiet week says so instead of inventing advice", () => {
+    const w = compileWeekly({ ...base, signups: { week: 0, prev: 0 }, activated: { week: 0, prev: 0 }, payments: { week: 0, prev: 0, revenueMinorWeek: {} }, currencies: [], surfaces: [], jobs: { failed7d: 0, lastGrowthRunAt: "2026-10-30" }, markets: [] });
+    expect(w.decisions).toEqual([{ verdict: "WATCH", text: expect.stringMatching(/No evidence-backed/) }]);
+    expect(w.sections.find((s) => s.title === "Pricing and currencies")!.lines[0]).toMatch(/No price events/);
+  });
+});

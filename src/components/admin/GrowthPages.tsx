@@ -214,7 +214,7 @@ export function MarketRoom({ country }: { country: string }) {
 export function JobsAdmin() {
   const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
   const status = params?.get("status");
-  const { data, state, reload } = useAdmin<{ jobs: Array<{ job: string; lastRunAt: string | null; lastStatus: string | null; lastSuccessAt: string | null; durationMs: number | null; created: number; errors: number; summary: string | null }>; runs: Array<{ id: number; job: string; trigger: string; status: string; started_at: string; processed: number; created: number; skipped: number; errors: number; summary: string | null }>; schedule: Array<{ job: string; cron: string; note: string }>; llmConfigured: boolean }>(`/api/admin/jobs${status ? `?status=${encodeURIComponent(status)}` : ""}`);
+  const { data, state, reload } = useAdmin<{ jobs: Array<{ job: string; lastRunAt: string | null; lastStatus: string | null; lastSuccessAt: string | null; durationMs: number | null; created: number; errors: number; summary: string | null }>; runs: Array<{ id: number; job: string; trigger: string; status: string; started_at: string; processed: number; created: number; skipped: number; errors: number; summary: string | null; detail: Record<string, unknown> | null }>; schedule: Array<{ job: string; cron: string; note: string }>; llmConfigured: boolean; discoveryProvider: string }>(`/api/admin/jobs${status ? `?status=${encodeURIComponent(status)}` : ""}`);
   const [running, setRunning] = useState(false);
   const run = async () => {
     setRunning(true);
@@ -230,11 +230,11 @@ export function JobsAdmin() {
       <LoadState state={state} />
       {data && (
         <>
-          <Panel title="Growth intelligence" meta={`Schedule: ${data.schedule[0]?.cron} (${data.schedule[0]?.note}). ${data.llmConfigured ? "A model key is configured." : "No model key is configured: the run still analyses markets and writes the brief but finds no prospects."}`} action={<Button size="sm" loading={running} onClick={() => void run()}>Run now (bounded)</Button>}>
+          <Panel title="Growth intelligence" meta={`Schedule: ${data.schedule[0]?.cron} (${data.schedule[0]?.note}). Discovery: ${data.discoveryProvider}. Reasoning: ${data.llmConfigured ? "Groq (model key configured)" : "none: no model key"}.`} action={<Button size="sm" loading={running} onClick={() => void run()}>Run now (bounded)</Button>}>
             <p className="text-[13px] text-ink-3">A manual run uses small limits and never sends anything. Prospects appear in Prospects and the Action queue.</p>
           </Panel>
           <Table title="Jobs" rowKey={(j) => j.job} rows={data.jobs} empty="No job has run yet." cols={[{ label: "Job", cell: (j) => j.job }, { label: "Last run", cell: (j) => when(j.lastRunAt) }, { label: "Status", cell: (j) => <Badge tone={j.lastStatus === "failed" ? "warning" : undefined}>{j.lastStatus ?? "never"}</Badge> }, { label: "Last success", cell: (j) => when(j.lastSuccessAt) }, { label: "Duration", cell: (j) => (j.durationMs === null ? "—" : `${Math.round(j.durationMs / 1000)}s`) }, { label: "Created", cell: (j) => j.created }, { label: "Errors", cell: (j) => j.errors }, { label: "Summary", cell: (j) => j.summary ?? "" }]} />
-          <Table title="Recent runs" rowKey={(r) => String(r.id)} rows={data.runs} cols={[{ label: "When", cell: (r) => when(r.started_at) }, { label: "Job", cell: (r) => r.job }, { label: "Trigger", cell: (r) => r.trigger }, { label: "Status", cell: (r) => r.status }, { label: "Processed / created / skipped / errors", cell: (r) => `${r.processed} / ${r.created} / ${r.skipped} / ${r.errors}` }]} />
+          <Table title="Recent runs" rowKey={(r) => String(r.id)} rows={data.runs} cols={[{ label: "When", cell: (r) => when(r.started_at) }, { label: "Job", cell: (r) => r.job }, { label: "Trigger", cell: (r) => r.trigger }, { label: "Status", cell: (r) => r.status }, { label: "Processed / created / skipped / errors", cell: (r) => `${r.processed} / ${r.created} / ${r.skipped} / ${r.errors}` }, { label: "Provider · model · candidates → pages → grounded · seconds", cell: (r) => { const d = r.detail ?? {}; return d.discoveryProvider ? `${String(d.discoveryProvider)} · ${String(d.reasoningProvider)}/${String(d.model)} · ${String(d.candidates ?? 0)} → ${String(d.pagesFetched ?? 0)} → ${String(d.grounded ?? 0)} · ${Math.round(Number(d.durationMs ?? 0) / 1000)}s` : ""; } }]} />
         </>
       )}
     </div>

@@ -7,11 +7,14 @@
  */
 import Link from "next/link";
 import { PLUS as PLUS_PRICE } from "@/lib/company";
-import { useState } from "react";
+import { beacon } from "@/lib/pricing/beacon";
+import { currencyNote, setMarket, usePricing } from "@/lib/pricing/client";
+import { COUNTRY_CURRENCY } from "@/domain/pricing/pricing";
+import { countryName } from "@/data";
+import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { countryName } from "@/data";
 import { useHydrated, useStore, type State } from "@/lib/store";
 import { currencyFor, currencySymbol } from "./countries";
 import { useViewerCountry } from "./useViewerCountry";
@@ -26,9 +29,20 @@ export function PricingView({ paymentsLive }: { paymentsLive: boolean }) {
   const hydrated = useHydrated();
   const user = useStore(selUser);
   const tier = useStore(selPlan);
-  const { country, detected } = useViewerCountry();
-  const code = country ?? "NG";
-  const currency = currencyFor(code);
+  const { country } = useViewerCountry();
+  const { pricing } = usePricing();
+  useEffect(() => {
+    if (!pricing) return;
+    try {
+      if (sessionStorage.getItem("pv_price_view")) return;
+      sessionStorage.setItem("pv_price_view", "1");
+    } catch {
+      /* count once per mount */
+    }
+    beacon("/api/plus/event", { surface: "pricing_page", event: "price_view" });
+  }, [pricing]);
+  const code = country ?? "";
+  const currency = pricing?.currency ?? currencyFor(code || "US");
   const sym = currencySymbol(currency);
   const signedIn = hydrated && Boolean(user);
   const per = `/${PLUS_PRICE.period}`;
@@ -62,7 +76,7 @@ export function PricingView({ paymentsLive }: { paymentsLive: boolean }) {
             </h2>
             <span className="text-[20px] font-[720]">
               {!paymentsLive && <span className="mr-1.5 text-[13px] font-medium text-ink-3">Planned</span>}
-              {PLUS_PRICE.label}<span className="text-[13px] font-medium text-ink-3">{per}</span>
+              {pricing?.display.monthly ?? "–"}<span className="text-[13px] font-medium text-ink-3">{per}</span>
             </span>
           </div>
           <ul className="flex flex-col gap-2.5">
@@ -87,8 +101,8 @@ export function PricingView({ paymentsLive }: { paymentsLive: boolean }) {
         <ul className="flex flex-col gap-2 text-[14px] leading-[21px] text-ink-2">
           {!paymentsLive && <li>You can’t buy Plus yet. Everything in Free works now, and scholarship applications are always free.</li>}
           <li>
-            {paymentsLive ? "Price" : "Planned price"}: {PLUS_PRICE.label} a {PLUS_PRICE.period}, billed in naira through Paystack
-            {code !== "NG" && detected ? `; your bank converts it for ${countryName(code)}` : ""}.
+            {paymentsLive ? "Price" : "Planned price"}: {pricing?.display.monthly ?? "shown here once loaded"} a {PLUS_PRICE.period}, billed in {pricing?.currency ?? "the currency shown"} through Paystack.
+            {currencyNote(pricing) ? ` ${currencyNote(pricing)}` : ""}
           </li>
           {paymentsLive && <li>Pay for {monthsText} at a time. Plus does not renew automatically, so you are not charged again unless you choose to pay again.</li>}
           <li>A daily AI allowance applies to every account, Plus included.</li>
@@ -107,6 +121,15 @@ export function PricingView({ paymentsLive }: { paymentsLive: boolean }) {
           {signedIn ? (tier === "plus" ? "Manage plan" : "Go to your plan") : paymentsLive ? "Sign up to get Plus" : "Create a free account"}
         </Button>
       </div>
+      <p className="text-center text-[13px] text-ink-3">
+        <label>
+          Price shown for{" "}
+          <select aria-label="Choose your country for pricing" className="rounded-md border border-line bg-surface px-2 py-1" value={pricing?.market ?? ""} onChange={async (e) => { await setMarket(e.target.value || null); window.location.reload(); }}>
+            <option value="">Detected automatically</option>
+            {Object.keys(COUNTRY_CURRENCY).sort((a, b) => countryName(a).localeCompare(countryName(b))).map((c) => (<option key={c} value={c}>{countryName(c)}</option>))}
+          </select>
+        </label>
+      </p>
       <p className="text-center text-[14px] text-ink-3">Scholarship applications are always free. Providia never asks for application fees.</p>
     </div>
   );

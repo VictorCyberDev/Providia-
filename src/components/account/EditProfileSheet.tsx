@@ -1,4 +1,5 @@
 "use client";
+import { COUNTRY_CURRENCY } from "@/domain/pricing/pricing";
 import { useRef, useState } from "react";
 import { Sheet } from "@/components/ui/Sheet";
 import { Button } from "@/components/ui/Button";
@@ -9,7 +10,8 @@ import { toast } from "@/components/ui/Toast";
 import { countryName } from "@/data";
 import { getState, setState, type Level } from "@/lib/store";
 
-const COUNTRIES = ["NG", "GH", "KE", "ZA", "UG", "TZ", "RW", "CM", "SN", "EG", "ET", "ZM", "ZW", "CI", "BJ", "TG", "SL", "LR", "GM", "MW", "BW", "NA", "GB", "US", "CA", "DE", "IN"];
+/** Every country Providia has pricing or opportunity data for, A to Z by name. No country is the default. */
+const COUNTRIES = Object.keys(COUNTRY_CURRENCY).sort((a, b) => countryName(a).localeCompare(countryName(b)));
 
 /** Edit name, phone (required, never verified), course, level and country. */
 export function EditProfileSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -23,7 +25,7 @@ export function EditProfileSheet({ open, onClose }: { open: boolean; onClose: ()
 function Form({ onDone }: { onDone: () => void }) {
   const s = getState();
   const [name, setName] = useState(s.user?.fullName ?? "");
-  const [country, setCountry] = useState(s.profile.country || "NG");
+  const [country, setCountry] = useState(s.profile.country || "");
   const [phone, setPhone] = useState(nationalOf(s.profile.phone, s.profile.country));
   const [course, setCourse] = useState(s.profile.course);
   const [level, setLevel] = useState<Level | "">(s.profile.level);
@@ -61,6 +63,7 @@ function Form({ onDone }: { onDone: () => void }) {
     <form onSubmit={save} className="space-y-5 pt-2" noValidate>
       <TextField label="Full name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" error={errors.name} data-autofocus />
       <SelectField ref={countryRef} label="Country" value={country} onChange={(e) => setCountry(e.target.value)} hint="Sets your currency, local matches and which documents we ask for.">
+        <option value="">Choose your country</option>
         {COUNTRIES.map((c) => (
           <option key={c} value={c}>
             {countryName(c)}

@@ -2,13 +2,12 @@ import type { Metadata } from "next";
 import { PricingView } from "@/components/web/PricingView";
 import { JsonLd } from "@/components/web/JsonLd";
 import { webPageLd } from "@/lib/jsonld";
-import { PLUS } from "@/lib/company";
 import { paymentsLive } from "@/lib/payments";
 
 /** What the page says is decided by paymentsLive(), the same gate checkout uses. Prerendered, so it is fixed per deployment. */
 const descriptionFor = (live: boolean) =>
   live
-    ? `Providia is free to use. Plus costs ${PLUS.label} a ${PLUS.period}, billed in naira through Paystack. Plus does not renew automatically.`
+    ? `Providia is free to use. Plus is billed per month through Paystack in the currency shown on this page. Plus does not renew automatically.`
     : "Providia is free to use. Providia Plus is not open for payment yet.";
 
 export function generateMetadata(): Metadata {
