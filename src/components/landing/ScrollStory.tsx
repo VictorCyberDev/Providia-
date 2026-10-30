@@ -1,12 +1,7 @@
 "use client";
 /**
- * Landing scroll story (Motion board, note n3): 01 Find · 02 Match · 03 Apply with AI ·
- * 04 Get reminded.
- *
- * Desktop without reduced motion: GSAP + ScrollTrigger, lazy-loaded with a dynamic
- * import (never in the initial bundle). Each scene is 700px and pinned for 60% of its
- * height; the phone moves at 0.85× scroll speed and the copy fades in 12px.
- * Mobile or reduced motion: no pinning — scenes simply stack with fade-ins.
+ * Landing scroll story: Find · Match · Apply with AI · Get reminded.
+ * Desktop uses a lazy GSAP/ScrollTrigger enhancement; mobile/reduced motion stacks.
  */
 import { useEffect, useRef, type ReactNode } from "react";
 import { motion } from "framer-motion";
@@ -28,8 +23,8 @@ const SCENES: Scene[] = [
   {
     id: "find",
     kicker: "01 · FIND",
-    title: "Official pages, checked and dated. Local first.",
-    body: "We scan official scholarship pages, check them, and sort them into what’s near you, across Africa, and worldwide.",
+    title: "Official sources, checked and dated. Relevant to you.",
+    body: "We scan official opportunity pages, verify key facts, and surface relevant options across countries, study goals and career paths.",
     phone: <ExploreScreen />,
     phoneFirst: false,
   },
@@ -37,7 +32,7 @@ const SCENES: Scene[] = [
     id: "match",
     kicker: "02 · MATCH",
     title: "Reasons you can check.",
-    body: "Every match shows its reasons: your level, course, results and country. And it tells you what’s missing.",
+    body: "Every match shows its reasons: your level, course, results, country and other known requirements. And it tells you what’s missing.",
     phone: <MatchScreen />,
     phoneFirst: true,
   },
@@ -87,7 +82,6 @@ export function ScrollStory() {
             );
           }
           if (phone) {
-            // 0.85× scroll speed: drift down by 15% of the distance scrolled through the scene.
             const travel = scene.offsetHeight * 0.15;
             gsap.fromTo(phone, { y: -travel / 2 }, { y: travel / 2, ease: "none", scrollTrigger: { trigger: scene, start: "top bottom", end: "bottom top", scrub: true } });
           }
