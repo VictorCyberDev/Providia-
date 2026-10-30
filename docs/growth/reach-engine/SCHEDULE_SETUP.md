@@ -41,3 +41,7 @@ Until then, comment triage and recent-performance analysis remain inside the Dai
 ## Manual setup boundary
 
 These schedules must be created inside Claude's Scheduled Tasks UI. The repository contains the authoritative operating instructions so the scheduled prompts themselves remain compact and usage-efficient.
+
+## Production release marker
+
+2026-10-30: production database reconciliation and acceptance completed before the controlled release trigger.
