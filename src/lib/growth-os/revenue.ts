@@ -10,13 +10,13 @@ import { adminDb } from "@/lib/collector/db";
  */
 export async function recordPaymentGrowth(reference: string, db: SupabaseClient = adminDb()): Promise<void> {
   try {
-    const { data: pay } = await db.from("payments").select("user_id, amount_kobo, currency, status, refunded_at").eq("reference", reference).maybeSingle();
+    const { data: pay } = await db.from("payments").select("user_id, amount_kobo, currency, status, refunded_at, price_version, commercial_market").eq("reference", reference).maybeSingle();
     if (!pay || pay.status !== "success" || pay.refunded_at) return;
     const userId = pay.user_id as string;
     const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
     const { data: click } = await db.from("plus_surface_events").select("surface, variant").eq("user_id", userId).eq("event", "upgrade_clicked").gte("at", since).order("at", { ascending: false }).limit(1).maybeSingle();
     const { count } = await db.from("plus_surface_events").select("*", { count: "exact", head: true }).eq("user_id", userId).eq("event", "payment_verified").eq("context", reference);
-    if (!count) await db.from("plus_surface_events").insert({ surface: (click?.surface as string) ?? "direct_pricing", variant: (click?.variant as string) ?? null, event: "payment_verified", user_id: userId, context: reference });
+    if (!count) await db.from("plus_surface_events").insert({ surface: (click?.surface as string) ?? "direct_pricing", variant: (click?.variant as string) ?? null, event: "payment_verified", user_id: userId, context: reference, market: (pay.commercial_market as string | null) ?? null, currency: (pay.currency as string | null) ?? null, price_version: (pay.price_version as string | null) ?? null });
 
     const [{ data: touch }, { data: ra }] = await Promise.all([db.from("signup_attribution").select("first_ref, last_ref").eq("user_id", userId).maybeSingle(), db.from("referral_attributions").select("ambassador_id").eq("referred_id", userId).maybeSingle()]);
     const codes = [touch?.first_ref as string | null, touch?.last_ref as string | null].filter((x): x is string => Boolean(x));
@@ -50,10 +50,10 @@ export async function reverseCommissionForRefund(reference: string, db: Supabase
 }
 
 /** checkout_started, attributed to the surface the buyer last clicked within 7 days (or direct pricing). Best effort. */
-export async function recordCheckoutStarted(userId: string, db: SupabaseClient = adminDb()): Promise<void> {
+export async function recordCheckoutStarted(userId: string, q?: { market: string | null; currency: string; priceVersion: string }, db: SupabaseClient = adminDb()): Promise<void> {
   try {
     const { data: click } = await db.from("plus_surface_events").select("surface, variant").eq("user_id", userId).eq("event", "upgrade_clicked").gte("at", new Date(Date.now() - 7 * 86_400_000).toISOString()).order("at", { ascending: false }).limit(1).maybeSingle();
-    await db.from("plus_surface_events").insert({ surface: (click?.surface as string) ?? "direct_pricing", variant: (click?.variant as string) ?? null, event: "checkout_started", user_id: userId });
+    await db.from("plus_surface_events").insert({ surface: (click?.surface as string) ?? "direct_pricing", variant: (click?.variant as string) ?? null, event: "checkout_started", user_id: userId, market: q?.market ?? null, currency: q?.currency ?? null, price_version: q?.priceVersion ?? null });
   } catch {
     /* never blocks checkout */
   }

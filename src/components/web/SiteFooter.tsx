@@ -8,7 +8,7 @@ const COLUMNS: Array<{ title: string; links: Array<{ label: string; href: string
   {
     title: "Find scholarships",
     links: [
-      { label: "For Nigerian students", href: "/scholarships/for/nigerian-students" },
+      { label: "Browse by country", href: "/scholarships#countries" },
       { label: "Undergraduate", href: "/scholarships/for/undergraduate" },
       { label: "Masters and PhD", href: "/scholarships/for/masters-and-phd" },
       { label: "Fully funded", href: "/scholarships/for/fully-funded" },

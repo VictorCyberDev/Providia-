@@ -50,8 +50,31 @@ Sponsored seats give Plus access with source "sponsored"; the person is not pers
 3. Create a passport at /app/passport; open the link signed out; check Viral assets.
 4. Visit `/?utm_source=providia_qa&utm_medium=commissioning&utm_campaign=growth_os_acceptance`, sign up a test account, open it in People › person: first and last touch should show.
 
+## Global pricing engine
+- **Price book:** table `price_book` (migration 0118), read by `src/lib/pricing/server.ts` and resolved by the pure engine `src/domain/pricing/pricing.ts`. Fields: plan, market (`*` or country), currency, monthly amount in minor units, annual discount, provider, billing mode, enabled, effective dates, price version, experiment, note. Rows are never edited in place; Admin › Revenue › Pricing adds a new version and enables or disables rows (audited).
+- **Market detection** (conservative, never browser locale or timezone): explicit selection → billing country → declared profile country → signup country signal → trusted edge country → none. The visitor can correct the market (cookie); that changes only which configured row is quoted.
+- **Quote:** the server picks a market-specific row, else the currency's global row, else the fallback currency (naira). A currency is offered only if the row is enabled AND the provider is configured for it (`PAYSTACK_CURRENCIES`). Otherwise the quote is in the fallback currency with `fallback: { wantedCurrency, reason }` and the UI says so neutrally.
+- **Checkout:** `/api/pay/start` re-quotes on the server, refuses a stale price version or changed currency (409, nothing charged), and records amount, currency, price version and market on the payment row (`amount_minor`, `price_version`, `commercial_market`). `amount_kobo` stays (equal to `amount_minor`) so existing payment functions work. Paystack verification now requires the transaction currency to equal the quoted currency and be one the account is configured for.
+- **Providers:** `src/lib/payments/provider.ts` defines the provider interface, Paystack's configured currencies, and routing by currency. Only Paystack exists.
+- **Receipts and pricing pages** show the verified currency and amount through `Intl`; the Terms say the price is the one shown on the Pricing page and at checkout.
+- **Tracking:** `price_view`, upgrade clicks, checkout and verified payment carry market, currency and price version (`plus_surface_events`); Admin › Pricing shows verified revenue by currency, market and version, and the funnel by currency.
+- **Today's state:** only naira is enabled. USD, GBP, EUR, CAD, AUD, INR, GHS, KES and ZAR rows exist as **disabled proposals** (naira base converted at the stored 2026-10-26 rate and rounded to a price point). **Owner action:** enable each currency in the Paystack dashboard (Paystack decides which it grants), add it to `PAYSTACK_CURRENCIES` in Vercel, then enable the row in Admin › Pricing. Until then every market is charged in naira and told so.
+- **Plus is a one-off term purchase, not a subscription** (Terms v1.2: no automatic renewal). Recurring billing is not built; migration 0036 stays held back. The price book has a `billing_mode` field ready for it.
+
+## Free/Plus policy
+`src/domain/commercial/features.ts` is the single table of features, Free and Plus limits, reset periods and upgrade surfaces. Entries marked `enforced: true` mirror limits the product already applies; the others are intended policy and are **not yet metered by this table** (no user is promised anything from them).
+
+## Real web discovery
+The worker no longer asks the model for prospects. `src/lib/growth-os/discovery.ts`: queries come from our own market priorities → a search provider returns real URLs (Brave Search if `BRAVE_SEARCH_API_KEY` is set, otherwise Groq's `browser_search` tool, already used by the collector) → we fetch the pages ourselves (https, public addresses) → the model extracts prospects from that fetched text → every cited source must be one of those pages → validation → grounding → human review. Each run records discovery provider, reasoning provider and model, candidates, pages fetched, grounded and saved counts, and duration (Admin › Jobs).
+
+## MCP
+Public, read-only, stateless endpoint `https://providia.app/api/mcp` (`src/lib/mcp/server.ts`). Speaks the current revision (2026-07-28: no sessions, headers must match the body, `-32020` on mismatch) and the earlier ones that ChatGPT and Claude connectors use today (initialize, tools/list, tools/call; no session id). Tools: `search` and `fetch` (the convention ChatGPT connectors expect), `search_opportunities`, `get_opportunity`, `find_deadlines`, `check_eligibility` (compares listed rules only), `get_provenance`. Only tool name, success and a coarse platform label are logged (`mcp_events`, migration 0119). **Not built:** authenticated tools (saving, watches, readiness, learning progress) because they need an OAuth layer. **Owner actions:** add `https://providia.app/api/mcp` as a custom connector in Claude (Settings › Connectors) and in ChatGPT (Settings › Connectors › Create); directory listings are separate submissions.
+
+## Experiment cron
+The daily 05:25 UTC experiments sweep occasionally got `PGRST303 JWT issued at future`. `retryClockSkew` (`src/lib/resilience/retry.ts`) now retries up to twice after a short pause for every growth and experiments database call. The cause is a clock difference inside Supabase; this is mitigation, and the next daily run will show whether it is enough.
+
 ## Not built / not done
-- Centralised Free/Plus feature policy (limits are still spread across the existing code).
+- Wiring `features.ts` into every enforcement point (it is the policy table; enforcement code still has its own constants).
 - Referral reward configuration beyond the existing activation-based reward logic; a "Reward Plus" label for existing referral Plus is correct (source `referral`), but thresholds were not changed.
 - Email/lifecycle sending: segments exist, messages are not queued or sent.
 - Creator and ambassador self-service dashboards for creators (creators have admin records and ledger only).

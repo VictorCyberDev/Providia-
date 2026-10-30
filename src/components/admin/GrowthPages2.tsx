@@ -195,3 +195,57 @@ export function BriefPanel() {
     </Panel>
   );
 }
+
+/* ---------------------------------------------------------------- Pricing */
+export function PricingAdmin() {
+  const { data, state, reload } = useAdmin<{ book: Array<{ id: string; market: string; currency: string; monthly_minor: number; provider: string; billing_mode: string; enabled: boolean; price_version: string; note: string | null }>; providerCurrencies: { paystack: string[] }; payments: Array<{ currency: string; market: string; priceVersion: string; payments: number; refunded: number; revenueMinor: number }>; funnel: Array<{ currency: string; priceViews: number; clicks: number; checkouts: number; paid: number }> }>("/api/admin/pricing");
+  const [f, setF] = useState({ currency: "", market: "*", monthlyMinor: "", priceVersion: "", note: "" });
+  const money = (minor: number, cur: string) => { try { const d = new Intl.NumberFormat("en", { style: "currency", currency: cur }).resolvedOptions().maximumFractionDigits ?? 2; return new Intl.NumberFormat("en", { style: "currency", currency: cur }).format(minor / 10 ** d); } catch { return `${cur} ${minor}`; } };
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHead title="Pricing" sub="One price book. A price is only quoted to buyers when it is enabled here AND the payment provider is configured to charge that currency. Prices are never edited in place: add a new version." />
+      <LoadState state={state} />
+      {data && (
+        <>
+          <Panel title="Provider currencies" meta="Set PAYSTACK_CURRENCIES in Vercel after enabling a currency in the Paystack dashboard."><p className="text-[14px]">Paystack: {data.providerCurrencies.paystack.join(", ")}</p></Panel>
+          <Table title="Price book" rowKey={(r) => r.id} rows={data.book} cols={[{ label: "Currency", cell: (r) => r.currency }, { label: "Market", cell: (r) => (r.market === "*" ? "All" : r.market) }, { label: "Monthly", cell: (r) => money(r.monthly_minor, r.currency) }, { label: "Version", cell: (r) => r.price_version }, { label: "Mode", cell: (r) => r.billing_mode.replace(/_/g, " ") }, { label: "Provider can charge", cell: (r) => (data.providerCurrencies.paystack.includes(r.currency) ? "yes" : "no") }, { label: "Note", cell: (r) => <span className="text-[12px] text-ink-3">{r.note ?? ""}</span> }, { label: "", cell: (r) => (<Button size="sm" variant={r.enabled ? "secondary" : "primary"} onClick={async () => { const x = await send("/api/admin/pricing", { op: "set_enabled", id: r.id, enabled: !r.enabled }); say(x.ok, r.enabled ? "Disabled." : "Enabled.", x.json?.reason); reload(); }}>{r.enabled ? "Disable" : "Enable"}</Button>) }]} />
+          <Table title="Verified payments by currency, market and price version" rowKey={(r) => `${r.currency}${r.market}${r.priceVersion}`} rows={data.payments} empty="No verified payments yet." cols={[{ label: "Currency", cell: (r) => r.currency }, { label: "Market", cell: (r) => r.market }, { label: "Version", cell: (r) => r.priceVersion }, { label: "Payments", cell: (r) => r.payments }, { label: "Refunded", cell: (r) => r.refunded }, { label: "Verified revenue", cell: (r) => money(r.revenueMinor, r.currency) }]} />
+          <Table title="Funnel by currency" meta="Events since price tracking began." rowKey={(r) => r.currency} rows={data.funnel} empty="No price views yet." cols={[{ label: "Currency", cell: (r) => r.currency }, { label: "Price views", cell: (r) => r.priceViews }, { label: "Plus clicks", cell: (r) => r.clicks }, { label: "Checkouts started", cell: (r) => r.checkouts }, { label: "Verified payments", cell: (r) => r.paid }]} />
+          <Panel title="Add a price version" meta="Created disabled. Amount is in the currency's minor unit (cents, kobo).">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <TextField label="Currency (ISO 4217)" value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })} /><TextField label="Market (* or ISO-2 country)" value={f.market} onChange={(e) => setF({ ...f, market: e.target.value })} />
+              <TextField label="Monthly amount (minor unit)" value={f.monthlyMinor} onChange={(e) => setF({ ...f, monthlyMinor: e.target.value })} /><TextField label="Version label (e.g. v2)" value={f.priceVersion} onChange={(e) => setF({ ...f, priceVersion: e.target.value })} />
+              <TextField label="Note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
+            </div>
+            <Button className="mt-3" size="sm" onClick={async () => { const x = await send("/api/admin/pricing", { op: "new_version", ...f, monthlyMinor: Number(f.monthlyMinor) }); say(x.ok, "Added (disabled).", x.json?.reason); reload(); }}>Add version</Button>
+          </Panel>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- Weekly review */
+export function WeeklyAdmin() {
+  const { data, state } = useAdmin<{ asOf: string; sections: Array<{ title: string; lines: string[] }>; decisions: Array<{ verdict: string; text: string }> }>("/api/admin/weekly");
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHead title="Weekly commercial review" sub="This week against last week, from internal numbers only." />
+      <LoadState state={state} />
+      {data && (
+        <>
+          <Panel title="Decisions">
+            <ul className="flex flex-col gap-2 text-[14px]">{data.decisions.map((d, i) => (<li key={i}><Badge>{d.verdict}</Badge> {d.text}</li>))}</ul>
+          </Panel>
+          <div className="grid gap-6 lg:grid-cols-2">
+            {data.sections.map((s) => (
+              <Panel key={s.title} title={s.title}>
+                <ul className="flex flex-col gap-1 text-[14px]">{s.lines.map((l, i) => (<li key={i}>{l}</li>))}</ul>
+              </Panel>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

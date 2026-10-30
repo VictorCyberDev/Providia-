@@ -2,7 +2,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { MISSIONS, untrustedBlock, validateProspects, type Mission, type Prospect } from "@/domain/growth/prospect";
 import { scoreMarket } from "@/domain/growth/markets";
 import { compileBrief } from "@/domain/growth/brief";
-import { groundProspect } from "./ground";
+import { groundProspect, hostAllowed } from "./ground";
+import { discoverPages, queriesFor, searchProvider, type SearchProvider } from "./discovery";
+import { countryName } from "@/data";
 import { chatJson, LlmError, type LlmConfig } from "./llm";
 import { gather } from "./metrics";
 import { queueAction, withJob, type JobTrigger } from "./jobs";
@@ -11,9 +13,9 @@ import { queueAction, withJob, type JobTrigger } from "./jobs";
  * Growth Intelligence Worker. Bounded by quotas, never sends anything. Every prospect it keeps has a source page that actually loaded and
  * mentioned it; contacts must appear on that page. Drafts are for a human to approve in the admin queue.
  */
-export interface Quotas { maxProspects: number; perMission: number; maxLlmCalls: number }
-export const DEFAULT_QUOTAS: Quotas = { maxProspects: 12, perMission: 3, maxLlmCalls: 6 };
-export const COMMISSIONING_QUOTAS: Quotas = { maxProspects: 6, perMission: 2, maxLlmCalls: 4 };
+export interface Quotas { maxProspects: number; perMission: number; maxLlmCalls: number; maxSearches: number }
+export const DEFAULT_QUOTAS: Quotas = { maxProspects: 12, perMission: 3, maxLlmCalls: 6, maxSearches: 5 };
+export const COMMISSIONING_QUOTAS: Quotas = { maxProspects: 6, perMission: 2, maxLlmCalls: 4, maxSearches: 3 };
 
 const SYSTEM = [
   "You research partnership prospects for Providia, a global opportunity and career platform for students and early-career people.",
@@ -31,7 +33,7 @@ const MISSION_BRIEF: Record<Mission, { types: string; ask: string }> = {
   institutional_buyer: { types: "institutional_buyer, foundation, company", ask: "organizations that fund or run student development programmes and could sponsor Plus seats" },
 };
 
-export interface RunOptions { trigger: JobTrigger; llm: LlmConfig | null; quotas?: Quotas; fetchImpl?: typeof fetch; ground?: typeof groundProspect; now?: Date }
+export interface RunOptions { trigger: JobTrigger; llm: LlmConfig | null; search?: SearchProvider | null; quotas?: Quotas; fetchImpl?: typeof fetch; ground?: typeof groundProspect; allowed?: typeof hostAllowed; now?: Date }
 
 export async function runGrowthIntelligence(db: SupabaseClient, o: RunOptions) {
   const quotas = o.quotas ?? DEFAULT_QUOTAS;
@@ -49,42 +51,61 @@ export async function runGrowthIntelligence(db: SupabaseClient, o: RunOptions) {
       }
     }
 
+    // Real discovery first, model second: search → fetch pages ourselves → model reads the fetched text → validate → ground → save.
+    const search = o.search === undefined ? searchProvider() : o.search;
+    const t0 = Date.now();
+    const stats = { searches: 0, candidates: 0, pagesFetched: 0, extracted: 0, rejected: 0, grounded: 0 };
     if (!o.llm) {
-      notes.push("No LLM key configured: prospecting skipped, market analysis and brief still produced.");
+      notes.push("No model key configured: prospecting skipped; market analysis and the brief were still produced.");
+    } else if (!search) {
+      notes.push("No search provider available: no web discovery ran, so no prospects were proposed. The model is not used as a search engine.");
     } else {
-      const { data: existing } = await db.from("growth_prospects").select("dedupe_key, stage, suppressed").limit(20000);
-      const known = new Map((existing ?? []).map((e) => [e.dedupe_key as string, e]));
+      const { data: existing } = await db.from("growth_prospects").select("dedupe_key, source_urls").limit(20000);
+      const known = new Map((existing ?? []).map((e) => [e.dedupe_key as string, true]));
+      const seenHosts = new Set<string>();
+      for (const e of existing ?? []) for (const u of (e.source_urls as string[]) ?? []) { try { seenHosts.add(new URL(u).hostname.replace(/^www\./, "")); } catch { /* skip */ } }
       let budget = quotas.maxProspects;
       for (const mission of MISSIONS.filter((m) => m !== "market_priority")) {
-        if (budget <= 0 || calls >= quotas.maxLlmCalls) break;
+        if (budget <= 0 || calls >= quotas.maxLlmCalls || stats.searches >= quotas.maxSearches) break;
         const spec = MISSION_BRIEF[mission];
-        const markets = focus.length ? `Priority markets by our own data: ${focus.join(", ")}. Also include globally relevant prospects.` : "No market has enough data yet; choose globally relevant prospects.";
+        const queries = queriesFor(mission, focus, countryName).slice(0, Math.max(1, quotas.maxSearches - stats.searches));
+        stats.searches += queries.length;
+        const { pages, candidates } = await discoverPages(search, queries, { maxPages: 5, seenHosts, f: o.fetchImpl, allowed: o.allowed });
+        stats.candidates += candidates;
+        stats.pagesFetched += pages.length;
+        if (!pages.length) continue;
         calls++;
         let raw: unknown;
         try {
-          raw = await chatJson(o.llm, SYSTEM, `Mission: ${mission}. Find up to ${Math.min(quotas.perMission, budget)} ${spec.ask}. Allowed prospect_type values: ${spec.types}.\n${markets}\n${untrustedBlock("context", "Providia helps people find verified scholarships, jobs and learning paths and prepare applications.")}`);
+          raw = await chatJson(o.llm, SYSTEM, `Mission: ${mission}. From ONLY the fetched pages below, extract up to ${Math.min(quotas.perMission, budget)} real prospects (${spec.ask}). Allowed prospect_type values: ${spec.types}. Every source_urls entry must be one of the page URLs shown. Do not use anything not on these pages.\n${pages.map((p, i) => untrustedBlock(`page ${i + 1} url=${p.url}`, `${p.title}\n${p.text}`)).join("\n")}`, { fetchImpl: o.fetchImpl });
         } catch (e) {
           errors++;
           notes.push(`${mission}: ${e instanceof LlmError ? e.code : "error"}`);
           continue;
         }
+        const allowed = new Set(pages.map((p) => p.url.split("#")[0]));
         const v = validateProspects(raw, quotas.perMission);
+        stats.extracted += v.valid.length;
+        stats.rejected += v.rejected.length;
         skipped += v.rejected.length;
         for (const p of v.valid) {
           if (budget <= 0) break;
           processed++;
-          const prior = known.get(p.dedupe_key);
-          if (prior) { skipped++; continue; } // seen before: rejected, suppressed and existing prospects are never reopened by the worker
-          const grounded = await (o.ground ?? groundProspect)(p, o.fetchImpl ?? fetch);
-          if (!grounded) { skipped++; continue; }
-          if (await saveProspect(db, grounded, mission, runId)) { created++; budget--; known.set(p.dedupe_key, { dedupe_key: p.dedupe_key, stage: "discovered", suppressed: false }); }
+          // Sources must be pages we fetched; anything else the model cites is dropped.
+          const urls = p.source_urls.filter((u) => allowed.has(u.split("#")[0]));
+          if (!urls.length) { skipped++; stats.rejected++; continue; }
+          if (known.has(p.dedupe_key)) { skipped++; continue; }
+          const grounded = await (o.ground ?? groundProspect)({ ...p, source_urls: urls }, o.fetchImpl ?? fetch);
+          if (!grounded) { skipped++; stats.rejected++; continue; }
+          stats.grounded++;
+          if (await saveProspect(db, grounded, mission, runId)) { created++; budget--; known.set(p.dedupe_key, true); }
           else errors++;
         }
       }
     }
 
     const brief = compileBrief((await gather(db, o.now)).brief);
-    return { processed, created, skipped, errors, summary: notes.join("; ") || `${created} prospects created, ${skipped} skipped, ${calls} model calls`, detail: { calls, focus, brief, rejectedSample: notes.slice(0, 5) } };
+    return { processed, created, skipped, errors, summary: notes.join("; ") || `${created} prospects created, ${skipped} skipped, ${calls} model calls`, detail: { discoveryProvider: search?.id ?? "none", reasoningProvider: o.llm?.provider ?? "none", model: o.llm?.model ?? null, durationMs: Date.now() - t0, modelCalls: calls, ...stats, saved: created, errors, focus, brief, notes: notes.slice(0, 5) } };
   });
 }
 

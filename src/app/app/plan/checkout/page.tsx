@@ -8,13 +8,13 @@ import { SubPage } from "@/components/account/SubPage";
 import { PLUS } from "@/lib/company";
 import { track } from "@/lib/analytics";
 import { authHeader } from "@/lib/supabase/client";
+import { currencyNote, usePricing, resetPricing } from "@/lib/pricing/client";
 import { cn } from "@/lib/cn";
 import { useStore, type State } from "@/lib/store";
 
 const selTier = (s: State) => s.plan.tier;
 const selRenews = (s: State) => s.plan.renewsAt;
 const OPTIONS = PLUS.monthOptions;
-const naira = (n: number) => `₦${n.toLocaleString("en-NG")}`;
 
 /**
  * Plus checkout through Paystack (card, bank transfer, USSD). The payment happens on Paystack's page; Plus is
@@ -25,18 +25,20 @@ export default function CheckoutPage() {
   const renews = useStore(selRenews);
   const [months, setMonths] = useState<(typeof OPTIONS)[number]>(1);
   const [busy, setBusy] = useState(false);
+  const { pricing } = usePricing();
 
   const pay = async () => {
     setBusy(true);
     track("checkout_start");
-    const res = await fetch("/api/pay/start", { method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) }, body: JSON.stringify({ months }) }).catch(() => null);
+    const res = await fetch("/api/pay/start", { method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) }, body: JSON.stringify({ months, priceVersion: pricing?.priceVersion, currency: pricing?.currency }) }).catch(() => null);
     const b = (await res?.json().catch(() => null)) as { url?: string; reason?: string } | null;
     if (res?.ok && b?.url) {
       window.location.assign(b.url);
       return;
     }
     setBusy(false);
-    toast(b?.reason === "signed-out" ? "Log in to buy Plus." : b?.reason === "off" ? "Payments are switched off right now." : "Couldn’t open the payment page. Try again.", { tone: "error" });
+    if (b?.reason === "stale_price" || b?.reason === "currency_changed") resetPricing();
+    toast(b?.reason === "signed-out" ? "Log in to buy Plus." : b?.reason === "off" ? "Payments are switched off right now." : b?.reason === "stale_price" || b?.reason === "currency_changed" ? "The price changed. Reload this page to see the current price." : "Couldn’t open the payment page. Try again.", { tone: "error" });
   };
 
   return (
@@ -55,13 +57,14 @@ export default function CheckoutPage() {
               <span className="flex-1 text-[16px] font-semibold text-ink">
                 {m === 1 ? "1 month" : `${m} months`}
               </span>
-              <span className="tabular text-[16px] text-ink-2">{naira(PLUS.priceNgn * m)}</span>
+              <span className="tabular text-[16px] text-ink-2">{pricing?.display.byMonths[String(m) as "1" | "3" | "12"] ?? "–"}</span>
             </label>
           ))}
         </fieldset>
-        <Button block size="lg" icon={<CreditCard />} loading={busy} onClick={() => void pay()}>
-          Pay {naira(PLUS.priceNgn * months)} with Paystack
+        <Button block size="lg" icon={<CreditCard />} loading={busy} disabled={!pricing} onClick={() => void pay()}>
+          Pay {pricing?.display.byMonths[String(months) as "1" | "3" | "12"] ?? ""} with Paystack
         </Button>
+        {currencyNote(pricing) && <p className="text-[13px] leading-5 text-ink-3">{currencyNote(pricing)}</p>}
         <p className="flex items-start gap-2 text-[13px] leading-5 text-ink-3">
           <ShieldCheck aria-hidden className="mt-0.5 size-4 shrink-0" />
           Card, bank transfer or USSD on Paystack’s secure page. Providia never sees your card details. Plus doesn’t renew automatically.

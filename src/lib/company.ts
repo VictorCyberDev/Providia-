@@ -32,7 +32,7 @@ export const PROVIDERS = {
   payments: { who: "Paystack", where: "Nigeria" },
 };
 
-/** Providia Plus pricing. Billed in naira. */
+/** Legacy NGN base for Plus. Live prices and currencies come from the server price book (price_book table, src/domain/pricing/pricing.ts). */
 export const PLUS = {
   priceNgn: 5500,
   label: "₦5,500",

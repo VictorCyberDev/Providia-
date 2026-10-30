@@ -1,3 +1,5 @@
+import { asMonths, formatMoney, type Quote } from "@/domain/pricing/pricing";
+import { paystackCurrencies } from "@/lib/payments/provider";
 import { recordPaymentGrowth, reverseCommissionForRefund } from "@/lib/growth-os/revenue";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { adminDb } from "@/lib/collector/db";
@@ -18,7 +20,7 @@ export const PAYSTACK_ON = () => checkoutOpen();
 export const MONTH_OPTIONS = PLUS.monthOptions;
 export type Months = (typeof MONTH_OPTIONS)[number];
 
-/** The only place a Plus price is computed: the server's fixed monthly price × an allowed number of months. */
+/** @deprecated Legacy naira-only computation, kept for old tests. Checkout prices come from the price book (src/domain/pricing/pricing.ts). */
 export function checkoutAmountKobo(months: unknown): { months: Months; kobo: number } {
   const m: Months = (MONTH_OPTIONS as readonly unknown[]).includes(months) ? (months as Months) : 1;
   return { months: m, kobo: PLUS.priceNgn * m * 100 };
@@ -32,20 +34,23 @@ async function call<T>(path: string, init?: RequestInit): Promise<T | null> {
   return (await res.json().catch(() => null)) as T | null;
 }
 
-export async function startCheckout(user: { id: string; email: string }, requested: unknown): Promise<{ url: string; reference: string } | null> {
+export async function startCheckout(user: { id: string; email: string }, requested: unknown, q: Quote): Promise<{ url: string; reference: string } | null> {
   const reference = `pv_${Date.now().toString(36)}_${randomBytes(5).toString("hex")}`;
-  const { months, kobo: amount } = checkoutAmountKobo(requested);
-  const { error } = await adminDb().from("payments").insert({ user_id: user.id, provider: "paystack", reference, amount_kobo: amount, status: "pending", months, currency: "NGN" });
+  const months = asMonths(requested);
+  const amount = q.amountsMinor[months];
+  // Defence in depth: the provider must be able to charge this currency, whatever the price book says.
+  if (q.provider !== "paystack" || !paystackCurrencies().includes(q.currency)) return null;
+  const { error } = await adminDb().from("payments").insert({ user_id: user.id, provider: "paystack", reference, amount_kobo: amount, amount_minor: amount, status: "pending", months, currency: q.currency, price_version: q.priceVersion, commercial_market: q.market });
   if (error) return null;
   const r = await call<{ status: boolean; data?: { authorization_url: string } }>("/transaction/initialize", {
     method: "POST",
     body: JSON.stringify({
       email: user.email,
       amount,
-      currency: "NGN",
+      currency: q.currency,
       reference,
       callback_url: `${SITE_URL}/app/plan/return`,
-      metadata: { user_id: user.id, months, product: "providia_plus", cancel_action: `${SITE_URL}/app/plan` },
+      metadata: { user_id: user.id, months, product: "providia_plus", price_version: q.priceVersion, market: q.market, cancel_action: `${SITE_URL}/app/plan` },
     }),
   });
   if (!r?.status || !r.data?.authorization_url) {
@@ -80,11 +85,11 @@ export type Verdict =
   | { kind: "mismatch"; reason: "amount-mismatch" | "currency-mismatch" }
   | { kind: "unverified" };
 
-export function verdict(expected: { reference: string; amountKobo: number; currency: string }, txn: Txn | null | undefined): Verdict {
+export function verdict(expected: { reference: string; amountKobo: number; currency: string }, txn: Txn | null | undefined, allowedCurrencies: readonly string[] = ["NGN"]): Verdict {
   if (!txn || txn.reference !== expected.reference) return { kind: "unverified" };
   if (txn.status === "reversed") return { kind: "refund" };
   if (txn.status !== "success") return { kind: "record", status: String(txn.status).slice(0, 20) };
-  if (txn.currency !== "NGN" || txn.currency !== expected.currency) return { kind: "mismatch", reason: "currency-mismatch" };
+  if (!allowedCurrencies.includes(txn.currency) || txn.currency !== expected.currency) return { kind: "mismatch", reason: "currency-mismatch" };
   if (txn.amount !== expected.amountKobo) return { kind: "mismatch", reason: "amount-mismatch" };
   return { kind: "apply" };
 }
@@ -101,7 +106,7 @@ export async function confirmPayment(reference: string, expectUser?: string): Pr
   // Independent check with Paystack. Returning from checkout, or a webhook body, is never enough on its own.
   const v = await call<{ status: boolean; data?: Txn }>(`/transaction/verify/${encodeURIComponent(reference)}`);
   const t = v?.status ? v.data : null;
-  const d = verdict({ reference, amountKobo: row.amount_kobo as number, currency: row.currency as string }, t);
+  const d = verdict({ reference, amountKobo: row.amount_kobo as number, currency: row.currency as string }, t, paystackCurrencies());
   if (d.kind === "unverified" || !t) return { ok: false, reason: "unverified" };
   if (d.kind === "refund") {
     await refundPayment(reference);
@@ -127,7 +132,7 @@ export async function confirmPayment(reference: string, expectUser?: string): Pr
   if (!until) return { ok: true }; // already applied by the webhook or the return page
   await recordPaymentGrowth(reference, db);
 
-  const naira = `₦${(row.amount_kobo / 100).toLocaleString("en-NG")}`;
+  const paid = formatMoney(Number(row.amount_kobo), String(row.currency));
   const end = new Date(until as string).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
   if (t.customer?.email)
     await sendEmail({
@@ -136,11 +141,11 @@ export async function confirmPayment(reference: string, expectUser?: string): Pr
       subject: "Your Providia Plus receipt",
       html: emailHtml(
         "Thank you, Plus is on",
-        `<p style="margin:0 0 12px">We received ${escapeHtml(naira)} for ${row.months} month${row.months === 1 ? "" : "s"} of Providia Plus. Your paid Plus runs until <b>${escapeHtml(end)}</b>.</p><p style="margin:0 0 12px;color:#4b5563">Reference: ${escapeHtml(reference)}</p><p style="margin:0"><a href="${SITE_URL}/app/plan" style="color:#0b5d3b">Manage your plan</a></p>`,
+        `<p style="margin:0 0 12px">We received ${escapeHtml(paid)} for ${row.months} month${row.months === 1 ? "" : "s"} of Providia Plus. Your paid Plus runs until <b>${escapeHtml(end)}</b>.</p><p style="margin:0 0 12px;color:#4b5563">Reference: ${escapeHtml(reference)}</p><p style="margin:0"><a href="${SITE_URL}/app/plan" style="color:#0b5d3b">Manage your plan</a></p>`,
         "Paid securely through Paystack. Plus doesn’t renew automatically.",
       ),
     }).catch(() => false);
-  await emailOwner("New Plus payment", [["Amount", naira], ["Months", String(row.months)], ["Reference", reference], ["Channel", t.channel ?? ""]]).catch(() => false);
+  await emailOwner("New Plus payment", [["Amount", paid], ["Months", String(row.months)], ["Reference", reference], ["Channel", t.channel ?? ""]]).catch(() => false);
   return { ok: true, plusUntil: until as string };
 }
 

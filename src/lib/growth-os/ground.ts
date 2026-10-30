@@ -30,7 +30,7 @@ export async function hostAllowed(url: string, resolve: (h: string) => Promise<s
   }
 }
 
-async function fetchText(url: string, f: typeof fetch, allowed: typeof hostAllowed): Promise<string | null> {
+export async function fetchText(url: string, f: typeof fetch, allowed: typeof hostAllowed): Promise<string | null> {
   if (!(await allowed(url))) return null;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 8000);

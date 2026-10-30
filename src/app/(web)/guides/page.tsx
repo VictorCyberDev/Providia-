@@ -5,7 +5,7 @@ import { TOPICS, cycle } from "@/components/web/topics";
 
 export const metadata: Metadata = {
   title: "Scholarship application guides",
-  description: "How to apply for scholarships, write a personal statement, get recommendation letters, avoid scams and prepare documents. Several guides focus on Nigeria and say so in their titles.",
+  description: "How to apply for scholarships, write a personal statement, get recommendation letters, avoid scams and prepare documents. Guides that apply to one country say so in their titles.",
   alternates: { canonical: "/guides" },
 };
 

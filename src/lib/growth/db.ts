@@ -35,13 +35,16 @@ export function guardRpc(inner: GrowthRpc, allowed: readonly string[]): GrowthRp
 }
 
 /** Service-role RPC against the real database. The service key never leaves the server. */
+import { retryClockSkew } from "@/lib/resilience/retry";
+
 export async function defaultRpc(): Promise<GrowthRpc> {
   const { adminDb } = await import("@/lib/collector/db");
   const db = adminDb();
-  return async (fn, args) => {
-    const { data, error } = await db.rpc(fn, args);
-    return { data, error: error ? { message: error.message, code: error.code } : null };
-  };
+  return async (fn, args) =>
+    retryClockSkew(async () => {
+      const { data, error } = await db.rpc(fn, args);
+      return { data, error: error ? { message: error.message, code: error.code } : null };
+    });
 }
 
 export async function operatorRpc(): Promise<GrowthRpc> {

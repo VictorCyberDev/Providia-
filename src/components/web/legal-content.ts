@@ -38,7 +38,6 @@ const FIRST = (date = EFFECTIVE): PolicyVersion => ({ v: "1.0", date, summary: "
 const P = (...paras: string[]) => paras.join("\n\n");
 
 const WE = `${COMPANY.legalName}${COMPANY.address ? `, ${COMPANY.address}` : `, ${COMPANY.country}`}`;
-const PRICE = `${PLUS.label} a ${PLUS.period}`;
 const PLUS_MONTHS = `${PLUS.monthOptions.slice(0, -1).join(", ")} or ${PLUS.monthOptions[PLUS.monthOptions.length - 1]} months`;
 
 export const POLICIES: Policy[] = [
@@ -251,7 +250,7 @@ export const POLICIES: Policy[] = [
         id: "plans",
         title: "Plans and payments",
         structure: P(
-          `Providia is free to use. Providia Plus costs ${PRICE} in Nigeria, billed in naira through ${PROVIDERS.payments.who}. You pay in advance for ${PLUS_MONTHS} at a time. Plus does not renew automatically: when the period you paid for ends, your account returns to the free plan unless you pay again. Prices include VAT where it applies.`,
+          `Providia is free to use. Providia Plus is billed through ${PROVIDERS.payments.who} at the price and in the currency shown on the Pricing page and at checkout, per month of Plus you buy. You pay in advance for ${PLUS_MONTHS} at a time. Plus does not renew automatically: when the period you paid for ends, your account returns to the free plan unless you pay again. Prices include VAT where it applies.`,
           "Because Plus does not renew automatically, there is nothing to cancel and you are not charged again unless you choose to pay again. You keep Plus until the end of the period you’ve paid for. Refunds follow our Refund & Cancellation Policy.",
           "Free trial: you can try Plus free for 7 days, and no card is needed to start it. Each account can have one trial, and each network (internet connection) can start one trial in any 12 months. Creating extra accounts to get more trials isn’t allowed.",
         ),

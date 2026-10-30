@@ -38,8 +38,8 @@ export function Onboarding() {
   const profile = useStore(selProfile);
   const vault = useStore(selVault);
   const calm = useCalmMotion();
-  const country = profile.country || "NG";
-  const cName = countryName(country);
+  const country = profile.country || "";
+  const cName = country ? countryName(country) : "your country";
   const level: Level = profile.level || "undergraduate";
   const plan = useMemo(() => planFor(country, level), [country, level]);
   const [screen, setScreen] = useState<"plan" | "done" | number>(() => {

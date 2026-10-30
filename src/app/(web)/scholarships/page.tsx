@@ -80,7 +80,7 @@ const labelFrom = (options: readonly { value: string; label: string }[], value: 
 
 /**
  * All public listings grouped Local / Africa / Global. "Local" = the viewer's country
- * from the pv_country cookie (never the IP), defaulting to Nigeria when unknown.
+ * from the pv_country cookie (never the IP), with no assumed country when unknown.
  * M6 exposes M5's deterministic facets without changing ranking or inferring M7 eligibility/priority.
  */
 export default async function ScholarshipsHub({ searchParams }: { searchParams: Promise<SearchParamsLike> }) {

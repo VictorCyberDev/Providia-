@@ -50,7 +50,7 @@ export default function PrivacyPage() {
           <ListRow
             icon={<Globe2 {...I} />}
             title="Where your data is stored"
-            subtitle={`Transfers outside ${countryName(country || "NG")} explained`}
+            subtitle={`Transfers outside ${(country ? countryName(country) : "your country")} explained`}
             onClick={() => setStored(true)}
           />
           <ListRow

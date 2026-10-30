@@ -112,3 +112,36 @@ test.describe("growth control plane (closed without an admin)", () => {
     expect([403, 422, 503]).toContain(bad.status());
   });
 });
+
+test.describe("global pricing and MCP (public endpoints)", () => {
+  test("/api/pricing returns a server-resolved quote; a market override changes the quote only through the price book", async ({ request }) => {
+    const r = await request.get("/api/pricing", { headers: { "x-vercel-ip-country": "US" } });
+    expect(r.status()).toBe(200);
+    const q = await r.json();
+    expect(q).toMatchObject({ available: true, provider: "paystack", priceVersion: expect.any(String) });
+    expect(q.display.monthly).toMatch(/\d/);
+    expect(q.amountsMinor["3"]).toBe(q.amountsMinor["1"] * 3);
+    // only currencies the provider is configured for may be quoted: with defaults that is naira, with an honest fallback note for other markets
+    expect(q.currency).toBe("NGN");
+    expect(q.fallback).toMatchObject({ wantedCurrency: "USD" });
+    const bad = await request.post("/api/pricing/market", { data: { country: "ZZ" } });
+    expect([422, 403]).toContain(bad.status());
+  });
+  test("checkout refuses a stale price version before charging, and signed-out callers", async ({ request }) => {
+    const r = await request.post("/api/pay/start", { data: { months: 1, priceVersion: "v0-stale" } });
+    expect([401, 409, 503]).toContain(r.status());
+  });
+  test("the MCP endpoint speaks both protocol eras, is read-only, and refuses GET and foreign origins", async ({ request }) => {
+    const list = await request.post("/api/mcp", { headers: { "mcp-protocol-version": "2025-06-18" }, data: { jsonrpc: "2.0", id: 1, method: "tools/list" } });
+    expect(list.status()).toBe(200);
+    const names = ((await list.json()).result.tools as Array<{ name: string }>).map((t) => t.name);
+    expect(names).toEqual(expect.arrayContaining(["search", "fetch", "check_eligibility"]));
+    const call = await request.post("/api/mcp", { headers: { "mcp-protocol-version": "2025-06-18" }, data: { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "search_opportunities", arguments: { limit: 3 } } } });
+    expect(call.status()).toBe(200);
+    expect(JSON.parse((await call.json()).result.content[0].text).results.length).toBeLessThanOrEqual(3);
+    expect((await request.get("/api/mcp")).status()).toBe(405);
+    expect((await request.post("/api/mcp", { headers: { origin: "https://evil.example" }, data: { jsonrpc: "2.0", id: 3, method: "tools/list" } })).status()).toBe(403);
+    const modern = await request.post("/api/mcp", { headers: { "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "search" }, data: { jsonrpc: "2.0", id: 4, method: "tools/list" } });
+    expect(modern.status()).toBe(400);
+  });
+});

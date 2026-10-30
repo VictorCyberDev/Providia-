@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { PLUS, PROVIDERS } from "@/lib/company";
+import { currencyNote, usePricing } from "@/lib/pricing/client";
 import { useState } from "react";
 import { Check, CreditCard, Gem, ReceiptText, XCircle } from "lucide-react";
 import { Group } from "@/components/ui/Card";
@@ -33,7 +34,8 @@ export default function PlanPage() {
 function Compare() {
   const plan = useStore(selPlan);
   const country = useStore(selCountry);
-  const cur = currencyFor(country);
+  const { pricing } = usePricing();
+  const cur = { ...currencyFor(country), price: pricing?.display.monthly ?? "–", note: currencyNote(pricing) ?? "" };
   const trial = useTrialAvailable();
   return (
     <SubPage title="Free finds. Plus helps you win." wide>
@@ -111,7 +113,8 @@ function ManagePlan() {
   const plan = useStore(selPlan);
   const country = useStore(selCountry);
   const user = useStore(selUser);
-  const cur = currencyFor(country);
+  const { pricing } = usePricing();
+  const cur = { ...currencyFor(country), note: currencyNote(pricing) ?? "" };
   const [sheet, setSheet] = useState<null | "method" | "receipts">(null);
   const renew = plan.renewsAt ? fmtDate(plan.renewsAt, country) : "—";
   const lastMethod = plan.receipts[0]?.method ?? `Card •••• ${CARD_LAST4}`;
@@ -125,7 +128,7 @@ function ManagePlan() {
               <Gem className="size-[22px]" strokeWidth={1.8} />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-[17px] font-semibold text-ink">Providia Plus · {PLUS.label}/month</p>
+              <p className="text-[17px] font-semibold text-ink">Providia Plus</p>
               <p className="text-sm text-ink-3">
                 {!plan.receipts.length ? `Free through invites · until ${renew}` : plan.cancelAt ? `Ends ${renew} · you won’t be charged again` : `Renews ${renew} · ${lastMethod}`}
               </p>

@@ -8,7 +8,7 @@ export interface CountryOption {
 }
 
 /** Shown first: where most Providia students are. */
-export const POPULAR: CountryCode[] = ["NG", "GH", "KE", "ZA", "IN", "GB"];
+export const POPULAR: CountryCode[] = ["US", "GB", "IN", "CA", "NG", "GH", "KE", "ZA"];
 
 const flagOf = (code: string) => String.fromCodePoint(...[...code.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
 

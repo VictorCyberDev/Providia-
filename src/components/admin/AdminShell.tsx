@@ -17,6 +17,7 @@ interface AdminNavItem {
 export const ADMIN_NAV: AdminNavItem[] = [
   { group: "Command", href: "/admin", label: "Overview", icon: BarChart3 },
   { group: "Command", href: "/admin/actions", label: "Action queue", icon: Inbox },
+  { group: "Command", href: "/admin/weekly", label: "Weekly review", icon: TrendingUp },
   { group: "Command", href: "/admin/briefing", label: "Briefing", icon: Bell },
   { group: "Command", href: "/admin/control-room", label: "Control Room", icon: Gauge },
   { group: "Growth", href: "/admin/growth/markets", label: "Markets", icon: Globe2 },
@@ -30,6 +31,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { group: "People", href: "/admin/people/creators", label: "Creators", icon: UserRound },
   { group: "Partnerships", href: "/admin/growth/prospects", label: "Prospects", icon: Handshake },
   { group: "Partnerships", href: "/admin/leads", label: "Leads", icon: Target },
+  { group: "Revenue", href: "/admin/revenue/pricing", label: "Pricing", icon: Wallet },
   { group: "Revenue", href: "/admin/revenue/plus", label: "Plus surfaces", icon: Sparkles },
   { group: "Revenue", href: "/admin/revenue/sponsored", label: "Sponsored seats", icon: Briefcase },
   { group: "Revenue", href: "/admin/revenue/commissions", label: "Commissions", icon: Wallet },

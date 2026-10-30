@@ -1,13 +1,14 @@
 "use client";
 import { useEffect, useRef } from "react";
 import Link from "next/link";
+import { beacon } from "@/lib/pricing/beacon";
 import { useHydrated, useStore, type State } from "@/lib/store";
 
 const selTier = (s: State) => s.plan.tier;
 const selUser = (s: State) => s.user;
 
 function track(surface: string, event: "upgrade_impression" | "upgrade_clicked", context?: string) {
-  void fetch("/api/plus/event", { method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true, body: JSON.stringify({ surface, event, context }) }).catch(() => {});
+  beacon("/api/plus/event", { surface, event, context });
 }
 
 /**

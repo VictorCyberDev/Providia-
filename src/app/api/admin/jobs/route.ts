@@ -2,6 +2,7 @@ import { adminOnly, noStore } from "@/lib/admin-server";
 import { audit } from "@/lib/growth-os/jobs";
 import { COMMISSIONING_QUOTAS, runGrowthIntelligence } from "@/lib/growth-os/worker";
 import { llmConfig } from "@/lib/growth-os/llm";
+import { searchProvider } from "@/lib/growth-os/discovery";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -11,7 +12,7 @@ export async function GET(request: Request) {
   const g = await adminOnly(request);
   if ("error" in g) return g.error;
   const status = new URL(request.url).searchParams.get("status");
-  let q = g.db.from("job_runs").select("id, job, trigger, status, started_at, finished_at, processed, created, skipped, errors, summary").order("started_at", { ascending: false }).limit(200);
+  let q = g.db.from("job_runs").select("id, job, trigger, status, started_at, finished_at, processed, created, skipped, errors, summary, detail").order("started_at", { ascending: false }).limit(200);
   if (status && ["running", "succeeded", "failed", "skipped"].includes(status)) q = q.eq("status", status);
   const { data } = await q;
   const runs = data ?? [];
@@ -29,7 +30,7 @@ export async function GET(request: Request) {
     if (!j.lastSuccessAt && r.status === "succeeded") j.lastSuccessAt = r.started_at as string;
     jobs.set(r.job as string, j);
   }
-  return Response.json({ jobs: [...jobs.values()], runs: runs.slice(0, 50), schedule: [{ job: "growth_intelligence", cron: "30 5 * * *", note: "05:30 UTC = 06:30 Africa/Lagos, via the growth-intelligence GitHub Actions workflow" }], llmConfigured: Boolean(llmConfig()) }, { headers: noStore });
+  return Response.json({ jobs: [...jobs.values()], runs: runs.slice(0, 50), schedule: [{ job: "growth_intelligence", cron: "30 5 * * *", note: "05:30 UTC = 06:30 Africa/Lagos, via the growth-intelligence GitHub Actions workflow" }], llmConfigured: Boolean(llmConfig()), discoveryProvider: searchProvider()?.id ?? "none" }, { headers: noStore });
 }
 
 export async function POST(request: Request) {
