@@ -6,7 +6,7 @@ import { countryName, getOpportunities } from "@/data";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 
 /** Countries shown as "Browse by country" chips (LandingDesktop board order). */
-export const BROWSE_COUNTRIES = ["NG", "GH", "KE", "ZA", "IN", "GB", "US", "CA", "DE", "AU", "CN"] as const;
+export const BROWSE_COUNTRIES = ["US", "GB", "CA", "DE", "AU", "IN", "NG", "GH", "KE", "ZA", "CN"] as const;
 
 /** "United Kingdom" → "united-kingdom". */
 export function countrySlug(code: string): string {

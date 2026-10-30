@@ -89,7 +89,7 @@ export default async function ScholarshipsHub({ searchParams }: { searchParams: 
   const { q, nationality: nat, study: dest, level, field, funding, kind } = query;
   const jar = await cookies();
   const cookieCountry = jar.get("pv_country")?.value;
-  const viewer = cookieCountry && /^[A-Z]{2}$/.test(cookieCountry) ? cookieCountry : "NG";
+  const viewer = cookieCountry && /^[A-Z]{2}$/.test(cookieCountry) ? cookieCountry : ""; // unknown stays global: no assumed home country
   const needle = q.trim().toLowerCase();
 
   const allOpen = getOpportunities().filter((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0);
@@ -133,7 +133,7 @@ export default async function ScholarshipsHub({ searchParams }: { searchParams: 
           {heading}
         </h1>
         <p className="text-[15px] text-ink-3">
-          <span className="tabular">{open.length}</span> open · {query.sort === "relevance" ? "best text matches first" : "nearest deadlines first"} · local to {countryName(viewer)} first{cookieCountry ? "" : " (we couldn’t detect your country, so we’re showing Nigeria)"}
+          <span className="tabular">{open.length}</span> open · {query.sort === "relevance" ? "best text matches first" : "nearest deadlines first"} · {viewer ? `local to ${countryName(viewer)} first` : "showing opportunities open worldwide (choose a country to see local ones first)"}
         </p>
 
         <form action="/scholarships" role="search" className="mt-2 max-w-[960px] rounded-xl border border-line bg-surface p-3 shadow-[0_1px_3px_rgb(13_19_16/0.05)] sm:p-4">
