@@ -1,3 +1,4 @@
+import { TouchCapture } from "@/components/web/TouchCapture";
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
@@ -67,6 +68,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <SWRegister deploymentId={deploymentId} />
         <SyncBoot />
         <Tracker />
+        <TouchCapture />
       </body>
     </html>
   );

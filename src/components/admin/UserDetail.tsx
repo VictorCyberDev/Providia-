@@ -7,9 +7,11 @@ import { SOURCE_LABEL, type EntitlementSource } from "@/domain/commercial/entitl
 import { ago, useAdmin } from "@/lib/adminApi";
 import { Panel } from "./Panel";
 
+interface TouchView { channel: string; source: string | null; medium: string | null; campaign: string | null; referrerHost: string | null; landing: string | null; at: string | null }
+
 interface Detail {
   identity: { id: string; email: string; name: string; country: string; level: string; course: string; institution: string; method: string; createdAt: string; lastSignIn: string | null; admin: boolean };
-  acquisition: { recorded: boolean; channel: string | null; campaign: string | null; referrerId: string | null; ambassadorId: string | null; note: string | null };
+  acquisition: { recorded: boolean; firstTouch: TouchView | null; lastTouch: TouchView | null; channel: string | null; campaign: string | null; referrerId: string | null; ambassadorId: string | null; note: string | null };
   commercial: {
     accessPlan: "plus" | "free";
     entitlementSource: EntitlementSource;
@@ -106,7 +108,9 @@ export function UserDetail({ id }: { id: string }) {
             <Panel title="Acquisition" meta="Only what was recorded. Legacy visitors stay unknown.">
               {data.acquisition.recorded ? (
                 <dl className="divide-y divide-line">
-                  <Row k="Channel" v={data.acquisition.channel ?? "referral"} />
+                  {data.acquisition.firstTouch && <Row k="First touch" v={`${data.acquisition.firstTouch.channel}${data.acquisition.firstTouch.campaign ? ` · ${data.acquisition.firstTouch.campaign}` : ""} · ${data.acquisition.firstTouch.landing ?? "/"}`} />}
+                  {data.acquisition.lastTouch && <Row k="Last touch" v={`${data.acquisition.lastTouch.channel}${data.acquisition.lastTouch.campaign ? ` · ${data.acquisition.lastTouch.campaign}` : ""} · ${data.acquisition.lastTouch.landing ?? "/"}`} />}
+                  <Row k="Invite channel" v={data.acquisition.channel ?? "none"} />
                   <Row k="Campaign" v={data.acquisition.campaign ?? "none"} />
                   <Row k="Referred by" v={data.acquisition.referrerId ? <Link className="underline" href={`/admin/users/${data.acquisition.referrerId}`}>open referrer</Link> : "none"} />
                   <Row k="Ambassador" v={data.acquisition.ambassadorId ? "yes" : "no"} />

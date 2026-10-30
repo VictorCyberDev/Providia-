@@ -33,7 +33,7 @@ export async function adminPost(path: string, body: unknown): Promise<boolean> {
 }
 
 export interface AdminSummary {
-  people: { total: number; new7: number; active7: number; plus: number; plusAccess: number; realActivePayers: number; plusBySource: Record<string, number>; referrals: number };
+  people: { total: number; new7: number; active7: number; plus: number; plusAccess: number; realActivePayers: number; plusBySource: Record<string, number>; referrals: number; acquisition: { recorded: number; unknown: number; byChannel: Record<string, number> } };
   usage: { aiToday: number; lettersThisMonth: number; draftsThisMonth: number; features: Record<string, number>; shares: number; signed: number; emails7: Record<string, number> };
   inbox: { last7: number; recent: Array<{ id: number; kind: string; body: string; reference: string | null; email: string | null; created_at: string }> };
   errors: {
