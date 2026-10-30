@@ -4,12 +4,13 @@ import { groundProspect, hostAllowed, privateAddress } from "../../src/lib/growt
 import { validateProspects } from "../../src/domain/growth/prospect";
 
 const resp = (body: unknown, status = 200, type = "application/json") => new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { "content-type": type } });
-const cfg = llmConfig({ XAI_API_KEY: "k" })!;
+const cfg = llmConfig({ GROQ_API_KEY: "k" })!;
 
 test.describe("llm client", () => {
-  test("provider choice: xAI first, Groq as the existing fallback, none when unset", () => {
-    expect(llmConfig({ XAI_API_KEY: "a", GROQ_API_KEY: "b" })?.provider).toBe("xai");
-    expect(llmConfig({ GROQ_API_KEY: "b" })?.provider).toBe("groq");
+  test("uses the existing Groq key only; an xAI key is ignored; none when unset", () => {
+    expect(llmConfig({ GROQ_API_KEY: "b" })).toMatchObject({ provider: "groq", url: "https://api.groq.com/openai/v1/chat/completions" });
+    expect(llmConfig({ XAI_API_KEY: "a" })).toBeNull();
+    expect(llmConfig({ XAI_API_KEY: "a", GROQ_API_KEY: "b" })?.provider).toBe("groq");
     expect(llmConfig({})).toBeNull();
   });
   test("parses fenced and embedded JSON; rejects prose", () => {

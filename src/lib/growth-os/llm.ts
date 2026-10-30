@@ -1,13 +1,12 @@
 /**
- * One small OpenAI-compatible chat client for growth work. xAI (Grok) is used when XAI_API_KEY is set; otherwise the Groq key the app
- * already uses. No new vendor, no SDK. Timeouts and a single bounded retry; never logs prompts or keys.
+ * One small OpenAI-compatible chat client for growth work, on the Groq key the app already uses (GROQ_API_KEY). No other vendor.
+ * Timeouts and a single bounded retry; never logs prompts or keys.
  */
-export interface LlmConfig { provider: "xai" | "groq"; key: string; url: string; model: string }
+export interface LlmConfig { provider: "groq"; key: string; url: string; model: string }
 
 export function llmConfig(env: Record<string, string | undefined> = process.env): LlmConfig | null {
-  if (env.XAI_API_KEY) return { provider: "xai", key: env.XAI_API_KEY, url: "https://api.x.ai/v1/chat/completions", model: env.XAI_MODEL || "grok-4" };
-  if (env.GROQ_API_KEY) return { provider: "groq", key: env.GROQ_API_KEY, url: "https://api.groq.com/openai/v1/chat/completions", model: env.GROWTH_GROQ_MODEL || "llama-3.3-70b-versatile" };
-  return null;
+  if (!env.GROQ_API_KEY) return null;
+  return { provider: "groq", key: env.GROQ_API_KEY, url: "https://api.groq.com/openai/v1/chat/completions", model: env.GROWTH_GROQ_MODEL || "openai/gpt-oss-20b" };
 }
 
 export class LlmError extends Error {
@@ -45,7 +44,7 @@ export async function chatJson(cfg: LlmConfig | null, system: string, user: stri
       const res = await f(cfg.url, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.key}` },
-        body: JSON.stringify({ model: cfg.model, temperature: 0.2, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
+        body: JSON.stringify({ model: cfg.model, temperature: 0.2, ...(cfg.model.startsWith("openai/gpt-oss") ? { reasoning_effort: "low", include_reasoning: false } : {}), messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
         signal: ctl.signal,
       });
       if (!res.ok) throw new LlmError("http", `provider answered ${res.status}`);
