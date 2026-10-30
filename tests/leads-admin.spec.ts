@@ -80,3 +80,35 @@ test.describe("attribution claim (closed without a session)", () => {
     expect([401, 403, 503]).toContain(res.status());
   });
 });
+
+test.describe("growth control plane (closed without an admin)", () => {
+  const adminGets = ["/api/admin/actions", "/api/admin/prospects", "/api/admin/prospects/00000000-0000-4000-8000-000000000000", "/api/admin/jobs", "/api/admin/markets", "/api/admin/markets/NG", "/api/admin/brief", "/api/admin/plus-surfaces", "/api/admin/sponsor", "/api/admin/creators", "/api/admin/commissions", "/api/admin/viral", "/api/admin/lifecycle", "/api/admin/campuses", "/api/admin/ambassadors/00000000-0000-4000-8000-000000000000"];
+  test("every admin API refuses signed-out callers and returns no records", async ({ request }) => {
+    for (const path of adminGets) {
+      const res = await request.get(path);
+      expect([401, 403, 503], path).toContain(res.status());
+      const text = await res.text();
+      expect(text, path).not.toMatch(/"(items|rows|creators|campuses|markets|segments|orgs|deals|jobs|surfaces)":\[/);
+    }
+  });
+  test("admin mutations refuse signed-out callers", async ({ request }) => {
+    for (const [path, data] of [["/api/admin/actions", { id: "00000000-0000-4000-8000-000000000000", op: "done" }], ["/api/admin/jobs", { job: "growth_intelligence" }], ["/api/admin/sponsor", { op: "org", name: "x" }], ["/api/admin/creators", { op: "create", name: "x" }], ["/api/admin/commissions", { id: 1, to: "approved" }]] as const) {
+      const res = await request.post(path, { data });
+      expect([401, 403, 503], path).toContain(res.status());
+    }
+  });
+  test("the daily growth route does not exist without the cron secret", async ({ request }) => {
+    expect((await request.post("/api/cron/intelligence")).status()).toBe(404);
+    expect((await request.get("/api/cron/intelligence", { headers: { authorization: "Bearer wrong" } })).status()).toBe(404);
+  });
+  test("an unknown passport is a 404, its link redirects to attributed signup, and the plus-event endpoint refuses cross-site posts", async ({ request, page }) => {
+    expect((await page.goto("/p/abcdefghjk23"))?.status()).toBe(404);
+    const go = await request.get("/p/abcdefghjk23/go", { maxRedirects: 0 });
+    expect(go.status()).toBe(302);
+    expect(go.headers()["location"]).toMatch(/\/signup\?utm_source=passport&utm_medium=share&utm_campaign=opportunity_passport/);
+    const ev = await request.post("/api/plus/event", { headers: { origin: "https://evil.example" }, data: { surface: "home", event: "upgrade_clicked" } });
+    expect([403, 503]).toContain(ev.status());
+    const bad = await request.post("/api/plus/event", { data: { surface: "home", event: "payment_verified" } });
+    expect([403, 422, 503]).toContain(bad.status());
+  });
+});

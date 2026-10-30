@@ -1,3 +1,4 @@
+import { recordPaymentGrowth, reverseCommissionForRefund } from "@/lib/growth-os/revenue";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { adminDb } from "@/lib/collector/db";
 import { PLUS } from "@/lib/company";
@@ -124,6 +125,7 @@ export async function confirmPayment(reference: string, expectUser?: string): Pr
     return { ok: false, reason: "apply-failed" };
   }
   if (!until) return { ok: true }; // already applied by the webhook or the return page
+  await recordPaymentGrowth(reference, db);
 
   const naira = `₦${(row.amount_kobo / 100).toLocaleString("en-NG")}`;
   const end = new Date(until as string).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
@@ -151,6 +153,7 @@ export async function refundPayment(reference: string): Promise<{ ok: boolean; r
   const db = adminDb();
   const { data: first, error } = await db.rpc("refund_paystack_payment", { p_reference: reference });
   if (error) return { ok: false, reason: "refund-failed" };
+  if (first) await reverseCommissionForRefund(reference, db);
   if (first) await emailOwner("Plus payment refunded", [["Reference", reference], ["Effect", "This payment’s Plus time was removed; other payments are unchanged"]]).catch(() => false);
   return { ok: true };
 }
