@@ -7,17 +7,14 @@ import { useMedia } from "@/lib/useMedia";
 import { ArticleScreen, HomeScreen } from "./Phones";
 
 /**
- * Hero (LandingDesktop board, note n3): one primary action + Log in, no invented
- * stats. Phone mockups are HTML/CSS with parallax — back phone 0.85×, front 1.1×
- * scroll speed; off under reduced motion.
+ * Hero: one primary action + Log in, no invented stats. Phone mockups are HTML/CSS
+ * with parallax; reduced motion and mobile keep the composition calm.
  */
 export function Hero() {
-  // Parallax only on desktop, and never under reduced motion (on phones it would drift over the trust strip).
   const reduced = useCalmMotion();
   const desktop = useMedia("(min-width: 1024px)");
   const calm = reduced || !desktop;
   const { scrollY } = useScroll();
-  // Speed factor s ⇒ element moves (1 - s) × scroll relative to the page.
   const backY = useTransform(scrollY, [0, 800], [0, 800 * 0.15]);
   const frontY = useTransform(scrollY, [0, 800], [0, -800 * 0.1]);
 
@@ -29,10 +26,10 @@ export function Hero() {
           Free to start · for students and early-career people worldwide
         </span>
         <h1 className="text-[44px] font-[760] leading-[46px] tracking-[-0.05em] sm:text-[64px] sm:leading-[64px] lg:text-[84px] lg:leading-[84px] lg:tracking-[-0.055em]">
-          Scholarships that fit you. Help to win them.
+          Find the right opportunity. Get ready for it. Move forward.
         </h1>
         <p className="max-w-[560px] text-[17px] leading-[26px] text-ink-2 lg:text-[22px] lg:leading-8">
-          Providia finds opportunities you actually qualify for, keeps your documents safe, and helps you write applications in your own voice.
+          Providia matches you with verified scholarships, fellowships, internships and career paths, then shows what is missing and what to do next.
         </p>
         <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
           <Button href="/signup" iconRight={<ArrowRight aria-hidden />} className="h-[58px] w-full sm:w-auto">

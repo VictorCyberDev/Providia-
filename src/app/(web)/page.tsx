@@ -7,12 +7,13 @@ import { JsonLd } from "@/components/web/JsonLd";
 import { SITE_URL } from "@/lib/config";
 
 export const metadata: Metadata = {
-  title: { absolute: "Providia: scholarships for international students, checked against official pages" },
-  description: "Fully funded scholarships, fellowships and grants for international students in the UK, USA, Canada, Europe, Asia and Africa, checked against official pages, with the date of each check. Find ones you qualify for and get help applying.",
+  title: { absolute: "Providia: find the right opportunity, get ready for it, move forward" },
+  description:
+    "A global opportunity and career platform for students and early-career people. Discover verified scholarships, fellowships, internships and jobs, see what fits you, prepare what is missing and take the next step.",
   alternates: { canonical: "/" },
 };
 
-/** Landing (milestone 2): cold open overlay + hero + trust strip + scroll story + safety + countries. */
+/** Landing: global opportunity discovery, readiness and action. */
 export default function Landing() {
   return (
     <>

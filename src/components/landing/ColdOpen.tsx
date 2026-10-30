@@ -1,12 +1,7 @@
 "use client";
 /**
- * Logo cold open (Motion board, note n3): 2.5s, once per device, "Skip" from frame 1.
- *
- * The landing page is server-rendered underneath and paints normally; this overlay
- * sits on top. A tiny pre-paint script decides whether to play (never seen on this
- * device, or `?coldopen=1` for testing) by setting html[data-coldopen="play"]. All
- * timing is CSS (globals.css → .pv-coldopen), so it runs even before hydration and
- * ends on its own even if JS fails. Reduced motion: the lockup is shown at once.
+ * Logo cold open: once per device with a skip affordance. The landing page is
+ * rendered underneath; the overlay only introduces the brand.
  */
 import { useEffect } from "react";
 import { setState, useHydrated } from "@/lib/store";
@@ -23,7 +18,6 @@ export function ColdOpen() {
   useEffect(() => {
     const root = document.documentElement;
     if (root.dataset.coldopen !== "play") return;
-    // Once per device.
     setState((s) => (s.seenColdOpen ? s : { ...s, seenColdOpen: true }));
     const calm = root.dataset.motion === "reduce" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const t = window.setTimeout(finish, calm ? 1150 : 2780);
@@ -39,7 +33,6 @@ export function ColdOpen() {
 
   return (
     <>
-      {/* Only in the server HTML (runs before first paint); never re-created on client navigation. */}
       {!hydrated && <script dangerouslySetInnerHTML={{ __html: PREPAINT }} />}
       <div className="pv-coldopen fixed inset-0 z-[95] flex-col items-center justify-center bg-bg" data-testid="cold-open">
         <div aria-hidden className="relative flex items-center gap-3 overflow-hidden px-4 py-2.5">
@@ -51,7 +44,7 @@ export function ColdOpen() {
           <span className="co-sweep pointer-events-none absolute inset-y-0 left-0 w-[70px]" />
         </div>
         <p aria-hidden className="co-rise-2 mt-3.5 text-[16px] text-ink-3">
-          Your path to the right scholarship
+          Your path to the right opportunity
         </p>
         <button
           type="button"

@@ -34,7 +34,6 @@ const COLUMNS: Array<{ title: string; links: Array<{ label: string; href: string
       { label: "Cookie Policy", href: "/cookies" },
       { label: "Terms", href: "/terms" },
       { label: "Disclaimer", href: "/disclaimer" },
-      // "Cookie settings" is appended below — ALWAYS the last Legal item (note n6).
     ],
   },
 ];
@@ -50,7 +49,6 @@ const link = "inline-flex min-h-8 items-center text-[15px] text-ink-2 transition
 
 /** Shared public footer (one component, so no page can miss "Cookie settings"). */
 export function SiteFooter() {
-  // Product links to Opportunities, Learn and Careers appear only when those page types are live (discovery switch).
   const columns = [{ title: "Product", links: publicNav().footerProduct }, ...COLUMNS];
   return (
     <footer className="bg-surface hairline-t">
@@ -61,7 +59,7 @@ export function SiteFooter() {
               <Wordmark size={22} markClassName="size-7" />
             </Link>
             <p className="max-w-[300px] text-[14px] leading-[21px] text-ink-3">
-              Scholarships that fit you, and help to win them. Providia never asks for fees or bank details to apply.
+              Find the right opportunity, get ready for it, and move forward. Providia never asks for application fees or bank details to apply.
             </p>
           </div>
           {columns.map((col) => (

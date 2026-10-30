@@ -14,7 +14,7 @@ import { cn } from "@/lib/cn";
 import { stagger, useVariants } from "@/lib/motion";
 import { useHydrated, useStore, type State } from "@/lib/store";
 
-/** Verifiable practices only — no invented numbers (note n3). */
+/** Verifiable practices only — no invented numbers. */
 export function TrustStrip() {
   const items = [
     { icon: ShieldCheck, label: "Every listing sourced and dated" },
@@ -36,7 +36,7 @@ export function TrustStrip() {
 
 const selUser = (s: State) => s.user;
 
-/** Listings open right now that were checked in the last 21 days, local-first, soonest deadline. */
+/** Listings open right now that were checked in the last 21 days, relevant-first, soonest deadline. */
 export function OpenNow() {
   const { country } = useViewerCountry();
   const hydrated = useHydrated();
@@ -59,8 +59,8 @@ export function OpenNow() {
           </h2>
           <p className="mt-1.5 text-[15px] text-ink-3">Every listing links to its official source and shows when we last checked it.</p>
         </div>
-        <Link href="/scholarships" className="inline-flex h-11 items-center gap-1.5 text-[15px] font-semibold text-accent-soft-ink hover:underline">
-          See all scholarships <ArrowRight aria-hidden className="size-4" />
+        <Link href="/opportunities" className="inline-flex h-11 items-center gap-1.5 text-[15px] font-semibold text-accent-soft-ink hover:underline">
+          See all opportunities <ArrowRight aria-hidden className="size-4" />
         </Link>
       </div>
       <motion.ul className="grid gap-4 md:grid-cols-3" variants={stagger(0.06)} initial="hidden" whileInView="show" viewport={{ once: true, amount: 0.2 }}>
@@ -151,7 +151,7 @@ export function CountryChips() {
 export function FinalCta() {
   return (
     <section className="mx-auto flex max-w-[1440px] flex-col items-center gap-[22px] px-5 pb-20 pt-10 text-center lg:px-[120px] lg:pb-[100px] lg:pt-[60px]">
-      <h2 className="text-[36px] font-[760] leading-[40px] tracking-[-0.045em] lg:text-[56px] lg:leading-[60px]">Your next scholarship is out there.</h2>
+      <h2 className="text-[36px] font-[760] leading-[40px] tracking-[-0.045em] lg:text-[56px] lg:leading-[60px]">Your next opportunity is out there.</h2>
       <Button href="/signup" className="h-[58px]">
         Get started — it’s free
       </Button>
