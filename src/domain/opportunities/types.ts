@@ -1,5 +1,5 @@
 import type { OpportunityDomainKind } from "@/lib/opportunity-domain.mjs";
-import type { Funding, Requirement } from "@/data/types";
+import type { Funding, GpaScale, Requirement } from "@/data/types";
 
 export interface OpportunityProviderEntity {
   id: string;
@@ -36,7 +36,7 @@ export interface OpportunityFundingSummary {
 export interface OpportunityEligibilitySummary {
   countries?: "any" | string[] | null;
   note?: string | null;
-  minCgpa?: { value: number; scale: 4 | 5 | 7 | 10 } | null;
+  minCgpa?: { value: number; scale: GpaScale } | null;
 }
 
 /**
