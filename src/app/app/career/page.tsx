@@ -5,6 +5,7 @@ import { EvidenceMap } from "@/components/career/EvidenceMap";
 import { FirstRun } from "@/components/career/FirstRun";
 import { Gate } from "@/components/career/Gate";
 import { GapList, TopGaps } from "@/components/career/GapList";
+import { UpgradeNudge } from "@/components/plus/UpgradeNudge";
 import { NextActionCard } from "@/components/career/NextActionCard";
 import { OpportunityList } from "@/components/career/OpportunityList";
 import { PathCard } from "@/components/career/PathCard";
@@ -116,6 +117,7 @@ export default async function CareerPage({ searchParams }: Props) {
           </Section>
           <Section id="gaps" title="Biggest gaps">
             <TopGaps gaps={p.gaps} allHref="/app/career?tab=skills" />
+            {p.gaps.length > 0 && <UpgradeNudge surface="career_gaps" context="career-overview" title={`You have ${p.gaps.length} gap${p.gaps.length === 1 ? "" : "s"} between your evidence and this role`} body="Plus builds a tracked improvement plan and recomputes it as you learn." />}
           </Section>
           {!p.changes.first && p.changes.summary.length > 0 && (
             <p className="text-[15px] leading-6 text-ink-2" data-testid="career-changed">

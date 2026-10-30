@@ -7,6 +7,7 @@ import { RadarCard } from "@/components/intel/RadarCard";
 import { useRadar } from "@/components/intel/useIntel";
 import { DeadlineList, FitsList } from "@/components/twin/modules";
 import { NextActionCard } from "@/components/twin/next";
+import { UpgradeNudge } from "@/components/plus/UpgradeNudge";
 import { useTwin } from "@/components/twin/useTwin";
 import { ProfileNudge, WorkspaceLinks } from "@/components/twin/workspace";
 import { DEMO_TODAY } from "@/data";
@@ -75,6 +76,7 @@ export function HomeView({ server }: { server: TwinServerPayload }) {
         <DeadlineList state={twin.deadlines} limit={3} />
         {/* One opportunities block: the radar's top opportunity (fit, priority and one next action). Without a match, the matches block says what is missing. */}
         {!blocked && radar[0] ? <RadarCard top={radar[0]} /> : <FitsList state={twin.fits} limit={3} />}
+        {!blocked && radar.length > 3 && <UpgradeNudge surface="home_more_matches" context="radar" title={`Providia found ${radar.length} opportunities that fit you`} body="Plus keeps ranking and watching all of them for you and tells you when one changes." />}
 
         <details className="group rounded-xl bg-surface shadow-1" data-testid="home-more">
           <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 text-[16px] font-[650] text-ink [&::-webkit-details-marker]:hidden">

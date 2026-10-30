@@ -6,6 +6,7 @@ import { countryName } from "@/data";
 import { useHydrated } from "@/lib/store";
 import { useLetterheadRequests, useLetterheads } from "@/lib/letterheads";
 import { Panel } from "./Panel";
+import { BriefPanel } from "./GrowthPages2";
 import { ago, useAdmin, type AdminSummary } from "@/lib/adminApi";
 
 const KIND: Record<string, string> = { support: "Support", "privacy-complaint": "Privacy complaint", "scam-report": "Scam report", "listing-report": "Listing report" };
@@ -54,6 +55,8 @@ export function Overview() {
 
       {state === "offline" && <p className="rounded-md bg-surface-2 px-4 py-3 text-[14px] text-ink-3">People and usage figures appear when the site is connected to Supabase.</p>}
       {state === "error" && <p className="rounded-md bg-warning-soft px-4 py-3 text-[14px] text-warning">Couldn’t load the live figures. Refresh to try again.</p>}
+
+      <BriefPanel />
 
       <section aria-label="People" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <Stat label="Accounts" value={n(live?.people.total)} sub={live ? `+${live.people.new7} this week · Supabase Auth` : "Supabase Auth"} id="people-total" href="/admin/users" />

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
-import { Activity, BarChart3, Bell, FlaskConical, Gauge, Landmark, Megaphone, ShieldCheck, Target, TrendingUp, Users, type LucideIcon } from "lucide-react";
+import { Activity, BarChart3, Bell, Briefcase, FlaskConical, Gauge, Globe2, GraduationCap, Handshake, HeartHandshake, Inbox, Landmark, Megaphone, Repeat, Share2, ShieldCheck, Sparkles, Target, Timer, TrendingUp, UserRound, Users, Wallet, type LucideIcon } from "lucide-react";
 import { Wordmark } from "@/components/ui/Logo";
 import { cn } from "@/lib/cn";
 
@@ -10,20 +10,34 @@ interface AdminNavItem {
   href: string;
   label: string;
   icon: LucideIcon;
+  group: string;
 }
 
+/** The admin hierarchy: Command, Growth, People, Partnerships, Revenue, Distribution, Operations. One shell, existing routes kept. */
 export const ADMIN_NAV: AdminNavItem[] = [
-  { href: "/admin", label: "Overview", icon: BarChart3 },
-  { href: "/admin/briefing", label: "Briefing", icon: Bell },
-  { href: "/admin/control-room", label: "Control Room", icon: Gauge },
-  { href: "/admin/leads", label: "Leads", icon: Target },
-  { href: "/admin/sources", label: "Sources", icon: ShieldCheck },
-  { href: "/admin/insights", label: "Insights", icon: TrendingUp },
-  { href: "/admin/marketing", label: "Marketing", icon: Megaphone },
-  { href: "/admin/experiments", label: "Experiments", icon: FlaskConical },
-  { href: "/admin/users", label: "People", icon: Users },
-  { href: "/admin/letterheads", label: "Letterheads", icon: Landmark },
-  { href: "/admin/system", label: "System", icon: Activity },
+  { group: "Command", href: "/admin", label: "Overview", icon: BarChart3 },
+  { group: "Command", href: "/admin/actions", label: "Action queue", icon: Inbox },
+  { group: "Command", href: "/admin/briefing", label: "Briefing", icon: Bell },
+  { group: "Command", href: "/admin/control-room", label: "Control Room", icon: Gauge },
+  { group: "Growth", href: "/admin/growth/markets", label: "Markets", icon: Globe2 },
+  { group: "Growth", href: "/admin/growth/campuses", label: "Campuses", icon: GraduationCap },
+  { group: "Growth", href: "/admin/insights", label: "Insights", icon: TrendingUp },
+  { group: "Growth", href: "/admin/marketing", label: "Marketing", icon: Megaphone },
+  { group: "Growth", href: "/admin/experiments", label: "Experiments", icon: FlaskConical },
+  { group: "People", href: "/admin/users", label: "People", icon: Users },
+  { group: "People", href: "/admin/engagement/lifecycle", label: "Lifecycle", icon: Repeat },
+  { group: "People", href: "/admin/people/ambassadors", label: "Ambassadors", icon: HeartHandshake },
+  { group: "People", href: "/admin/people/creators", label: "Creators", icon: UserRound },
+  { group: "Partnerships", href: "/admin/growth/prospects", label: "Prospects", icon: Handshake },
+  { group: "Partnerships", href: "/admin/leads", label: "Leads", icon: Target },
+  { group: "Revenue", href: "/admin/revenue/plus", label: "Plus surfaces", icon: Sparkles },
+  { group: "Revenue", href: "/admin/revenue/sponsored", label: "Sponsored seats", icon: Briefcase },
+  { group: "Revenue", href: "/admin/revenue/commissions", label: "Commissions", icon: Wallet },
+  { group: "Distribution", href: "/admin/distribution/viral", label: "Viral assets", icon: Share2 },
+  { group: "Distribution", href: "/admin/sources", label: "Sources", icon: ShieldCheck },
+  { group: "Operations", href: "/admin/operations/jobs", label: "Jobs", icon: Timer },
+  { group: "Operations", href: "/admin/system", label: "System", icon: Activity },
+  { group: "Operations", href: "/admin/letterheads", label: "Letterheads", icon: Landmark },
 ];
 
 function subHash(cb: () => void) {
@@ -40,6 +54,7 @@ function useHash() {
 
 function isActive(item: AdminNavItem, path: string, hash: string) {
   const [p, h] = item.href.split("#");
+  if (p !== "/admin" && (path === p || path.startsWith(`${p}/`))) return !h || hash === `#${h}`;
   if (p !== path) return false;
   if (h) return hash === `#${h}`;
   return !hash || !ADMIN_NAV.some((n) => n.href === `${path}${hash}`);
@@ -73,13 +88,18 @@ export function AdminShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh bg-bg lg:grid lg:grid-cols-[232px_minmax(0,1fr)]">
       <aside className="hidden border-r border-line bg-surface-2 px-3 pb-5 pt-6 lg:block" aria-label="Admin">
-        <div className="sticky top-6 flex flex-col gap-1">
+        <div className="sticky top-6 flex max-h-[calc(100dvh-3rem)] flex-col gap-1 overflow-y-auto">
           <Link href="/admin" className="mb-6 block rounded-sm px-3 py-1" aria-label="Providia admin overview">
             <Wordmark size={19} markClassName="size-6" className="gap-1.5" />
             <span className="mt-1.5 block text-[12px] font-medium text-ink-3">Admin</span>
           </Link>
           <nav aria-label="Admin sections" className="flex flex-col gap-1">
-            {ADMIN_NAV.map((i) => link(i))}
+            {ADMIN_NAV.map((i, idx) => (
+              <div key={i.href} className="flex flex-col gap-1">
+                {(idx === 0 || ADMIN_NAV[idx - 1]!.group !== i.group) && <p className="mt-3 px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-3">{i.group}</p>}
+                {link(i)}
+              </div>
+            ))}
           </nav>
           <div className="my-3 h-px bg-line" />
         </div>
