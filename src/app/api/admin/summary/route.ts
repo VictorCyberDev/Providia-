@@ -1,4 +1,5 @@
 import { adminOnly, daysAgo, noStore } from "@/lib/admin-server";
+import { commercialState, isRealActivePayer, type PaymentFact } from "@/domain/commercial/entitlement";
 
 /** Admin overview figures, all live from Supabase: people, Plus, usage, messages, collector and errors. */
 export const dynamic = "force-dynamic";
@@ -25,7 +26,23 @@ export async function GET(request: Request) {
   };
 
   const [plus, aiToday, letters, drafts, features, shares, signed, emails7, inbox7, errors24, posts, queued, live, inboxRecent, errorsRecent, state, referrals] = await Promise.all([
-    db.from("profiles").select("*", { count: "exact", head: true }).or(`plan.eq.plus,paid_until.gt.${new Date().toISOString()}`).then(({ count: n }) => n ?? 0),
+    // Commercial truth: Plus access is split from verified payment, see src/domain/commercial/entitlement.ts.
+    Promise.all([db.from("profiles").select("id, plan, plus_until, plus_source, paid_until").or(`plan.eq.plus,paid_until.not.is.null`), db.from("payments").select("user_id, status, amount_kobo, currency, paid_at, refunded_at")]).then(([pr, py]) => {
+      const pays = new Map<string, PaymentFact[]>();
+      for (const r of py.data ?? []) pays.set(r.user_id as string, [...(pays.get(r.user_id as string) ?? []), r as PaymentFact]);
+      const bySource: Record<string, number> = {};
+      let access = 0;
+      let payers = 0;
+      for (const r of pr.data ?? []) {
+        const c = commercialState({ plan: r.plan as string | null, plus_until: r.plus_until as string | null, plus_source: r.plus_source as string | null, paid_until: r.paid_until as string | null }, pays.get(r.id as string) ?? []);
+        if (c.accessPlan === "plus") {
+          access++;
+          bySource[c.entitlementSource] = (bySource[c.entitlementSource] ?? 0) + 1;
+        }
+        if (isRealActivePayer(c)) payers++;
+      }
+      return { access, payers, bySource };
+    }),
     db.from("ai_usage").select("used").eq("day", today).then(({ data }) => (data ?? []).reduce((n, r) => n + (r.used as number), 0)),
     count("ai_letters", ["month", "eq", today.slice(0, 7)]),
     db.from("ai_drafts").select("used").eq("month", today.slice(0, 7)).then(({ data }) => (data ?? []).reduce((n, r) => n + (r.used as number), 0)),
@@ -56,7 +73,10 @@ export async function GET(request: Request) {
         total: users.length,
         new7: users.filter((u) => Date.parse(u.created_at) > since7).length,
         active7: users.filter((u) => u.last_sign_in_at && Date.parse(u.last_sign_in_at) > since7).length,
-        plus,
+        plus: plus.access,
+        plusAccess: plus.access,
+        realActivePayers: plus.payers,
+        plusBySource: plus.bySource,
         referrals,
       },
       usage: { aiToday, lettersThisMonth: letters, draftsThisMonth: drafts, features, shares, signed, emails7 },

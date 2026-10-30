@@ -62,3 +62,14 @@ test.describe("marketing admin (closed without an admin)", () => {
     await expect(page.locator("table")).toHaveCount(0);
   });
 });
+
+test.describe("people and commercial truth (closed without an admin)", () => {
+  test("the people list, person detail and summary APIs refuse unauthenticated callers and return no records", async ({ request }) => {
+    for (const path of ["/api/admin/users", "/api/admin/users?payer=1", "/api/admin/users/00000000-0000-4000-8000-000000000000", "/api/admin/summary"]) {
+      const res = await request.get(path);
+      expect([401, 403, 503]).toContain(res.status());
+      const body = await res.json();
+      for (const k of ["users", "identity", "commercial", "people"]) expect(body).not.toHaveProperty(k);
+    }
+  });
+});

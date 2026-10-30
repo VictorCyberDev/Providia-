@@ -10,10 +10,10 @@ import { ago, useAdmin, type AdminSummary } from "@/lib/adminApi";
 
 const KIND: Record<string, string> = { support: "Support", "privacy-complaint": "Privacy complaint", "scam-report": "Scam report", "listing-report": "Listing report" };
 
-function Stat({ label, value, sub, id }: { label: string; value: number | string; sub?: string; id?: string }) {
+function Stat({ label, value, sub, id, href }: { label: string; value: number | string; sub?: string; id?: string; href?: string }) {
   return (
     <div className="rounded-lg bg-surface p-4 shadow-1">
-      <p className="text-[13px] text-ink-3">{label}</p>
+      <p className="text-[13px] text-ink-3">{href ? <Link href={href} className="underline-offset-2 hover:underline">{label} →</Link> : label}</p>
       <p className="tabular mt-1 text-[26px] font-[720] tracking-[-0.02em] text-ink" data-testid={id}>
         {value}
       </p>
@@ -56,9 +56,10 @@ export function Overview() {
       {state === "error" && <p className="rounded-md bg-warning-soft px-4 py-3 text-[14px] text-warning">Couldn’t load the live figures. Refresh to try again.</p>}
 
       <section aria-label="People" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        <Stat label="Accounts" value={n(live?.people.total)} sub={live ? `+${live.people.new7} this week · Supabase Auth` : "Supabase Auth"} id="people-total" />
+        <Stat label="Accounts" value={n(live?.people.total)} sub={live ? `+${live.people.new7} this week · Supabase Auth` : "Supabase Auth"} id="people-total" href="/admin/users" />
         <Stat label="Active this week" value={n(live?.people.active7)} sub="Supabase Auth · last 7 days" />
-        <Stat label="Plus members" value={n(live?.people.plus)} sub="Profiles / paid entitlement" />
+        <Stat label="Plus access" value={n(live?.people.plusAccess)} sub="Includes trials, grants and rewards: not payment" id="plus-access" href="/admin/users?access=plus" />
+        <Stat label="Real active payers" value={n(live?.people.realActivePayers)} sub="Verified payment, unrefunded, still running" id="real-payers" href="/admin/users?payer=1" />
         <Stat label="AI requests today" value={n(live?.usage.aiToday)} sub="AI usage database" />
         <Stat label="Messages this week" value={n(live?.inbox.last7)} sub={live ? `Inbox database · ${live.errors.last24} errors in 24 h` : "Inbox database"} />
       </section>
