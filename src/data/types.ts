@@ -10,6 +10,9 @@ export type Level = "secondary" | "undergraduate" | "postgraduate";
 export type Funding = "full" | "partial" | "stipend" | "travel";
 export type Field = "engineering" | "medicine" | "law" | "business" | "science" | "computing" | "arts" | "any";
 
+/** Academic GPA scales currently represented by verified opportunity sources. */
+export type GpaScale = 3 | 4 | 5 | 7 | 10;
+
 /** Trust levels (Landing "How Providia keeps you safe"): icon + label, never colour alone. */
 export type Trust = "verified" | "unverified" | "warning";
 
@@ -37,7 +40,7 @@ export interface Requirement {
    */
   status: "confirmed" | "verify";
   /** For inline minimums, e.g. { cgpa: 3.5, scale: 5 }. */
-  min?: { cgpa?: number; scale?: 4 | 5 | 7 | 10; words?: number };
+  min?: { cgpa?: number; scale?: GpaScale; words?: number };
 }
 
 /** What kind of opportunity it is. "other" when the official title/page doesn't say. */
@@ -115,7 +118,7 @@ export interface Opportunity {
   deadline: string; // ISO date (demo "today" is 2026-09-24)
   deadlineNote?: string; // "11:59 pm WAT"
   badges: Array<"new" | "updated">;
-  minCgpa?: { value: number; scale: 4 | 5 | 7 | 10 };
+  minCgpa?: { value: number; scale: GpaScale };
   /** Eligibility rules used to explain the match score ("Why 94%"). */
   eligibility: { countries: string[] | "any"; note?: string };
   requirements: Requirement[];
