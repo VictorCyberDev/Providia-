@@ -5,7 +5,8 @@ import type { Mission } from "@/domain/growth/prospect";
  * Real web discovery. A search provider returns real result URLs, we fetch the
  * pages ourselves, and only then does the model read fetched text to extract
  * structured prospects. Provider failures are surfaced as bounded diagnostics;
- * a failed search must never masquerade as "no prospects exist".
+ * a failed search must never masquerade as "no prospects exist" or abort every
+ * remaining query in the run.
  */
 export interface SearchHit { url: string; title: string; snippet: string }
 export interface SearchProvider { id: string; search(query: string, limit: number): Promise<SearchHit[]> }
@@ -34,7 +35,6 @@ export function groqBrowserSearch(env: Record<string, string | undefined> = proc
           body: JSON.stringify({
             model: env.GROWTH_GROQ_SEARCH_MODEL || "openai/gpt-oss-20b",
             reasoning_effort: "low",
-            include_reasoning: false,
             temperature: 0.2,
             max_completion_tokens: 1800,
             tool_choice: "required",
@@ -62,7 +62,7 @@ export function groqBrowserSearch(env: Record<string, string | undefined> = proc
   };
 }
 
-/** Brave Search API when configured; otherwise Groq browser search already available to the app. */
+/** Brave Search API when configured; otherwise use the existing Groq browser-search capability. */
 export function searchProvider(env: Record<string, string | undefined> = process.env, f: typeof fetch = fetch): SearchProvider | null {
   const key = env.BRAVE_SEARCH_API_KEY;
   if (!key) return groqBrowserSearch(env, f);
@@ -87,7 +87,6 @@ export function searchProvider(env: Record<string, string | undefined> = process
   };
 }
 
-/** Search queries per mission, built from our own priority markets. No model involved. */
 export function queriesFor(mission: Mission, countries: readonly string[], names: (c: string) => string): string[] {
   const where = countries.length ? countries.slice(0, 2).map(names) : ["worldwide"];
   const t: Record<Mission, (w: string) => string[]> = {
@@ -103,11 +102,20 @@ export function queriesFor(mission: Mission, countries: readonly string[], names
 
 const SKIP_HOST = /(^|\.)(facebook|instagram|twitter|x|linkedin|tiktok|youtube|wikipedia|reddit|pinterest)\.com$/i;
 export interface FetchedPage { url: string; title: string; text: string }
+export interface DiscoveryResult { pages: FetchedPage[]; candidates: number; errors: string[] }
 
 /** Search, de-duplicate by host, fetch each page ourselves (https only, public addresses only), keep readable text. */
-export async function discoverPages(p: SearchProvider, queries: readonly string[], opts: { maxPages: number; seenHosts?: ReadonlySet<string>; f?: typeof fetch; allowed?: typeof hostAllowed }): Promise<{ pages: FetchedPage[]; candidates: number }> {
+export async function discoverPages(p: SearchProvider, queries: readonly string[], opts: { maxPages: number; seenHosts?: ReadonlySet<string>; f?: typeof fetch; allowed?: typeof hostAllowed }): Promise<DiscoveryResult> {
   const hits: SearchHit[] = [];
-  for (const q of queries) hits.push(...(await p.search(q, 10)));
+  const errors: string[] = [];
+  for (const q of queries) {
+    try {
+      hits.push(...(await p.search(q, 10)));
+    } catch (e) {
+      if (e instanceof SearchError) errors.push(`${e.provider}:${e.code}:${e.message.slice(0, 220)}`);
+      else errors.push(`${p.id}:error:${(e instanceof Error ? e.message : "unknown search error").slice(0, 220)}`);
+    }
+  }
   const hosts = new Set(opts.seenHosts ?? []);
   const picked: SearchHit[] = [];
   for (const h of hits) {
@@ -123,5 +131,5 @@ export async function discoverPages(p: SearchProvider, queries: readonly string[
     const text = await fetchText(h.url, opts.f ?? fetch, opts.allowed ?? hostAllowed);
     if (text && text.length > 200) pages.push({ url: h.url, title: h.title, text: text.slice(0, 3500) });
   }
-  return { pages, candidates: picked.length };
+  return { pages, candidates: picked.length, errors };
 }
