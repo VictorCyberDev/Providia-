@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { Bell, ChevronDown } from "lucide-react";
+import { Bell } from "lucide-react";
 import { InstallCard } from "@/components/shell/InstallApp";
 import { TrialCard, useTrialCardWanted } from "@/components/plan/TrialOffer";
 import { RadarCard } from "@/components/intel/RadarCard";
@@ -9,7 +9,6 @@ import { DeadlineList, FitsList } from "@/components/twin/modules";
 import { NextActionCard } from "@/components/twin/next";
 import { UpgradeNudge } from "@/components/plus/UpgradeNudge";
 import { useTwin } from "@/components/twin/useTwin";
-import { ProfileNudge, WorkspaceLinks } from "@/components/twin/workspace";
 import { DEMO_TODAY } from "@/data";
 import { formatDate } from "@/lib/format";
 import type { TwinServerPayload } from "@/lib/twin/payload";
@@ -28,18 +27,16 @@ function greeting(country: string): string {
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
 
-/** One banner at a time: the trial offer when it applies, otherwise the install prompt. Both are dismissible and come back rarely. */
 function HomeBanner() {
   const trial = useTrialCardWanted();
   return trial ? <TrialCard /> : <InstallCard />;
 }
 
 /**
- * Home. Two levels, as little on the first as possible (docs/UX_SIMPLIFICATION_PLAN.md):
- *   Level 1  one next step, what closes soon (3), and the top opportunity (the radar). At most one banner above them.
- *   Level 2  one labelled disclosure with everything else, and the link to the full Career Twin picture.
- * Goal, learning, gaps, proof, applications, what changed and Today live on their own pages and on /app/twin; they are not repeated here.
- * Reminders are the bell. The next step is still chosen by the Career Twin rule, so nothing about how it is chosen changed.
+ * Home is a decision surface, not a product directory.
+ * It answers three questions only: what should I do next, what is closing soon,
+ * and which opportunity is strongest right now. Advanced tools appear contextually
+ * in Opportunities, Learn, Career and Me instead of being dumped into Home.
  */
 export function HomeView({ server }: { server: TwinServerPayload }) {
   const user = useStore(selUser);
@@ -68,37 +65,34 @@ export function HomeView({ server }: { server: TwinServerPayload }) {
         }
       />
 
-      <div className="mt-2 flex flex-col gap-8 lg:mt-4">
+      <p className="mt-1 text-[15px] leading-6 text-ink-3">Start with the next useful step. Providia will surface other tools when you need them.</p>
+
+      <div className="mt-5 flex flex-col gap-8 lg:mt-6">
         <HomeBanner />
-        <div className="pv-enter">
-          <NextActionCard next={twin.next} />
-        </div>
-        <DeadlineList state={twin.deadlines} limit={3} />
-        {/* One opportunities block: the radar's top opportunity (fit, priority and one next action). Without a match, the matches block says what is missing. */}
-        {!blocked && radar[0] ? <RadarCard top={radar[0]} /> : <FitsList state={twin.fits} limit={3} />}
-        {!blocked && radar.length > 3 && <UpgradeNudge surface="home_more_matches" context="radar" title={`Providia found ${radar.length} opportunities that fit you`} body="Plus keeps ranking and watching all of them for you and tells you when one changes." />}
-
-        <details className="group rounded-xl bg-surface shadow-1" data-testid="home-more">
-          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 text-[16px] font-[650] text-ink [&::-webkit-details-marker]:hidden">
-            <span>
-              More from Providia
-              <span className="pv-meta block font-normal">Applications, vault, passport, proof, interview practice and more</span>
-            </span>
-            <ChevronDown aria-hidden className="size-5 shrink-0 text-ink-3 transition-transform duration-200 group-open:rotate-180" />
-          </summary>
-          <div className="flex flex-col gap-6 border-t border-line px-3 pb-4 pt-3 sm:px-5">
-            <ProfileNudge profile={twin.profile.data} />
-            <WorkspaceLinks />
+        <section aria-labelledby="next-step-title" className="space-y-3">
+          <h2 id="next-step-title" className="pv-eyebrow px-1">Your next step</h2>
+          <div className="pv-enter">
+            <NextActionCard next={twin.next} />
           </div>
-        </details>
+        </section>
 
-        <p className="pv-meta px-1">
-          Your goal, learning, gaps, proof and what changed are on{" "}
-          <Link href="/app/twin" className="font-[600] text-accent-soft-ink hover:underline">
-            your full picture
-          </Link>
-          . Providia never estimates your chance of being hired or selected.
-        </p>
+        <section aria-labelledby="closing-title" className="space-y-3">
+          <h2 id="closing-title" className="pv-eyebrow px-1">Closing soon</h2>
+          <DeadlineList state={twin.deadlines} limit={3} />
+        </section>
+
+        <section aria-labelledby="matches-title" className="space-y-3">
+          <div className="flex items-end justify-between gap-4 px-1">
+            <div>
+              <h2 id="matches-title" className="pv-eyebrow">Top opportunities</h2>
+              <p className="pv-meta mt-1">The strongest matches we can support with evidence.</p>
+            </div>
+            <Link href="/app/explore" className="shrink-0 text-sm font-semibold text-accent-soft-ink hover:underline">See all</Link>
+          </div>
+          {!blocked && radar[0] ? <RadarCard top={radar[0]} /> : <FitsList state={twin.fits} limit={3} />}
+        </section>
+
+        {!blocked && radar.length > 3 && <UpgradeNudge surface="home_more_matches" context="radar" title={`Providia found ${radar.length} opportunities that fit you`} body="Plus keeps ranking and watching all of them for you and tells you when one changes." />}
       </div>
     </div>
   );
