@@ -38,17 +38,17 @@ const putLatest = (m: Map<string, number>, id: string, at: unknown) => {
 /**
  * Canonical growth facts.
  * - activation = first tracked value event within seven days of signup;
- * - activity = latest product analytics event or auth sign-in, whichever is newer;
+ * - activity = latest known product event or auth sign-in, whichever is newer;
  * - market = declared country first, then signup edge signal, otherwise unknown.
  * Signal-derived markets remain labelled on each user row and never overwrite the profile.
  */
 export async function gather(db: SupabaseClient, now = new Date()) {
   const users = await listUsers(db);
-  const [prof, pays, apps, enr, goals, att, refs, amb, creators, preds, leads, surf, fails, drafts, openActs, highActs, seats, orgs, activity] = await Promise.all([
+  const [prof, pays, apps, enr, goals, att, refs, amb, creators, preds, leads, surf, fails, drafts, openActs, highActs, seats, orgs, state, learning] = await Promise.all([
     db.from("profiles").select("id, country, plan, plus_until, plus_source, paid_until").limit(20000),
     db.from("payments").select("user_id, status, amount_kobo, amount_minor, currency, paid_at, refunded_at").limit(20000),
     db.from("applications").select("user_id, created_at, updated_at").limit(20000),
-    db.from("learn_enrollments").select("user_id, started_at, completed_at, updated_at").limit(20000),
+    db.from("learn_enrollments").select("user_id, enrolled_at, last_seen_at").limit(20000),
     db.from("career_goals").select("user_id, created_at, updated_at").is("archived_at", null).limit(20000),
     db.from("signup_attribution").select("user_id, signup_country_signal").limit(20000),
     db.from("referral_attributions").select("referred_id, signed_up_at").limit(20000),
@@ -62,8 +62,9 @@ export async function gather(db: SupabaseClient, now = new Date()) {
     db.from("admin_actions").select("*", { count: "exact", head: true }).eq("status", "open"),
     db.from("admin_actions").select("*", { count: "exact", head: true }).eq("status", "open").eq("severity", "high"),
     db.from("sponsor_seats").select("*", { count: "exact", head: true }).eq("status", "active"),
-    db.from("sponsor_orgs").select("country, status").limit(5000),
-    db.from("analytics_events").select("user_id, created_at").not("user_id", "is", null).order("created_at", { ascending: false }).limit(50000),
+    db.from("sponsor_orgs").select("country").limit(5000),
+    db.from("user_state").select("user_id, updated_at").limit(20000),
+    db.from("learn_learning_sessions").select("user_id, started_at, last_active_at").limit(50000),
   ]);
   const profBy = new Map((prof.data ?? []).map((p) => [p.id as string, p]));
   const paysBy = new Map<string, PaymentFact[]>();
@@ -72,12 +73,22 @@ export async function gather(db: SupabaseClient, now = new Date()) {
   const since = (d: number) => now.getTime() - d * DAY;
 
   const activationAt = new Map<string, number>();
-  for (const r of apps.data ?? []) putEarliest(activationAt, r.user_id as string, r.created_at ?? r.updated_at);
-  for (const r of enr.data ?? []) putEarliest(activationAt, r.user_id as string, r.started_at ?? r.updated_at ?? r.completed_at);
-  for (const r of goals.data ?? []) putEarliest(activationAt, r.user_id as string, r.created_at ?? r.updated_at);
-
   const productActivity = new Map<string, number>();
-  for (const r of activity.data ?? []) putLatest(productActivity, r.user_id as string, r.created_at);
+  for (const r of apps.data ?? []) {
+    putEarliest(activationAt, r.user_id as string, r.created_at);
+    putLatest(productActivity, r.user_id as string, r.updated_at ?? r.created_at);
+  }
+  for (const r of enr.data ?? []) {
+    putEarliest(activationAt, r.user_id as string, r.enrolled_at);
+    putLatest(productActivity, r.user_id as string, r.last_seen_at ?? r.enrolled_at);
+  }
+  for (const r of goals.data ?? []) {
+    putEarliest(activationAt, r.user_id as string, r.created_at);
+    putLatest(productActivity, r.user_id as string, r.updated_at ?? r.created_at);
+  }
+  for (const r of surf.data ?? []) if (r.user_id) putLatest(productActivity, r.user_id as string, r.at);
+  for (const r of state.data ?? []) putLatest(productActivity, r.user_id as string, r.updated_at);
+  for (const r of learning.data ?? []) putLatest(productActivity, r.user_id as string, r.last_active_at ?? r.started_at);
 
   const rows = users.map((u) => {
     const p = profBy.get(u.id);
@@ -118,7 +129,7 @@ export async function gather(db: SupabaseClient, now = new Date()) {
   }
   for (const c of creators.data ?? []) if (c.country && String(c.status) !== "rejected") bump(c.country as string).creators++;
   for (const p of preds.data ?? []) if (p.country) bump(p.country as string).leads++;
-  for (const o of orgs.data ?? []) if (o.country && String(o.status) !== "rejected") bump(o.country as string).organizations++;
+  for (const o of orgs.data ?? []) if (o.country) bump(o.country as string).organizations++;
   for (const e of surf.data ?? []) {
     if (e.event !== "upgrade_clicked" || !e.user_id) continue;
     const r = rowById.get(e.user_id as string);
