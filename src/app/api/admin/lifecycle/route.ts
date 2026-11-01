@@ -40,17 +40,18 @@ export async function GET(request: Request) {
   const g = await adminOnly(request);
   if ("error" in g) return g.error;
   const users = await listUsers(g.db);
-  const [prof, pays, apps, enr, goals, ev, refs, opt, mail, activity] = await Promise.all([
+  const [prof, pays, apps, enr, goals, ev, refs, opt, mail, state, learning] = await Promise.all([
     g.db.from("profiles").select("id, plan, plus_until, plus_source, paid_until").limit(20000),
     g.db.from("payments").select("user_id, status, amount_kobo, currency, paid_at, refunded_at").limit(20000),
     g.db.from("applications").select("user_id, status, created_at, updated_at").limit(20000),
-    g.db.from("learn_enrollments").select("user_id, started_at, completed_at, updated_at").limit(20000),
+    g.db.from("learn_enrollments").select("user_id, enrolled_at, last_seen_at").limit(20000),
     g.db.from("career_goals").select("user_id, created_at, updated_at").is("archived_at", null).limit(20000),
-    g.db.from("plus_surface_events").select("user_id, event").not("user_id", "is", null).limit(50000),
+    g.db.from("plus_surface_events").select("user_id, event, at").not("user_id", "is", null).limit(50000),
     g.db.from("referral_attributions").select("referrer_id, activated_at").not("activated_at", "is", null).limit(20000),
-    g.db.from("email_optouts").select("user_id, kind, created_at").limit(20000),
+    g.db.from("email_optouts").select("user_id, kind").limit(20000),
     g.db.from("email_log").select("user_id, key, sent_at").limit(50000),
-    g.db.from("analytics_events").select("user_id, created_at").not("user_id", "is", null).order("created_at", { ascending: false }).limit(50000),
+    g.db.from("user_state").select("user_id, updated_at").limit(20000),
+    g.db.from("learn_learning_sessions").select("user_id, started_at, last_active_at").limit(50000),
   ]);
   const profBy = new Map((prof.data ?? []).map((p) => [p.id as string, p]));
   const paysBy = new Map<string, PaymentFact[]>();
@@ -58,13 +59,15 @@ export async function GET(request: Request) {
 
   const appBy = new Map<string, { total: number; incomplete: number }>();
   const activationAt = new Map<string, number>();
+  const lastProductActivity = new Map<string, number>();
   for (const a of apps.data ?? []) {
     const id = a.user_id as string;
     const x = appBy.get(id) ?? { total: 0, incomplete: 0 };
     x.total++;
     if (a.status === "in-progress") x.incomplete++;
     appBy.set(id, x);
-    putEarliest(activationAt, id, a.created_at ?? a.updated_at);
+    putEarliest(activationAt, id, a.created_at);
+    putLatest(lastProductActivity, id, a.updated_at ?? a.created_at);
   }
   const count = (rows: Array<{ user_id: unknown }> | null) => {
     const m = new Map<string, number>();
@@ -72,12 +75,22 @@ export async function GET(request: Request) {
     return m;
   };
   const enrBy = count(enr.data);
-  for (const r of enr.data ?? []) putEarliest(activationAt, r.user_id as string, r.started_at ?? r.updated_at ?? r.completed_at);
+  for (const r of enr.data ?? []) {
+    putEarliest(activationAt, r.user_id as string, r.enrolled_at);
+    putLatest(lastProductActivity, r.user_id as string, r.last_seen_at ?? r.enrolled_at);
+  }
   const goalBy = count(goals.data);
-  for (const r of goals.data ?? []) putEarliest(activationAt, r.user_id as string, r.created_at ?? r.updated_at);
+  for (const r of goals.data ?? []) {
+    putEarliest(activationAt, r.user_id as string, r.created_at);
+    putLatest(lastProductActivity, r.user_id as string, r.updated_at ?? r.created_at);
+  }
 
   const clicked = new Set((ev.data ?? []).filter((e) => e.event === "upgrade_clicked").map((e) => e.user_id as string));
   const started = new Set((ev.data ?? []).filter((e) => e.event === "checkout_started").map((e) => e.user_id as string));
+  for (const r of ev.data ?? []) putLatest(lastProductActivity, r.user_id as string, r.at);
+  for (const r of state.data ?? []) putLatest(lastProductActivity, r.user_id as string, r.updated_at);
+  for (const r of learning.data ?? []) putLatest(lastProductActivity, r.user_id as string, r.last_active_at ?? r.started_at);
+
   const refBy = new Map<string, number>();
   for (const r of refs.data ?? []) refBy.set(r.referrer_id as string, (refBy.get(r.referrer_id as string) ?? 0) + 1);
 
@@ -86,8 +99,6 @@ export async function GET(request: Request) {
   const optedOut = new Set((opt.data ?? []).map((r) => r.user_id as string));
   const lastLifecycleMessage = new Map<string, number>();
   for (const r of mail.data ?? []) if (LIFECYCLE_EMAIL_KEYS.has(String(r.key))) putLatest(lastLifecycleMessage, r.user_id as string, r.sent_at);
-  const lastProductActivity = new Map<string, number>();
-  for (const r of activity.data ?? []) putLatest(lastProductActivity, r.user_id as string, r.created_at);
 
   const totals: Partial<Record<Segment, number>> = {};
   const eligible: Partial<Record<Segment, number>> = {};
