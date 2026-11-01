@@ -48,9 +48,9 @@ export function send(k: Kind, extra: Record<string, unknown> = {}) {
   void fetch("/api/t", { method: "POST", body, keepalive: true, headers: { "Content-Type": "text/plain" } }).catch(() => undefined);
 }
 
-/** Count a feature being used (e.g. "interview_start"). Names: lowercase words joined by _. */
-export function track(name: string) {
-  send("event", { n: name });
+/** Count a feature being used. Optional properties stay first-party and should never contain sensitive data. */
+export function track(name: string, properties: Record<string, string | number | boolean | null> = {}) {
+  send("event", { n: name, ...properties });
 }
 
 /** A submitted search: the term (max 80 chars) and how many listings it returned, so zero-result demand can be seen in aggregate. */
