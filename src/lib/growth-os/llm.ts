@@ -1,6 +1,6 @@
 /**
  * One small OpenAI-compatible chat client for growth work, on the Groq key the app already uses (GROQ_API_KEY). No other vendor.
- * Timeouts and a single bounded retry; never logs prompts or keys.
+ * Timeouts and a single bounded retry; never logs prompts, fetched page bodies or keys.
  */
 export interface LlmConfig { provider: "groq"; key: string; url: string; model: string }
 
@@ -33,6 +33,15 @@ export function parseJsonReply(text: string): unknown {
   }
 }
 
+const safeProviderError = async (res: Response) => {
+  // Provider errors are useful operational evidence, but never store a full
+  // response body. Strip whitespace and cap aggressively so prompts/keys cannot
+  // accidentally become part of job summaries.
+  const raw = await res.text().catch(() => "");
+  const compact = raw.replace(/\s+/g, " ").slice(0, 240);
+  return `provider answered ${res.status}${compact ? `: ${compact}` : ""}`;
+};
+
 export async function chatJson(cfg: LlmConfig | null, system: string, user: string, opts: { timeoutMs?: number; retries?: number; fetchImpl?: typeof fetch } = {}): Promise<unknown> {
   if (!cfg) throw new LlmError("not_configured", "no LLM key configured");
   const f = opts.fetchImpl ?? fetch;
@@ -44,10 +53,16 @@ export async function chatJson(cfg: LlmConfig | null, system: string, user: stri
       const res = await f(cfg.url, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.key}` },
-        body: JSON.stringify({ model: cfg.model, temperature: 0.2, ...(cfg.model.startsWith("openai/gpt-oss") ? { reasoning_effort: "low", include_reasoning: false } : {}), messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
+        body: JSON.stringify({
+          model: cfg.model,
+          temperature: 0.2,
+          max_completion_tokens: 3000,
+          ...(cfg.model.startsWith("openai/gpt-oss") ? { reasoning_effort: "low", include_reasoning: false } : {}),
+          messages: [{ role: "system", content: system }, { role: "user", content: user }],
+        }),
         signal: ctl.signal,
       });
-      if (!res.ok) throw new LlmError("http", `provider answered ${res.status}`);
+      if (!res.ok) throw new LlmError("http", await safeProviderError(res));
       const body = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
       const text = body.choices?.[0]?.message?.content;
       if (!text) throw new LlmError("empty", "empty model reply");
