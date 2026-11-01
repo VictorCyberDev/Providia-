@@ -44,17 +44,15 @@ export async function runGrowthIntelligence(db: SupabaseClient, o: RunOptions) {
     let created = 0, skipped = 0, errors = 0, calls = 0, processed = 0;
     const notes: string[] = [];
 
-    // Market priority: deterministic, from our own numbers. One action per country recommendation per day.
     for (const m of scored.slice(0, 5)) {
       for (const r of m.recommendations.filter((x) => x.rec !== "INSUFFICIENT_DATA").slice(0, 1)) {
         await queueAction(db, { kind: "market", title: `${m.country}: ${r.rec.replace(/_/g, " ").toLowerCase()}`, why: r.because, deepLink: `/admin/growth/markets/${m.country}`, dedupeKey: `market:${m.country}:${r.rec}:${(o.now ?? new Date()).toISOString().slice(0, 10)}` });
       }
     }
 
-    // Real discovery first, model second: search → fetch pages ourselves → model reads the fetched text → validate → ground → save.
     const search = o.search === undefined ? searchProvider() : o.search;
     const t0 = Date.now();
-    const stats = { searches: 0, candidates: 0, pagesFetched: 0, extracted: 0, rejected: 0, grounded: 0 };
+    const stats = { searches: 0, searchErrors: 0, candidates: 0, pagesFetched: 0, extracted: 0, rejected: 0, grounded: 0 };
     if (!o.llm) {
       notes.push("No model key configured: prospecting skipped; market analysis and the brief were still produced.");
     } else if (!search) {
@@ -70,9 +68,15 @@ export async function runGrowthIntelligence(db: SupabaseClient, o: RunOptions) {
         const spec = MISSION_BRIEF[mission];
         const queries = queriesFor(mission, focus, countryName).slice(0, Math.max(1, quotas.maxSearches - stats.searches));
         stats.searches += queries.length;
-        const { pages, candidates } = await discoverPages(search, queries, { maxPages: 5, seenHosts, f: o.fetchImpl, allowed: o.allowed });
+        const discovery = await discoverPages(search, queries, { maxPages: 5, seenHosts, f: o.fetchImpl, allowed: o.allowed });
+        const { pages, candidates } = discovery;
         stats.candidates += candidates;
         stats.pagesFetched += pages.length;
+        if (discovery.errors.length) {
+          stats.searchErrors += discovery.errors.length;
+          errors += discovery.errors.length;
+          for (const diagnostic of discovery.errors.slice(0, 2)) notes.push(`${mission}: ${diagnostic}`);
+        }
         if (!pages.length) continue;
         calls++;
         let raw: unknown;
@@ -80,7 +84,7 @@ export async function runGrowthIntelligence(db: SupabaseClient, o: RunOptions) {
           raw = await chatJson(o.llm, SYSTEM, `Mission: ${mission}. From ONLY the fetched pages below, extract up to ${Math.min(quotas.perMission, budget)} real prospects (${spec.ask}). Allowed prospect_type values: ${spec.types}. Every source_urls entry must be one of the page URLs shown. Do not use anything not on these pages.\n${pages.map((p, i) => untrustedBlock(`page ${i + 1} url=${p.url}`, `${p.title}\n${p.text}`)).join("\n")}`, { fetchImpl: o.fetchImpl });
         } catch (e) {
           errors++;
-          notes.push(`${mission}: ${e instanceof LlmError ? e.code : "error"}`);
+          notes.push(`${mission}: ${e instanceof LlmError ? e.code : "model_error"}`);
           continue;
         }
         const allowed = new Set(pages.map((p) => p.url.split("#")[0]));
@@ -91,7 +95,6 @@ export async function runGrowthIntelligence(db: SupabaseClient, o: RunOptions) {
         for (const p of v.valid) {
           if (budget <= 0) break;
           processed++;
-          // Sources must be pages we fetched; anything else the model cites is dropped.
           const urls = p.source_urls.filter((u) => allowed.has(u.split("#")[0]));
           if (!urls.length) { skipped++; stats.rejected++; continue; }
           if (known.has(p.dedupe_key)) { skipped++; continue; }
@@ -105,7 +108,7 @@ export async function runGrowthIntelligence(db: SupabaseClient, o: RunOptions) {
     }
 
     const brief = compileBrief((await gather(db, o.now)).brief);
-    return { processed, created, skipped, errors, summary: notes.join("; ") || `${created} prospects created, ${skipped} skipped, ${calls} model calls`, detail: { discoveryProvider: search?.id ?? "none", reasoningProvider: o.llm?.provider ?? "none", model: o.llm?.model ?? null, durationMs: Date.now() - t0, modelCalls: calls, ...stats, saved: created, errors, focus, brief, notes: notes.slice(0, 5) } };
+    return { processed, created, skipped, errors, summary: notes.join("; ") || `${created} prospects created, ${skipped} skipped, ${calls} model calls`, detail: { discoveryProvider: search?.id ?? "none", reasoningProvider: o.llm?.provider ?? "none", model: o.llm?.model ?? null, durationMs: Date.now() - t0, modelCalls: calls, ...stats, saved: created, errors, focus, brief, notes: notes.slice(0, 8) } };
   });
 }
 
