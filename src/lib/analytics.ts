@@ -49,7 +49,8 @@ export function send(k: Kind, extra: Record<string, unknown> = {}) {
 }
 
 /** Count a feature being used. Optional properties stay first-party and should never contain sensitive data. */
-export function track(name: string, properties: Record<string, string | number | boolean | null> = {}) {
+export function track(name: string, ...args: [properties?: Record<string, string | number | boolean | null>]) {
+  const properties = args[0] ?? {};
   send("event", { n: name, ...properties });
 }
 
