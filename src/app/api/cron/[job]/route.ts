@@ -1,4 +1,4 @@
-import { discover, expire, processQueue, publish } from "@/lib/collector/pipeline";
+import { discover, expire, processQueue } from "@/lib/collector/pipeline";
 import { recheckBatch } from "@/lib/collector/observe";
 import { runCareerIngest } from "@/lib/launch/ingest/runtime";
 import { purgeDeletedAccounts } from "@/lib/accounts";
@@ -9,14 +9,15 @@ import { runLifecycleCycle } from "@/lib/growth-os/lifecycle-delivery";
 
 /**
  * Collector jobs, called on a schedule by Supabase (pg_cron) with the CRON_SECRET bearer token.
- * Lifecycle messaging is intentionally its own job: enqueue is idempotent, delivery is claimed with
- * SKIP LOCKED, consent is rechecked immediately before send, and provider failures are retried with backoff.
+ * Opportunity publication is runtime-backed: once a live row is committed to collected_opportunities,
+ * the public catalogue can read it immediately. No Vercel deployment hook is part of publication.
  */
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
 const JOBS = ["discover", "process", "daily", "publish", "emails", "recheck", "career-ingest", "lifecycle"] as const;
 type Job = (typeof JOBS)[number];
+const runtimePublication = () => ({ mode: "runtime", deploymentRequired: false });
 
 async function run(request: Request, { params }: { params: Promise<{ job: string }> }) {
   if (!cronSecretOk(request.headers.get("authorization"))) return new Response("Not found", { status: 404 });
@@ -34,7 +35,7 @@ async function run(request: Request, { params }: { params: Promise<{ job: string
     case "daily":
       result = {
         expired: await expire(),
-        publish: await publish(),
+        publish: runtimePublication(),
         accountsDeleted: await purgeDeletedAccounts(),
         emails: await sendReminderEmails().catch((e: unknown) => ({ error: String(e) })),
         analyticsPurged: await purgeOldAnalytics().catch(() => false),
@@ -44,7 +45,7 @@ async function run(request: Request, { params }: { params: Promise<{ job: string
       result = await sendReminderEmails({ forceDigest: new URL(request.url).searchParams.get("digest") === "1", deadlineMs: 240_000 });
       break;
     case "publish":
-      result = { publish: await publish(true) };
+      result = { publish: runtimePublication() };
       break;
     case "career-ingest":
       result = await runCareerIngest();
