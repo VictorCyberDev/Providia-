@@ -20,6 +20,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { group: "Command", href: "/admin/weekly", label: "Weekly review", icon: TrendingUp },
   { group: "Command", href: "/admin/briefing", label: "Briefing", icon: Bell },
   { group: "Command", href: "/admin/control-room", label: "Control Room", icon: Gauge },
+  { group: "Growth", href: "/admin/growth/tracker", label: "Growth Tracker", icon: Target },
   { group: "Growth", href: "/admin/growth/markets", label: "Markets", icon: Globe2 },
   { group: "Growth", href: "/admin/growth/campuses", label: "Campuses", icon: GraduationCap },
   { group: "Growth", href: "/admin/insights", label: "Insights", icon: TrendingUp },
