@@ -8,13 +8,14 @@ import { AdSlot } from "@/components/web/AdSlot";
 import { DiscoveryAcquisition } from "@/components/web/DiscoveryAcquisition";
 import { PublicCard } from "@/components/web/HubList";
 import { BROWSE_COUNTRIES, countrySlug } from "@/components/web/countries";
-import { countryName, getOpportunities, regionFor, toCardOpportunity, type Opportunity } from "@/data";
+import { countryName, regionFor, toCardOpportunity, type Opportunity } from "@/data";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { TOPICS, cycle } from "@/components/web/topics";
 import { NATIONALITY_OPTS, destinationsOf } from "@/data/global";
 import { normalizeSearchQuery, searchIndexability, searchOpportunities, type SearchParamsLike } from "@/lib/search";
 import { JsonLd } from "@/components/web/JsonLd";
 import { collectionPageLd } from "@/lib/jsonld";
+import { getLiveOpportunities } from "@/lib/opportunities/live";
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<SearchParamsLike> }): Promise<Metadata> {
   const raw = await searchParams;
@@ -91,10 +92,11 @@ export default async function ScholarshipsHub({ searchParams }: { searchParams: 
   const cookieCountry = jar.get("pv_country")?.value;
   const viewer = cookieCountry && /^[A-Z]{2}$/.test(cookieCountry) ? cookieCountry : ""; // unknown stays global: no assumed home country
   const needle = q.trim().toLowerCase();
+  const catalogue = await getLiveOpportunities();
 
-  const allOpen = getOpportunities().filter((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0);
+  const allOpen = catalogue.filter((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0);
   const destinations = destinationsOf(allOpen);
-  const searchResult = searchOpportunities(getOpportunities(), raw);
+  const searchResult = searchOpportunities(catalogue, raw);
   const open = searchResult.items;
   const grouped: Record<string, Opportunity[]> = { local: [], africa: [], global: [] };
   open.forEach((o) => grouped[regionFor(o, viewer)]!.push(o));
@@ -138,77 +140,45 @@ export default async function ScholarshipsHub({ searchParams }: { searchParams: 
 
         <form action="/scholarships" role="search" className="mt-2 max-w-[960px] rounded-xl border border-line bg-surface p-3 shadow-[0_1px_3px_rgb(13_19_16/0.05)] sm:p-4">
           <div className="flex flex-wrap gap-2">
-            <label htmlFor="hub-q" className="sr-only">
-              Search scholarships
-            </label>
-            <input
-              id="hub-q"
-              name="q"
-              type="search"
-              defaultValue={q}
-              placeholder="Search by name, subject or country"
-              className="h-[54px] min-w-[220px] flex-1 rounded-md border-[1.5px] border-line bg-bg px-4 text-ink placeholder:text-ink-3 focus:border-accent focus-visible:outline-none"
-            />
-            <label htmlFor="hub-nat" className="sr-only">
-              Your nationality
-            </label>
+            <label htmlFor="hub-q" className="sr-only">Search scholarships</label>
+            <input id="hub-q" name="q" type="search" defaultValue={q} placeholder="Search by name, subject or country" className="h-[54px] min-w-[220px] flex-1 rounded-md border-[1.5px] border-line bg-bg px-4 text-ink placeholder:text-ink-3 focus:border-accent focus-visible:outline-none" />
+            <label htmlFor="hub-nat" className="sr-only">Your nationality</label>
             <select id="hub-nat" name="nationality" defaultValue={nat} className="h-[54px] min-w-0 rounded-md border-[1.5px] border-line bg-bg px-3 text-[15px] text-ink focus:border-accent focus-visible:outline-none">
               <option value="">Any nationality</option>
-              {NATIONALITY_OPTS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
+              {NATIONALITY_OPTS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
-            <label htmlFor="hub-study" className="sr-only">
-              Study in
-            </label>
+            <label htmlFor="hub-study" className="sr-only">Study in</label>
             <select id="hub-study" name="study" defaultValue={dest} className="h-[54px] min-w-0 rounded-md border-[1.5px] border-line bg-bg px-3 text-[15px] text-ink focus:border-accent focus-visible:outline-none">
               <option value="">Study anywhere</option>
-              {destinations.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label} ({o.n})
-                </option>
-              ))}
+              {destinations.map((o) => <option key={o.value} value={o.value}>{o.label} ({o.n})</option>)}
             </select>
-            <Button type="submit" variant="secondary">
-              Search
-            </Button>
+            <Button type="submit" variant="secondary">Search</Button>
           </div>
 
           <details className="mt-3 border-t border-line pt-3" open={advancedActive}>
             <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-full px-2 text-[14px] font-semibold text-ink-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-              <SlidersHorizontal aria-hidden className="size-4" />
-              More filters
+              <SlidersHorizontal aria-hidden className="size-4" /> More filters
               {advancedActive ? <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[12px] text-accent-soft-ink">Active</span> : null}
             </summary>
             <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink-3" htmlFor="hub-level">
-                Study level
+              <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink-3" htmlFor="hub-level">Study level
                 <select id="hub-level" name="level" defaultValue={level} className="h-11 rounded-md border border-line bg-bg px-3 text-[14px] font-normal text-ink focus:border-accent focus-visible:outline-none">
-                  <option value="">Any level</option>
-                  {LEVEL_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  <option value="">Any level</option>{LEVEL_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
               </label>
-              <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink-3" htmlFor="hub-field">
-                Field
+              <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink-3" htmlFor="hub-field">Field
                 <select id="hub-field" name="field" defaultValue={field} className="h-11 rounded-md border border-line bg-bg px-3 text-[14px] font-normal text-ink focus:border-accent focus-visible:outline-none">
-                  <option value="">Any field</option>
-                  {FIELD_OPTIONS.filter((option) => option.value !== "any").map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  <option value="">Any field</option>{FIELD_OPTIONS.filter((option) => option.value !== "any").map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
               </label>
-              <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink-3" htmlFor="hub-funding">
-                Funding
+              <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink-3" htmlFor="hub-funding">Funding
                 <select id="hub-funding" name="funding" defaultValue={funding} className="h-11 rounded-md border border-line bg-bg px-3 text-[14px] font-normal text-ink focus:border-accent focus-visible:outline-none">
-                  <option value="">Any funding</option>
-                  {FUNDING_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  <option value="">Any funding</option>{FUNDING_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
               </label>
-              <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink-3" htmlFor="hub-kind">
-                Opportunity type
+              <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink-3" htmlFor="hub-kind">Opportunity type
                 <select id="hub-kind" name="kind" defaultValue={kind} className="h-11 rounded-md border border-line bg-bg px-3 text-[14px] font-normal text-ink focus:border-accent focus-visible:outline-none">
-                  <option value="">Any type</option>
-                  {KIND_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  <option value="">Any type</option>{KIND_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
               </label>
             </div>
@@ -220,13 +190,10 @@ export default async function ScholarshipsHub({ searchParams }: { searchParams: 
             <span className="text-[13px] font-semibold text-ink-3">Active</span>
             {activeFilters.map((item) => (
               <Link key={item.key} href={hrefWithout(item.key)} className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-surface-2 px-3 text-[13px] font-semibold text-ink-2 hover:text-ink" aria-label={`Remove ${item.label}`}>
-                {item.label}
-                <X aria-hidden className="size-3.5" />
+                {item.label}<X aria-hidden className="size-3.5" />
               </Link>
             ))}
-            <Link href="/scholarships" className="inline-flex min-h-9 items-center px-2 text-[13px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">
-              Clear all
-            </Link>
+            <Link href="/scholarships" className="inline-flex min-h-9 items-center px-2 text-[13px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">Clear all</Link>
           </div>
         ) : null}
 
@@ -238,11 +205,7 @@ export default async function ScholarshipsHub({ searchParams }: { searchParams: 
         <nav aria-label="Scholarship lists" className="mt-3">
           <ul className="flex flex-wrap gap-2">
             {TOPICS.slice(0, 8).map((t) => (
-              <li key={t.slug}>
-                <Link href={`/scholarships/for/${t.slug}`} className="inline-flex min-h-9 items-center rounded-full bg-surface px-3.5 text-[14px] font-medium text-ink-2 shadow-1 hover:text-ink">
-                  {t.title}
-                </Link>
-              </li>
+              <li key={t.slug}><Link href={`/scholarships/for/${t.slug}`} className="inline-flex min-h-9 items-center rounded-full bg-surface px-3.5 text-[14px] font-medium text-ink-2 shadow-1 hover:text-ink">{t.title}</Link></li>
             ))}
           </ul>
         </nav>
@@ -250,76 +213,40 @@ export default async function ScholarshipsHub({ searchParams }: { searchParams: 
 
       {open.length === 0 ? (
         <div className="flex flex-col gap-6">
-          <StateView
-            icon={<SearchX aria-hidden />}
-            title="Nothing matches that yet"
-            body="Try removing one filter, using a shorter search, or browse a curated opportunity type below."
-            action={
-              <Button href="/scholarships" variant="secondary" size="md">
-                Clear all filters
-              </Button>
-            }
-          />
+          <StateView icon={<SearchX aria-hidden />} title="Nothing matches that yet" body="Try removing one filter, using a shorter search, or browse a curated opportunity type below." action={<Button href="/scholarships" variant="secondary" size="md">Clear all filters</Button>} />
           <nav aria-label="Explore other funding" className="mx-auto w-full max-w-[760px] rounded-xl border border-line bg-surface p-5">
             <p className="mb-3 text-[14px] font-semibold text-ink">Explore another route</p>
             <ul className="flex flex-wrap gap-2">
-              {[
-                ["/opportunities", "All opportunities"],
-                ["/fellowships", "Fellowships"],
-                ["/grants", "Grants"],
-                ["/competitions", "Competitions"],
-                ["/scholarships/for/fully-funded", "Fully funded"],
-              ].map(([href, label]) => (
-                <li key={href}>
-                  <Link href={href} className="inline-flex min-h-10 items-center rounded-full bg-surface-2 px-4 text-[14px] font-semibold text-ink-2 hover:text-ink">{label}</Link>
-                </li>
+              {[["/opportunities", "All opportunities"], ["/fellowships", "Fellowships"], ["/grants", "Grants"], ["/competitions", "Competitions"], ["/scholarships/for/fully-funded", "Fully funded"]].map(([href, label]) => (
+                <li key={href}><Link href={href} className="inline-flex min-h-10 items-center rounded-full bg-surface-2 px-4 text-[14px] font-semibold text-ink-2 hover:text-ink">{label}</Link></li>
               ))}
             </ul>
           </nav>
         </div>
       ) : (
         <div className="flex flex-col gap-10">
-          {GROUPS.map((g, i) =>
-            grouped[g.key]!.length ? (
-              <section key={g.key} aria-labelledby={`g-${g.key}`} className="flex flex-col gap-3.5">
-                <h2 id={`g-${g.key}`} className="text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3">
-                  {g.key === "local" ? `Local to ${countryName(viewer)}` : g.label}
-                  <span className="tabular"> · {grouped[g.key]!.length}</span>
-                </h2>
-                <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                  {grouped[g.key]!.map((o) => (
-                    <li key={o.id} className="flex">
-                      <PublicCard o={toCardOpportunity(o)} />
-                    </li>
-                  ))}
-                </ul>
-                {i === 0 && <AdSlot height={90} className="mt-4" />}
-              </section>
-            ) : null,
-          )}
+          {GROUPS.map((g, i) => grouped[g.key]!.length ? (
+            <section key={g.key} aria-labelledby={`g-${g.key}`} className="flex flex-col gap-3.5">
+              <h2 id={`g-${g.key}`} className="text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3">
+                {g.key === "local" ? `Local to ${countryName(viewer)}` : g.label}<span className="tabular"> · {grouped[g.key]!.length}</span>
+              </h2>
+              <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {grouped[g.key]!.map((o) => <li key={o.id} className="flex"><PublicCard o={toCardOpportunity(o)} /></li>)}
+              </ul>
+              {i === 0 && <AdSlot height={90} className="mt-4" />}
+            </section>
+          ) : null)}
         </div>
       )}
 
       <section id="countries" aria-labelledby="countries-h" className="mt-12 scroll-mt-24">
-        <h2 id="countries-h" className="mb-4 text-[22px] font-bold tracking-[-0.02em]">
-          Browse by country
-        </h2>
+        <h2 id="countries-h" className="mb-4 text-[22px] font-bold tracking-[-0.02em]">Browse by country</h2>
         <ul className="flex flex-wrap gap-2.5">
-          {BROWSE_COUNTRIES.map((c) => (
-            <li key={c}>
-              <Link href={`/scholarships/${countrySlug(c)}`} className="inline-flex h-11 items-center rounded-full bg-surface px-[18px] text-[15px] font-semibold text-ink-2 shadow-[inset_0_0_0_1px_var(--pv-line)] hover:text-ink">
-                {countryName(c)}
-              </Link>
-            </li>
-          ))}
+          {BROWSE_COUNTRIES.map((c) => <li key={c}><Link href={`/scholarships/${countrySlug(c)}`} className="inline-flex h-11 items-center rounded-full bg-surface px-[18px] text-[15px] font-semibold text-ink-2 shadow-[inset_0_0_0_1px_var(--pv-line)] hover:text-ink">{countryName(c)}</Link></li>)}
         </ul>
       </section>
       <p className="mt-8 text-[14px] text-ink-3">
-        We leave out listings that show scam signs.{" "}
-        <Link href="/check" className="font-semibold text-accent-soft-ink underline underline-offset-[3px]">
-          Check an opportunity
-        </Link>{" "}
-        if something looks off.
+        We leave out listings that show scam signs.{" "}<Link href="/check" className="font-semibold text-accent-soft-ink underline underline-offset-[3px]">Check an opportunity</Link>{" "}if something looks off.
       </p>
     </div>
   );
