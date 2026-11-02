@@ -2,9 +2,10 @@ import type { MetadataRoute } from "next";
 import { xmlEscape as escapeXml } from "@/lib/discovery/xml";
 import { GUIDES } from "@/content/guides";
 import { TOPICS } from "@/components/web/topics";
-import { countrySlug, hubCountries, hubIndexable } from "@/components/web/countries";
+import { countrySlug } from "@/components/web/countries";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
-import { getOpportunities } from "@/data";
+import { getOpportunities, type Opportunity } from "@/data";
+import { runtimeHubCountries, runtimeHubIndexable } from "@/data/runtime-country";
 import { SITE_URL } from "@/lib/config";
 import { compileSearchSurfaces, type SearchSurfaceCandidate } from "./surface-compiler";
 import { currentProgrammeOpportunities, programmeCanonicalPath } from "./taxonomy";
@@ -13,8 +14,7 @@ export type SitemapSegment = { name: string; entries: MetadataRoute.Sitemap };
 const PROGRAMME_CHUNK = 10_000;
 const url = (path: string) => `${SITE_URL}${path}`;
 
-function discoveryExtras(): SearchSurfaceCandidate[] {
-  const opportunities = getOpportunities();
+function discoveryExtras(opportunities: Opportunity[]): SearchSurfaceCandidate[] {
   const topics = TOPICS.map((topic) => {
     const inventoryCount = opportunities.filter((opportunity) => opportunity.trust !== "warning" && daysLeft(opportunity.deadline) >= 0 && topic.filter(opportunity)).length;
     const indexable = inventoryCount >= 3;
@@ -30,23 +30,22 @@ function discoveryExtras(): SearchSurfaceCandidate[] {
       reasons: indexable ? ["curated-topic", "distinct-editorial-content", "inventory-rich"] : ["curated-topic", "thin-inventory"],
     };
   });
-  const countries = hubCountries().map((code) => ({
+  const countries = runtimeHubCountries(opportunities).map((code) => ({
     id: `country:${code}`,
     type: "country" as const,
     path: `/scholarships/${countrySlug(code)}`,
     intentKey: `country:${code}`,
     priority: 70,
     inventoryCount: 1,
-    indexable: hubIndexable(code),
-    decision: hubIndexable(code) ? "index" as const : "noindex" as const,
-    reasons: hubIndexable(code) ? ["curated-country", "inventory-rich"] : ["curated-country", "thin-inventory"],
+    indexable: runtimeHubIndexable(code, opportunities),
+    decision: runtimeHubIndexable(code, opportunities) ? "index" as const : "noindex" as const,
+    reasons: runtimeHubIndexable(code, opportunities) ? ["curated-country", "inventory-rich"] : ["curated-country", "thin-inventory"],
   }));
   return [...topics, ...countries];
 }
 
-export function buildSitemapSegments(today = new Date().toISOString().slice(0, 10)): SitemapSegment[] {
-  const opportunities = getOpportunities();
-  const compiled = compileSearchSurfaces(opportunities, discoveryExtras(), [], today);
+export function buildSitemapSegments(today = new Date().toISOString().slice(0, 10), opportunities: Opportunity[] = getOpportunities()): SitemapSegment[] {
+  const compiled = compileSearchSurfaces(opportunities, discoveryExtras(opportunities), [], today);
   if (compiled.conflicts.length) {
     throw new Error(`M5 query ownership conflict: ${compiled.conflicts.map((conflict) => `${conflict.intentKey}:${[conflict.ownerPath, ...conflict.competingPaths].join(",")}`).join(";")}`);
   }
@@ -95,7 +94,6 @@ export function sitemapSegmentNames(today?: string): string[] {
 export function sitemapEntriesForSegment(name: string, today?: string): MetadataRoute.Sitemap | null {
   return buildSitemapSegments(today).find((segment) => segment.name === name)?.entries ?? null;
 }
-
 
 export function renderSitemapXml(entries: MetadataRoute.Sitemap): string {
   const body = entries.map((entry) => {

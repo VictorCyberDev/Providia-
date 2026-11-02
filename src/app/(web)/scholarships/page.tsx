@@ -8,13 +8,16 @@ import { AdSlot } from "@/components/web/AdSlot";
 import { DiscoveryAcquisition } from "@/components/web/DiscoveryAcquisition";
 import { PublicCard } from "@/components/web/HubList";
 import { BROWSE_COUNTRIES, countrySlug } from "@/components/web/countries";
-import { countryName, getOpportunities, regionFor, toCardOpportunity, type Opportunity } from "@/data";
+import { countryName, regionFor, toCardOpportunity, type Opportunity } from "@/data";
+import { getRuntimeOpportunities } from "@/data/runtime";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { TOPICS, cycle } from "@/components/web/topics";
 import { NATIONALITY_OPTS, destinationsOf } from "@/data/global";
 import { normalizeSearchQuery, searchIndexability, searchOpportunities, type SearchParamsLike } from "@/lib/search";
 import { JsonLd } from "@/components/web/JsonLd";
 import { collectionPageLd } from "@/lib/jsonld";
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<SearchParamsLike> }): Promise<Metadata> {
   const raw = await searchParams;
@@ -81,7 +84,7 @@ const labelFrom = (options: readonly { value: string; label: string }[], value: 
 /**
  * All public listings grouped Local / Africa / Global. "Local" = the viewer's country
  * from the pv_country cookie (never the IP), with no assumed country when unknown.
- * M6 exposes M5's deterministic facets without changing ranking or inferring M7 eligibility/priority.
+ * Runtime catalogue rows are searched with exactly the same deterministic M5 facets and ranking.
  */
 export default async function ScholarshipsHub({ searchParams }: { searchParams: Promise<SearchParamsLike> }) {
   const raw = await searchParams;
@@ -89,12 +92,13 @@ export default async function ScholarshipsHub({ searchParams }: { searchParams: 
   const { q, nationality: nat, study: dest, level, field, funding, kind } = query;
   const jar = await cookies();
   const cookieCountry = jar.get("pv_country")?.value;
-  const viewer = cookieCountry && /^[A-Z]{2}$/.test(cookieCountry) ? cookieCountry : ""; // unknown stays global: no assumed home country
+  const viewer = cookieCountry && /^[A-Z]{2}$/.test(cookieCountry) ? cookieCountry : "";
   const needle = q.trim().toLowerCase();
+  const catalogue = await getRuntimeOpportunities();
 
-  const allOpen = getOpportunities().filter((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0);
+  const allOpen = catalogue.filter((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0);
   const destinations = destinationsOf(allOpen);
-  const searchResult = searchOpportunities(getOpportunities(), raw);
+  const searchResult = searchOpportunities(catalogue, raw);
   const open = searchResult.items;
   const grouped: Record<string, Opportunity[]> = { local: [], africa: [], global: [] };
   open.forEach((o) => grouped[regionFor(o, viewer)]!.push(o));
