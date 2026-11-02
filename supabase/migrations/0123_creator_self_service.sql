@@ -1,14 +1,9 @@
 -- Creator self-service remains human-approved. A signed-in user may apply once;
 -- only an admin can make the creator active or set a non-zero commission rate.
+-- Applications use the existing `prospect` state so the admin workflow and
+-- status constraint remain unchanged.
 
 begin;
-
-alter table public.creators
-  drop constraint if exists creators_status_check;
-
-alter table public.creators
-  add constraint creators_status_check
-  check (status = any (array['prospect'::text, 'invited'::text, 'applied'::text, 'active'::text, 'paused'::text, 'rejected'::text]));
 
 -- One creator identity per Providia account. Existing production data has no
 -- duplicate non-null user_id values, so this is additive and deterministic.
