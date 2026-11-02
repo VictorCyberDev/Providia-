@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { applyAsAmbassador, dashboardFor, overview, selfTransition } from "@/lib/partners/ambassadors";
+import { adminDb } from "@/lib/collector/db";
 import { failure, json, readBody, requireUser } from "@/lib/partners/http";
 import { partnersRpc } from "@/lib/partners/rpc";
 
 /**
- * GET   /api/partners/ambassadors   own status, live campaigns, approved resources, own links and aggregate dashboard
+ * GET   /api/partners/ambassadors   own status, identity, live campaigns, approved resources, own links and aggregate dashboard
  * POST  /api/partners/ambassadors   submit a reviewed ambassador application
  * PATCH /api/partners/ambassadors   { status: "active" | "paused" } for allowed self-service moves
  */
@@ -23,6 +24,8 @@ const source = z
 
 const apply = z
   .object({
+    name: z.string().trim().min(2).max(160),
+    email: z.string().trim().email().max(320),
     institution: z.string().min(2).max(160),
     country: z.string().max(80).optional(),
     role: z.string().min(2).max(80),
@@ -45,11 +48,14 @@ export async function GET(request: Request) {
   if ("error" in who) return who.error;
   try {
     const rpc = await partnersRpc();
-    const o = await overview(rpc, who.user.id);
+    const [o, profile] = await Promise.all([
+      overview(rpc, who.user.id),
+      adminDb().from("profiles").select("full_name").eq("id", who.user.id).maybeSingle(),
+    ]);
     const dashboard = o.applied && (o.status === "active" || o.status === "paused") ? await dashboardFor(rpc, who.user.id) : null;
     const safe = { ...o };
     delete safe.ambassadorId;
-    return json({ ok: true, ...safe, dashboard });
+    return json({ ok: true, ...safe, identity: { name: profile.data?.full_name ?? "", email: who.user.email ?? "" }, dashboard });
   } catch (e) {
     return failure(e);
   }
