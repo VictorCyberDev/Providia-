@@ -11,7 +11,12 @@ export const json = (body: unknown, status = 200, extra: Record<string, string> 
 export const backendReady = (): boolean => SUPABASE_ON && Boolean(process.env.SUPABASE_SECRET_KEY);
 export const offline = () => json({ ok: false, error: "offline" }, 503);
 
-export interface SessionUser { id: string; email: string | null }
+export interface SessionUser {
+  id: string;
+  email: string | null;
+  email_confirmed_at?: string | null;
+  confirmed_at?: string | null;
+}
 
 /**
  * Same-origin guard for state-changing requests. A bearer token is not ambient (a browser does not attach it on its own), so it is enough.
@@ -32,7 +37,13 @@ export function sameOriginOk(request: Request, siteUrl: string = SITE_URL): bool
 
 export async function sessionUser(request: Request): Promise<SessionUser | null> {
   const who = await userFromRequest(request);
-  return who ? { id: who.user.id, email: who.user.email ?? null } : null;
+  if (!who) return null;
+  return {
+    id: who.user.id,
+    email: who.user.email ?? null,
+    email_confirmed_at: who.user.email_confirmed_at ?? null,
+    confirmed_at: who.user.confirmed_at ?? null,
+  };
 }
 
 /** The signed-in user, or a ready 401/503 Response. Mutating methods also pass the same-origin guard. */
@@ -43,12 +54,12 @@ export async function requireUser(request: Request): Promise<{ user: SessionUser
   return user ? { user } : { error: json({ ok: false, error: "signed_out" }, 401) };
 }
 
-/** An admin (email in ADMIN_EMAILS), or a ready Response. The email is the audit actor. */
+/** An admin (confirmed email in ADMIN_EMAILS), or a ready Response. The email is the audit actor. */
 export async function requireAdmin(request: Request): Promise<{ admin: SessionUser & { email: string } } | { error: Response }> {
   const r = await requireUser(request);
   if ("error" in r) return r;
   if (!r.user.email || !isConfirmedAdmin(r.user)) return { error: json({ ok: false, error: "forbidden" }, 403) };
-  return { admin: { id: r.user.id, email: r.user.email } };
+  return { admin: { ...r.user, email: r.user.email } };
 }
 
 /** Read and validate a JSON body of at most `maxBytes`. Validation errors carry paths only, never submitted values. */

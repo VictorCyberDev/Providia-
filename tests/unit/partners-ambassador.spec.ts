@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { AMBASSADOR_STATUSES, buildDashboard, canTransition, cell, DASHBOARD_KEYS, transitionAllowedFor, TRANSITIONS, type Cell, type RawDashboard } from "../../src/domain/partners/ambassador";
-import { applyAsAmbassador, createAmbassadorLink, dashboardFor, selfTransition } from "../../src/lib/partners/ambassadors";
+import { applyAsAmbassador, createAmbassadorLink, dashboardFor, selfTransition, type AmbassadorApplicationInput } from "../../src/lib/partners/ambassadors";
 import type { Rpc } from "../../src/lib/partners/rpc";
 
 const sql = readFileSync("supabase/migrations/0077_campus_ambassadors.sql", "utf8");
+const sqlV2 = readFileSync("supabase/migrations/0124_ambassador_funnel_v2.sql", "utf8");
 const c = (n: number | null): Cell => cell(n);
 const raw = (over: Partial<RawDashboard> = {}): RawDashboard => ({
   status: "active", k: 5, visits: 120,
@@ -13,6 +14,15 @@ const raw = (over: Partial<RawDashboard> = {}): RawDashboard => ({
     { channel: "whatsapp", campaign: "freshers", signups: c(9), activated: c(6), outcomes: c(5) },
     { channel: "campus_group", campaign: "freshers", signups: c(5), activated: c(2), outcomes: c(0) },
   ],
+  ...over,
+});
+const application = (over: Partial<AmbassadorApplicationInput> = {}): AmbassadorApplicationInput => ({
+  institution: "University of Lagos",
+  role: "Student leader",
+  primaryChannel: "WhatsApp",
+  experience: "I lead a student community and have organised opportunity-sharing sessions.",
+  motivation: "I want to help my community discover credible opportunities and act on them.",
+  first30Days: "I would run two focused campus sessions and distribute tracked campaigns through trusted groups.",
   ...over,
 });
 
@@ -64,13 +74,11 @@ test.describe("campus ambassadors: aggregate dashboard with k-anonymity", () => 
     const leaked = raw({ totals: { signups: { count: 3, suppressed: false }, activated: c(8), outcomes: c(5) } });
     const d = buildDashboard(leaked);
     expect(d.totals.signups).toEqual({ count: null, suppressed: true });
-    // k below the floor is raised to the floor, never lowered
     expect(buildDashboard(raw({ k: 1, totals: { signups: { count: 2, suppressed: false }, activated: c(8), outcomes: c(5) } })).totals.signups.suppressed).toBe(true);
     expect(buildDashboard(raw({ k: 1 })).k).toBe(5);
   });
 
   test("complementary suppression: one hidden cell cannot be recovered by subtracting from the total", () => {
-    // total 12, whatsapp 9 (visible), group 3 (hidden by k): 12 - 9 = 3 would reveal it, so the smallest visible cell is hidden too.
     const d = buildDashboard(raw({
       totals: { signups: c(12), activated: c(8), outcomes: c(5) },
       breakdown: [
@@ -80,7 +88,7 @@ test.describe("campus ambassadors: aggregate dashboard with k-anonymity", () => 
       ],
     }));
     const hidden = d.breakdown.filter((r) => r.signups.suppressed);
-    expect(hidden.length).toBeGreaterThanOrEqual(2); // the small one and the smallest visible
+    expect(hidden.length).toBeGreaterThanOrEqual(2);
     expect(d.breakdown.find((r) => r.channel === "x")!.signups.suppressed).toBe(true);
     expect(d.breakdown.find((r) => r.channel === "whatsapp")!.signups.count).toBe(9);
   });
@@ -102,10 +110,10 @@ test.describe("campus ambassadors: aggregate dashboard with k-anonymity", () => 
 
   test("SQL: every user-derived cell passes through k_cell, and the function returns no per-person field", () => {
     const fn = /create or replace function public\.ambassador_dashboard[\s\S]*?end \$\$;/.exec(sql)![0];
-    expect([...fn.matchAll(/public\.k_cell\(/g)].length).toBe(6); // 2 totals + 3 per-channel cells + the overall outcomes cell
+    expect([...fn.matchAll(/public\.k_cell\(/g)].length).toBe(6);
     expect(fn).not.toMatch(/referred_id[^)]*\)\s*(as|,)\s*'?(id|user)/i);
     expect(fn).toMatch(/where ambassador_id = a\.id|where at\.ambassador_id = a\.id|l\.ambassador_id = a\.id/);
-    expect(fn).toMatch(/status in \('pending', 'activated'\)/); // held and rejected accounts are not counted
+    expect(fn).toMatch(/status in \('pending', 'activated'\)/);
     expect(sql).toMatch(/\('referral_k_min', '5'/);
   });
 
@@ -119,18 +127,23 @@ test.describe("campus ambassadors: aggregate dashboard with k-anonymity", () => 
     };
     await dashboardFor(rpc, "session-user");
     await createAmbassadorLink(rpc, "session-user", { campaign: "freshers" });
-    await applyAsAmbassador(rpc, "session-user", { institution: "University of Lagos" });
+    await applyAsAmbassador(rpc, "session-user", application());
     expect(await selfTransition(rpc, "session-user", "active")).toEqual({ ok: true, status: "active" });
-    expect(await selfTransition(rpc, "session-user", "paused")).toEqual({ ok: false, error: "bad_transition" }); // approved -> paused is not a self move
+    expect(await selfTransition(rpc, "session-user", "paused")).toEqual({ ok: false, error: "bad_transition" });
     for (const call of calls.filter((x) => x.fn !== "ambassador_transition")) expect(Object.values(call.args)).toContain("session-user");
     expect(calls.find((x) => x.fn === "ambassador_transition")!.args).toMatchObject({ p_id: "amb-1", p_to: "active", p_actor: "self" });
   });
 
-  test("inputs: institution, country and campaign are validated before anything is sent", async () => {
-    const rpc: Rpc = async () => ({ data: {}, error: null });
-    expect(await applyAsAmbassador(rpc, "u", { institution: "x" })).toEqual({ ok: false, error: "bad_institution" });
-    expect(await applyAsAmbassador(rpc, "u", { institution: "University of Lagos", country: "NGA" })).toEqual({ ok: false, error: "bad_country" });
-    expect(await applyAsAmbassador(rpc, "u", { institution: "University of Lagos", motivation: "x".repeat(801) })).toEqual({ ok: false, error: "bad_motivation" });
+  test("application v2 validates qualification fields and allows optional human-readable geography", async () => {
+    const rpc: Rpc = async () => ({ data: { ambassadorId: "a", status: "applied", created: true }, error: null });
+    expect(await applyAsAmbassador(rpc, "u", application({ institution: "x" }))).toEqual({ ok: false, error: "bad_institution" });
+    expect(await applyAsAmbassador(rpc, "u", application({ country: "x".repeat(81) }))).toEqual({ ok: false, error: "bad_country" });
+    expect(await applyAsAmbassador(rpc, "u", application({ experience: "too short" }))).toEqual({ ok: false, error: "bad_experience" });
+    expect(await applyAsAmbassador(rpc, "u", application({ motivation: "x".repeat(801) }))).toEqual({ ok: false, error: "bad_motivation" });
+    expect(await applyAsAmbassador(rpc, "u", application({ first30Days: "too short" }))).toEqual({ ok: false, error: "bad_plan" });
+    expect((await applyAsAmbassador(rpc, "u", application({ country: "Nigeria" }))).ok).toBe(true);
+    expect(sqlV2).toContain("ambassador_apply_v2");
+    expect(sqlV2).toContain("application_source");
     expect(await createAmbassadorLink(rpc, "u", { campaign: "" })).toEqual({ ok: false, error: "bad_campaign" });
     expect(await createAmbassadorLink(rpc, "u", { campaign: "Bad Campaign" })).toEqual({ ok: false, error: "bad_campaign" });
     expect(await createAmbassadorLink(rpc, "u", { campaign: "ok", channel: "evil" })).toEqual({ ok: false, error: "bad_channel" });
