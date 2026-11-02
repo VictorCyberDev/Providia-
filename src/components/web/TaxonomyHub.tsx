@@ -4,6 +4,7 @@ import { HubList } from "@/components/web/HubList";
 import { JsonLd } from "@/components/web/JsonLd";
 import { getOpportunities } from "@/data";
 import { SITE_URL } from "@/lib/config";
+import { getLiveOpportunities } from "@/lib/opportunities/live";
 import {
   SEARCH_TAXONOMIES,
   opportunitiesForTaxonomy,
@@ -24,9 +25,10 @@ export function taxonomyMetadata(slug: SearchTaxonomySlug): Metadata {
   };
 }
 
-export function TaxonomyHub({ taxonomy: slug }: { taxonomy: SearchTaxonomySlug }) {
+export async function TaxonomyHub({ taxonomy: slug }: { taxonomy: SearchTaxonomySlug }) {
   const taxonomy = taxonomyBySlug(slug)!;
-  const opportunities = opportunitiesForTaxonomy(getOpportunities(), slug);
+  const catalogue = await getLiveOpportunities();
+  const opportunities = opportunitiesForTaxonomy(catalogue, slug);
   const siblingTaxonomies = SEARCH_TAXONOMIES.filter((item) => item.slug !== slug && item.slug !== "scholarships");
   const url = `${SITE_URL}/${slug}`;
 
@@ -68,7 +70,7 @@ export function TaxonomyHub({ taxonomy: slug }: { taxonomy: SearchTaxonomySlug }
         <p className="text-[14px] text-ink-3"><span className="tabular">{opportunities.length}</span> open programmes · one evergreen page per programme</p>
       </header>
 
-      <HubList ids={opportunities.map((opportunity) => opportunity.id)} countryLabel={taxonomy.title.toLowerCase()} />
+      <HubList opportunities={opportunities} countryLabel={taxonomy.title.toLowerCase()} />
 
       <nav aria-label="Opportunity types" className="mt-10 border-t border-line pt-6">
         <ul className="flex flex-wrap gap-2.5">
