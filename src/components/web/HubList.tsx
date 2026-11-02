@@ -7,7 +7,7 @@ import { StateView } from "@/components/ui/States";
 import { Button } from "@/components/ui/Button";
 import { OpportunityCard } from "@/components/opportunity/OpportunityCard";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
-import { getOpportunity, type CardOpportunity, type Level, type Opportunity } from "@/data";
+import type { CardOpportunity, Level } from "@/data";
 import { programmeCanonicalPath } from "@/lib/search";
 import { useHydrated, useStore, type State } from "@/lib/store";
 import { useOnline } from "@/lib/useOnline";
@@ -28,16 +28,11 @@ const LEVELS: Array<{ value: Level; label: string }> = [
   { value: "postgraduate", label: "Postgraduate" },
 ];
 
-/**
- * Country hub list (SiteStructure "Country hub"): level chips, "Closing this week",
- * cards, then one reserved 90px ad placeholder. Warning listings never reach this
- * list (filtered on the server), so no ad can sit next to one.
- */
-export function HubList({ ids, countryLabel }: { ids: string[]; countryLabel: string }) {
+/** Public hub list. The server passes the actual cards so runtime DB listings survive hydration. */
+export function HubList({ opportunities, countryLabel }: { opportunities: CardOpportunity[]; countryLabel: string }) {
   const online = useOnline();
   const [level, setLevel] = useState<Level | null>(null);
-  const all = useMemo(() => ids.map((id) => getOpportunity(id)).filter((o): o is Opportunity => Boolean(o)), [ids]);
-  const list = useMemo(() => (level ? all.filter((o) => o.levels.includes(level)) : all), [all, level]);
+  const list = useMemo(() => (level ? opportunities.filter((o) => o.levels.includes(level)) : opportunities), [opportunities, level]);
   const soon = list.filter((o) => daysLeft(o.deadline) <= 7);
   const rest = list.filter((o) => daysLeft(o.deadline) > 7);
 
