@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- collector records are untrusted JSON and are validated field-by-field before becoming Opportunity objects */
 import "server-only";
 
 import { OPPORTUNITIES } from "@/data/opportunities";
