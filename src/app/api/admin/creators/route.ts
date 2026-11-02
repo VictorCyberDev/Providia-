@@ -43,7 +43,7 @@ export async function POST(request: Request) {
   }
   const id = s("id", 40);
   if (!/^[0-9a-f-]{36}$/.test(id)) return bad("bad-id");
-  if (b?.op === "status" && ["prospect", "invited", "applied", "active", "paused", "rejected"].includes(s("status", 20))) {
+  if (b?.op === "status" && ["prospect", "invited", "active", "paused", "rejected"].includes(s("status", 20))) {
     await g.db.from("creators").update({ status: s("status", 20) }).eq("id", id);
     await audit(g.db, actor, "creator_status", "creator", id, { status: s("status", 20) });
     return Response.json({ ok: true }, { headers: noStore });
