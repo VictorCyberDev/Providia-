@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { AmbassadorsAdmin } from "@/components/admin/GrowthPages2";
+import { AmbassadorProgramAdmin } from "@/components/admin/AmbassadorProgramAdmin";
 
-export const metadata: Metadata = { title: "Ambassadors" };
+export const metadata: Metadata = { title: "Ambassador program" };
 
 export default function Page() {
-  return <AmbassadorsAdmin />;
+  return <AmbassadorProgramAdmin />;
 }
