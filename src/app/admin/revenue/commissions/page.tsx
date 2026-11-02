@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { CommissionsAdmin } from "@/components/admin/GrowthPages2";
+import { CommissionsClosureAdmin } from "@/components/admin/CommissionsClosureAdmin";
 
 export const metadata: Metadata = { title: "Commissions" };
 
 export default function Page() {
-  return <CommissionsAdmin />;
+  return <CommissionsClosureAdmin />;
 }

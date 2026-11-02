@@ -4,8 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { motion, useMotionValueEvent, useScroll } from "framer-motion";
-import { Bell, MessageCircleQuestion, SlidersHorizontal, ShieldCheck } from "lucide-react";
-import { APP_NAV, WORKSPACE_NAV, sidebarActive } from "./nav";
+import { Bell, MessageCircleQuestion } from "lucide-react";
+import { APP_NAV, sidebarActive } from "./nav";
 import { QuickPanel } from "./QuickPanel";
 import { Wordmark } from "@/components/ui/Logo";
 import { IconButton } from "@/components/ui/Button";
@@ -22,8 +22,9 @@ const selUnread = (s: State) => s.notices.reduce((n, x) => n + (x.read ? 0 : 1),
 const selMaint = (s: State) => s.admin.maintenance;
 
 /**
- * Logged-in chrome: bottom tab bar on phones, sidebar on desktop.
- * NO ads anywhere inside this shell (spec rule).
+ * Logged-in chrome. The primary IA is deliberately limited to five concepts:
+ * Home, Opportunities, Learn, Career and Me. Advanced tools still exist, but are
+ * surfaced contextually inside those journeys instead of competing in permanent navigation.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
@@ -36,7 +37,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [quick, setQuick] = useState(false);
   const [askHidden, setAskHidden] = useState(false);
   const { scrollY } = useScroll();
-  // Only flips state when the scroll direction changes (not per frame).
+
   useMotionValueEvent(scrollY, "change", (y) => {
     const prev = scrollY.getPrevious() ?? 0;
     const hide = y > 80 && y > prev;
@@ -54,38 +55,20 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-dvh lg:pl-[var(--pv-sidebar-w)]">
-      {/* Desktop sidebar */}
       <aside className="fixed bottom-0 left-0 top-7 z-40 hidden w-[var(--pv-sidebar-w)] flex-col border-r border-line bg-surface-2 px-3 pb-4 pt-5 lg:flex" aria-label="Primary">
         <Link href="/app" className="mb-7 flex h-11 items-center rounded-md px-3" aria-label="Providia home">
           <Wordmark />
         </Link>
-        <div className="min-h-0 flex-1 overflow-y-auto pb-2">
-          <nav aria-label="Main" className="flex flex-col gap-1">
-            {APP_NAV.map((item) => (
-              <SideLink key={item.href} item={item} active={sidebarActive(path) === item.href} layoutId="side-active" />
-            ))}
-          </nav>
-          <p className="pv-eyebrow mb-1 mt-6 px-3">Workspace</p>
-          <nav aria-label="Workspace" className="flex flex-col gap-1">
-            {WORKSPACE_NAV.map((item) => (
-              <SideLink key={item.href} item={item} active={sidebarActive(path) === item.href} layoutId="side-active" />
-            ))}
-          </nav>
-        </div>
-        <div className="space-y-1 pt-2">
-          <Link href="/check" className="flex h-11 items-center gap-3 rounded-md px-3 text-[15px] font-medium text-ink-3 hover:bg-surface-3 hover:text-ink">
-            <ShieldCheck aria-hidden className="size-5" /> Scam Shield
-          </Link>
-          <button
-            onClick={() => setQuick(true)}
-            className="flex h-11 w-full items-center gap-3 rounded-md px-3 text-[15px] font-medium text-ink-3 hover:bg-surface-3 hover:text-ink"
-          >
-            <SlidersHorizontal aria-hidden className="size-5" /> Quick Panel
-          </button>
+        <nav aria-label="Main" className="flex flex-col gap-1">
+          {APP_NAV.map((item) => (
+            <SideLink key={item.href} item={item} active={sidebarActive(path) === item.href} layoutId="side-active" />
+          ))}
+        </nav>
+        <div className="mt-auto px-3 pb-1 pt-6">
+          <p className="text-xs leading-5 text-ink-3">Tools appear inside the part of Providia where they are useful.</p>
         </div>
       </aside>
 
-      {/* Desktop top-right utilities */}
       <div className="fixed right-5 top-4 z-30 hidden items-center gap-1 lg:flex">
         <IconButton label={unread ? `Notifications, ${unread} unread` : "Notifications"} href="/app/notifications" variant="secondary">
           <span className="relative">
@@ -102,9 +85,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         {ready ? children : <ShellSkeleton />}
       </main>
 
-      {/* Ask: compact, right thumb zone. Tucks away while scrolling down (so it never
-          covers content or primary buttons), returns on scroll up. Drawer curve, transform only.
-          Phones show it on Home and Explore only; elsewhere Ask is one pull-down away (Quick Panel). */}
       {AI_ON && <button
         type="button"
         aria-label="Ask a question"
@@ -120,7 +100,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         <span className="hidden lg:inline">Ask</span>
       </button>}
 
-      {/* Mobile tab bar */}
       <nav aria-label="Primary" className="glass fixed inset-x-0 bottom-0 z-40 pb-safe hairline-t lg:hidden">
         <ul className="mx-auto grid h-[var(--pv-tabbar-h)] max-w-lg grid-cols-5 px-1">
           {APP_NAV.map((item) => {

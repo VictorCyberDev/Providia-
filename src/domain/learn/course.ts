@@ -1,27 +1,22 @@
 import { z } from "zod";
 
-/**
- * Canonical course content model (M14.1) and the programmatic quality gate (section 7 of the mandate).
- * A course is one versioned JSON file in content/courses/<slug>.json. Completion records refer to (slug, version).
- * This file has no framework imports so scripts and tests can run it directly.
- */
-
+/** Canonical course content model and quality gate. */
 const text = (min: number) => z.string().trim().min(min);
 const id = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
-
 export const LEVEL_UP_TO = ["learning", "practised", "assessed", "demonstrated"] as const;
 
-const checkpoint = z.object({
-  question: text(15),
-  choices: z.array(text(1)).length(4),
-  answer: z.number().int().min(0).max(3),
-  explanation: text(30),
-});
-
+const checkpoint = z.object({ question: text(15), choices: z.array(text(1)).length(4), answer: z.number().int().min(0).max(3), explanation: text(30) });
+const watch = z.object({
+  title: text(5),
+  url: z.string().url().refine((v) => v.startsWith("https://"), "watch URL must use https"),
+  durationMinutes: z.number().int().min(1).max(120),
+  transcript: text(80).optional(),
+}).optional();
 const lesson = z.object({
   id,
   title: text(5),
   minutes: z.number().int().min(5).max(90),
+  watch,
   objectives: z.array(text(15)).min(1).max(5),
   explanation: text(200),
   example: z.object({ title: text(5), body: text(80) }),
@@ -31,16 +26,8 @@ const lesson = z.object({
   checkpoint: z.array(checkpoint).min(1),
   recap: text(40),
 });
-
 const module_ = z.object({ id, title: text(5), summary: text(40), lessons: z.array(lesson).min(2) });
-
-const rubricCriterion = z.object({
-  criterion: text(5),
-  weight: z.number().positive().max(1),
-  excellent: text(20),
-  adequate: text(20),
-  insufficient: text(20),
-});
+const rubricCriterion = z.object({ criterion: text(5), weight: z.number().positive().max(1), excellent: text(20), adequate: text(20), insufficient: text(20) });
 
 export const courseSchema = z.object({
   slug: id,
@@ -59,20 +46,8 @@ export const courseSchema = z.object({
   skills: z.array(z.object({ skill: z.string().regex(/^[a-z]+\.[a-z0-9]+(?:-[a-z0-9]+)*$/), upTo: z.enum(LEVEL_UP_TO) })).min(2),
   roles: z.array(id).min(1),
   modules: z.array(module_).min(4),
-  assessment: z.object({
-    passMark: z.number().min(0.6).max(0.95),
-    items: z
-      .array(z.object({ id, module: id, skill: z.string(), prompt: text(30), choices: z.array(text(1)).length(4), answer: z.number().int().min(0).max(3), explanation: text(30) }))
-      .min(10),
-  }),
-  project: z.object({
-    title: text(8),
-    brief: text(200),
-    deliverables: z.array(text(15)).min(2),
-    rubric: z.array(rubricCriterion).min(3),
-    skills: z.array(z.string()).min(1),
-    estimatedHours: z.number().min(1).max(30),
-  }),
+  assessment: z.object({ passMark: z.number().min(0.6).max(0.95), items: z.array(z.object({ id, module: id, skill: z.string(), prompt: text(30), choices: z.array(text(1)).length(4), answer: z.number().int().min(0).max(3), explanation: text(30) })).min(10) }),
+  project: z.object({ title: text(8), brief: text(200), deliverables: z.array(text(15)).min(2), rubric: z.array(rubricCriterion).min(3), skills: z.array(z.string()).min(1), estimatedHours: z.number().min(1).max(30) }),
   simulation: z.object({ title: text(8), scenario: text(200), tasks: z.array(text(20)).min(3), rubric: z.array(rubricCriterion).min(3) }).optional(),
   references: z.array(z.object({ title: text(5), url: z.string().url(), note: text(15) })).min(1),
   completion: z.object({ lessons: z.literal("all"), assessmentPassMark: z.number().min(0.6).max(0.95), projectRequired: z.boolean() }),
@@ -83,74 +58,30 @@ export const courseSchema = z.object({
 });
 
 export type Course = z.infer<typeof courseSchema>;
-
 export interface MatrixEntry { n: number; slug: string; title: string; school: string; schoolName: string; cluster: string }
-
 export const THRESHOLDS = { minLessonWords: 200, minLessonsPerCourse: 8, minModules: 4, minAssessmentItems: 10, duplicateJaccard: 0.55 } as const;
-
 export const wordCount = (s: string) => (s.replace(/[`*_#>|\-]/g, " ").match(/[A-Za-z0-9'’]+/g) ?? []).length;
-
 const BANNED = /lorem ipsum|\btodo\b|coming soon|\btbd\b|\[placeholder|insert (text|content) here|to be written/i;
+function shingles(s: string, k = 5): Set<string> { const w = (s.toLowerCase().match(/[a-z0-9']+/g) ?? []); const out = new Set<string>(); for (let i = 0; i + k <= w.length; i++) out.add(w.slice(i, i + k).join(" ")); return out; }
+function jaccard(a: Set<string>, b: Set<string>): number { if (!a.size || !b.size) return 0; let inter = 0; for (const x of a) if (b.has(x)) inter++; return inter / (a.size + b.size - inter); }
+export interface CourseAuditResult { slug: string; ok: boolean; problems: string[] }
+export interface AuditCounts { courses: number; modules: number; lessons: number; objectives: number; exercises: number; checkpoints: number; assessmentItems: number; assessments: number; projects: number; simulations: number; roleMappings: number; skillMappings: number; lessonWords: number; references: number }
+export interface AuditReport { counts: AuditCounts; matrixTotal: number; authoredSlugs: string[]; missingSlugs: string[]; results: CourseAuditResult[]; crossCourseProblems: string[]; passing: number }
 
-function shingles(s: string, k = 5): Set<string> {
-  const w = (s.toLowerCase().match(/[a-z0-9']+/g) ?? []);
-  const out = new Set<string>();
-  for (let i = 0; i + k <= w.length; i++) out.add(w.slice(i, i + k).join(" "));
-  return out;
-}
-function jaccard(a: Set<string>, b: Set<string>): number {
-  if (!a.size || !b.size) return 0;
-  let inter = 0;
-  for (const x of a) if (b.has(x)) inter++;
-  return inter / (a.size + b.size - inter);
-}
-
-export interface CourseAuditResult {
-  slug: string;
-  ok: boolean;
-  problems: string[];
-}
-
-export interface AuditCounts {
-  courses: number; modules: number; lessons: number; objectives: number; exercises: number; checkpoints: number;
-  assessmentItems: number; assessments: number; projects: number; simulations: number; roleMappings: number; skillMappings: number;
-  lessonWords: number; references: number;
-}
-
-export interface AuditReport {
-  counts: AuditCounts;
-  matrixTotal: number;
-  authoredSlugs: string[];
-  missingSlugs: string[];
-  results: CourseAuditResult[];
-  crossCourseProblems: string[];
-  passing: number;
-}
-
-/** Audits parsed course JSON against the matrix, the skill registry (optional) and the role ids (optional). */
 export function auditCourses(rawCourses: Array<{ file: string; data: unknown }>, matrix: MatrixEntry[], skillIds?: Set<string>, roleIds?: Set<string>): AuditReport {
   const bySlug = new Map(matrix.map((m) => [m.slug, m]));
   const results: CourseAuditResult[] = [];
   const parsed: Course[] = [];
   const counts: AuditCounts = { courses: 0, modules: 0, lessons: 0, objectives: 0, exercises: 0, checkpoints: 0, assessmentItems: 0, assessments: 0, projects: 0, simulations: 0, roleMappings: 0, skillMappings: 0, lessonWords: 0, references: 0 };
-
   for (const { file, data } of rawCourses) {
     const problems: string[] = [];
     const r = courseSchema.safeParse(data);
     const slugGuess = (data as { slug?: string })?.slug ?? file;
-    if (!r.success) {
-      for (const i of r.error.issues.slice(0, 8)) problems.push(`schema: ${i.path.join(".")}: ${i.message}`);
-      results.push({ slug: String(slugGuess), ok: false, problems });
-      continue;
-    }
+    if (!r.success) { for (const i of r.error.issues.slice(0, 8)) problems.push(`schema: ${i.path.join(".")}: ${i.message}`); results.push({ slug: String(slugGuess), ok: false, problems }); continue; }
     const c = r.data;
     parsed.push(c);
     const m = bySlug.get(c.slug);
-    if (!m) problems.push("slug is not in the curriculum matrix");
-    else {
-      if (m.title !== c.title) problems.push(`title differs from matrix ("${m.title}")`);
-      if (m.school !== c.school) problems.push(`school differs from matrix (${m.school})`);
-    }
+    if (!m) problems.push("slug is not in the curriculum matrix"); else { if (m.title !== c.title) problems.push(`title differs from matrix ("${m.title}")`); if (m.school !== c.school) problems.push(`school differs from matrix (${m.school})`); }
     if (file !== `${c.slug}.json`) problems.push(`file name ${file} does not match slug`);
     if (c.prerequisites.includes(c.slug)) problems.push("is its own prerequisite");
     for (const p of c.prerequisites) if (!bySlug.has(p)) problems.push(`unknown prerequisite course ${p}`);
@@ -162,12 +93,7 @@ export function auditCourses(rawCourses: Array<{ file: string; data: unknown }>,
     if (moduleIds.size !== c.modules.length) problems.push("duplicate module ids");
     const lessonIds = lessons.map((l) => l.id);
     if (new Set(lessonIds).size !== lessonIds.length) problems.push("duplicate lesson ids");
-    for (const l of lessons) {
-      const w = wordCount(l.explanation);
-      counts.lessonWords += w + wordCount(l.example.body);
-      if (w < THRESHOLDS.minLessonWords) problems.push(`lesson ${l.id}: explanation only ${w} words`);
-      if (l.checkpoint.some((q) => new Set(q.choices.map((x) => x.trim().toLowerCase())).size !== 4)) problems.push(`lesson ${l.id}: duplicate choices in a checkpoint`);
-    }
+    for (const l of lessons) { const w = wordCount(l.explanation); counts.lessonWords += w + wordCount(l.example.body); if (w < THRESHOLDS.minLessonWords) problems.push(`lesson ${l.id}: explanation only ${w} words`); if (l.checkpoint.some((q) => new Set(q.choices.map((x) => x.trim().toLowerCase())).size !== 4)) problems.push(`lesson ${l.id}: duplicate choices in a checkpoint`); }
     const items = c.assessment.items;
     if (items.length < THRESHOLDS.minAssessmentItems) problems.push(`assessment has ${items.length} items`);
     for (const it of items) if (!moduleIds.has(it.module)) problems.push(`assessment item ${it.id} references unknown module ${it.module}`);
@@ -186,52 +112,18 @@ export function auditCourses(rawCourses: Array<{ file: string; data: unknown }>,
     if (roleIds) for (const r of c.roles) if (!roleIds.has(r)) problems.push(`role ${r} not in the role registry`);
     const blob = JSON.stringify(c);
     if (BANNED.test(blob)) problems.push("contains placeholder language");
-    // intra-course duplication
     const sh = lessons.map((l) => shingles(l.explanation));
     for (let i = 0; i < sh.length; i++) for (let j = i + 1; j < sh.length; j++) if (jaccard(sh[i]!, sh[j]!) > THRESHOLDS.duplicateJaccard) problems.push(`lessons ${lessons[i]!.id} and ${lessons[j]!.id} are near-duplicates`);
-
-    counts.courses++;
-    counts.modules += c.modules.length;
-    counts.lessons += lessons.length;
-    counts.objectives += c.objectives.length + lessons.reduce((s, l) => s + l.objectives.length, 0);
-    counts.exercises += lessons.length;
-    counts.checkpoints += lessons.reduce((s, l) => s + l.checkpoint.length, 0);
-    counts.assessmentItems += items.length;
-    counts.assessments += 1;
-    counts.projects += 1;
-    counts.simulations += c.simulation ? 1 : 0;
-    counts.roleMappings += c.roles.length;
-    counts.skillMappings += c.skills.length;
-    counts.references += c.references.length;
+    counts.courses++; counts.modules += c.modules.length; counts.lessons += lessons.length; counts.objectives += c.objectives.length + lessons.reduce((s, l) => s + l.objectives.length, 0); counts.exercises += lessons.length; counts.checkpoints += lessons.reduce((s, l) => s + l.checkpoint.length, 0); counts.assessmentItems += items.length; counts.assessments += 1; counts.projects += 1; counts.simulations += c.simulation ? 1 : 0; counts.roleMappings += c.roles.length; counts.skillMappings += c.skills.length; counts.references += c.references.length;
     results.push({ slug: c.slug, ok: problems.length === 0, problems });
   }
-
-  // cross-course checks
   const cross: string[] = [];
   const idx = new Map(parsed.map((c) => [c.slug, c]));
   const state = new Map<string, 1 | 2>();
-  const visit = (s: string, trail: string[]) => {
-    if (state.get(s) === 2) return;
-    if (state.get(s) === 1) { cross.push(`course prerequisite cycle: ${[...trail, s].join(" -> ")}`); return; }
-    state.set(s, 1);
-    for (const p of idx.get(s)?.prerequisites ?? []) if (idx.has(p)) visit(p, [...trail, s]);
-    state.set(s, 2);
-  };
+  const visit = (s: string, trail: string[]) => { if (state.get(s) === 2) return; if (state.get(s) === 1) { cross.push(`course prerequisite cycle: ${[...trail, s].join(" -> ")}`); return; } state.set(s, 1); for (const p of idx.get(s)?.prerequisites ?? []) if (idx.has(p)) visit(p, [...trail, s]); state.set(s, 2); };
   for (const c of parsed) visit(c.slug, []);
   const all = parsed.flatMap((c) => c.modules.flatMap((m) => m.lessons.map((l) => ({ c: c.slug, l: l.id, s: shingles(l.explanation) }))));
-  for (let i = 0; i < all.length; i++)
-    for (let j = i + 1; j < all.length; j++) {
-      if (all[i]!.c === all[j]!.c) continue;
-      if (jaccard(all[i]!.s, all[j]!.s) > THRESHOLDS.duplicateJaccard) cross.push(`near-duplicate lessons across courses: ${all[i]!.c}/${all[i]!.l} and ${all[j]!.c}/${all[j]!.l}`);
-    }
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) { if (all[i]!.c === all[j]!.c) continue; if (jaccard(all[i]!.s, all[j]!.s) > THRESHOLDS.duplicateJaccard) cross.push(`near-duplicate lessons across courses: ${all[i]!.c}/${all[i]!.l} and ${all[j]!.c}/${all[j]!.l}`); }
   const authored = parsed.map((c) => c.slug);
-  return {
-    counts,
-    matrixTotal: matrix.length,
-    authoredSlugs: authored,
-    missingSlugs: matrix.map((m) => m.slug).filter((s) => !authored.includes(s)),
-    results,
-    crossCourseProblems: cross,
-    passing: results.filter((r) => r.ok).length,
-  };
+  return { counts, matrixTotal: matrix.length, authoredSlugs: authored, missingSlugs: matrix.map((m) => m.slug).filter((s) => !authored.includes(s)), results, crossCourseProblems: cross, passing: results.filter((r) => r.ok).length };
 }

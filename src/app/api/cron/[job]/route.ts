@@ -5,27 +5,20 @@ import { purgeDeletedAccounts } from "@/lib/accounts";
 import { sendReminderEmails } from "@/lib/reminders";
 import { purgeOldAnalytics } from "@/lib/analytics-server";
 import { cronSecretOk } from "@/lib/collector/cron-auth";
+import { runLifecycleCycle } from "@/lib/growth-os/lifecycle-delivery";
 
 /**
  * Collector jobs, called on a schedule by Supabase (pg_cron) with the CRON_SECRET bearer token.
- *   discover: queue new posts from opportunity feeds and one web search
- *   process:  confirm queued posts on their official pages and save listings (about 6-10 per call)
- *   daily:    retire closed listings, rebuild the site if anything changed, delete accounts past their grace period,
- *             send deadline reminder emails (and the weekly digest on Mondays)
- *   recheck:  fetch the known official pages of the most urgent live listings through the SSRF-safe fetcher
- *             (src/lib/sources/safe-fetch.ts), record each as an M3 source snapshot with observed facts, change events,
- *             fact-level review flags and source health (public.source_record_recheck), and advance a listing's last-verified
- *             date only when its deadline is still on the page and nothing material changed. Never verifies a cycle.
- *   emails:   reminder emails only; ?digest=1 sends the digest too (for testing)
+ * Lifecycle messaging is intentionally its own job: enqueue is idempotent, delivery is claimed with
+ * SKIP LOCKED, consent is rechecked immediately before send, and provider failures are retried with backoff.
  */
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
-const JOBS = ["discover", "process", "daily", "publish", "emails", "recheck", "career-ingest"] as const;
+const JOBS = ["discover", "process", "daily", "publish", "emails", "recheck", "career-ingest", "lifecycle"] as const;
 type Job = (typeof JOBS)[number];
 
 async function run(request: Request, { params }: { params: Promise<{ job: string }> }) {
-  // Constant-time, fixed-length comparison (a plain !== leaks how many leading characters matched). PUB-02.
   if (!cronSecretOk(request.headers.get("authorization"))) return new Response("Not found", { status: 404 });
   const { job } = await params;
   if (!JOBS.includes(job as Job)) return new Response("Not found", { status: 404 });
@@ -58,6 +51,9 @@ async function run(request: Request, { params }: { params: Promise<{ job: string
       break;
     case "recheck":
       result = await recheckBatch(8, 240_000);
+      break;
+    case "lifecycle":
+      result = await runLifecycleCycle();
       break;
   }
   return Response.json({ job, ms: Date.now() - t, result }, { headers: { "Cache-Control": "no-store" } });

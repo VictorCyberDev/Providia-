@@ -2,14 +2,24 @@ import { fetchText, hostAllowed } from "./ground";
 import type { Mission } from "@/domain/growth/prospect";
 
 /**
- * Real web discovery. The model never invents the web: a search provider returns real result URLs, we fetch the pages ourselves, and only
- * then does the model read the fetched text (as untrusted data) to extract structured prospects whose sources must be among those pages.
- * Provider: Brave Search API when BRAVE_SEARCH_API_KEY is set. Without a key there is no search provider and the worker says so.
+ * Real web discovery. A search provider returns real result URLs, we fetch the
+ * pages ourselves, and only then does the model read fetched text to extract
+ * structured prospects. Provider failures are surfaced as bounded diagnostics;
+ * a failed search must never masquerade as "no prospects exist" or abort every
+ * remaining query in the run.
  */
 export interface SearchHit { url: string; title: string; snippet: string }
 export interface SearchProvider { id: string; search(query: string, limit: number): Promise<SearchHit[]> }
+export class SearchError extends Error {
+  constructor(public provider: string, public code: "timeout" | "http" | "bad_response", message: string) { super(message); }
+}
 
-/** Groq's built-in browser_search tool (already used by the collector). The URLs come from a real search run by Groq's tool; we still fetch and read every page ourselves. */
+const safeProviderError = async (res: Response) => {
+  const raw = await res.text().catch(() => "");
+  return `status ${res.status}${raw ? `: ${raw.replace(/\s+/g, " ").slice(0, 180)}` : ""}`;
+};
+
+/** Groq built-in browser search. URLs come from a real server-side search; we still fetch every selected page ourselves. */
 export function groqBrowserSearch(env: Record<string, string | undefined> = process.env, f: typeof fetch = fetch): SearchProvider | null {
   const key = env.GROQ_API_KEY;
   if (!key) return null;
@@ -22,16 +32,29 @@ export function groqBrowserSearch(env: Record<string, string | undefined> = proc
         const res = await f("https://api.groq.com/openai/v1/chat/completions", {
           method: "POST",
           headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ model: "openai/gpt-oss-20b", reasoning_effort: "low", max_completion_tokens: 1500, tools: [{ type: "browser_search" }], messages: [{ role: "system", content: "You run web searches. Reply with JSON only: {\"results\":[{\"title\":\"...\",\"url\":\"...\",\"snippet\":\"...\"}]}. Only pages you actually found." }, { role: "user", content: `Search the web for: ${query}. Return up to ${Math.min(limit, 8)} distinct organisation or community pages (not lists, not social networks).` }] }),
+          body: JSON.stringify({
+            model: env.GROWTH_GROQ_SEARCH_MODEL || "openai/gpt-oss-20b",
+            reasoning_effort: "low",
+            temperature: 0.2,
+            max_completion_tokens: 1800,
+            tool_choice: "required",
+            tools: [{ type: "browser_search" }],
+            messages: [{ role: "user", content: `Search the live web for: ${query}. Return JSON only with this shape: {"results":[{"title":"...","url":"https://...","snippet":"..."}]}. Return at most ${Math.min(limit, 8)} distinct official organisation, university, community or creator pages. Exclude listicles and social-network profile pages. Use only URLs actually found by browser search.` }],
+          }),
           signal: ctl.signal,
         });
-        if (!res.ok) return [];
+        if (!res.ok) throw new SearchError("groq_browser_search", "http", await safeProviderError(res));
         const j = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-        const m = j.choices?.[0]?.message?.content?.match(/\{[\s\S]*\}/)?.[0];
-        const parsed = m ? (JSON.parse(m) as { results?: Array<{ title?: string; url?: string; snippet?: string }> }) : null;
-        return (parsed?.results ?? []).filter((r) => typeof r.url === "string").map((r) => ({ url: r.url as string, title: String(r.title ?? "").slice(0, 200), snippet: String(r.snippet ?? "").slice(0, 300) }));
-      } catch {
-        return [];
+        const content = j.choices?.[0]?.message?.content ?? "";
+        const m = content.match(/\{[\s\S]*\}/)?.[0];
+        if (!m) throw new SearchError("groq_browser_search", "bad_response", "search returned no parseable JSON object");
+        let parsed: { results?: Array<{ title?: string; url?: string; snippet?: string }> };
+        try { parsed = JSON.parse(m); } catch { throw new SearchError("groq_browser_search", "bad_response", "search returned invalid JSON"); }
+        return (parsed.results ?? []).filter((r) => typeof r.url === "string" && /^https:\/\//i.test(r.url)).map((r) => ({ url: r.url as string, title: String(r.title ?? "").slice(0, 200), snippet: String(r.snippet ?? "").slice(0, 300) }));
+      } catch (e) {
+        if (e instanceof SearchError) throw e;
+        if ((e as Error).name === "AbortError") throw new SearchError("groq_browser_search", "timeout", "search timed out");
+        throw new SearchError("groq_browser_search", "http", "search network failure");
       } finally {
         clearTimeout(timer);
       }
@@ -39,7 +62,7 @@ export function groqBrowserSearch(env: Record<string, string | undefined> = proc
   };
 }
 
-/** Brave Search API when BRAVE_SEARCH_API_KEY is set (a dedicated search index); otherwise the Groq browser search the app already uses. */
+/** Brave Search API when configured; otherwise use the existing Groq browser-search capability. */
 export function searchProvider(env: Record<string, string | undefined> = process.env, f: typeof fetch = fetch): SearchProvider | null {
   const key = env.BRAVE_SEARCH_API_KEY;
   if (!key) return groqBrowserSearch(env, f);
@@ -50,11 +73,13 @@ export function searchProvider(env: Record<string, string | undefined> = process
       const timer = setTimeout(() => ctl.abort(), 10_000);
       try {
         const res = await f(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=${Math.min(20, limit)}`, { headers: { Accept: "application/json", "X-Subscription-Token": key }, signal: ctl.signal });
-        if (!res.ok) return [];
+        if (!res.ok) throw new SearchError("brave", "http", await safeProviderError(res));
         const j = (await res.json()) as { web?: { results?: Array<{ url?: string; title?: string; description?: string }> } };
-        return (j.web?.results ?? []).filter((r) => r.url).map((r) => ({ url: r.url as string, title: String(r.title ?? "").slice(0, 200), snippet: String(r.description ?? "").replace(/<[^>]+>/g, "").slice(0, 300) }));
-      } catch {
-        return [];
+        return (j.web?.results ?? []).filter((r) => r.url && /^https:\/\//i.test(r.url)).map((r) => ({ url: r.url as string, title: String(r.title ?? "").slice(0, 200), snippet: String(r.description ?? "").replace(/<[^>]+>/g, "").slice(0, 300) }));
+      } catch (e) {
+        if (e instanceof SearchError) throw e;
+        if ((e as Error).name === "AbortError") throw new SearchError("brave", "timeout", "search timed out");
+        throw new SearchError("brave", "http", "search network failure");
       } finally {
         clearTimeout(timer);
       }
@@ -62,7 +87,6 @@ export function searchProvider(env: Record<string, string | undefined> = process
   };
 }
 
-/** Search queries per mission, built from our own priority markets. No model involved. */
 export function queriesFor(mission: Mission, countries: readonly string[], names: (c: string) => string): string[] {
   const where = countries.length ? countries.slice(0, 2).map(names) : ["worldwide"];
   const t: Record<Mission, (w: string) => string[]> = {
@@ -77,22 +101,26 @@ export function queriesFor(mission: Mission, countries: readonly string[], names
 }
 
 const SKIP_HOST = /(^|\.)(facebook|instagram|twitter|x|linkedin|tiktok|youtube|wikipedia|reddit|pinterest)\.com$/i;
-
 export interface FetchedPage { url: string; title: string; text: string }
+export interface DiscoveryResult { pages: FetchedPage[]; candidates: number; errors: string[] }
 
 /** Search, de-duplicate by host, fetch each page ourselves (https only, public addresses only), keep readable text. */
-export async function discoverPages(p: SearchProvider, queries: readonly string[], opts: { maxPages: number; seenHosts?: ReadonlySet<string>; f?: typeof fetch; allowed?: typeof hostAllowed }): Promise<{ pages: FetchedPage[]; candidates: number }> {
+export async function discoverPages(p: SearchProvider, queries: readonly string[], opts: { maxPages: number; seenHosts?: ReadonlySet<string>; f?: typeof fetch; allowed?: typeof hostAllowed }): Promise<DiscoveryResult> {
   const hits: SearchHit[] = [];
-  for (const q of queries) hits.push(...(await p.search(q, 10)));
+  const errors: string[] = [];
+  for (const q of queries) {
+    try {
+      hits.push(...(await p.search(q, 10)));
+    } catch (e) {
+      if (e instanceof SearchError) errors.push(`${e.provider}:${e.code}:${e.message.slice(0, 220)}`);
+      else errors.push(`${p.id}:error:${(e instanceof Error ? e.message : "unknown search error").slice(0, 220)}`);
+    }
+  }
   const hosts = new Set(opts.seenHosts ?? []);
   const picked: SearchHit[] = [];
   for (const h of hits) {
     let host: string;
-    try {
-      host = new URL(h.url).hostname.replace(/^www\./, "");
-    } catch {
-      continue;
-    }
+    try { host = new URL(h.url).hostname.replace(/^www\./, ""); } catch { continue; }
     if (SKIP_HOST.test(host) || hosts.has(host)) continue;
     hosts.add(host);
     picked.push(h);
@@ -103,5 +131,5 @@ export async function discoverPages(p: SearchProvider, queries: readonly string[
     const text = await fetchText(h.url, opts.f ?? fetch, opts.allowed ?? hostAllowed);
     if (text && text.length > 200) pages.push({ url: h.url, title: h.title, text: text.slice(0, 3500) });
   }
-  return { pages, candidates: picked.length };
+  return { pages, candidates: picked.length, errors };
 }

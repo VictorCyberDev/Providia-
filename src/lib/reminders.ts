@@ -12,9 +12,9 @@ import type { State } from "@/lib/store";
  *              (Free: 7 and 2 days before; Plus: 14, 7, 2 and 1 day before). Each point is sent once.
  *   digest:    Mondays. The best new matches for the profile that haven't been emailed before
  *              (Free: top 3; Plus: top 8).
- * Both need the matching account consent; an unsubscribe link turns the kind off until the person turns it on again.
+ * Lifecycle is also a signed unsubscribe kind; its actual delivery is handled by the durable lifecycle queue worker.
  */
-export type EmailKind = "reminders" | "digest";
+export type EmailKind = "reminders" | "digest" | "lifecycle";
 
 const FROM = "Providia <reminders@providia.app>";
 const FREE_POINTS = [7, 2];
@@ -23,6 +23,7 @@ const DAY = 86_400_000;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const dayNo = (iso: string) => Math.floor(Date.parse(`${iso.slice(0, 10)}T00:00:00Z`) / DAY);
+const kindName = (kind: EmailKind) => kind === "digest" ? "the weekly digest" : kind === "lifecycle" ? "lifecycle messages" : "deadline reminders";
 
 function sign(uid: string, kind: EmailKind): string {
   const secret = process.env.CRON_SECRET ?? "";
@@ -34,7 +35,7 @@ export function unsubscribeUrl(uid: string, kind: EmailKind): string {
 }
 
 export function validUnsubscribe(uid: string, kind: string, token: string): kind is EmailKind {
-  if (!process.env.CRON_SECRET || (kind !== "reminders" && kind !== "digest") || !/^[0-9a-f-]{36}$/.test(uid)) return false;
+  if (!process.env.CRON_SECRET || (kind !== "reminders" && kind !== "digest" && kind !== "lifecycle") || !/^[0-9a-f-]{36}$/.test(uid)) return false;
   const want = Buffer.from(sign(uid, kind));
   const got = Buffer.from(token);
   return want.length === got.length && timingSafeEqual(want, got);
@@ -62,7 +63,7 @@ function layout(title: string, intro: string, rows: string, uid: string, kind: E
 ${rows}
 </div>
 <p style="margin:16px 0 0;font-size:12px;line-height:18px;color:#6b7280">${footer}<br>
-<a href="${unsubscribeUrl(uid, kind)}" style="color:#6b7280">Unsubscribe from ${kind === "digest" ? "the weekly digest" : "deadline reminders"}</a> · <a href="${SITE_URL}/app/me/notifications" style="color:#6b7280">Email settings</a></p>
+<a href="${unsubscribeUrl(uid, kind)}" style="color:#6b7280">Unsubscribe from ${kindName(kind)}</a> · <a href="${SITE_URL}/app/me/notifications" style="color:#6b7280">Email settings</a></p>
 </div></body></html>`;
 }
 
@@ -90,6 +91,7 @@ interface Person {
 
 /** On only when the consent is on and wasn't turned off by an unsubscribe link after it was last turned on. */
 function wants(p: Person, kind: EmailKind): boolean {
+  if (kind === "lifecycle") return false;
   const c = p.state.consents?.[kind];
   if (!c?.on) return false;
   const out = p.optouts.get(kind);
@@ -115,7 +117,6 @@ function newMatches(p: Person, today: number) {
   const prof = p.state.profile;
   if (!prof) return [];
   const skip = new Set([...(p.state.saved ?? []), ...(p.state.hidden ?? []), ...(p.state.applications ?? []).map((a) => a.oppId)]);
-  // Match v2 (src/lib/intel/match.ts), respecting "Personalise matches" exactly as the app does.
   const ip = intelProfileOf({ ...prof, fields: prof.fields ?? [] }, p.state.consents?.personalise?.on === true);
   return getOpportunities()
     .filter((o) => o.trust !== "warning" && !skip.has(o.slug) && !p.sent.has(`digest:${o.slug}`) && dayNo(o.deadline) - today >= 5)
