@@ -8,7 +8,7 @@ const apply = z
   .object({
     name: z.string().min(2).max(200),
     platform: z.string().min(2).max(60),
-    profileUrl: z.string().url().max(300),
+    profileUrl: z.string().url().regex(/^https?:\/\//).max(300),
     country: z.string().regex(/^[A-Za-z]{2}$/).optional(),
     audienceSize: z.number().int().nonnegative().max(2_000_000_000).optional(),
     audienceEvidence: z.string().max(400).optional(),
@@ -143,7 +143,7 @@ export async function POST(request: Request) {
       country: body.data.country?.toUpperCase() ?? null,
       audience_size: body.data.audienceSize ?? null,
       audience_evidence: body.data.audienceEvidence?.trim() || null,
-      status: "applied",
+      status: "prospect",
       code,
       commission_bps: 0,
     });
@@ -151,7 +151,7 @@ export async function POST(request: Request) {
       if (error.code === "23505") return json({ ok: false, error: error.message.includes("code") ? "code_taken" : "already_applied" }, 409);
       throw error;
     }
-    return json({ ok: true, status: "applied" }, 201);
+    return json({ ok: true, status: "prospect" }, 201);
   } catch (error) {
     return failure(error);
   }
