@@ -10,6 +10,7 @@ interface Overview {
   applied: boolean;
   status?: "applied" | "approved" | "active" | "paused" | "rejected";
   institution?: string;
+  identity?: { name: string; email: string };
   campaigns?: Array<{ slug: string; name: string; description: string }>;
   resources?: Array<{ slug: string; kind: string; title: string; version: number; body: string; assetUrl: string | null }>;
   links?: Array<{ code: string; channel: string; campaign: string }>;
@@ -18,7 +19,7 @@ interface Overview {
 
 const STATUS_TEXT: Record<NonNullable<Overview["status"]>, string> = {
   applied: "Application received. The Providia team reviews fit, reach and your activation plan before making a decision.",
-  approved: "You are approved. Activate your ambassador workspace when you are ready to begin.",
+  approved: "You are approved. Check your application email for your approval message, then activate your ambassador workspace when you are ready to begin.",
   active: "You are an active Providia ambassador. Your approved campaigns, assets and attribution are below.",
   paused: "Your ambassador activity is paused. Your historical attribution remains available.",
   rejected: "This application was not approved for the current ambassador cohort.",
@@ -45,6 +46,8 @@ export function AmbassadorPanel() {
   const [data, setData] = useState<Overview | null>(null);
   const [msg, setMsg] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const [institution, setInstitution] = useState("");
   const [country, setCountry] = useState("");
   const [role, setRole] = useState("");
@@ -78,7 +81,10 @@ export function AmbassadorPanel() {
     const res = await fetch("/api/partners/ambassadors", { headers }).catch(() => null);
     if (!res || res.status === 503) return setState("offline");
     if (res.status === 401) return setState("signed-out");
-    setData((await res.json()) as Overview);
+    const body = (await res.json()) as Overview;
+    setData(body);
+    setName((current) => current || body.identity?.name || "");
+    setEmail((current) => current || body.identity?.email || "");
     setState("ready");
   }, []);
 
@@ -149,6 +155,8 @@ export function AmbassadorPanel() {
               "/api/partners/ambassadors",
               "POST",
               {
+                name,
+                email,
                 institution,
                 country: country || undefined,
                 role,
@@ -162,7 +170,7 @@ export function AmbassadorPanel() {
                 heardAbout: heardAbout || undefined,
                 source: sourceSignals(),
               },
-              "Application sent. You can return here to track its status.",
+              "Application sent. If approved, we will email the verified address shown on this application.",
             );
             if (submitted) resetApplicationForm();
             setSubmitting(false);
@@ -170,10 +178,17 @@ export function AmbassadorPanel() {
         >
           <div>
             <h2 className="text-[22px] font-[680]">Your application</h2>
-            <p className="mt-1 text-[14px] text-ink-3">We use this to understand your community, credibility and first activation plan. Country/region is optional.</p>
+            <p className="mt-1 text-[14px] text-ink-3">Your name and verified Providia email are required. Approval and onboarding messages will be sent to this email. Country/region is optional.</p>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
+            <label className="flex flex-col gap-1.5 text-[14px] font-medium">Full name
+              <input className="h-11 rounded-md border border-line-strong bg-surface px-3 font-normal" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={160} autoComplete="name" placeholder="Your full name" />
+            </label>
+            <label className="flex flex-col gap-1.5 text-[14px] font-medium">Email for approval and onboarding
+              <input type="email" className="h-11 rounded-md border border-line-strong bg-surface-2 px-3 font-normal text-ink-2" value={email} readOnly required maxLength={320} autoComplete="email" aria-describedby="ambassador-email-note" />
+              <span id="ambassador-email-note" className="text-[11px] font-normal leading-4 text-ink-3">This is your verified Providia account email. We lock it so approval cannot be sent to an unverified address.</span>
+            </label>
             <label className="flex flex-col gap-1.5 text-[14px] font-medium">University, school or community
               <input className="h-11 rounded-md border border-line-strong bg-surface px-3 font-normal" value={institution} onChange={(e) => setInstitution(e.target.value)} required minLength={2} maxLength={160} placeholder="e.g. FUTO, ALX community, Women in Tech Lagos" />
             </label>
@@ -215,9 +230,9 @@ export function AmbassadorPanel() {
           </label>
 
           <div className="rounded-xl bg-surface-2 p-4 text-[13px] leading-6 text-ink-2">
-            <strong className="text-ink">What happens next:</strong> a person reviews the application. If approved, you activate your ambassador workspace, receive approved campaigns/assets and get tracked links. Providia shows aggregate performance; referred-user identities are not exposed to ambassadors.
+            <strong className="text-ink">What happens next:</strong> a person reviews the application. If approved, Providia automatically emails the verified address above with your acceptance and ambassador workspace. Your first mission is already waiting when you arrive.
           </div>
-          <Button type="submit" disabled={submitting}>{submitting ? "Sending application…" : "Submit ambassador application"}</Button>
+          <Button type="submit" disabled={submitting || !name.trim() || !email}>{submitting ? "Sending application…" : "Submit ambassador application"}</Button>
         </form>
       )}
 
