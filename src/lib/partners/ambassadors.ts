@@ -18,6 +18,8 @@ export interface Overview {
 }
 
 export interface AmbassadorApplicationInput {
+  name: string;
+  email: string;
   institution: string;
   country?: string;
   role: string;
@@ -35,6 +37,8 @@ export interface AmbassadorApplicationInput {
 export const overview = (rpc: Rpc, userId: string) => call<Overview>(rpc, "ambassador_overview", { p_user: userId });
 
 export async function applyAsAmbassador(rpc: Rpc, userId: string, input: AmbassadorApplicationInput) {
+  const name = input.name.trim();
+  const email = input.email.trim().toLowerCase();
   const institution = input.institution.trim();
   const country = (input.country ?? "").trim();
   const role = input.role.trim();
@@ -47,6 +51,8 @@ export async function applyAsAmbassador(rpc: Rpc, userId: string, input: Ambassa
   const first30Days = input.first30Days.trim();
   const heardAbout = (input.heardAbout ?? "").trim();
 
+  if (name.length < 2 || name.length > 160) return { ok: false as const, error: "bad_name" };
+  if (email.length < 3 || email.length > 320 || !/^\S+@\S+\.\S+$/.test(email)) return { ok: false as const, error: "bad_email" };
   if (institution.length < 2 || institution.length > 160) return { ok: false as const, error: "bad_institution" };
   if (country.length > 80) return { ok: false as const, error: "bad_country" };
   if (role.length < 2 || role.length > 80) return { ok: false as const, error: "bad_role" };
@@ -59,8 +65,10 @@ export async function applyAsAmbassador(rpc: Rpc, userId: string, input: Ambassa
   if (first30Days.length < 20 || first30Days.length > 1200) return { ok: false as const, error: "bad_plan" };
   if (heardAbout.length > 120) return { ok: false as const, error: "bad_source" };
 
-  const r = await call<{ ambassadorId: string; status: AmbassadorStatus; created: boolean }>(rpc, "ambassador_apply_v2", {
+  const r = await call<{ ambassadorId: string; status: AmbassadorStatus; created: boolean }>(rpc, "ambassador_apply_v3", {
     p_user: userId,
+    p_name: name,
+    p_email: email,
     p_institution: institution,
     p_country: country,
     p_role: role,
