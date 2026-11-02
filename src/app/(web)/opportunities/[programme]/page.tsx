@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ArticleView } from "@/components/article/ArticleView";
+import { RuntimeOpportunityArticle } from "@/components/article/RuntimeOpportunityArticle";
 import { OpportunityProvenance } from "@/components/provenance/OpportunityProvenance";
 import { JsonLd } from "@/components/web/JsonLd";
-import { getOpportunities } from "@/data";
+import { getOpportunities, type Opportunity } from "@/data";
+import { getRuntimeOpportunities } from "@/data/runtime";
 import { SITE_URL } from "@/lib/config";
 import { scholarshipMetadata } from "@/lib/seo";
 import {
@@ -18,27 +20,34 @@ import {
 
 type Params = { params: Promise<{ programme: string }> };
 
+export const dynamic = "force-dynamic";
+
 export function generateStaticParams() {
   return [...new Set(getOpportunities().filter((o) => o.trust !== "warning").map(programmeSlugOf))].map((programme) => ({ programme }));
 }
 
-function resolveProgramme(programme: string) {
-  return selectProgrammeCycle(programmeCycles(getOpportunities(), programme));
+function resolveProgramme(programme: string, opportunities: Opportunity[]) {
+  return selectProgrammeCycle(programmeCycles(opportunities, programme));
+}
+
+async function resolveRuntimeProgramme(programme: string) {
+  return resolveProgramme(programme, await getRuntimeOpportunities());
 }
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { programme } = await params;
-  const opportunity = resolveProgramme(programme);
+  const opportunity = await resolveRuntimeProgramme(programme);
   if (!opportunity) return { title: "Opportunity not found", robots: { index: false, follow: true } };
   return scholarshipMetadata(opportunity, programmeCanonicalPath(opportunity));
 }
 
-/** Evergreen programme page. Annual cycle data changes underneath this permanent URL. */
+/** Evergreen programme page. Runtime collector cycles publish here without a rebuild. */
 export default async function ProgrammePage({ params }: Params) {
   const { programme } = await params;
-  const opportunity = resolveProgramme(programme);
+  const opportunity = await resolveRuntimeProgramme(programme);
   if (!opportunity || programmeSlugOf(opportunity) !== programme) notFound();
 
+  const editorial = resolveProgramme(programme, getOpportunities());
   const canonicalPath = programmeCanonicalPath(opportunity);
   const url = `${SITE_URL}${canonicalPath}`;
   const taxonomySlug = taxonomyForKind(kindOfOpportunity(opportunity));
@@ -66,7 +75,6 @@ export default async function ProgrammePage({ params }: Params) {
             },
             {
               "@type": "BreadcrumbList",
-              // A crumb whose address repeats an earlier one adds nothing (some listings' category IS /opportunities), so it is dropped.
               itemListElement: [
                 { name: "Opportunities", item: `${SITE_URL}/opportunities` },
                 { name: taxonomy.title, item: `${SITE_URL}/${taxonomy.slug}` },
@@ -78,7 +86,7 @@ export default async function ProgrammePage({ params }: Params) {
           ],
         }}
       />
-      <ArticleView slug={opportunity.slug} mode="public" />
+      {editorial?.slug === opportunity.slug ? <ArticleView slug={opportunity.slug} mode="public" /> : <RuntimeOpportunityArticle opportunity={opportunity} />}
       <OpportunityProvenance opportunity={opportunity} />
     </>
   );

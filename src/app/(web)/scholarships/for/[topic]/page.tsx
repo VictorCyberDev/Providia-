@@ -1,23 +1,26 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { HubList } from "@/components/web/HubList";
+import { RuntimeHubList } from "@/components/web/RuntimeHubList";
 import { JsonLd } from "@/components/web/JsonLd";
 import { TOPICS, cycle, topicBySlug } from "@/components/web/topics";
 import { GUIDES } from "@/content/guides";
-import { getOpportunities } from "@/data";
+import { getRuntimeOpportunities } from "@/data/runtime";
+import type { Opportunity } from "@/data";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { SITE_URL } from "@/lib/config";
 import { programmeCanonicalPath } from "@/lib/search";
+
+export const dynamic = "force-dynamic";
 
 export function generateStaticParams() {
   return TOPICS.map((t) => ({ topic: t.slug }));
 }
 
-function listingsForTopic(slug: string) {
+function listingsForTopic(slug: string, opportunities: Opportunity[]) {
   const topic = topicBySlug(slug);
   if (!topic) return [];
-  return getOpportunities()
+  return opportunities
     .filter((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0)
     .filter(topic.filter)
     .sort((a, b) => a.deadline.localeCompare(b.deadline));
@@ -27,7 +30,7 @@ export async function generateMetadata({ params }: { params: Promise<{ topic: st
   const slug = (await params).topic;
   const t = topicBySlug(slug);
   if (!t) return { title: "Scholarships", robots: { index: false, follow: true } };
-  const indexable = listingsForTopic(slug).length >= 3;
+  const indexable = listingsForTopic(slug, await getRuntimeOpportunities()).length >= 3;
   return {
     title: `${t.title} ${cycle()}`,
     description: t.description,
@@ -36,11 +39,11 @@ export async function generateMetadata({ params }: { params: Promise<{ topic: st
   };
 }
 
-/** Topic hub: substantive editorial content plus a demand-controlled inventory gate. */
+/** Topic hub with runtime inventory so validated collector records affect public SEO without a rebuild. */
 export default async function TopicHub({ params }: { params: Promise<{ topic: string }> }) {
   const t = topicBySlug((await params).topic);
   if (!t) notFound();
-  const listings = listingsForTopic(t.slug);
+  const listings = listingsForTopic(t.slug, await getRuntimeOpportunities());
   const url = `${SITE_URL}/scholarships/for/${t.slug}`;
   const related = t.related.map(topicBySlug).filter((x): x is NonNullable<typeof x> => Boolean(x));
 
@@ -76,7 +79,7 @@ export default async function TopicHub({ params }: { params: Promise<{ topic: st
         {t.intro.map((p) => <p key={p} className="max-w-[720px] text-[17px] leading-[26px] text-ink-2">{p}</p>)}
       </header>
 
-      <HubList ids={listings.map((o) => o.id)} countryLabel={t.title.toLowerCase()} />
+      <RuntimeHubList opportunities={listings} countryLabel={t.title.toLowerCase()} />
 
       <section aria-labelledby="faq" className="mt-12 max-w-[760px]">
         <h2 id="faq" className="mb-4 text-[24px] font-[700] tracking-[-0.02em]">Questions students ask</h2>

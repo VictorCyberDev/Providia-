@@ -2,12 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ClipboardList } from "lucide-react";
-import { HubList } from "@/components/web/HubList";
-import { codeFromSlug, countryInName, countrySlug, demonym, hubCountries, hubIndexable, hubListingsFor, isHostedOnlyHub } from "@/components/web/countries";
+import { RuntimeHubList } from "@/components/web/RuntimeHubList";
+import { countryInName, countrySlug, demonym, hubCountries, isHostedOnlyHub } from "@/components/web/countries";
 import { countryName } from "@/data";
+import { getRuntimeOpportunities } from "@/data/runtime";
+import { runtimeCodeFromSlug, runtimeHubIndexable, runtimeHubListingsFor } from "@/data/runtime-country";
 import { USUALLY_NEED } from "@/data/matrix";
 import { JsonLd } from "@/components/web/JsonLd";
 import { collectionPageLd } from "@/lib/jsonld";
+
+export const dynamic = "force-dynamic";
 
 export function generateStaticParams() {
   return hubCountries().map((c) => ({ country: countrySlug(c) }));
@@ -15,33 +19,35 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: { params: Promise<{ country: string }> }): Promise<Metadata> {
   const { country } = await params;
-  const code = codeFromSlug(country);
+  const opportunities = await getRuntimeOpportunities();
+  const code = runtimeCodeFromSlug(country, opportunities);
   if (!code) return { title: "Scholarships" };
+  const indexable = runtimeHubIndexable(code, opportunities);
   if (isHostedOnlyHub(code)) {
     return {
       title: `Scholarships hosted in ${countryInName(code)}`,
       description: `Open scholarships and funding hosted in ${countryInName(code)}, from universities and programmes based there, checked against official pages, plus what applicants usually need.`,
       alternates: { canonical: `/scholarships/${country}` },
-      ...(hubIndexable(code) ? {} : { robots: { index: false, follow: true } }),
+      ...(indexable ? {} : { robots: { index: false, follow: true } }),
     };
   }
   return {
     title: `Scholarships in ${countryInName(code)} and for ${demonym(code)} Students`,
     description: `Open scholarships in ${countryInName(code)} and awards that accept ${demonym(code)} applicants, checked against official sources, plus what applicants usually need.`,
     alternates: { canonical: `/scholarships/${country}` },
-    ...(hubIndexable(code) ? {} : { robots: { index: false, follow: true } }),
+    ...(indexable ? {} : { robots: { index: false, follow: true } }),
   };
 }
 
-/** Country hub (SiteStructure board, note n6): never a thin list — human intro + matrix-backed block. */
+/** Country hub backed by the runtime catalogue so validated Supabase rows publish without a rebuild. */
 export default async function CountryHub({ params }: { params: Promise<{ country: string }> }) {
   const { country } = await params;
-  const code = codeFromSlug(country);
+  const opportunities = await getRuntimeOpportunities();
+  const code = runtimeCodeFromSlug(country, opportunities);
   if (!code) notFound();
 
-  // Warning listings are excluded from hubs entirely (no ads can sit next to them).
   const hostedOnly = isHostedOnlyHub(code);
-  const { own, shared } = hubListingsFor(code);
+  const { own, shared } = runtimeHubListingsFor(code, opportunities);
   const listings = [
     ...own.sort((a, b) => Number(a.country !== code) - Number(b.country !== code) || a.deadline.localeCompare(b.deadline)),
     ...shared.sort((a, b) => a.deadline.localeCompare(b.deadline)).slice(0, 40),
@@ -101,7 +107,7 @@ export default async function CountryHub({ params }: { params: Promise<{ country
         )}
       </header>
 
-      <HubList ids={listings.map((o) => o.id)} countryLabel={countryInName(code)} />
+      <RuntimeHubList opportunities={listings} countryLabel={countryInName(code)} />
 
       <section id="usually-need" aria-labelledby="need-h" className="mt-10 scroll-mt-24 rounded-lg bg-surface p-5 shadow-1 sm:p-6">
         <div className="flex items-start gap-3.5">
