@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { HubList } from "@/components/web/HubList";
 import { JsonLd } from "@/components/web/JsonLd";
 import { getOpportunities } from "@/data";
@@ -26,6 +27,7 @@ export function taxonomyMetadata(slug: SearchTaxonomySlug): Metadata {
 }
 
 export async function TaxonomyHub({ taxonomy: slug }: { taxonomy: SearchTaxonomySlug }) {
+  await connection();
   const taxonomy = taxonomyBySlug(slug)!;
   const catalogue = await getLiveOpportunities();
   const opportunities = opportunitiesForTaxonomy(catalogue, slug);
@@ -34,31 +36,13 @@ export async function TaxonomyHub({ taxonomy: slug }: { taxonomy: SearchTaxonomy
 
   return (
     <div className="mx-auto max-w-[1200px] px-5 pb-16 pt-6 lg:px-10 lg:pt-12">
-      <JsonLd
-        data={{
-          "@context": "https://schema.org",
-          "@graph": [
-            {
-              "@type": "BreadcrumbList",
-              itemListElement: [
-                { "@type": "ListItem", position: 1, name: "Opportunities", item: `${SITE_URL}/opportunities` },
-                { "@type": "ListItem", position: 2, name: taxonomy.title, item: url },
-              ],
-            },
-            {
-              "@type": "ItemList",
-              name: taxonomy.title,
-              numberOfItems: opportunities.length,
-              itemListElement: opportunities.slice(0, 50).map((opportunity, index) => ({
-                "@type": "ListItem",
-                position: index + 1,
-                url: `${SITE_URL}${programmeCanonicalPath(opportunity)}`,
-                name: opportunity.title,
-              })),
-            },
-          ],
-        }}
-      />
+      <JsonLd data={{ "@context": "https://schema.org", "@graph": [
+        { "@type": "BreadcrumbList", itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Opportunities", item: `${SITE_URL}/opportunities` },
+          { "@type": "ListItem", position: 2, name: taxonomy.title, item: url },
+        ] },
+        { "@type": "ItemList", name: taxonomy.title, numberOfItems: opportunities.length, itemListElement: opportunities.slice(0, 50).map((opportunity, index) => ({ "@type": "ListItem", position: index + 1, url: `${SITE_URL}${programmeCanonicalPath(opportunity)}`, name: opportunity.title })) },
+      ] }} />
 
       <header className="mb-8 flex flex-col gap-2.5">
         <nav aria-label="Breadcrumb" className="text-[14px] text-ink-3">
@@ -76,9 +60,7 @@ export async function TaxonomyHub({ taxonomy: slug }: { taxonomy: SearchTaxonomy
         <ul className="flex flex-wrap gap-2.5">
           <li><Link href="/scholarships" className="inline-flex min-h-10 items-center rounded-full bg-surface px-4 text-[14px] font-semibold text-ink-2 shadow-1 hover:text-ink">Scholarships</Link></li>
           {siblingTaxonomies.map((item) => (
-            <li key={item.slug}>
-              <Link href={`/${item.slug}`} className="inline-flex min-h-10 items-center rounded-full bg-surface px-4 text-[14px] font-semibold text-ink-2 shadow-1 hover:text-ink">{item.title}</Link>
-            </li>
+            <li key={item.slug}><Link href={`/${item.slug}`} className="inline-flex min-h-10 items-center rounded-full bg-surface px-4 text-[14px] font-semibold text-ink-2 shadow-1 hover:text-ink">{item.title}</Link></li>
           ))}
         </ul>
       </nav>
