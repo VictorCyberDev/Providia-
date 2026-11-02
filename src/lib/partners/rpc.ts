@@ -18,6 +18,7 @@ export const REFERRAL_RPC = [
 export const AMBASSADOR_RPC = [
   "ambassador_apply", "ambassador_transition", "ambassador_link_create", "ambassador_dashboard", "ambassador_overview", "ambassador_admin_list",
   "ambassador_campaign_upsert", "ambassador_resource_save", "ambassador_resource_decide",
+  "ambassador_program_profile", "ambassador_program_admin_snapshot",
 ] as const;
 
 export const OUTREACH_RPC = [
