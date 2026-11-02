@@ -18,8 +18,8 @@ export interface Overview {
 }
 
 export interface AmbassadorApplicationInput {
-  name: string;
-  email: string;
+  name?: string;
+  email?: string;
   institution: string;
   country?: string;
   role: string;
@@ -37,8 +37,8 @@ export interface AmbassadorApplicationInput {
 export const overview = (rpc: Rpc, userId: string) => call<Overview>(rpc, "ambassador_overview", { p_user: userId });
 
 export async function applyAsAmbassador(rpc: Rpc, userId: string, input: AmbassadorApplicationInput) {
-  const name = input.name.trim();
-  const email = input.email.trim().toLowerCase();
+  const name = (input.name ?? "").trim();
+  const email = (input.email ?? "").trim().toLowerCase();
   const institution = input.institution.trim();
   const country = (input.country ?? "").trim();
   const role = input.role.trim();
