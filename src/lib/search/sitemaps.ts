@@ -4,7 +4,7 @@ import { GUIDES } from "@/content/guides";
 import { TOPICS } from "@/components/web/topics";
 import { countrySlug, hubCountries, hubIndexable } from "@/components/web/countries";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
-import { getOpportunities } from "@/data";
+import { getOpportunities, type Opportunity } from "@/data";
 import { SITE_URL } from "@/lib/config";
 import { compileSearchSurfaces, type SearchSurfaceCandidate } from "./surface-compiler";
 import { currentProgrammeOpportunities, programmeCanonicalPath } from "./taxonomy";
@@ -13,8 +13,7 @@ export type SitemapSegment = { name: string; entries: MetadataRoute.Sitemap };
 const PROGRAMME_CHUNK = 10_000;
 const url = (path: string) => `${SITE_URL}${path}`;
 
-function discoveryExtras(): SearchSurfaceCandidate[] {
-  const opportunities = getOpportunities();
+function discoveryExtras(opportunities: Opportunity[]): SearchSurfaceCandidate[] {
   const topics = TOPICS.map((topic) => {
     const inventoryCount = opportunities.filter((opportunity) => opportunity.trust !== "warning" && daysLeft(opportunity.deadline) >= 0 && topic.filter(opportunity)).length;
     const indexable = inventoryCount >= 3;
@@ -44,9 +43,8 @@ function discoveryExtras(): SearchSurfaceCandidate[] {
   return [...topics, ...countries];
 }
 
-export function buildSitemapSegments(today = new Date().toISOString().slice(0, 10)): SitemapSegment[] {
-  const opportunities = getOpportunities();
-  const compiled = compileSearchSurfaces(opportunities, discoveryExtras(), [], today);
+export function buildSitemapSegmentsFromCatalogue(opportunities: Opportunity[], today = new Date().toISOString().slice(0, 10)): SitemapSegment[] {
+  const compiled = compileSearchSurfaces(opportunities, discoveryExtras(opportunities), [], today);
   if (compiled.conflicts.length) {
     throw new Error(`M5 query ownership conflict: ${compiled.conflicts.map((conflict) => `${conflict.intentKey}:${[conflict.ownerPath, ...conflict.competingPaths].join(",")}`).join(";")}`);
   }
@@ -84,6 +82,10 @@ export function buildSitemapSegments(today = new Date().toISOString().slice(0, 1
   return segments;
 }
 
+export function buildSitemapSegments(today = new Date().toISOString().slice(0, 10)): SitemapSegment[] {
+  return buildSitemapSegmentsFromCatalogue(getOpportunities(), today);
+}
+
 export function flattenSitemapSegments(today?: string): MetadataRoute.Sitemap {
   return buildSitemapSegments(today).flatMap((segment) => segment.entries);
 }
@@ -95,7 +97,6 @@ export function sitemapSegmentNames(today?: string): string[] {
 export function sitemapEntriesForSegment(name: string, today?: string): MetadataRoute.Sitemap | null {
   return buildSitemapSegments(today).find((segment) => segment.name === name)?.entries ?? null;
 }
-
 
 export function renderSitemapXml(entries: MetadataRoute.Sitemap): string {
   const body = entries.map((entry) => {
