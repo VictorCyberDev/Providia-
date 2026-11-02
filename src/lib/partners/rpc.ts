@@ -19,6 +19,7 @@ export const AMBASSADOR_RPC = [
   "ambassador_apply", "ambassador_transition", "ambassador_link_create", "ambassador_dashboard", "ambassador_overview", "ambassador_admin_list",
   "ambassador_campaign_upsert", "ambassador_resource_save", "ambassador_resource_decide",
   "ambassador_program_profile", "ambassador_program_admin_snapshot",
+  "ambassador_mission_submit", "ambassador_mission_review",
 ] as const;
 
 export const OUTREACH_RPC = [
@@ -84,6 +85,6 @@ export function statusForCode(code: string): number {
   if (code === "not_found") return 404;
   if (code === "bad_transition" || code === "outreach_already_open" || code === "content_changed") return 409;
   if (code === "link_cap" || code === "share_cap") return 429;
-  if (code === "actor_required" || code === "bad_decision" || code === "bad_mode") return 400;
+  if (code === "actor_required" || code === "bad_decision" || code === "bad_mode" || code === "bad_evidence") return 400;
   return 422;
 }
