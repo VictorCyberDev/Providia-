@@ -8,7 +8,8 @@ import { SITE_URL } from "@/lib/config";
 import { getItem } from "@/lib/today/public";
 import { Blocks } from "../_components/Blocks";
 
-export const revalidate = 900;
+// Tracker-published newsroom assets must appear/withdraw without a deployment or ISR delay.
+export const dynamic = "force-dynamic";
 type Params = { params: Promise<{ slug: string }> };
 const SLUG = /^[a-z0-9][a-z0-9-]{0,119}$/;
 
@@ -25,9 +26,9 @@ export default async function NewsroomItem({ params }: Params) {
   const v = await getItem(slug);
   if (!v) notFound();
   const url = `${SITE_URL}/newsroom/${slug}`;
+  const signupHref = `/signup?utm_source=newsroom&utm_medium=organic&utm_campaign=${encodeURIComponent(slug)}`;
   return (
     <article className="mx-auto max-w-[760px] px-5 pb-16 pt-6 lg:pt-14">
-      {/* Article only states what the page shows: its headline, description and the date a fact on it was recorded (omitted when none was). */}
       <JsonLd
         data={{
           "@context": "https://schema.org",
@@ -54,6 +55,16 @@ export default async function NewsroomItem({ params }: Params) {
         {v.needsUpdate && <p role="note" className="rounded-lg bg-surface p-3 text-[14px] text-ink-2 shadow-1">A fact on this page changed after it was written. Open the listing for the current details.</p>}
       </header>
       <Blocks blocks={v.blocks} />
+      <aside className="mt-10 rounded-xl border border-line bg-surface p-5 shadow-1" aria-label="Providia account benefits">
+        <p className="text-[13px] font-semibold uppercase tracking-[0.06em] text-accent-soft-ink">Turn this research into action</p>
+        <h2 className="mt-2 text-[22px] font-bold tracking-[-0.02em]">Get opportunities matched to you, not just another list.</h2>
+        <p className="mt-2 text-[15px] leading-[22px] text-ink-2">Create a free Providia account to save opportunities, track deadlines, get eligibility-aware recommendations and see what to prepare next.</p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Link href={signupHref} className="inline-flex min-h-11 items-center justify-center rounded-md bg-accent px-5 text-[15px] font-semibold text-accent-ink shadow-accent">Create free account</Link>
+          <Link href="/scholarships" className="inline-flex min-h-11 items-center justify-center rounded-md border border-line bg-bg px-5 text-[15px] font-semibold text-ink">Browse scholarships</Link>
+        </div>
+        <p className="mt-3 text-[12px] text-ink-3">No application fee. You stay in control of what you apply for.</p>
+      </aside>
       {v.officialSources.length > 0 && (
         <section aria-labelledby="src-h" className="mt-8 flex flex-col gap-2">
           <h2 id="src-h" className="text-[22px] font-bold leading-[28px] tracking-[-0.02em]">Official sources</h2>
