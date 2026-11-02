@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { ArticleView } from "@/components/article/ArticleView";
 import { RuntimeOpportunityView } from "@/components/article/RuntimeOpportunityView";
 import { OpportunityProvenance } from "@/components/provenance/OpportunityProvenance";
@@ -8,15 +9,7 @@ import { getOpportunities } from "@/data";
 import { SITE_URL } from "@/lib/config";
 import { getLiveOpportunities } from "@/lib/opportunities/live";
 import { scholarshipMetadata } from "@/lib/seo";
-import {
-  kindOfOpportunity,
-  programmeCanonicalPath,
-  programmeCycles,
-  programmeSlugOf,
-  selectProgrammeCycle,
-  taxonomyBySlug,
-  taxonomyForKind,
-} from "@/lib/search";
+import { kindOfOpportunity, programmeCanonicalPath, programmeCycles, programmeSlugOf, selectProgrammeCycle, taxonomyBySlug, taxonomyForKind } from "@/lib/search";
 
 type Params = { params: Promise<{ programme: string }> };
 
@@ -25,6 +18,7 @@ export function generateStaticParams() {
 }
 
 async function resolveProgramme(programme: string) {
+  await connection();
   return selectProgrammeCycle(programmeCycles(await getLiveOpportunities(), programme));
 }
 
@@ -35,7 +29,6 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return scholarshipMetadata(opportunity, programmeCanonicalPath(opportunity));
 }
 
-/** Evergreen programme page. Annual cycle data changes underneath this permanent URL. */
 export default async function ProgrammePage({ params }: Params) {
   const { programme } = await params;
   const opportunity = await resolveProgramme(programme);
@@ -49,37 +42,14 @@ export default async function ProgrammePage({ params }: Params) {
 
   return (
     <>
-      <JsonLd
-        data={{
-          "@context": "https://schema.org",
-          "@graph": [
-            {
-              "@type": "Article",
-              headline: opportunity.title,
-              description: opportunity.summary,
-              dateModified: opportunity.lastVerified,
-              mainEntityOfPage: url,
-              about: {
-                "@type": "MonetaryGrant",
-                name: opportunity.shortTitle || opportunity.title,
-                url: opportunity.officialUrl,
-                ...(opportunity.amountText ? { description: opportunity.amountText } : {}),
-              },
-              publisher: { "@type": "Organization", name: "Providia", url: SITE_URL },
-            },
-            {
-              "@type": "BreadcrumbList",
-              itemListElement: [
-                { name: "Opportunities", item: `${SITE_URL}/opportunities` },
-                { name: taxonomy.title, item: `${SITE_URL}/${taxonomy.slug}` },
-                { name: opportunity.shortTitle, item: url },
-              ]
-                .filter((c, i, all) => all.findIndex((x) => x.item === c.item) === i)
-                .map((c, i) => ({ "@type": "ListItem", position: i + 1, ...c })),
-            },
-          ],
-        }}
-      />
+      <JsonLd data={{ "@context": "https://schema.org", "@graph": [
+        { "@type": "Article", headline: opportunity.title, description: opportunity.summary, dateModified: opportunity.lastVerified, mainEntityOfPage: url, about: { "@type": "MonetaryGrant", name: opportunity.shortTitle || opportunity.title, url: opportunity.officialUrl, ...(opportunity.amountText ? { description: opportunity.amountText } : {}) }, publisher: { "@type": "Organization", name: "Providia", url: SITE_URL } },
+        { "@type": "BreadcrumbList", itemListElement: [
+          { name: "Opportunities", item: `${SITE_URL}/opportunities` },
+          { name: taxonomy.title, item: `${SITE_URL}/${taxonomy.slug}` },
+          { name: opportunity.shortTitle, item: url },
+        ].filter((c, i, all) => all.findIndex((x) => x.item === c.item) === i).map((c, i) => ({ "@type": "ListItem", position: i + 1, ...c })) },
+      ] }} />
       {editorial ? <ArticleView slug={opportunity.slug} mode="public" /> : <RuntimeOpportunityView opportunity={opportunity} />}
       <OpportunityProvenance opportunity={opportunity} />
     </>
