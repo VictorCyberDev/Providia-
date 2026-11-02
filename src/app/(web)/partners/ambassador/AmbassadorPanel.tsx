@@ -58,6 +58,20 @@ export function AmbassadorPanel() {
   const [heardAbout, setHeardAbout] = useState("");
   const [origin, setOrigin] = useState("");
 
+  const resetApplicationForm = () => {
+    setInstitution("");
+    setCountry("");
+    setRole("");
+    setProgram("");
+    setProfileUrl("");
+    setPrimaryChannel("");
+    setAudienceSize("");
+    setExperience("");
+    setMotivation("");
+    setFirst30Days("");
+    setHeardAbout("");
+  };
+
   const load = useCallback(async () => {
     const headers = await authHeader();
     if (!headers.Authorization) return setState("signed-out");
@@ -113,7 +127,7 @@ export function AmbassadorPanel() {
             <p className="mt-3 max-w-2xl text-[16px] leading-7 text-ink-2">Bring credible scholarships, programs and career opportunities into the communities that trust you. Providia gives approved ambassadors tracked campaigns, reviewed messaging and a private performance dashboard.</p>
           </div>
           <div className="grid grid-cols-3 gap-2 text-center">
-            {[['01', 'Apply'], ['02', 'Review'], ['03', 'Activate']].map(([n, label]) => (
+            {[["01", "Apply"], ["02", "Review"], ["03", "Activate"]].map(([n, label]) => (
               <div key={n} className="rounded-xl bg-surface-2 p-3">
                 <div className="text-[12px] font-semibold text-ink-3">{n}</div>
                 <div className="mt-1 text-[14px] font-semibold">{label}</div>
@@ -131,7 +145,7 @@ export function AmbassadorPanel() {
           onSubmit={async (e) => {
             e.preventDefault();
             setSubmitting(true);
-            await send(
+            const submitted = await send(
               "/api/partners/ambassadors",
               "POST",
               {
@@ -150,6 +164,7 @@ export function AmbassadorPanel() {
               },
               "Application sent. You can return here to track its status.",
             );
+            if (submitted) resetApplicationForm();
             setSubmitting(false);
           }}
         >
