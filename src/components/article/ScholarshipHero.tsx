@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { ArrowRight, Check, ExternalLink, HelpCircle, X } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { trackProduct } from "@/lib/product-events";
 import { OpportunityVisual } from "@/components/opportunity/VisualCard";
 import { useMatch } from "@/components/opportunity/useMatch";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
@@ -15,7 +16,7 @@ import { explainMatch } from "@/domain/match/explain";
 import { whyWeAsk } from "@/domain/requirements/resolver";
 import { visualIdentityFor } from "@/domain/visual/identity";
 import { resolveForApplication } from "@/lib/context-bridge";
-import { flag } from "@/lib/flags";
+import { useFlag } from "@/lib/useFlag";
 import { useStore, type State } from "@/lib/store";
 import { cn } from "@/lib/cn";
 
@@ -45,10 +46,14 @@ export function ScholarshipHero({ o }: { o: Opportunity }) {
   const app = apps.find((a) => a.oppId === o.id) ?? null;
   const left = daysLeft(o.deadline);
   const dl = formatDeadline(deadlineFromListing(o), typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined);
-  const local = flag("LOCAL_REQUIREMENTS_V1", { id: uid });
+  const local = useFlag("LOCAL_REQUIREMENTS_V1");
   const resolved = useMemo(() => (local ? resolveForApplication({ profile, saved, applications: apps, vault, cv, letters }, o, app) : []), [local, profile, saved, apps, vault, cv, letters, o, app]);
   const open = resolved.filter((r) => r.requirement.scope === "scholarship" && r.status !== "satisfied" && r.status !== "not_applicable");
   const road = roadmapFor({ eligibilityChecked: !ex.missing && match.eligibility.state !== "cannot-tell", eligible: match.eligibility.state !== "not-eligible", resolved, appStatus: app?.status ?? null });
+
+  useEffect(() => {
+    trackProduct("eligibility_viewed", { found: match.eligibility.state === "cannot-tell" ? 0 : 1 });
+  }, [o.id, match.eligibility.state]);
 
   return (
     <section aria-label="At a glance" className="mb-6 overflow-hidden rounded-2xl bg-surface shadow-1" data-testid="scholarship-hero">

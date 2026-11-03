@@ -1,4 +1,5 @@
 "use client";
+import { trackProduct } from "@/lib/product-events";
 import { toast } from "@/components/ui/Toast";
 import { ws } from "@/components/workspace/actions";
 import { getState, setState, uid, type Application, type VaultDoc } from "@/lib/store";
@@ -50,6 +51,7 @@ export async function addDocument(input: { file: File; type: string; name: strin
   };
   setState((s) => ({ ...s, vault: [doc, ...s.vault] }));
   ws.vaultLog({ action: "added", doc: doc.name });
+  trackProduct("document_added", { type: input.type });
   if (input.forApp) ws.attach(input.forApp, input.type, id);
   return doc;
 }

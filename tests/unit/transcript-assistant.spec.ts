@@ -41,8 +41,17 @@ test.describe("transcript assistant", () => {
     const g = transcriptGuidance({ country: "US", policy: { mode: "copy_accepted" } });
     expect(g).toMatchObject({ uploadEnough: true, heading: "Add your transcript" });
   });
-  test("unknown policy is stated as unknown", () => {
-    expect(transcriptGuidance({ country: "DE" }).uploadEnough).toBe("unknown");
+  test("unknown policy is stated as unknown, in the exact words, with the official-requirement CTA", () => {
+    const g = transcriptGuidance({ country: "DE" });
+    expect(g.uploadEnough).toBe("unknown");
+    expect(g.unverified).toBe(true);
+    expect(g.need).toBe("This application requires an academic transcript, but Providia has not verified the exact delivery method. Check the official application instructions before sending it.");
+  });
+  test("platform delivery and a cited policy are surfaced", () => {
+    const g = transcriptGuidance({ country: "US", policy: { mode: "official_required", platformDelivery: true, source: { name: "Funder FAQ", url: "https://x.org" }, checkedAt: "2026-10-01", confidence: "verified" } });
+    expect(g.unverified).toBe(false);
+    expect(g.policySource).toEqual({ name: "Funder FAQ", url: "https://x.org", checkedAt: "2026-10-01" });
+    expect(g.steps.join(" ")).toMatch(/application platform asks your school/);
   });
   test("translation and credential evaluation are separate, labelled steps", () => {
     const g = transcriptGuidance({ country: "NG", policy: { mode: "copy_accepted", translationRequired: true, credentialEvaluationRequired: true } });

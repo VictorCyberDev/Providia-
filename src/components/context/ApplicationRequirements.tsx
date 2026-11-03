@@ -1,8 +1,16 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { trackProduct } from "@/lib/product-events";
 import { ArrowRight, Check, Circle, Clock3, ExternalLink, Lock } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { applicationReadiness } from "@/domain/actions/nba";
+import Link from "next/link";
+import { assessReadiness } from "@/lib/intel/readiness";
+import { compareResolvers, shadowEventName } from "@/domain/requirements/shadow";
+import { flag } from "@/lib/flags";
+import { track } from "@/lib/analytics";
+import { learningFor } from "@/domain/actions/learning";
+import { mentionsInterview } from "@/lib/intel/next-action";
 import { whyWeAsk } from "@/domain/requirements/resolver";
 import type { ResolvedRequirement } from "@/domain/requirements/types";
 import { getOpportunity } from "@/data";
@@ -37,10 +45,37 @@ export function ApplicationRequirements({ appId }: { appId: string }) {
   const [openWhy, setOpenWhy] = useState<string | null>(null);
 
   const resolved = useMemo(() => (app && opp ? resolveForApplication({ profile, saved, applications, vault, cv, letters }, opp, app) : []), [app, opp, profile, saved, applications, vault, cv, letters]);
+  const viewedCount = resolved.filter((r) => r.status !== "satisfied").length;
+  const allReady = resolved.length > 0 && resolved.filter((r) => r.requirement.scope === "scholarship" && r.requirement.required).every((r) => r.status === "satisfied" || r.status === "not_applicable");
+  useEffect(() => {
+    if (resolved.length) trackProduct("requirement_viewed", { count: Math.min(viewedCount, 20) });
+  }, [appId, resolved.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // LOCAL_REQUIREMENTS_V1: shadow comparison with the legacy readiness. Users see only the new result; only category names are logged.
+  const uid = useStore((s: State) => s.user?.id);
+  useEffect(() => {
+    if (!app || !opp || !flag("LOCAL_REQUIREMENTS_V1", { id: uid }) || !resolved.length) return;
+    try {
+      const legacy = assessReadiness({ requirements: opp.requirements, app, vault, letters, cv }).items.map((i) => ({ doc: i.doc, status: i.status }));
+      const seen = new Set<string>();
+      for (const m of compareResolvers(legacy, resolved)) {
+        const name = shadowEventName(m.category);
+        if (!seen.has(name)) {
+          seen.add(name);
+          track(name);
+        }
+      }
+    } catch {
+      track("shadow_compare_failed");
+    }
+  }, [app, opp, resolved, vault, letters, cv, uid]);
+  useEffect(() => {
+    if (allReady) trackProduct("application_ready");
+  }, [allReady]);
   if (!app || !opp) return null;
 
   const scope = resolved.filter((r) => r.requirement.scope === "scholarship" && r.status !== "not_applicable");
   const ready = applicationReadiness(resolved);
+  const learn = learningFor(resolved, opp ? mentionsInterview(opp) : false);
   const later = resolved.filter((r) => r.requirement.scope === "visa" && r.status !== "satisfied");
 
   return (
@@ -79,7 +114,7 @@ export function ApplicationRequirements({ appId }: { appId: string }) {
                       ) : r.status === "blocked" || r.status === "waiting_external" ? (
                         <p className="text-[13px] leading-5 text-ink-3">{r.action.explanation}</p>
                       ) : (
-                        <Button href={r.action.route} size="sm" variant={r === ready.next ? "primary" : "secondary"} iconRight={<ArrowRight aria-hidden className="size-4" />}>{r.action.title}</Button>
+                        <Button href={r.action.route} onClick={() => trackProduct("requirement_started", { type: r.requirement.type })} size="sm" variant={r === ready.next ? "primary" : "secondary"} iconRight={<ArrowRight aria-hidden className="size-4" />}>{r.action.title}</Button>
                       )}
                     </div>
                   )}
@@ -89,6 +124,13 @@ export function ApplicationRequirements({ appId }: { appId: string }) {
           );
         })}
       </ul>
+      {learn.length > 0 && (
+        <div className="mt-4 rounded-lg bg-surface-2 p-3" data-testid="contextual-learning">
+          {learn.map((l) => (
+            <p key={l.courseSlug} className="text-[14px] leading-5 text-ink-2">{l.why} <Link href={l.route} className="font-semibold text-accent-soft-ink underline">{l.title}</Link></p>
+          ))}
+        </div>
+      )}
       {later.length > 0 && <p className="mt-3 rounded-md bg-surface-2 p-3 text-[13px] leading-5 text-ink-3">Later, for a visa rather than this scholarship: {later.map((r) => r.requirement.label.toLowerCase()).join(", ")}. Providia will remind you then.</p>}
     </section>
   );

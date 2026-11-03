@@ -123,7 +123,7 @@ export interface LetterContext {
 export interface AiService {
   /** Streams a suggestion. Output is ALWAYS labelled AI-generated in the UI. */
   draft(kind: "outline" | "opening" | "improve" | "shorten" | "brag-sheet" | "request-email", input: Record<string, string>, opts: AiStreamOptions): Promise<void>;
-  ask(question: string, context: { opportunityId?: string }, opts: AiStreamOptions): Promise<void>;
+  ask(question: string, context: { opportunityId?: string; context?: unknown }, opts: AiStreamOptions): Promise<void>;
   /** The 3 personal questions asked before any statement draft (n22). */
   interview(ctx: Omit<StatementContext, "answers">): InterviewQuestion[];
   /** Streams a statement draft that quotes the user's own answers. */

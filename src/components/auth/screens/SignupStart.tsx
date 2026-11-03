@@ -1,4 +1,5 @@
 "use client";
+import { trackProduct } from "@/lib/product-events";
 import { referrerFromCookie, rememberReferrer } from "@/lib/referrals";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -19,6 +20,10 @@ export function SignupStart() {
   const country = useSignupCountry();
   const [sheet, setSheet] = useState(false);
   const [google, setGoogle] = useState(params.get("chooser") === "1");
+
+  useEffect(() => {
+    trackProduct("signup_started");
+  }, []);
 
   // Already signed in? Nothing to create. Otherwise remember who invited you (referral programme).
   useEffect(() => {

@@ -34,6 +34,30 @@ export function scrubProperties(props: Record<string, unknown> | undefined): Saf
   return out;
 }
 
+/**
+ * Two tiers. ESSENTIAL events are the minimum needed to know whether core workflows work (activation, reliability, return):
+ * internal account id + event name + time + coarse dimensions, nothing else. Everything else is OPTIONAL analytics and needs the
+ * person's own choice. Whether essential events may be recorded without that choice is a privacy/legal decision this code does
+ * not make: it is OFF until NEXT_PUBLIC_ESSENTIAL_TELEMETRY=on is set deliberately (docs/analytics-privacy.md).
+ */
+export const ESSENTIAL_EVENTS: readonly ProductEvent[] = [
+  "signup_completed", "education_country_confirmed", "education_level_set", "field_set", "first_matches_rendered", "match_opened",
+  "scholarship_saved", "application_started", "requirement_completed", "document_added", "application_ready", "application_submitted", "session_returned",
+];
+export type EventTier = "essential" | "optional";
+export const tierOf = (n: ProductEvent): EventTier => ((ESSENTIAL_EVENTS as readonly string[]).includes(n) ? "essential" : "optional");
+
+/** Account-linked recording is allowed when the person opted in, or the event is essential AND essential telemetry is enabled. */
+export function mayRecordLinked(name: ProductEvent, o: { consent: boolean; essentialEnabled: boolean }): boolean {
+  return o.consent || (o.essentialEnabled && tierOf(name) === "essential");
+}
+
+/** Essential events carry only these coarse keys. */
+export const ESSENTIAL_PROP_KEYS = ["method", "level", "source", "type", "step", "system", "count", "found", "strong", "from", "to"] as const;
+export function essentialProps(p: SafeProps): SafeProps {
+  return Object.fromEntries(Object.entries(p).filter(([k]) => (ESSENTIAL_PROP_KEYS as readonly string[]).includes(k)));
+}
+
 /** Events that mark a milestone and must fire at most once per account (the caller persists the set). */
 export const ONCE_PER_ACCOUNT: readonly ProductEvent[] = ["signup_completed", "first_matches_rendered", "education_country_confirmed", "education_level_set", "field_set", "plus_started"];
 
@@ -79,6 +103,7 @@ export const RETURN_PARAM = "pv_return";
 export function parseReturnSource(search: string | URLSearchParams): ReturnSource {
   const sp = typeof search === "string" ? new URLSearchParams(search) : search;
   const v = (sp.get(RETURN_PARAM) ?? "").toLowerCase();
+  if (v === "deadline") return "saved_deadline";
   return (RETURN_SOURCES as readonly string[]).includes(v) ? (v as ReturnSource) : "direct";
 }
 

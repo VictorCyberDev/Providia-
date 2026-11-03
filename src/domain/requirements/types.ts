@@ -50,6 +50,12 @@ export interface TranscriptPolicy {
   directDelivery?: boolean;
   translationRequired?: boolean;
   credentialEvaluationRequired?: boolean;
+  /** The funder collects it through its application platform (e.g. an upload portal that requests it from the school). */
+  platformDelivery?: boolean;
+  /** Every rule needs these. Absent on a legacy/unknown policy. */
+  source?: { name: string; url?: string };
+  checkedAt?: string;
+  confidence?: "verified" | "likely" | "unknown";
 }
 
 export type RequirementStatus = "satisfied" | "missing" | "incomplete" | "needs_verification" | "not_applicable" | "waiting_external" | "blocked";

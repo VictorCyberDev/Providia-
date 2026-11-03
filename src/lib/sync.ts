@@ -1,4 +1,5 @@
 "use client";
+import { trackProduct } from "@/lib/product-events";
 import { getState, setState, subscribeStore, type State } from "@/lib/store";
 import { authHeader, supabase } from "@/lib/supabase/client";
 import { contextPayload, hydrateFromServer, mergeRemoteProfile, type ServerProfileRow } from "@/lib/profile-context";
@@ -82,6 +83,7 @@ export async function refreshPlan() {
   const { data, error } = await sb.rpc("my_plan");
   if (error || !data) return;
   const p = data as { plus: boolean; plusUntil: string | null; source: string | null; trialUsed?: boolean };
+  if (p.plus && getState().plan.tier !== "plus") trackProduct("plus_started", { source: String(p.source ?? "unknown").slice(0, 20) });
   setState((s) => ({
     ...s,
     plan: { ...s.plan, source: p.plus ? p.source : null, trialUsed: Boolean(p.trialUsed), tier: p.plus ? "plus" : "free", renewsAt: p.plus && p.plusUntil ? Date.parse(p.plusUntil) : null, cancelAt: p.plus && p.source === "referral" && p.plusUntil ? Date.parse(p.plusUntil) : s.plan.cancelAt },

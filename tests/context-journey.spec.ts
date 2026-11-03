@@ -62,7 +62,9 @@ test.describe("context-intelligence journey", () => {
     await expect(ta.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(ta).toContainText("You studied at");
     await expect(ta).toContainText("Check your institution's own instructions");
-    await expect(ta.getByRole("link", { name: "View official source" })).toBeVisible();
+    // Policy unknown on this listing: the CTA says so plainly.
+    await expect(ta.getByRole("link", { name: "View official requirement" })).toBeVisible();
+    await expect(ta).toContainText("has not verified the exact delivery method");
   });
 
   test("a requirement opens the result flow in the student's own vocabulary (UK: degree classification, never CGPA)", async ({ page }) => {
@@ -158,4 +160,29 @@ test.describe("context-intelligence journey", () => {
     expect(joined).toBeGreaterThanOrEqual(3);
     expect(labels.join(" ")).not.toMatch(/Opportunities|\bMe\b/);
   });
+});
+
+import AxeBuilder from "@axe-core/playwright";
+
+test.describe("accessibility of the new surfaces (serious and critical axe violations)", () => {
+  const pages: Array<[string, string]> = [
+    ["Home", "/app"],
+    ["Scholarships For You", "/app/explore"],
+    ["Scholarship detail", `/app/s/${OPP.slug}`],
+    ["Applications", "/app/applications"],
+    ["Transcript Assistant", "/app/applications/app_ax/transcript"],
+    ["Result tool", `/app/tools/cgpa?for=${OPP.id}`],
+    ["Profile", "/app/me"],
+    ["How Providia works", "/app/help/how-it-works"],
+  ];
+  for (const [name, url] of pages) {
+    test(name, async ({ page }) => {
+      await boot(page, (s) => ({ ...s, vault: [], applications: [{ id: "app_ax", oppId: OPP.id, status: "in-progress", createdAt: 1, updatedAt: 1, checklist: {}, statement: null, letterIds: [], submittedAt: null, csat: null }] }));
+      await page.goto(url);
+      await page.waitForTimeout(1200);
+      const r = await new AxeBuilder({ page: page as unknown as ConstructorParameters<typeof AxeBuilder>[0]["page"] }).withTags(["wcag2a", "wcag2aa"]).analyze();
+      const bad = r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`);
+      expect(bad).toEqual([]);
+    });
+  }
 });

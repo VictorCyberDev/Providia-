@@ -55,6 +55,31 @@ export function evaluateFlag(raw: string | undefined, subject: FlagSubject = {})
   return false;
 }
 
+/**
+ * "Internal" = an admin account (the /api/admin/me check). Cached on the device after the first answer so every screen reads the
+ * SAME value synchronously and navigation cannot flip between screens. Cleared when the answer is "not admin" or on sign-out.
+ */
+const INTERNAL_KEY = "pv:internal:v1";
+const subs = new Set<() => void>();
+export function internalCached(): boolean {
+  try {
+    return typeof window !== "undefined" && window.localStorage.getItem(INTERNAL_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+export function setInternalCached(v: boolean): void {
+  try {
+    const was = internalCached();
+    if (v) window.localStorage.setItem(INTERNAL_KEY, "1");
+    else window.localStorage.removeItem(INTERNAL_KEY);
+    if (was !== v) subs.forEach((f) => f());
+  } catch {
+    /* ignore */
+  }
+}
+export const subscribeInternal = (f: () => void) => (subs.add(f), () => void subs.delete(f));
+
 export function flag(name: FlagName, subject: FlagSubject = {}): boolean {
-  return evaluateFlag(RAW[name] ?? FLAG_DEFAULTS[name], subject);
+  return evaluateFlag(RAW[name] ?? FLAG_DEFAULTS[name], { ...subject, internal: subject.internal ?? internalCached() });
 }

@@ -1,10 +1,11 @@
+import { describeAskContext, sanitizeAskContext } from "@/domain/ask/context";
 import { getOpportunity } from "@/data";
 import type { LetterContext, StatementContext, StatementRefine } from "@/services/types";
 
 /** What the browser may ask the server to write. Everything is plain text in, plain text out. */
 export type AiTask =
   | { task: "draft"; kind: DraftKind; input: Record<string, string> }
-  | { task: "ask"; question: string; opportunityId?: string }
+  | { task: "ask"; question: string; opportunityId?: string; context?: unknown }
   | { task: "statement"; ctx: StatementContext }
   | { task: "refine"; mode: StatementRefine; ctx: StatementContext & { text: string } }
   | { task: "letter"; ctx: LetterContext };
@@ -78,12 +79,13 @@ export function buildMessages(t: AiTask): { messages: Msg[]; maxTokens: number }
   switch (t.task) {
     case "ask": {
       const facts = listingFacts(t.opportunityId);
+      const ctx = describeAskContext(sanitizeAskContext(t.context));
       return {
         maxTokens: 400,
         messages: [
           {
             role: "system",
-            content: `${HOUSE}\nAnswer questions about scholarships and applying for them in under 120 words. ${facts ? "Use only the listing facts below for anything about this listing; if the answer isn't there, say so and point to the official page." : "If a question needs facts about a specific scholarship, say to check its official page."} Never promise that someone is eligible or will win. Genuine scholarships don't charge application or 'release' fees: say so whenever money comes up. Never ask for passwords, codes, bank or card details.${facts ? `\n\n${facts}` : ""}`,
+            content: `${HOUSE}\nAnswer questions about scholarships and applying for them in under 120 words. ${facts ? "Use only the listing facts below for anything about this listing; if the answer isn't there, say so and point to the official page." : "If a question needs facts about a specific scholarship, say to check its official page."} Never promise that someone is eligible or will win. Genuine scholarships don't charge application or 'release' fees: say so whenever money comes up. Never ask for passwords, codes, bank or card details.${ctx ? `\n\nWhat Providia already shows this student (use it to answer; do not invent beyond it):\n${ctx}` : ""}${facts ? `\n\n${facts}` : ""}`,
           },
           { role: "user", content: cut(t.question, 1000) },
         ],

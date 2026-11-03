@@ -73,6 +73,36 @@ function verificationOf(r, lastVerified) {
 }
 
 const problems = [];
+
+/**
+ * Optional, additive ingestion fields. Never block a record: an invalid optional block is dropped with a warning.
+ *  - transcriptPolicy: a non-"unknown" rule needs a source and a checked date (we do not invent transcript rules).
+ *  - visual: an image is kept only with source + licence + verification date and an https URL.
+ *  - deadlineAt: a structured closing time with an IANA zone.
+ */
+const https = (u) => typeof u === "string" && /^https:\/\//.test(u);
+function optionalBlocks(r, f) {
+  const out = {};
+  const tp = r.transcriptPolicy;
+  if (tp && typeof tp === "object") {
+    const okMode = ["official_required", "copy_accepted", "unknown"].includes(tp.mode);
+    const cited = tp.mode === "unknown" || (tp.source && typeof tp.source.name === "string" && /^\d{4}-\d{2}-\d{2}$/.test(tp.checkedAt ?? "") && ["verified", "likely"].includes(tp.confidence));
+    if (okMode && cited) out.transcriptPolicy = tp;
+    else console.warn(`${f}: transcriptPolicy dropped (needs mode, source.name, checkedAt, confidence)`);
+  }
+  const v = r.visual;
+  if (v && typeof v === "object") {
+    const keep = { ...v };
+    const hero = https(v.heroImageUrl) && v.heroImageSource && v.heroImageLicense && v.imageVerifiedAt;
+    if (!hero) { delete keep.heroImageUrl; delete keep.heroImageSource; delete keep.heroImageLicense; }
+    if (!https(v.providerLogoUrl) || !v.imageVerifiedAt) delete keep.providerLogoUrl;
+    if (!https(v.institutionLogoUrl) || !v.imageVerifiedAt) delete keep.institutionLogoUrl;
+    if (Object.keys(keep).length) out.visual = keep;
+  }
+  const d = r.deadlineAt;
+  if (d && /^\d{2}:\d{2}$/.test(d.time ?? "") && typeof d.timeZone === "string" && d.timeZone.includes("/") || (d && d.timeZone?.startsWith("Etc/"))) out.deadlineAt = d;
+  return out;
+}
 const out = [];
 const files = readdirSync(DIR).filter((f) => f.endsWith(".json"));
 const inputs = [];
@@ -158,6 +188,7 @@ for (const [f, r] of inputs) {
     ...(r.opens ? { opens: r.opens } : {}),
     deadline: r.deadline || "",
     ...(r.deadlineNote ? { deadlineNote: r.deadlineNote } : {}),
+    ...optionalBlocks(r, f),
     badges,
     ...(r.minCgpa && r.minCgpa.value && r.minCgpa.scale ? { minCgpa: r.minCgpa } : {}),
     eligibility: { countries: r.eligibleCountries === "any" ? "any" : r.eligibleCountries ?? (r.career ? [] : "any"), ...(r.eligibilityNote ? { note: r.eligibilityNote } : {}) },

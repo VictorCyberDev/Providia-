@@ -6,7 +6,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { motion, useMotionValueEvent, useScroll } from "framer-motion";
 import { Bell, MessageCircleQuestion } from "lucide-react";
 import { navFor, sidebarActive, type NavItem } from "./nav";
-import { flag } from "@/lib/flags";
+import { useFlag } from "@/lib/useFlag";
+import { InternalProbe } from "./InternalProbe";
 import { PendingIntentRunner } from "@/components/context/PendingIntentRunner";
 import { QuickPanel } from "./QuickPanel";
 import { Wordmark } from "@/components/ui/Logo";
@@ -33,7 +34,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const hydrated = useHydrated();
   const user = useStore(selUser);
-  const items = navFor(flag("SMART_HOME_V1", { id: user?.id }));
+  const items = navFor(useFlag("SMART_HOME_V1"));
   const onboarded = useStore(selOnboarded);
   const unread = useStore(selUnread);
   const maintenance = useStore(selMaint);
@@ -128,6 +129,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </ul>
       </nav>
 
+      <InternalProbe />
       <PendingIntentRunner />
       <QuickPanel open={quick} onClose={() => setQuick(false)} />
     </div>

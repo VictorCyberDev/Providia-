@@ -20,6 +20,9 @@ export interface TranscriptGuidance {
   institutionName?: string;
   links: Array<{ label: string; url: string }>;
   caveat: string;
+  /** True when the policy is unknown: the UI shows "View official requirement". */
+  unverified: boolean;
+  policySource?: { name: string; url?: string; checkedAt?: string };
 }
 
 /** The office that usually issues transcripts, by country. Phrased as a pointer, not a promise. */
@@ -60,7 +63,7 @@ export function transcriptGuidance(i: GuidanceInput): TranscriptGuidance {
       ? "This application needs an official transcript, issued by your school."
       : policy.mode === "copy_accepted"
         ? "This application accepts a copy of your transcript."
-        : "This application asks for an academic transcript. Check the official page for whether a copy is accepted.";
+        : "This application requires an academic transcript, but Providia has not verified the exact delivery method. Check the official application instructions before sending it.";
 
   const uploadEnough: TranscriptGuidance["uploadEnough"] = mustSend ? false : official ? false : policy.mode === "copy_accepted" ? true : "unknown";
 
@@ -81,6 +84,7 @@ export function transcriptGuidance(i: GuidanceInput): TranscriptGuidance {
     steps.push("Check your institution's registrar or exams office for an official copy.");
   }
 
+  if (policy.platformDelivery) steps.push("The funder's application platform asks your school for it. Enter your school's contact details there, and tell your registrar to expect the request.");
   if (mustSend) {
     steps.push("Ask them to send it straight to the funder. Give them the funder's name and the application reference from the official page.");
     steps.push("Mark it as requested here so Providia keeps it on your list while you wait.");
@@ -100,5 +104,7 @@ export function transcriptGuidance(i: GuidanceInput): TranscriptGuidance {
     need, uploadEnough, institutionMustSend: mustSend, steps, extras, basis,
     ...(inst ? { institutionName: inst.name } : i.institutionName?.trim() ? { institutionName: i.institutionName.trim() } : {}),
     links, caveat: CAVEAT,
+    unverified: policy.mode === "unknown" || policy.confidence === "unknown",
+    ...(policy.source ? { policySource: { ...policy.source, ...(policy.checkedAt ? { checkedAt: policy.checkedAt } : {}) } } : {}),
   };
 }

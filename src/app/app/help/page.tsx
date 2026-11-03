@@ -13,6 +13,7 @@ import { useCalmMotion } from "@/lib/motion";
 import { cn } from "@/lib/cn";
 
 export default function HelpPage() {
+  // "How Providia works" is linked from Profile and from the top of Help.
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const query = q.trim().toLowerCase();
@@ -44,6 +45,8 @@ export default function HelpPage() {
             </IconButton>
           )}
         </div>
+
+        <p className="px-1 text-[15px]"><Link href="/app/help/how-it-works" className="font-semibold text-accent-soft-ink underline">How Providia works</Link>: six short steps from sign-up to your application.</p>
 
         <section aria-live="polite">
           <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-3">

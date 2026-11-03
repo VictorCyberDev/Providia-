@@ -149,7 +149,7 @@ export interface Opportunity {
    */
   /** Optional structured closing time (otherwise only an unambiguous "HH:MM ZONE" note is read). */
   deadlineAt?: { time: string; timeZone: string; zoneLabel?: string };
-  transcriptPolicy?: { mode: "official_required" | "copy_accepted" | "unknown"; directDelivery?: boolean; translationRequired?: boolean; credentialEvaluationRequired?: boolean };
+  transcriptPolicy?: import("@/domain/requirements/types").TranscriptPolicy;
   /**
    * Optional, additive (visual identity). Every image field needs provenance: no source/licence = the image is not shown and a
    * Providia fallback is used. Never scrape or hotlink arbitrary images; never imply a partnership.

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- collector records are untyped JSON; normalize() validates every field it reads. */
 import "server-only";
 import { OPPORTUNITIES } from "./opportunities";
 import type { Field, Funding, Level, Opportunity, OpportunityType, Requirement, Verification } from "./types";

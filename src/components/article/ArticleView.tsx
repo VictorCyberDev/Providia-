@@ -1,6 +1,6 @@
 "use client";
 import { ScholarshipHero } from "./ScholarshipHero";
-import { flag } from "@/lib/flags";
+import { useFlag } from "@/lib/useFlag";
 import { setPendingIntent } from "@/lib/pending-intent";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -70,7 +70,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
   const related = useMemo(() => similarOpen(o, closed ? 3 : 2), [o, closed]);
   const existing = apps.find((a) => a.oppId === o.id);
   const [leave, setLeave] = useState(false);
-  const visualOn = flag("VISUAL_OPPORTUNITIES_V1", { id: useStore(selUserId) });
+  const visualOn = useFlag("VISUAL_OPPORTUNITIES_V1");
   const [report, setReport] = useState<{ kind: "scam" | "error"; n: number; open: boolean }>({ kind: "scam", n: 0, open: false });
   const showAds = mode === "public";
   const base = mode === "app" ? "/app/s" : "/s";

@@ -6,6 +6,8 @@ import { bestMatches } from "@/components/home/derive";
 import { getOpportunity } from "@/data";
 import { nextStepFor } from "@/lib/context-bridge";
 import { useStore, type State } from "@/lib/store";
+import Link from "next/link";
+import { shouldRevealCareer } from "@/domain/actions/learning";
 import { EducationCountryPrompt } from "./EducationCountryPrompt";
 
 const selProfile = (s: State) => s.profile;
@@ -53,6 +55,9 @@ export function SmartNextStep() {
           )}
         </div>
       </section>
+      {shouldRevealCareer({ saved: saved.length, applications: applications.length }) && (
+        <p className="px-1 text-[14px] text-ink-3">Thinking beyond this application? <Link href="/app/career" className="font-semibold text-accent-soft-ink underline">See your career plan</Link></p>
+      )}
     </div>
   );
 }

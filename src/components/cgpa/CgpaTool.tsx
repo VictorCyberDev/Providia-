@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight, Lock, TrendingUp } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -81,6 +81,9 @@ export function CgpaTool() {
   const prompt = resultPrompt(profile.country, profile.level || undefined, opp?.shortTitle);
   const coverageOf = (p: Profile) => (opp ? assessMatch(opp, intelProfileOf(p, false), DEMO_TODAY).coverage : null);
   const before = useRef(coverageOf(profile));
+  useEffect(() => {
+    if (opp) trackProduct("profile_requirement_requested", { type: "academic_result" });
+  }, [opp]);
   const [after, setAfter] = useState<{ from: number | null; to: number | null; label: string } | null>(null);
   const saved = profile.result ?? (profile.cgpa ? { displayLabel: `${exp.term} ${fmt(profile.cgpa.value)} / ${profile.cgpa.scale}` } : null);
   const back = appId ? `/app/applications/${appId}` : opp ? `/app/s/${opp.slug}` : "/app/explore";

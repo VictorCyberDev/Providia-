@@ -66,7 +66,7 @@ async function withFallback(body: object, opts: AiStreamOptions, fallback: () =>
 export const remoteAi: AiService = {
   draft: (kind, input, opts) => withFallback({ task: "draft", kind, input }, opts, () => demoAi.draft(kind, input, opts)),
   async ask(question, ctx, opts) {
-    const outcome = await run({ task: "ask", question, opportunityId: ctx.opportunityId }, opts);
+    const outcome = await run({ task: "ask", question, opportunityId: ctx.opportunityId, context: ctx.context }, opts);
     if (outcome === "ok" || outcome === "aborted") return;
     opts.onToken(`${WHY[outcome]} For facts about a scholarship, the official page is always the final word.`);
   },

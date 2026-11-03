@@ -158,7 +158,15 @@ function evaluate(d: RequirementDefinition, i: ResolveInput, app: ApplicationLik
 export function resolveRequirements(i: ResolveInput): ResolvedRequirement[] {
   const defs = collectRequirements(i);
   const app = i.application;
-  const base = defs.map((d) => ({ d, e: evaluate(d, i, app) }));
+  const base = defs.map((d) => {
+    const e = evaluate(d, i, app);
+    // Same contract as the legacy readiness: a requirement the official page lists but Providia has not confirmed is never "done"
+    // until the person confirms it on the official page (checklist "verify:<doc>").
+    if (e.status === "satisfied" && d.layer === "opportunity" && d.certainty !== "confirmed" && d.doc && !app?.checklist[`verify:${d.doc}`]) {
+      return { d, e: { status: "needs_verification" as const, reason: `${e.reason} Listed for this scholarship but not confirmed. Check the official page.`, missing: [] as string[] } };
+    }
+    return { d, e };
+  });
   const statusOf = new Map(base.map((b) => [b.d.id, b.e.status]));
   const labelOf = new Map(base.map((b) => [b.d.id, b.d.label]));
 

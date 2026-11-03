@@ -17,7 +17,7 @@ import { LargeTitle } from "./LargeTitle";
 import { HomeSkeleton } from "./HomeSkeleton";
 import { useFirstLoad } from "./useSessionOnce";
 import { tzFor } from "./derive";
-import { flag } from "@/lib/flags";
+import { useFlag } from "@/lib/useFlag";
 import { SmartNextStep } from "@/components/context/SmartNextStep";
 
 const selUser = (s: State) => s.user;
@@ -48,7 +48,7 @@ export function HomeView({ server }: { server: TwinServerPayload }) {
   const twin = useTwin(server);
   const radar = useRadar();
   const blocked = twin.profile.data.blockers.length > 0;
-  const smart = flag("SMART_HOME_V1", { id: user?.id });
+  const smart = useFlag("SMART_HOME_V1");
 
   if (loading) return <HomeSkeleton />;
 

@@ -36,6 +36,8 @@ import { openCookieSettings } from "@/components/account/cookieSettings";
 import { actions, setState, useStore, type State, type ThemePref } from "@/lib/store";
 import { authHeader } from "@/lib/supabase/client";
 import { CurrencySwitch } from "@/components/ui/Money";
+import { flag } from "@/lib/flags";
+import { ProfileKnowledge } from "@/components/account/ProfileKnowledge";
 
 const selUser = (s: State) => s.user;
 const selProfile = (s: State) => s.profile;
@@ -89,7 +91,7 @@ export default function MePage() {
           {initials(user?.fullName ?? "")}
         </span>
         <div className="min-w-0 flex-1">
-          <h1 className="text-balance text-[26px] font-[720] leading-[31px] tracking-[-0.03em] text-ink lg:text-[34px] lg:leading-10">{user?.fullName ?? "Me"}</h1>
+          <h1 className="text-balance text-[26px] font-[720] leading-[31px] tracking-[-0.03em] text-ink lg:text-[34px] lg:leading-10">{user?.fullName ?? "Profile"}</h1>
           <p className="mt-0.5 text-[15px] leading-5 text-ink-3">{study}</p>
         </div>
         <Button variant="quiet" size="sm" icon={<Pencil />} onClick={() => setEdit(true)} aria-label="Edit profile">
@@ -97,6 +99,7 @@ export default function MePage() {
         </Button>
       </header>
       <DeletionBanner />
+      {flag("SMART_HOME_V1", { id: user?.id }) && <ProfileKnowledge />}
       <div className="grid items-start gap-8 lg:grid-cols-2 lg:gap-x-10 lg:gap-y-8">
         <div className="flex flex-col gap-8">
           <div {...enter(0)}>
@@ -121,8 +124,9 @@ export default function MePage() {
               {isAdmin && <ListRow icon={<LayoutDashboard {...I} />} title="Admin dashboard" subtitle="Insights, people, messages and system" href="/admin" />}
               <ListRow icon={<MessageCircleQuestion {...I} />} title="Interview practice" subtitle="Answer out loud, get feedback" href="/app/tools/interview" />
               <ListRow icon={<FileUser {...I} />} title="CV builder" subtitle="One page, AI-polished bullet points" href="/app/tools/cv" />
-              <ListRow icon={<Calculator {...I} />} title="CGPA calculator" subtitle="Units, grades and 4.0 or 5.0 scales" href="/app/tools/cgpa" />
+              <ListRow icon={<Calculator {...I} />} title="Add your result" subtitle="CGPA, GPA, marks or degree class, in your own system" href="/app/tools/cgpa" />
               <ListRow icon={<LifeBuoy {...I} />} title="Help & support" href="/app/help" />
+              <ListRow icon={<Sparkles {...I} />} title="How Providia works" subtitle="Six short steps" href="/app/help/how-it-works" />
               <ListRow icon={<Sparkles {...I} />} title="What’s new" subtitle="v1.4 · Check this scholarship" href="/app/whats-new" />
               <ListRow icon={<Cookie {...I} />} title="Cookie settings" subtitle="This device only" onClick={() => openCookieSettings(router.push)} />
             </Group>

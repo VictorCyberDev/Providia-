@@ -499,6 +499,8 @@ export const actions = {
     return id;
   },
   updateApplication(id: string, patch: (a: Application) => Application) {
+    const before = getState().applications.find((a) => a.id === id);
+    if (before && before.status !== "submitted" && patch(before).status === "submitted") trackProduct("application_submitted");
     setState((s) => ({
       ...s,
       applications: s.applications.map((a) => (a.id === id ? { ...patch(a), updatedAt: Date.now() } : a)),

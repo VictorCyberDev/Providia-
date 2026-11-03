@@ -18,7 +18,7 @@ export function Tracker() {
 
   // Account-linked product events need a signed-in person AND their optional "anonymised improvement data" choice.
   useEffect(() => {
-    configureProductEvents({ accountLinked: () => Boolean(getState().user) && getState().consents.anonImprove.on });
+    configureProductEvents({ signedIn: () => Boolean(getState().user), consent: () => getState().consents.anonImprove.on });
   }, []);
   useEffect(() => captureReturn(c[0] === "1"), [c]);
   useEffect(() => {

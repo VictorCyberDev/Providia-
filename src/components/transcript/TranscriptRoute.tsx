@@ -1,7 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { flag } from "@/lib/flags";
+import { useFlag } from "@/lib/useFlag";
 import { useStore, type State } from "@/lib/store";
 import { TranscriptAssistant } from "./TranscriptAssistant";
 
@@ -11,7 +11,7 @@ const selUser = (s: State) => s.user;
 export function TranscriptRoute({ id }: { id: string }) {
   const router = useRouter();
   const user = useStore(selUser);
-  const on = flag("TRANSCRIPT_ASSISTANT_V1", { id: user?.id });
+  const on = useFlag("TRANSCRIPT_ASSISTANT_V1");
   useEffect(() => {
     if (!on) router.replace(`/app/vault?add=transcript&app=${encodeURIComponent(id)}`);
   }, [on, id, router]);

@@ -1,4 +1,5 @@
 "use client";
+import { trackProduct } from "@/lib/product-events";
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { beacon } from "@/lib/pricing/beacon";
@@ -31,6 +32,7 @@ export function UpgradeNudge({ surface, title, body, context }: { surface: strin
       /* storage blocked: count it once per mount */
     }
     track(surface, "upgrade_impression", context);
+    trackProduct("upgrade_viewed", { source: surface.slice(0, 30) });
   }, [visible, surface, context]);
   if (!visible) return null;
   return (

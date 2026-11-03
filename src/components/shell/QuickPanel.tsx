@@ -1,8 +1,10 @@
 "use client";
-import { AI_ON } from "@/lib/config";
+import { AI_ON, DEMO_MODE } from "@/lib/config";
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { animate, motion, useDragControls, useMotionValue, useTransform, type PanInfo } from "framer-motion";
+import { answerLocally } from "@/domain/ask/context";
+import { useAskContext } from "./useAskContext";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowUp, Bell, CalendarClock, Moon, ShieldCheck, Sparkles, Workflow, X } from "lucide-react";
 import { Segmented } from "@/components/ui/Segmented";
@@ -28,7 +30,7 @@ const FOCUSABLE = 'a[href],button:not([disabled]),textarea,input,select,[tabinde
 const OPEN = { duration: 0.38, ease: [0.3, 0, 0, 1] as const };
 const SHUT = { duration: 0.266, ease: [0.4, 0, 1, 1] as const };
 const PULL_ZONE = 80;
-const SUGGESTED = ["Do I have to pay to apply?", "What CGPA do I need?", "When should I submit?"];
+const SUGGESTED = ["What should I do next?", "Why is this a strong match?", "Do I have to pay to apply?"];
 
 function routineSentence(r: Routine): string {
   if (r.id === "r1") return "when a deadline is 7 days away, remind me at 7 pm and open the draft.";
@@ -459,6 +461,7 @@ function Tile({
 
 /** Ask anything: streams an answer from services.ai.ask (Groq, via /api/ai). */
 function AskBox() {
+  const context = useAskContext();
   const [q, setQ] = useState("");
   const [asked, setAsked] = useState<string | null>(null);
   const [answer, setAnswer] = useState("");
@@ -476,10 +479,17 @@ function AskBox() {
     ctl.current = c;
     setAsked(text);
     setAnswer("");
-    setBusy(true);
     setQ("");
+    // Questions we can answer exactly from what is on screen are answered from it, not guessed by a model.
+    const local = answerLocally(text, context);
+    if (local) {
+      setAnswer(local);
+      setBusy(false);
+      return;
+    }
+    setBusy(true);
     void services.ai
-      .ask(text, {}, { signal: c.signal, onToken: (t) => setAnswer((a) => a + t) })
+      .ask(text, { opportunityId: context.opportunityId, context }, { signal: c.signal, onToken: (t) => setAnswer((a) => a + t) })
       .finally(() => {
         if (!c.signal.aborted) setBusy(false);
       });
@@ -519,7 +529,7 @@ function AskBox() {
       {asked ? (
         <div className="rounded-[20px] bg-surface p-4">
           <p className="text-[13px] font-semibold text-ink-3">You asked: {asked}</p>
-          <p className="mt-2 text-[12px] font-bold uppercase tracking-[0.05em] text-accent-soft-ink">Sample answer — demo build</p>
+          {DEMO_MODE && <p className="mt-2 text-[12px] font-bold uppercase tracking-[0.05em] text-accent-soft-ink">Sample answer — demo build</p>}
           <p aria-live="polite" aria-busy={busy} className="mt-1 min-h-10 text-[15px] leading-[22px] text-ink">
             {answer}
             {busy && <span aria-hidden className="ml-0.5 inline-block h-4 w-[2px] translate-y-0.5 animate-pulse bg-accent" />}

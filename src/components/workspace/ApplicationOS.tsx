@@ -7,7 +7,7 @@ import { buildApplicationOsPlan } from "@/lib/intel/application-os";
 import { ApplicationDetail } from "./ApplicationDetail";
 import { daysLeftOf, oppFor, requirementStates } from "./model";
 import { ws } from "./actions";
-import { flag } from "@/lib/flags";
+import { useFlag } from "@/lib/useFlag";
 import { ApplicationRequirements } from "@/components/context/ApplicationRequirements";
 import { applicationReadiness } from "@/domain/actions/nba";
 import { getOpportunity } from "@/data";
@@ -30,7 +30,7 @@ export function ApplicationOS({ id }: { id: string }) {
   const letters = useStore(selLetters);
   const profile = useStore(selProfile);
   const cv = useStore(selCv);
-  const uid = useStore(selUserId);
+  const smart = useFlag("SMART_ACTIONS_V1");
 
   if (!hydrated || !app) return <ApplicationDetail id={id} />;
   const opp = oppFor(app.oppId);
@@ -59,7 +59,6 @@ export function ApplicationOS({ id }: { id: string }) {
     return null;
   })();
 
-  const smart = flag("SMART_ACTIONS_V1", { id: uid });
   // ONE authoritative next step. With the new engine on, the legacy "Next best action" block only appears once every
   // requirement is ready (it then carries the portal and final review gates); before that, the requirements panel leads.
   const catalogOpp = getOpportunity(app.oppId);

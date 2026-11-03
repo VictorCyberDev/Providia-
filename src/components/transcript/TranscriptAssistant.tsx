@@ -103,9 +103,10 @@ export function TranscriptAssistant({ appId }: { appId: string }) {
           </ul>
         )}
         <p className="mt-3 text-[13px] leading-5 text-ink-3">{guidance.caveat}</p>
+        {guidance.policySource && <p className="mt-1 text-[12px] text-ink-3">Source: {guidance.policySource.name}{guidance.policySource.checkedAt ? `, checked ${guidance.policySource.checkedAt}` : ""}.</p>}
         {opp.officialUrl && (
           <p className="mt-1 text-[13px] leading-5">
-            <a href={opp.officialUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent-soft-ink underline">View official source</a>
+            <a href={opp.officialUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent-soft-ink underline">{guidance.unverified ? "View official requirement" : "View official source"}</a>
           </p>
         )}
       </section>

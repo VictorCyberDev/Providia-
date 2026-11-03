@@ -21,6 +21,7 @@ import { matchCount, stepDone, withCourse, type OnbStep } from "./helpers";
 import { CgpaStep, ClassStep, CourseStep, LevelStep, PercentStep, ScoreStep } from "./Steps";
 import { track } from "@/lib/analytics";
 import { flag } from "@/lib/flags";
+import { useFlag } from "@/lib/useFlag";
 import { FirstMatches } from "./FirstMatches";
 import { CountryStep } from "./CountryStep";
 import { applyUserCorrection } from "@/lib/profile-context";
@@ -61,7 +62,7 @@ export function Onboarding() {
   const level: Level = profile.level || "undergraduate";
   // NEW_ONBOARDING_V1: only the three basics before value (country is already known from sign-up, then level and course).
   // Exam and results questions move to the moment an application needs them.
-  const lean = flag("NEW_ONBOARDING_V1", { id: user?.id });
+  const lean = useFlag("NEW_ONBOARDING_V1");
   const plan = useMemo(() => {
     const full = planFor(country, level);
     if (!lean) return full;
