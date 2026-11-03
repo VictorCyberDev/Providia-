@@ -147,6 +147,8 @@ export interface Opportunity {
    * Optional, additive (Context Engine). How the funder wants the academic transcript: absent = unknown, shown as "Check the official page".
    * Set from the official source only; never inferred.
    */
+  /** Optional structured closing time (otherwise only an unambiguous "HH:MM ZONE" note is read). */
+  deadlineAt?: { time: string; timeZone: string; zoneLabel?: string };
   transcriptPolicy?: { mode: "official_required" | "copy_accepted" | "unknown"; directDelivery?: boolean; translationRequired?: boolean; credentialEvaluationRequired?: boolean };
   /**
    * Optional, additive (visual identity). Every image field needs provenance: no source/licence = the image is not shown and a
@@ -157,6 +159,7 @@ export interface Opportunity {
 
 export interface OpportunityVisual {
   providerLogoUrl?: string;
+  providerLogoSource?: string;
   heroImageUrl?: string;
   heroImageSource?: string;
   heroImageLicense?: string;

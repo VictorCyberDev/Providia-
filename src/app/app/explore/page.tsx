@@ -1,13 +1,8 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
-import { ExploreView } from "@/components/explore/ExploreView";
+import { ExploreEntry } from "@/components/explore/ExploreEntry";
 
-export const metadata: Metadata = { title: "Explore" };
+export const metadata: Metadata = { title: "Scholarships" };
 
 export default function ExplorePage() {
-  return (
-    <Suspense>
-      <ExploreView />
-    </Suspense>
-  );
+  return <ExploreEntry />;
 }

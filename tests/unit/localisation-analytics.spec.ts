@@ -41,8 +41,8 @@ test.describe("funding shows the official currency first", () => {
 
 test.describe("product analytics", () => {
   test("every required event is in the vocabulary", () => {
-    for (const n of ["signup_started","signup_completed","education_country_confirmed","education_level_set","field_set","first_matches_rendered","match_opened","eligibility_viewed","profile_requirement_requested","profile_requirement_completed","match_confidence_changed","scholarship_saved","application_started","requirement_viewed","requirement_started","requirement_completed","document_added","application_ready","application_submitted","session_returned","notification_opened","upgrade_viewed","plus_started"]) expect(isProductEvent(n), n).toBe(true);
-    expect(PRODUCT_EVENTS).toHaveLength(23);
+    for (const n of ["signup_started","signup_completed","education_country_confirmed","education_level_set","field_set","first_matches_rendered","match_opened","eligibility_viewed","profile_requirement_requested","profile_requirement_completed","match_confidence_changed","scholarship_saved","application_started","application_viewed","requirement_viewed","requirement_started","requirement_completed","document_added","application_ready","application_submitted","session_returned","notification_opened","upgrade_viewed","plus_started"]) expect(isProductEvent(n), n).toBe(true);
+    expect(PRODUCT_EVENTS).toHaveLength(24);
     expect(isProductEvent("buy_my_data")).toBe(false);
   });
   test("sensitive data never leaves the device", () => {

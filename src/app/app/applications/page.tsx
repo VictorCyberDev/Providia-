@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { FundingCommandCenter } from "@/components/workspace/FundingCommandCenter";
+import { ApplicationsEntry } from "@/components/workspace/ApplicationsEntry";
 
 export const metadata: Metadata = { title: "Applications" };
 
 export default function ApplicationsPage() {
-  return <FundingCommandCenter />;
+  return <ApplicationsEntry />;
 }

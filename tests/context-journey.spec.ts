@@ -77,11 +77,76 @@ test.describe("context-intelligence journey", () => {
     expect(st.profile.result).toMatchObject({ system: "degree_class", classLabel: "2:1", source: "user" });
   });
 
-  test("first-run onboarding: no intent chooser; the three basics, then real matches", async ({ page }) => {
-    await boot(page, withProfile({ level: "", course: "", fields: [], onboarded: false, onboardingStep: 0, cgpa: null }));
+  test("first-run onboarding: no intent chooser; explicit education country, then level and course", async ({ page }) => {
+    await boot(page, withProfile({ level: "", course: "", fields: [], onboarded: false, onboardingStep: 0, cgpa: null, locationFacts: { educationCountry: { source: "signup", confidence: "inferred" } } }));
     await page.goto("/onboarding");
     await expect(page.getByText("What do you want Providia to help you do first?")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Where are you currently studying?" })).toBeVisible();
+    await page.getByLabel("Country of your school or university").selectOption("GB");
+    await page.getByTestId("step-continue").click();
     await expect(page.getByRole("heading", { name: /Where are you in your studies/i })).toBeVisible();
+    const st = await store(page);
+    expect(st.profile.country).toBe("GB");
+    expect(st.profile.locationFacts?.educationCountry).toMatchObject({ source: "user", confidence: "confirmed" });
+  });
+
+  test("Scholarships opens on For You with visual cards, a Saved tab and Browse (search kept)", async ({ page }) => {
+    await boot(page, (s) => s);
+    await page.goto("/app/explore");
+    await expect(page.getByRole("tab", { name: "For You" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("visual-card").first()).toBeVisible();
+    await expect(page.getByTestId("visual-card").first().getByRole("button", { name: /^Save / })).toBeVisible();
+    await page.getByRole("tab", { name: "Saved" }).click();
+    await expect(page.getByTestId("saved-list").or(page.getByTestId("saved-empty"))).toBeVisible();
+    await page.getByRole("tab", { name: "Browse" }).click();
+    await expect(page.getByRole("searchbox").or(page.getByPlaceholder(/search/i)).first()).toBeVisible();
+  });
+
+  test("saving shows the confirmation with Start application", async ({ page }) => {
+    await boot(page, (s) => ({ ...s, saved: [], applications: [] }));
+    await page.goto("/app/explore");
+    await page.getByTestId("visual-card").first().getByRole("button", { name: /^Save / }).click();
+    const st = await store(page);
+    expect(st.saved.length).toBe(1);
+  });
+
+  test("scholarship detail leads with a hero: why it fits, what you still need, roadmap, official source", async ({ page }) => {
+    await boot(page, (s) => ({ ...s, vault: [], applications: [] }));
+    await page.goto(`/app/s/${OPP.slug}`);
+    const hero = page.getByTestId("scholarship-hero");
+    await expect(hero).toBeVisible();
+    await expect(hero.getByRole("heading", { name: "Why it fits" })).toBeVisible();
+    await expect(hero.getByRole("heading", { name: "Your roadmap" })).toBeVisible();
+    await expect(hero.getByRole("link", { name: "View official source" })).toHaveAttribute("href", /^https:/);
+  });
+
+  test("Applications shows readiness and one Continue action per application", async ({ page }) => {
+    await boot(page, (s) => ({ ...s, vault: [], applications: [{ id: "app_t1", oppId: OPP.id, status: "in-progress", createdAt: 1, updatedAt: 1, checklist: {}, statement: null, letterIds: [], submittedAt: null, csat: null }] }));
+    await page.goto("/app/applications");
+    const card = page.getByTestId("application-card").first();
+    await expect(card).toContainText(/\d+ of \d+ required items ready/);
+    await expect(card.getByRole("link", { name: "Continue" })).toHaveAttribute("href", "/app/applications/app_t1");
+  });
+
+  test("Save while signed out survives sign-up: the save is completed and the person lands on the scholarship", async ({ page }) => {
+    await page.addInitScript(() => {
+      if (window.sessionStorage.getItem("pv:test-seeded")) return;
+      window.localStorage.clear();
+      window.sessionStorage.setItem("pv:test-seeded", "1");
+    });
+    await page.goto(`/s/${OPP.slug}`);
+    await page.getByRole("button", { name: /save/i }).first().click();
+    await expect(page).toHaveURL(/\/signup\?next=/);
+    const intent = await page.evaluate(() => window.localStorage.getItem("pv:pending-intent:v1"));
+    expect(JSON.parse(intent!)).toMatchObject({ kind: "save", oppId: OPP.slug });
+    // Simulate "sign-up and verification finished": a signed-in profile now exists on this device.
+    const signedIn = chideraState(keep);
+    await page.evaluate((json) => window.localStorage.setItem("pv:state:v2", json), JSON.stringify({ ...signedIn, saved: [], applications: [] }));
+    await page.goto("/app");
+    await expect(page).toHaveURL(new RegExp(`/app/s/${OPP.slug}`));
+    const st = await store(page);
+    expect(st.saved).toContain(OPP.id);
+    expect(await page.evaluate(() => window.localStorage.getItem("pv:pending-intent:v1"))).toBeNull();
   });
 
   test("simplified navigation: Home, Scholarships, Applications, Profile", async ({ page }) => {

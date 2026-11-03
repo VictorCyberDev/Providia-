@@ -6,7 +6,7 @@
 export const PRODUCT_EVENTS = [
   "signup_started", "signup_completed", "education_country_confirmed", "education_level_set", "field_set", "first_matches_rendered",
   "match_opened", "eligibility_viewed", "profile_requirement_requested", "profile_requirement_completed", "match_confidence_changed",
-  "scholarship_saved", "application_started", "requirement_viewed", "requirement_started", "requirement_completed", "document_added",
+  "scholarship_saved", "application_started", "application_viewed", "requirement_viewed", "requirement_started", "requirement_completed", "document_added",
   "application_ready", "application_submitted", "session_returned", "notification_opened", "upgrade_viewed", "plus_started",
 ] as const;
 export type ProductEvent = (typeof PRODUCT_EVENTS)[number];

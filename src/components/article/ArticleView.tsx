@@ -1,4 +1,7 @@
 "use client";
+import { ScholarshipHero } from "./ScholarshipHero";
+import { flag } from "@/lib/flags";
+import { setPendingIntent } from "@/lib/pending-intent";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -32,6 +35,7 @@ import { CurrencySwitch, MoneyText } from "@/components/ui/Money";
 export type ArticleMode = "public" | "app";
 
 const selUser = (s: State) => s.user;
+const selUserId = (s: State) => s.user?.id;
 const selApps = (s: State) => s.applications;
 /** Motion board: shared element card → article, spring 380/32. */
 const SHARED = { layout: { type: "spring" as const, stiffness: 380, damping: 32 } };
@@ -66,6 +70,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
   const related = useMemo(() => similarOpen(o, closed ? 3 : 2), [o, closed]);
   const existing = apps.find((a) => a.oppId === o.id);
   const [leave, setLeave] = useState(false);
+  const visualOn = flag("VISUAL_OPPORTUNITIES_V1", { id: useStore(selUserId) });
   const [report, setReport] = useState<{ kind: "scam" | "error"; n: number; open: boolean }>({ kind: "scam", n: 0, open: false });
   const showAds = mode === "public";
   const base = mode === "app" ? "/app/s" : "/s";
@@ -75,7 +80,10 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
     if (signedIn) {
       const id = actions.startApplication(o.id);
       router.push(`/app/applications/${id}`);
-    } else router.push(`/signup?next=${encodeURIComponent(`/app/s/${o.slug}`)}`);
+    } else {
+      setPendingIntent({ kind: "start", oppId: o.id, next: `/app/s/${o.slug}` });
+      router.push(`/signup?next=${encodeURIComponent(`/app/s/${o.slug}`)}`);
+    }
   };
 
   const closesLine = closed ? `Closed ${dayMonth(o.deadline)}` : `Closes ${dayMonth(o.deadline)} · ${days === 0 ? "today" : days === 1 ? "1 day left" : `${days} days left`}`;
@@ -116,6 +124,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
 
       <div className={cn("lg:grid lg:grid-cols-[minmax(0,1fr)_320px]", mode === "public" ? "pt-5 lg:gap-16 lg:pt-9 xl:gap-24" : "pt-1 lg:gap-12")}>
         <article className="flex min-w-0 flex-col gap-[22px] lg:gap-[30px]">
+          {mode === "app" && visualOn && <ScholarshipHero o={o} />}
           {/* Header */}
           <div className="flex flex-wrap items-center gap-2">
             <TrustBadge trust={o.trust} lastVerified={o.lastVerified} className="lg:h-8 lg:px-3 lg:text-[13px]" />
