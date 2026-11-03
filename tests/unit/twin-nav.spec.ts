@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { APP_NAV, APP_ROUTES, HOME_BELL, HOME_LINKS, WORKSPACE_NAV, sidebarActive, tabOf, type TabId } from "../../src/components/shell/nav";
+import { APP_NAV, APP_ROUTES, HOME_BELL, HOME_LINKS, SIMPLE_NAV, WORKSPACE_NAV, navFor, sidebarActive, tabOf, type TabId } from "../../src/components/shell/nav";
 
 const APP_DIR = join(__dirname, "../../src/app/app");
 
@@ -9,7 +9,7 @@ test.describe("navigation: reachability and active state", () => {
   test("the mobile tab bar has exactly five distinct slots", () => {
     expect(APP_NAV.length).toBe(5);
     expect(new Set(APP_NAV.map((i) => i.href)).size).toBe(5);
-    expect(APP_NAV.map((i) => i.label)).toEqual(["Home", "Explore", "Learn", "Career", "Me"]);
+    expect(APP_NAV.map((i) => i.label)).toEqual(["Home", "Scholarships", "Learn", "Career", "Profile"]);
   });
 
   test("every route in the manifest is within two taps, by a path that really exists", () => {
@@ -65,20 +65,37 @@ test.describe("navigation: reachability and active state", () => {
     for (const [path, tab] of expectTab) expect(tabOf(path), path).toBe(tab);
   });
 
-  test("desktop sidebar highlights the most specific item", () => {
+  test("desktop sidebar highlights the owning tab (legacy five-tab navigation)", () => {
     expect(sidebarActive("/app")).toBe("/app");
-    expect(sidebarActive("/app/applications/app_delta")).toBe("/app/applications");
-    expect(sidebarActive("/app/letters/l1")).toBe("/app/applications");
-    expect(sidebarActive("/app/vault")).toBe("/app/vault");
-    expect(sidebarActive("/app/passport")).toBe("/app/passport");
-    expect(sidebarActive("/app/today")).toBe("/app/today");
-    expect(sidebarActive("/app/twin")).toBe("/app/twin");
+    expect(sidebarActive("/app/applications/app_delta")).toBe("/app");
+    expect(sidebarActive("/app/letters/l1")).toBe("/app");
+    expect(sidebarActive("/app/vault")).toBe("/app");
+    expect(sidebarActive("/app/today")).toBe("/app/explore");
     expect(sidebarActive("/app/launch")).toBe("/app/career");
     expect(sidebarActive("/app/learn")).toBe("/app/learn");
     expect(sidebarActive("/app/me/security")).toBe("/app/me");
     expect(sidebarActive("/nowhere")).toBeNull();
     // never two active sidebar items at once: workspace items do not overlap each other
     for (const r of APP_ROUTES) expect(WORKSPACE_NAV.filter((w) => w.match(r.href)).length, r.href).toBeLessThanOrEqual(1);
+  });
+
+  test("simplified navigation (SMART_HOME_V1): Home, Scholarships, Applications, Profile; Learn and Career stay reachable", () => {
+    expect(SIMPLE_NAV.map((i) => i.label)).toEqual(["Home", "Scholarships", "Applications", "Profile"]);
+    expect(navFor(true)).toBe(SIMPLE_NAV);
+    expect(navFor(false)).toBe(APP_NAV);
+    const at = (p: string) => sidebarActive(p, SIMPLE_NAV);
+    expect(at("/app")).toBe("/app");
+    expect(at("/app/explore")).toBe("/app/explore");
+    expect(at("/app/s/some-scholarship")).toBe("/app/explore");
+    expect(at("/app/applications/app_1/transcript")).toBe("/app/applications");
+    expect(at("/app/vault")).toBe("/app/applications");
+    expect(at("/app/letters")).toBe("/app/applications");
+    expect(at("/app/me/privacy")).toBe("/app/me");
+    // Learn and Career are not in the primary navigation but still resolve (to Home), so they never show a blank nav.
+    expect(at("/app/learn")).toBe("/app");
+    expect(at("/app/career/goals")).toBe("/app");
+    // every folder under src/app/app maps to exactly one simplified tab
+    for (const d of readdirSync(APP_DIR).filter((x) => statSync(join(APP_DIR, x)).isDirectory())) expect(at(`/app/${d}`), `/app/${d} has no simplified tab`).not.toBeNull();
   });
 
   test("every top-level folder under src/app/app belongs to a tab, so a new surface cannot be left out of the nav", () => {

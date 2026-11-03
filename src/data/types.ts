@@ -143,6 +143,29 @@ export interface Opportunity {
    * until parsed by src/domain/launch/requirements.ts (parseCareerBlock); an invalid block is treated as absent.
    */
   career?: unknown;
+  /**
+   * Optional, additive (Context Engine). How the funder wants the academic transcript: absent = unknown, shown as "Check the official page".
+   * Set from the official source only; never inferred.
+   */
+  transcriptPolicy?: { mode: "official_required" | "copy_accepted" | "unknown"; directDelivery?: boolean; translationRequired?: boolean; credentialEvaluationRequired?: boolean };
+  /**
+   * Optional, additive (visual identity). Every image field needs provenance: no source/licence = the image is not shown and a
+   * Providia fallback is used. Never scrape or hotlink arbitrary images; never imply a partnership.
+   */
+  visual?: OpportunityVisual;
+}
+
+export interface OpportunityVisual {
+  providerLogoUrl?: string;
+  heroImageUrl?: string;
+  heroImageSource?: string;
+  heroImageLicense?: string;
+  institutionName?: string;
+  institutionLogoUrl?: string;
+  destinationCity?: string;
+  destinationCountry?: string;
+  visualTheme?: "warm" | "cool" | "forest" | "dusk" | "sand";
+  imageVerifiedAt?: string;
 }
 
 /**

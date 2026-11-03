@@ -33,7 +33,7 @@ export function TwinView({ server }: { server: TwinServerPayload }) {
       <ChangesList state={twin.changes} detail />
       <TodayTeaser state={twin.todayEdition} detail />
       <div id="how" className="scroll-mt-24">
-        <Section id="how-it-works" title="How your next step is chosen" note={<>One step is chosen from every module by a fixed order. <SourceNote label="the Career Twin rule" /></>}>
+        <Section id="how-it-works" title="How your next step is chosen" note={<>One step is chosen from every module by a fixed order. <SourceNote label="how Providia picks your next step" /></>}>
           <PrecedenceTable />
           <p className="pv-meta mt-4">
             Within a step: anything urgent first, then the nearest closing date (an unstated date counts as last, never as far away), then the module’s own order. The reasons shown with each step come from the module that proposed it.

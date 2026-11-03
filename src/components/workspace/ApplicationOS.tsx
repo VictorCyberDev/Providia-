@@ -7,12 +7,15 @@ import { buildApplicationOsPlan } from "@/lib/intel/application-os";
 import { ApplicationDetail } from "./ApplicationDetail";
 import { daysLeftOf, oppFor, requirementStates } from "./model";
 import { ws } from "./actions";
+import { flag } from "@/lib/flags";
+import { ApplicationRequirements } from "@/components/context/ApplicationRequirements";
 
 const selApps = (s: State) => s.applications;
 const selVault = (s: State) => s.vault;
 const selLetters = (s: State) => s.letters;
 const selProfile = (s: State) => s.profile;
 const selCv = (s: State) => s.cv;
+const selUserId = (s: State) => s.user?.id;
 
 const PORTAL_REVIEW = "m9:portal-reviewed";
 const FINAL_REVIEW = "m9:final-reviewed";
@@ -24,6 +27,7 @@ export function ApplicationOS({ id }: { id: string }) {
   const letters = useStore(selLetters);
   const profile = useStore(selProfile);
   const cv = useStore(selCv);
+  const uid = useStore(selUserId);
 
   if (!hydrated || !app) return <ApplicationDetail id={id} />;
   const opp = oppFor(app.oppId);
@@ -52,15 +56,18 @@ export function ApplicationOS({ id }: { id: string }) {
     return null;
   })();
 
+  const smart = flag("SMART_ACTIONS_V1", { id: uid });
+
   return (
     <div className="space-y-8">
+      {smart && <ApplicationRequirements appId={app.id} />}
       <section className="mx-auto max-w-2xl rounded-xl bg-surface p-5 shadow-1 sm:p-6" aria-labelledby="m9-os-title">
         <div className="flex items-start gap-3">
           <span className="grid size-11 shrink-0 place-items-center rounded-[14px] bg-accent-soft text-accent-soft-ink">
             <ShieldCheck aria-hidden className="size-5" strokeWidth={1.8} />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-[700] uppercase tracking-[0.08em] text-ink-3">Application OS · M9</p>
+            <p className="text-[12px] font-[700] uppercase tracking-[0.08em] text-ink-3">Your application</p>
             <h1 id="m9-os-title" className="mt-1 text-[22px] font-[720] leading-7 tracking-[-0.025em] text-ink">
               {plan.stage === "complete" ? "Submission confirmed" : "One application, one next action"}
             </h1>

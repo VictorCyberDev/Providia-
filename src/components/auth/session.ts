@@ -8,6 +8,7 @@ import { services } from "@/services";
 import type { AccountRecord } from "@/services/types";
 import type { SignupDraft } from "./signupDraft";
 import { track } from "@/lib/analytics";
+import { trackProduct } from "@/lib/product-events";
 import { safeNextPath } from "@/lib/safe-next";
 
 const OWNER = "pv:auth:owner";
@@ -89,6 +90,8 @@ export async function completeSignup(d: SignupDraft) {
       ...defaultProfile,
       country: d.country,
       countrySource: d.countrySource,
+      // Provenance (migration 0138): a country the person picked is confirmed; an untouched IP prefill is only a hint.
+      locationFacts: { educationCountry: { source: d.countrySource === "ip" ? "ip" : "signup", confidence: d.countrySource === "ip" ? "inferred" : "confirmed", at: new Date(now).toISOString() } },
       phone: d.phone,
       level: d.level,
       isAdult: true,
@@ -96,6 +99,9 @@ export async function completeSignup(d: SignupDraft) {
     },
   });
   setOwner(user.email);
+  trackProduct("signup_completed", { method: d.method });
+  if (d.country) trackProduct("education_country_confirmed", { source: d.countrySource });
+  if (d.level) trackProduct("education_level_set", { level: d.level });
   actions.logConsent({ layer: "account", key: "terms", action: "accepted", version: `${POLICY.terms} · Privacy ${POLICY.privacy}`, variant: "signup" });
   (["personalise", "aiProfile", "anonImprove", "reminders"] as const).forEach((k) => {
     const on = d.optional[k];

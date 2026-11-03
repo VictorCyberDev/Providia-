@@ -76,7 +76,7 @@ export function ago(ts: number, now = Date.now()): string {
 }
 
 export const CONSENT_META: Record<AccountConsentKey, { label: string; description: string }> = {
-  personalise: { label: "Personalise matches", description: "Uses your level, course and results to rank opportunities." },
+  personalise: { label: "Learn from my activity", description: "Optional. Your education profile always powers your matches; this only lets Providia also learn from what you save and open." },
   aiProfile: { label: "AI can read my profile", description: "Only the fields and files you pick for each draft. No training on your data." },
   anonImprove: { label: "Anonymised improvement data", description: "Aggregate, de-identified usage that helps us fix what confuses people." },
   reminders: { label: "Deadline reminders", description: "An email 7 and 2 days before deadlines you saved (Plus adds 14 days and 1 day), plus in-app nudges." },

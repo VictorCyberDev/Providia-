@@ -13,6 +13,7 @@ import type { OpportunityType } from "@/data/types";
 import { useCallback, useSyncExternalStore } from "react";
 import type { Letterhead } from "@/data/letterheads";
 import { track } from "@/lib/analytics";
+import { trackProduct } from "@/lib/product-events";
 
 export type ThemePref = "system" | "light" | "dark";
 export type MotionPref = "system" | "reduce";
@@ -53,10 +54,21 @@ export interface Profile {
   onboardingStep: number;
   onboarded: boolean;
   skipped: string[];
+  /** Context Engine: the result exactly as the institution reports it (CGPA, GPA, %, degree class, Abitur...). Takes precedence over `cgpa`. */
+  result?: import("@/domain/context/types").AcademicResult;
   /** Optional (Intelligence): the kinds of opportunity the student wants. Empty/absent = not stated. */
   goals?: OpportunityType[];
   /** Optional (Intelligence): hard preferences. Absent fields = no preference. */
   constraints?: ProfileConstraints;
+  /**
+   * Context Engine (migration 0138), all optional and additive: absent on accounts that predate it.
+   * `country` above stays the education country for legacy readers; these add what it could not say.
+   */
+  citizenshipCountries?: string[];
+  residenceCountry?: string;
+  destinationCountries?: string[];
+  /** Where each location fact came from and how sure we are. A confirmed fact is never overwritten by an IP guess. */
+  locationFacts?: Partial<Record<"educationCountry" | "residenceCountry" | "citizenshipCountries", { source: "user" | "signup" | "institution" | "ip" | "imported"; confidence: "confirmed" | "inferred" | "unknown"; at?: string }>>;
 }
 
 export interface ProfileConstraints {
@@ -460,7 +472,10 @@ function region(s: State): string {
 
 export const actions = {
   toggleSaved(oppId: string) {
-    if (!getState().saved.includes(oppId)) track("save_scholarship");
+    if (!getState().saved.includes(oppId)) {
+      track("save_scholarship");
+      trackProduct("scholarship_saved");
+    }
     setState((s) => ({
       ...s,
       saved: s.saved.includes(oppId) ? s.saved.filter((x) => x !== oppId) : [oppId, ...s.saved],
@@ -472,6 +487,7 @@ export const actions = {
     const id = uid("app");
     const now = Date.now();
     track("start_application");
+    trackProduct("application_started");
     setState((s) => ({
       ...s,
       saved: s.saved.includes(oppId) ? s.saved : [oppId, ...s.saved],

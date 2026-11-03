@@ -20,6 +20,8 @@ import { GradesStep, UploadStep, type Frame } from "./Documents";
 import { matchCount, stepDone, withCourse, type OnbStep } from "./helpers";
 import { CgpaStep, ClassStep, CourseStep, LevelStep, PercentStep, ScoreStep } from "./Steps";
 import { track } from "@/lib/analytics";
+import { flag } from "@/lib/flags";
+import { FirstMatches } from "./FirstMatches";
 
 const selUser = (s: State) => s.user;
 const selProfile = (s: State) => s.profile;
@@ -54,7 +56,13 @@ export function Onboarding() {
   const country = profile.country || "";
   const cName = country ? countryName(country) : "your country";
   const level: Level = profile.level || "undergraduate";
-  const plan = useMemo(() => planFor(country, level), [country, level]);
+  // NEW_ONBOARDING_V1: only the three basics before value (country is already known from sign-up, then level and course).
+  // Exam and results questions move to the moment an application needs them.
+  const lean = flag("NEW_ONBOARDING_V1", { id: user?.id });
+  const plan = useMemo(() => {
+    const full = planFor(country, level);
+    return lean ? full.filter((s) => s.kind === "level" || s.kind === "course") : full;
+  }, [country, level, lean]);
   const [intent, setIntent] = useState<OnboardingIntent | null>(() => {
     if (typeof window === "undefined") return null;
     const saved = window.localStorage.getItem(INTENT_KEY);
@@ -62,6 +70,8 @@ export function Onboarding() {
   });
   const [screen, setScreen] = useState<"intent" | "plan" | "done" | number>(() => {
     const st = getState().profile.onboardingStep;
+    // Lean flow: no intent chooser and no plan screen. Go straight to the first basic we do not have yet.
+    if (flag("NEW_ONBOARDING_V1", { id: getState().user?.id })) return getState().profile.level ? 1 : 0;
     if (st > 0 && st < plan.length) return st;
     if (typeof window !== "undefined" && isIntent(window.localStorage.getItem(INTENT_KEY))) return "plan";
     return "intent";
@@ -154,6 +164,8 @@ export function Onboarding() {
         {plan.some((s) => s.verify) && <p className="text-[13px] leading-[18px] text-ink-3">Requirements differ between scholarships. We’ll point you to each official page to check.</p>}
       </AuthPage>
     );
+
+  if (screen === "done" && lean) return <FirstMatches profile={profile} onDone={(href) => { patchProfile({ onboarded: true }); track("onboarding_done", { intent: "lean" }); haptic("success"); router.push(href); }} />;
 
   if (screen === "done") return <Done plan={plan} profile={profile} vault={vault} hasDoc={hasDoc} name={firstName(user.fullName)} intent={intent} onJump={(i) => go(i)} onFinish={finish} />;
 

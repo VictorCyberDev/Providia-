@@ -1,4 +1,4 @@
-import { BadgeCheck, Bell, Compass, FileCheck2, FileText, FolderLock, GraduationCap, Home, LayoutList, Newspaper, Route, ScanSearch, UserPlus, UserRound, Waypoints, Workflow, type LucideIcon } from "lucide-react";
+import { BadgeCheck, ClipboardList, Bell, Compass, FileCheck2, FileText, FolderLock, GraduationCap, Home, LayoutList, Newspaper, Route, ScanSearch, UserPlus, UserRound, Waypoints, Workflow, type LucideIcon } from "lucide-react";
 
 /**
  * Signed-in information architecture.
@@ -7,7 +7,7 @@ import { BadgeCheck, Bell, Compass, FileCheck2, FileText, FolderLock, Graduation
  * Home, Opportunities, Learn, Career and Me. Advanced capabilities remain reachable
  * contextually from those journeys; they do not compete for attention in primary navigation.
  */
-export type TabId = "home" | "explore" | "learn" | "career" | "me";
+export type TabId = "home" | "explore" | "learn" | "career" | "me" | "applications";
 
 export interface NavItem {
   href: string;
@@ -19,7 +19,7 @@ export interface NavItem {
 const at = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
 const anyOf = (path: string, bases: readonly string[]) => bases.some((b) => at(path, b));
 
-const TAB_PATHS: Record<TabId, readonly string[]> = {
+const TAB_PATHS: Record<Exclude<TabId, "applications">, readonly string[]> = {
   home: ["/app/twin", "/app/routines", "/app/applications", "/app/letters", "/app/vault", "/app/passport"],
   explore: ["/app/explore", "/app/s", "/app/today", "/app/check"],
   learn: ["/app/learn"],
@@ -29,7 +29,7 @@ const TAB_PATHS: Record<TabId, readonly string[]> = {
 
 export function tabOf(path: string): TabId | null {
   if (path === "/app") return "home";
-  for (const id of Object.keys(TAB_PATHS) as TabId[]) if (anyOf(path, TAB_PATHS[id])) return id;
+  for (const id of Object.keys(TAB_PATHS) as Array<keyof typeof TAB_PATHS>) if (anyOf(path, TAB_PATHS[id])) return id;
   return null;
 }
 
@@ -37,11 +37,33 @@ const tab = (id: TabId, href: string, label: string, icon: LucideIcon): NavItem 
 
 export const APP_NAV: NavItem[] = [
   tab("home", "/app", "Home", Home),
-  tab("explore", "/app/explore", "Opportunities", Compass),
+  tab("explore", "/app/explore", "Scholarships", Compass),
   tab("learn", "/app/learn", "Learn", GraduationCap),
   tab("career", "/app/career", "Career", Route),
-  tab("me", "/app/me", "Me", UserRound),
+  tab("me", "/app/me", "Profile", UserRound),
 ];
+
+/**
+ * Simplified signed-in navigation (feature flag SMART_HOME_V1): Home, Scholarships, Applications, Profile.
+ * Learn and Career are not removed; they appear in context (a lesson for an essay requirement, a career plan once a goal
+ * exists) and stay reachable by their own routes and from Profile. Everything else keeps its owner tab.
+ */
+const SIMPLE_PATHS: Record<"home" | "explore" | "applications" | "me", readonly string[]> = {
+  home: ["/app/twin", "/app/routines", "/app/passport", "/app/learn", "/app/career", "/app/launch", "/app/proof"],
+  explore: ["/app/explore", "/app/s", "/app/today", "/app/check"],
+  applications: ["/app/applications", "/app/letters", "/app/vault"],
+  me: ["/app/me", "/app/tools", "/app/notifications", "/app/plan", "/app/help", "/app/support", "/app/whats-new", "/app/invite"],
+};
+const simple = (id: keyof typeof SIMPLE_PATHS, href: string, label: string, icon: LucideIcon): NavItem => ({ href, label, icon, match: (p) => (id === "home" ? p === "/app" : false) || anyOf(p, SIMPLE_PATHS[id]) });
+export const SIMPLE_NAV: NavItem[] = [
+  simple("home", "/app", "Home", Home),
+  simple("explore", "/app/explore", "Scholarships", Compass),
+  simple("applications", "/app/applications", "Applications", ClipboardList),
+  simple("me", "/app/me", "Profile", UserRound),
+];
+
+/** The navigation for this account (flag-driven so the change rolls out in stages). */
+export const navFor = (simplified: boolean): NavItem[] => (simplified ? SIMPLE_NAV : APP_NAV);
 
 /**
  * Legacy/contextual destinations. Retained as route metadata for compatibility and tests,
@@ -80,8 +102,8 @@ export const HOME_LINKS: HomeLink[] = [
 export const HOME_BELL = { href: "/app/notifications", label: "Reminders", icon: Bell } as const;
 
 /** Primary active item. Contextual pages remain associated with their parent journey. */
-export function sidebarActive(path: string): string | null {
-  return APP_NAV.find((i) => i.match(path))?.href ?? null;
+export function sidebarActive(path: string, items: NavItem[] = APP_NAV): string | null {
+  return items.find((i) => i.match(path))?.href ?? null;
 }
 
 export interface AppRoute {
@@ -98,10 +120,10 @@ const M = (href: string, label: string): AppRoute => ({ href, label, tab: "me", 
 
 export const APP_ROUTES: AppRoute[] = [
   T("/app", "Home", "home"),
-  T("/app/explore", "Opportunities", "explore"),
+  T("/app/explore", "Scholarships", "explore"),
   T("/app/learn", "Learn", "learn"),
   T("/app/career", "Career", "career"),
-  T("/app/me", "Me", "me"),
+  T("/app/me", "Profile", "me"),
   H("/app/applications", "Applications", "home"),
   H("/app/letters", "Recommendation letters", "home"),
   H("/app/vault", "Documents", "home"),
@@ -120,7 +142,7 @@ export const APP_ROUTES: AppRoute[] = [
   M("/app/me/notifications", "Email settings"),
   M("/app/plan", "Plan"),
   M("/app/tools/cv", "CV builder"),
-  M("/app/tools/cgpa", "CGPA converter"),
+  M("/app/tools/cgpa", "Add your result"),
   M("/app/tools/interview", "Scholarship interview coach"),
   M("/app/help", "Help"),
   M("/app/whats-new", "What's new"),

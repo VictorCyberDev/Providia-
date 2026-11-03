@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { TwinView } from "@/components/twin/TwinView";
 import { loadTwinPayload } from "@/lib/twin/server";
 
-export const metadata: Metadata = { title: "Career Twin" };
+export const metadata: Metadata = { title: "My plan" };
 export const dynamic = "force-dynamic";
 
 /**
@@ -15,13 +15,13 @@ export default function TwinPage() {
   return (
     <div className="mx-auto max-w-[1040px]">
       <PageHeader
-        eyebrow="Career Twin"
+        eyebrow="My plan"
         title="Where you are, and why"
         subtitle="One picture of your goal, your evidence, your learning and your applications. Every line says where it came from. It explains; it does not predict, and it never estimates your chance of being hired."
       />
       <Suspense
         fallback={
-          <div aria-busy="true" aria-label="Loading your Twin" className="space-y-4">
+          <div aria-busy="true" aria-label="Loading your plan" className="space-y-4">
             <div className="skeleton h-28 rounded-xl" />
             <div className="skeleton h-48 rounded-xl" />
             <div className="skeleton h-48 rounded-xl" />

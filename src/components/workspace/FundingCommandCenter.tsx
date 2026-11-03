@@ -99,10 +99,10 @@ export function FundingCommandCenter() {
   return (
     <div className="mx-auto max-w-3xl" data-testid="funding-command-center">
       <header className="mb-5 pt-2 lg:mb-8">
-        <p className="mb-2 text-[13px] font-semibold uppercase tracking-[0.12em] text-accent">Funding Command Center</p>
-        <h1 className="text-[34px] font-[720] leading-10 tracking-[-0.03em] text-ink">Your funding targets, ordered privately</h1>
+        <p className="mb-2 text-[13px] font-semibold uppercase tracking-[0.12em] text-accent">Applications</p>
+        <h1 className="text-[34px] font-[720] leading-10 tracking-[-0.03em] text-ink">Your applications, in the order to work on them</h1>
         <p className="mt-2 max-w-2xl text-[15px] leading-6 text-ink-3">
-          Priority combines M7 eligibility, listing verification, deadline risk and your stated preferences. Readiness comes only from your application, Vault, letters and CV. It is not a prediction of winning.
+          Priority combines whether you are eligible, how well the listing is verified, deadline risk and your stated preferences. Readiness comes only from your application, Documents, letters and CV. It is not a prediction of winning.
         </p>
       </header>
 
@@ -225,7 +225,7 @@ function Summary({ value, label }: { value: number; label: string }) {
 
 function CommandCenterSkeleton() {
   return (
-    <div className="mx-auto max-w-3xl" aria-busy="true" aria-label="Loading Funding Command Center">
+    <div className="mx-auto max-w-3xl" aria-busy="true" aria-label="Loading your applications">
       <Skeleton className="h-10 w-80" />
       <Skeleton className="mt-3 h-5 w-full" />
       <div className="mt-6 grid grid-cols-3 gap-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-20 rounded-[16px]" />)}</div>

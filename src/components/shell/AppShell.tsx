@@ -5,7 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { motion, useMotionValueEvent, useScroll } from "framer-motion";
 import { Bell, MessageCircleQuestion } from "lucide-react";
-import { APP_NAV, sidebarActive } from "./nav";
+import { navFor, sidebarActive, type NavItem } from "./nav";
+import { flag } from "@/lib/flags";
 import { QuickPanel } from "./QuickPanel";
 import { Wordmark } from "@/components/ui/Logo";
 import { IconButton } from "@/components/ui/Button";
@@ -23,7 +24,7 @@ const selMaint = (s: State) => s.admin.maintenance;
 
 /**
  * Logged-in chrome. The primary IA is deliberately limited to five concepts:
- * Home, Opportunities, Learn, Career and Me. Advanced tools still exist, but are
+ * Home, Scholarships, Learn, Career and Profile (Home, Scholarships, Applications, Profile when SMART_HOME_V1 is on). Advanced tools still exist, but are
  * surfaced contextually inside those journeys instead of competing in permanent navigation.
  */
 export function AppShell({ children }: { children: ReactNode }) {
@@ -31,6 +32,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const hydrated = useHydrated();
   const user = useStore(selUser);
+  const items = navFor(flag("SMART_HOME_V1", { id: user?.id }));
   const onboarded = useStore(selOnboarded);
   const unread = useStore(selUnread);
   const maintenance = useStore(selMaint);
@@ -60,8 +62,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Wordmark />
         </Link>
         <nav aria-label="Main" className="flex flex-col gap-1">
-          {APP_NAV.map((item) => (
-            <SideLink key={item.href} item={item} active={sidebarActive(path) === item.href} layoutId="side-active" />
+          {items.map((item) => (
+            <SideLink key={item.href} item={item} active={sidebarActive(path, items) === item.href} layoutId="side-active" />
           ))}
         </nav>
         <div className="mt-auto px-3 pb-1 pt-6">
@@ -101,8 +103,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       </button>}
 
       <nav aria-label="Primary" className="glass fixed inset-x-0 bottom-0 z-40 pb-safe hairline-t lg:hidden">
-        <ul className="mx-auto grid h-[var(--pv-tabbar-h)] max-w-lg grid-cols-5 px-1">
-          {APP_NAV.map((item) => {
+        <ul className="mx-auto grid h-[var(--pv-tabbar-h)] max-w-lg px-1" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+          {items.map((item) => {
             const active = item.match(path);
             const Icon = item.icon;
             return (
@@ -130,7 +132,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 }
 
-function SideLink({ item, active, layoutId }: { item: (typeof APP_NAV)[number]; active: boolean; layoutId: string }) {
+function SideLink({ item, active, layoutId }: { item: NavItem; active: boolean; layoutId: string }) {
   const Icon = item.icon;
   return (
     <Link

@@ -15,19 +15,22 @@ function storedProfile(): Profile {
 }
 
 test.describe("M7 personalization boundary", () => {
-  test("personalization off exposes only country and level to intelligence", () => {
-    const intel = intelProfileOf(storedProfile(), false);
+  test("essential matching inputs are used whether or not the optional switch is on", () => {
+    const off = intelProfileOf(storedProfile(), false);
+    const on = intelProfileOf(storedProfile(), true);
 
-    expect(intel.country).toBe("NG");
-    expect(intel.level).toBe("undergraduate");
-    expect(intel.fields).toEqual([]);
-    expect(intel.course).toBe("");
-    expect(intel.cgpa).toBeNull();
-    expect(intel.goals).toEqual([]);
-    expect(intel.constraints).toEqual({});
+    // The education profile the student typed in is the service they asked for: it must never be crippled by a consent flag.
+    expect(off).toEqual(on);
+    expect(off.country).toBe("NG");
+    expect(off.level).toBe("undergraduate");
+    expect(off.fields).toEqual(["science"]);
+    expect(off.course).toBe("Biotechnology");
+    expect(off.cgpa).toEqual({ value: 4.42, scale: 5 });
+    expect(off.goals).toEqual(["scholarship", "fellowship"]);
+    expect(off.constraints).toEqual({ fullFundingOnly: true, destinations: ["GB", "CA"] });
   });
 
-  test("personalization on preserves the explicitly stored matching inputs", () => {
+  test("the stored matching inputs are preserved exactly", () => {
     const intel = intelProfileOf(storedProfile(), true);
 
     expect(intel.country).toBe("NG");

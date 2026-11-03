@@ -2,8 +2,12 @@ import type { Level, OpportunityType } from "@/data/types";
 import type { CvDoc, Profile, ProfileConstraints } from "@/lib/store";
 
 /**
- * The slice of a student's data the intelligence layer may use. Built from the existing profile (and CV builder),
- * respecting "Personalise my matches": when it's off, only country and level are used.
+ * The slice of a student's data the intelligence layer may use. Built from the existing profile (and CV builder).
+ *
+ * ESSENTIAL personalisation is always on: the education profile the student typed in (country, level, course/field, result,
+ * goals, destination preferences) is the service they asked for, so it always powers matching. Only OPTIONAL personalisation
+ * (learning from behaviour, marketing, experiments) is consent-gated, and none of it enters this function.
+ * See src/domain/context/essential.ts.
  */
 export interface IntelProfile {
   country: string;
@@ -15,15 +19,15 @@ export interface IntelProfile {
   constraints: ProfileConstraints;
 }
 
-export function intelProfileOf(p: Profile, personalise: boolean): IntelProfile {
+export function intelProfileOf(p: Profile, _optionalBehavioural?: boolean): IntelProfile {
   return {
     country: p.country || "",
     level: p.level || "",
-    fields: personalise ? (p.fields ?? []) : [],
-    course: personalise ? p.course || "" : "",
-    cgpa: personalise ? p.cgpa : null,
-    goals: personalise ? (p.goals ?? []) : [],
-    constraints: personalise ? (p.constraints ?? {}) : {},
+    fields: p.fields ?? [],
+    course: p.course || "",
+    cgpa: p.cgpa,
+    goals: p.goals ?? [],
+    constraints: p.constraints ?? {},
   };
 }
 

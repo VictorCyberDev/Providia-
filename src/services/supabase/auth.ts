@@ -187,7 +187,7 @@ export const supabaseAuth: AuthService = {
       email: e,
       options:
         purpose === "signup"
-          ? { captchaToken, emailRedirectTo: here.toString(), shouldCreateUser: true, data: { full_name: d.fullName, ...(referral ? { ref: referral } : {}), country: d.country, level: d.level } }
+          ? { captchaToken, emailRedirectTo: here.toString(), shouldCreateUser: true, data: { full_name: d.fullName, ...(referral ? { ref: referral } : {}), country: d.country, country_source: d.countrySource, level: d.level } }
           : { captchaToken, emailRedirectTo: here.toString(), shouldCreateUser: false },
     });
     if (error) {

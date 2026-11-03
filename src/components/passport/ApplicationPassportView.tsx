@@ -72,7 +72,7 @@ export function ApplicationPassportView() {
       </div>
 
       <div className="mt-6">
-        <Button href="/app/applications" block icon={<UserRoundCheck />}>Open Funding Command Center</Button>
+        <Button href="/app/applications" block icon={<UserRoundCheck />}>Open Applications</Button>
       </div>
     </div>
   );

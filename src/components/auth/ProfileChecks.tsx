@@ -52,7 +52,7 @@ export function LevelPicker({ value, onChange }: { value: Level | ""; onChange: 
 }
 
 const OPTIONAL: Array<{ key: keyof OptionalChoices; label: string; desc: string }> = [
-  { key: "personalise", label: "Personalise my matches", desc: "Use my level, course and results to rank opportunities." },
+  { key: "personalise", label: "Learn from what I save and open", desc: "Optional. Providia always uses your education profile to find and rank opportunities that fit you; this only lets it also learn from your activity." },
   { key: "aiProfile", label: "Let AI read my profile to draft applications", desc: "Only when you start a draft, and only the fields you pick." },
   { key: "anonImprove", label: "Help improve Providia with anonymised data", desc: "No names, no documents." },
   { key: "reminders", label: "Deadline reminders", desc: "Email 7 and 2 days before deadlines you save. The weekly digest is separate." },

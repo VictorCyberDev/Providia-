@@ -1,6 +1,7 @@
 "use client";
 import { getState, setState, subscribeStore, type State } from "@/lib/store";
 import { authHeader, supabase } from "@/lib/supabase/client";
+import { contextPayload, hydrateFromServer, mergeRemoteProfile, type ServerProfileRow } from "@/lib/profile-context";
 
 /**
  * Keeps each signed-in person's data in Supabase (table user_state, one private row per user), so it
@@ -33,6 +34,7 @@ let readyFor: string | null = null;
 let starting: string | null = null;
 let session: { id: string; email: string } | null = null;
 let lastSent = "";
+let lastContextSent = "";
 let timer: ReturnType<typeof setTimeout> | null = null;
 let started = false;
 
@@ -48,6 +50,29 @@ async function push(uid: string) {
     lastSent = json;
     writeMeta(uid, Date.parse(at));
   }
+  await pushContext(uid);
+}
+
+/**
+ * Mirror the location facts to the server row (profile_apply_context). The server applies the merge rule, so a stale
+ * device or an IP hint can never replace a confirmed fact. Failure is harmless: the user_state copy still syncs.
+ */
+async function pushContext(uid: string) {
+  const sb = supabase();
+  if (!sb || readyFor !== uid) return;
+  const payload = contextPayload(getState().profile);
+  const json = JSON.stringify(payload);
+  if (!payload || json === lastContextSent) return;
+  const { error } = await sb.rpc("profile_apply_context", { p: payload });
+  if (!error) lastContextSent = json;
+}
+
+/** Bring the server-side facts onto this device (new device, or a sign-up that finished in another tab). */
+async function pullContext(uid: string) {
+  const sb = supabase();
+  if (!sb) return;
+  const { data } = await sb.from("profiles").select("country, level, education_country, residence_country, citizenship_countries, destination_countries, location_provenance").eq("id", uid).maybeSingle();
+  if (data) setState((s) => ({ ...s, profile: hydrateFromServer(s.profile, data as ServerProfileRow) }));
 }
 
 /** Applies the server plan to the app (Plus only if the server says so). */
@@ -89,7 +114,7 @@ async function begin(uid: string) {
   if (data && serverAt >= (meta.localAt || 0)) {
     // The server copy is newer (or this device has never synced): take it.
     const remote = data.state as Partial<Synced>;
-    setState((s) => ({ ...s, ...remote, profile: { ...s.profile, ...(remote.profile ?? {}) } }));
+    setState((s) => ({ ...s, ...remote, profile: mergeRemoteProfile(s.profile, remote.profile) }));
     writeMeta(uid, serverAt);
     lastSent = JSON.stringify(pick(getState()));
     readyFor = uid;
@@ -99,6 +124,8 @@ async function begin(uid: string) {
     await push(uid);
   }
   starting = null;
+  await pullContext(uid).catch(() => {});
+  await pushContext(uid).catch(() => {});
   await refreshPlan();
   // A deletion requested on any device shows here too (the server record is the truth).
   const { data: del } = await sb.from("account_deletions").select("requested_at, purge_after").eq("user_id", uid).maybeSingle();

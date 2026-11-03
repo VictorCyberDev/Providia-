@@ -2,7 +2,8 @@
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { send, setTrackContext } from "@/lib/analytics";
-import { useStore, type State } from "@/lib/store";
+import { getState, useStore, type State } from "@/lib/store";
+import { captureReturn, configureProductEvents, trackProduct } from "@/lib/product-events";
 
 const selCtx = (s: State) => `${s.user ? 1 : 0}${s.plan.tier === "plus" ? 1 : 0}`;
 
@@ -14,6 +15,15 @@ export function Tracker() {
   const page = useRef<{ path: string; ms: number; since: number | null } | null>(null);
 
   useEffect(() => setTrackContext({ si: c[0] === "1", pl: c[1] === "1" }), [c]);
+
+  // Account-linked product events need a signed-in person AND their optional "anonymised improvement data" choice.
+  useEffect(() => {
+    configureProductEvents({ accountLinked: () => Boolean(getState().user) && getState().consents.anonImprove.on });
+  }, []);
+  useEffect(() => captureReturn(c[0] === "1"), [c]);
+  useEffect(() => {
+    if (/^\/app\/s\/[^/]+$/.test(path)) trackProduct("match_opened");
+  }, [path]);
 
   useEffect(() => {
     const flush = () => {

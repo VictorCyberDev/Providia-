@@ -17,6 +17,8 @@ import { LargeTitle } from "./LargeTitle";
 import { HomeSkeleton } from "./HomeSkeleton";
 import { useFirstLoad } from "./useSessionOnce";
 import { tzFor } from "./derive";
+import { flag } from "@/lib/flags";
+import { SmartNextStep } from "@/components/context/SmartNextStep";
 
 const selUser = (s: State) => s.user;
 const selCountry = (s: State) => s.profile.country;
@@ -46,6 +48,7 @@ export function HomeView({ server }: { server: TwinServerPayload }) {
   const twin = useTwin(server);
   const radar = useRadar();
   const blocked = twin.profile.data.blockers.length > 0;
+  const smart = flag("SMART_HOME_V1", { id: user?.id });
 
   if (loading) return <HomeSkeleton />;
 
@@ -68,13 +71,15 @@ export function HomeView({ server }: { server: TwinServerPayload }) {
       <p className="mt-1 text-[15px] leading-6 text-ink-3">Start with the next useful step. Providia will surface other tools when you need them.</p>
 
       <div className="mt-5 flex flex-col gap-8 lg:mt-6">
-        <HomeBanner />
+        {!smart && <HomeBanner />}
         <section aria-labelledby="next-step-title" className="space-y-3">
           <h2 id="next-step-title" className="pv-eyebrow px-1">Your next step</h2>
           <div className="pv-enter">
-            <NextActionCard next={twin.next} />
+            {smart ? <SmartNextStep /> : <NextActionCard next={twin.next} />}
           </div>
         </section>
+
+        {smart && <HomeBanner />}
 
         <section aria-labelledby="closing-title" className="space-y-3">
           <h2 id="closing-title" className="pv-eyebrow px-1">Closing soon</h2>
