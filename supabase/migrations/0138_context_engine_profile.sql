@@ -62,7 +62,8 @@ language plpgsql security definer set search_path = public as $$
 declare
   v_country text := upper(coalesce(new.raw_user_meta_data->>'country', ''));
   v_level text := new.raw_user_meta_data->>'level';
-  v_conf text := case when new.raw_user_meta_data->>'country_source' = 'ip' then 'inferred' else 'confirmed' end;
+  -- Sign-up never CONFIRMS an education country (the sign-up chip is also the phone dialling country). Always a suggestion.
+  v_conf text := 'inferred';
 begin
   if v_country !~ '^[A-Z]{2}$' then v_country := ''; end if;
   if v_level is null or v_level not in ('secondary', 'undergraduate', 'postgraduate') then v_level := null; end if;
@@ -74,7 +75,7 @@ begin
     v_level,
     nullif(v_country, ''),
     case when v_country = '' then '{}'::jsonb
-         else jsonb_build_object('educationCountry', jsonb_build_object('source', case when v_conf = 'inferred' then 'ip' else 'signup' end, 'confidence', v_conf, 'at', now())) end
+         else jsonb_build_object('educationCountry', jsonb_build_object('source', case when new.raw_user_meta_data->>'country_source' = 'ip' then 'ip' else 'signup' end, 'confidence', v_conf, 'at', now())) end
   );
   if new.raw_user_meta_data ? 'ref' then
     begin
@@ -91,12 +92,13 @@ revoke all on function public.handle_new_user() from public, anon, authenticated
 -- ───────── The merge rule, enforced on the server ─────────
 -- Apply an incoming fact? A person's own statement always wins. Confirmed data is never overwritten by an IP guess.
 -- Otherwise the more confident fact wins; on a tie the newer one wins. An IP source can never be "confirmed".
-create or replace function public.profile_fact_applies(p_has boolean, p_cur_conf text, p_src text, p_conf text) returns boolean
+create or replace function public.profile_fact_applies(p_has boolean, p_cur_conf text, p_cur_src text, p_src text, p_conf text) returns boolean
 language sql immutable set search_path = pg_catalog as $$
   select case
     when not coalesce(p_has, false) then true
     when p_src = 'user' then true
-    when p_src = 'ip' and p_cur_conf = 'confirmed' then false
+    -- An IP hint may fill a gap or refresh an earlier IP hint. It never replaces anything a person (or sign-up, or an import) said.
+    when p_src = 'ip' and p_cur_src is distinct from 'ip' then false
     else (case when p_src = 'ip' and p_conf = 'confirmed' then 1 else (case p_conf when 'confirmed' then 2 when 'inferred' then 1 else 0 end) end)
          >= (case p_cur_conf when 'confirmed' then 2 when 'inferred' then 1 else 0 end)
   end
@@ -125,7 +127,7 @@ begin
     v_val := upper(coalesce(v_edu->>'value', '')); v_src := coalesce(v_edu->>'source', 'user'); v_conf := coalesce(v_edu->>'confidence', 'inferred');
     if v_val ~ '^[A-Z]{2}$' and v_src in ('user', 'signup', 'institution', 'ip', 'imported') and v_conf in ('confirmed', 'inferred', 'unknown') then
       if v_src = 'ip' and v_conf = 'confirmed' then v_conf := 'inferred'; end if;
-      if public.profile_fact_applies(v_row.education_country is not null, v_prov->'educationCountry'->>'confidence', v_src, v_conf) then
+      if public.profile_fact_applies(v_row.education_country is not null, v_prov->'educationCountry'->>'confidence', v_prov->'educationCountry'->>'source', v_src, v_conf) then
         update public.profiles set education_country = v_val, country = v_val, updated_at = now() where id = v_uid;
         v_prov := v_prov || jsonb_build_object('educationCountry', jsonb_build_object('source', v_src, 'confidence', v_conf, 'at', now()));
       end if;
@@ -137,7 +139,7 @@ begin
     v_val := upper(coalesce(v_res->>'value', '')); v_src := coalesce(v_res->>'source', 'user'); v_conf := coalesce(v_res->>'confidence', 'inferred');
     if v_val ~ '^[A-Z]{2}$' and v_src in ('user', 'signup', 'institution', 'ip', 'imported') and v_conf in ('confirmed', 'inferred', 'unknown') then
       if v_src = 'ip' and v_conf = 'confirmed' then v_conf := 'inferred'; end if;
-      if public.profile_fact_applies(v_row.residence_country is not null, v_prov->'residenceCountry'->>'confidence', v_src, v_conf) then
+      if public.profile_fact_applies(v_row.residence_country is not null, v_prov->'residenceCountry'->>'confidence', v_prov->'residenceCountry'->>'source', v_src, v_conf) then
         update public.profiles set residence_country = v_val, updated_at = now() where id = v_uid;
         v_prov := v_prov || jsonb_build_object('residenceCountry', jsonb_build_object('source', v_src, 'confidence', v_conf, 'at', now()));
       end if;
@@ -149,7 +151,7 @@ begin
     select coalesce(array_agg(distinct upper(x)), '{}') into v_arr from jsonb_array_elements_text(v_cit->'value') x where upper(x) ~ '^[A-Z]{2}$';
     if cardinality(v_arr) between 1 and 5 then
       v_conf := coalesce(v_cit->>'confidence', 'confirmed'); v_src := coalesce(v_cit->>'source', 'user');
-      if public.profile_fact_applies(v_row.citizenship_countries is not null, v_prov->'citizenshipCountries'->>'confidence', v_src, v_conf) then
+      if public.profile_fact_applies(v_row.citizenship_countries is not null, v_prov->'citizenshipCountries'->>'confidence', v_prov->'citizenshipCountries'->>'source', v_src, v_conf) then
         update public.profiles set citizenship_countries = v_arr, updated_at = now() where id = v_uid;
         v_prov := v_prov || jsonb_build_object('citizenshipCountries', jsonb_build_object('source', v_src, 'confidence', v_conf, 'at', now()));
       end if;
@@ -168,8 +170,8 @@ end $$;
 
 revoke all on function public.profile_apply_context(jsonb) from public, anon;
 grant execute on function public.profile_apply_context(jsonb) to authenticated;
-revoke all on function public.profile_fact_applies(boolean, text, text, text) from public, anon;
-grant execute on function public.profile_fact_applies(boolean, text, text, text) to authenticated;
+revoke all on function public.profile_fact_applies(boolean, text, text, text, text) from public, anon;
+grant execute on function public.profile_fact_applies(boolean, text, text, text, text) to authenticated;
 
 -- Column access: the new columns are written ONLY through profile_apply_context (so the merge rule cannot be bypassed).
 -- Reads are already covered by the "own profile read" policy. The existing UPDATE grant list (0001) is unchanged.

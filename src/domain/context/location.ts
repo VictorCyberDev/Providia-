@@ -13,7 +13,7 @@ export function located(value: string, source: LocationSource, confidence: Confi
 /**
  * Merge an incoming fact into the current one.
  *  - A person's own statement (source "user") always wins: corrections are never blocked.
- *  - Confirmed data is never overwritten by an IP guess, a VPN or a trip abroad.
+ *  - Nothing a person, sign-up or import said is overwritten by an IP guess, a VPN or a trip abroad.
  *  - Otherwise the more confident fact wins; on a tie the newer one wins.
  * Mirrors public.profile_apply_context in supabase/migrations/0138.
  */
@@ -22,7 +22,8 @@ export function mergeLocated(current: Located | null | undefined, incoming: Loca
   const next = located(incoming.value, incoming.source, incoming.confidence, incoming.at);
   if (!current || !isIso2(current.value)) return next;
   if (next.source === "user") return next;
-  if (next.source === "ip" && current.confidence === "confirmed") return current;
+  // An IP hint may fill a gap or refresh an earlier IP hint; it never replaces what a person, sign-up or import said.
+  if (next.source === "ip" && current.source !== "ip") return current;
   if (RANK[next.confidence] > RANK[current.confidence]) return next;
   if (RANK[next.confidence] < RANK[current.confidence]) return current;
   return next;

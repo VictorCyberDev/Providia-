@@ -18,7 +18,7 @@ declare r record;
 begin
   select * into r from public.profiles where id = '00000000-0000-0000-0000-00000000c001';
   assert r.country = 'NG' and r.education_country = 'NG' and r.level = 'undergraduate', 'signup country/level must persist, got ' || coalesce(r.country,'null');
-  assert r.location_provenance->'educationCountry'->>'confidence' = 'confirmed' and r.location_provenance->'educationCountry'->>'source' = 'signup', 'manual pick is confirmed';
+  assert r.location_provenance->'educationCountry'->>'confidence' = 'inferred' and r.location_provenance->'educationCountry'->>'source' = 'signup', 'sign-up never confirms the education country';
   select * into r from public.profiles where id = '00000000-0000-0000-0000-00000000c002';
   assert r.education_country = 'US' and r.location_provenance->'educationCountry'->>'confidence' = 'inferred' and r.location_provenance->'educationCountry'->>'source' = 'ip', 'IP prefill is inferred';
   select * into r from public.profiles where id = '00000000-0000-0000-0000-00000000c003';

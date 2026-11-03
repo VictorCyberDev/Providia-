@@ -55,7 +55,7 @@ export function defaultManualSubjects(step: PlanStep): ReadGrade[] {
 }
 
 /** Onboarding step: a matrix step, or the course question matching needs. */
-export type OnbStep = Omit<PlanStep, "kind"> & { kind: PlanStep["kind"] | "course" };
+export type OnbStep = Omit<PlanStep, "kind"> & { kind: PlanStep["kind"] | "course" | "country" };
 
 /**
  * Matches need a course or field (the matrix only covers exams), so ask it right after the level.

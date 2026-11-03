@@ -1,10 +1,11 @@
 "use client";
+import { setPendingIntent } from "@/lib/pending-intent";
 import { useRouter } from "next/navigation";
 import { toast } from "@/components/ui/Toast";
 import { getOpportunity } from "@/data";
 import { cacheForOffline, uncacheForOffline } from "@/lib/offlineCache";
 import { programmeCanonicalPath } from "@/lib/search";
-import { actions, useHydrated, useStore, type State } from "@/lib/store";
+import { actions, getState, useHydrated, useStore, type State } from "@/lib/store";
 
 const selSaved = (s: State) => s.saved;
 const selUser = (s: State) => s.user;
@@ -22,6 +23,7 @@ export function useSave(slug: string) {
 
   const toggle = () => {
     if (!signedIn) {
+      setPendingIntent({ kind: "save", oppId: slug, next: `/app/s/${slug}` });
       router.push(`/signup?next=${encodeURIComponent(`/app/s/${slug}`)}`);
       return;
     }
@@ -31,7 +33,10 @@ export function useSave(slug: string) {
       toast("Removed from saved", { tone: "info", action: { label: "Undo", onClick: () => actions.toggleSaved(slug) } });
     } else {
       cacheForOffline(urls);
-      toast("Saved. You can read it offline too.");
+      toast("Saved. We'll keep track of the deadline in your reminders.", {
+        action: getState().applications.some((a) => a.oppId === slug) ? undefined : { label: "Start application", onClick: () => router.push(`/app/applications/${actions.startApplication(slug)}`) },
+        duration: 6000,
+      });
     }
   };
   return { saved: signedIn && saved, toggle, signedIn };

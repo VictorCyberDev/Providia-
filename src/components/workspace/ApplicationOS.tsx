@@ -9,6 +9,9 @@ import { daysLeftOf, oppFor, requirementStates } from "./model";
 import { ws } from "./actions";
 import { flag } from "@/lib/flags";
 import { ApplicationRequirements } from "@/components/context/ApplicationRequirements";
+import { applicationReadiness } from "@/domain/actions/nba";
+import { getOpportunity } from "@/data";
+import { resolveForApplication } from "@/lib/context-bridge";
 
 const selApps = (s: State) => s.applications;
 const selVault = (s: State) => s.vault;
@@ -57,10 +60,16 @@ export function ApplicationOS({ id }: { id: string }) {
   })();
 
   const smart = flag("SMART_ACTIONS_V1", { id: uid });
+  // ONE authoritative next step. With the new engine on, the legacy "Next best action" block only appears once every
+  // requirement is ready (it then carries the portal and final review gates); before that, the requirements panel leads.
+  const catalogOpp = getOpportunity(app.oppId);
+  const rd = smart && catalogOpp ? applicationReadiness(resolveForApplication({ profile, saved: [], applications: [], vault, cv, letters }, catalogOpp, app)) : null;
+  const showLegacyNext = !smart || !rd || (rd.total > 0 && rd.ready === rd.total);
 
   return (
     <div className="space-y-8">
       {smart && <ApplicationRequirements appId={app.id} />}
+      {showLegacyNext && (
       <section className="mx-auto max-w-2xl rounded-xl bg-surface p-5 shadow-1 sm:p-6" aria-labelledby="m9-os-title">
         <div className="flex items-start gap-3">
           <span className="grid size-11 shrink-0 place-items-center rounded-[14px] bg-accent-soft text-accent-soft-ink">
@@ -113,6 +122,7 @@ export function ApplicationOS({ id }: { id: string }) {
           <p className="mt-3 text-[13px] leading-5 text-ink-3">{plan.blockers.length} requirement{plan.blockers.length === 1 ? "" : "s"} still block final review. Canonical readiness remains the source of truth.</p>
         )}
       </section>
+      )}
 
       <ApplicationDetail id={id} />
     </div>

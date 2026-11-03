@@ -20,7 +20,7 @@ export function SignupDetails() {
   const initial = getDraft();
   const [name, setName] = useState(initial.fullName);
   const [email, setEmail] = useState(initial.method === "email" ? initial.email : "");
-  const [phone, setPhone] = useState(() => nationalOf(initial.phone, initial.country));
+  const [phone, setPhone] = useState(() => nationalOf(initial.phone, initial.phoneCountry || initial.country));
   const [pw, setPw] = useState("");
   const [tried, setTried] = useState(false);
   const [exists, setExists] = useState(false);

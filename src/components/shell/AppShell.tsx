@@ -7,6 +7,7 @@ import { motion, useMotionValueEvent, useScroll } from "framer-motion";
 import { Bell, MessageCircleQuestion } from "lucide-react";
 import { navFor, sidebarActive, type NavItem } from "./nav";
 import { flag } from "@/lib/flags";
+import { PendingIntentRunner } from "@/components/context/PendingIntentRunner";
 import { QuickPanel } from "./QuickPanel";
 import { Wordmark } from "@/components/ui/Logo";
 import { IconButton } from "@/components/ui/Button";
@@ -127,6 +128,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </ul>
       </nav>
 
+      <PendingIntentRunner />
       <QuickPanel open={quick} onClose={() => setQuick(false)} />
     </div>
   );

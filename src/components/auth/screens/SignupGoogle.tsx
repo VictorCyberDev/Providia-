@@ -16,7 +16,7 @@ export function SignupGoogle() {
   const router = useRouter();
   const country = useSignupCountry();
   const [d] = useState(getDraft);
-  const [phone, setPhone] = useState(() => nationalOf(d.phone, d.country));
+  const [phone, setPhone] = useState(() => nationalOf(d.phone, d.phoneCountry || d.country));
   const [level, setLevel] = useState(d.level);
   const [isAdult, setAdult] = useState(d.isAdult);
   const [terms, setTerms] = useState(d.terms);

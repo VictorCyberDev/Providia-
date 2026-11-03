@@ -23,19 +23,26 @@ export function useSignupCountry() {
   const draft = useDraft();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (draft.country) return;
+    if (draft.phoneCountry || draft.country) {
+      // Older drafts only had `country`; it was the phone country.
+      if (!draft.phoneCountry) setDraft({ phoneCountry: draft.country });
+      return;
+    }
     let live = true;
     detectOnce().then((c) => {
       if (!live) return;
-      if (c && countryOption(c)) setDraft({ country: c, countrySource: "ip" });
+      // The same detected hint prefills BOTH, but they are separate facts from here on.
+      if (c && countryOption(c)) setDraft({ phoneCountry: c, country: c, countrySource: "ip" });
       else setFailed(true);
     });
     return () => {
       live = false;
     };
-  }, [draft.country]);
-  const status: CountryStatus = draft.country ? "ready" : failed ? "failed" : "detecting";
-  return { status, code: draft.country, source: draft.countrySource, set: (code: string) => setDraft({ country: code, countrySource: "manual" }) };
+  }, [draft.country, draft.phoneCountry]);
+  const phone = draft.phoneCountry || draft.country;
+  const status: CountryStatus = phone ? "ready" : failed ? "failed" : "detecting";
+  // Changing the dialling country must NOT change the education-country suggestion.
+  return { status, code: phone, source: draft.countrySource, set: (code: string) => setDraft({ phoneCountry: code }) };
 }
 
 /** "We detected Nigeria · Change" chip (2.1 / 2.2 / 2.6). */

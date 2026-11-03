@@ -22,6 +22,9 @@ import { CgpaStep, ClassStep, CourseStep, LevelStep, PercentStep, ScoreStep } fr
 import { track } from "@/lib/analytics";
 import { flag } from "@/lib/flags";
 import { FirstMatches } from "./FirstMatches";
+import { CountryStep } from "./CountryStep";
+import { applyUserCorrection } from "@/lib/profile-context";
+import { trackProduct } from "@/lib/product-events";
 
 const selUser = (s: State) => s.user;
 const selProfile = (s: State) => s.profile;
@@ -61,7 +64,9 @@ export function Onboarding() {
   const lean = flag("NEW_ONBOARDING_V1", { id: user?.id });
   const plan = useMemo(() => {
     const full = planFor(country, level);
-    return lean ? full.filter((s) => s.kind === "level" || s.kind === "course") : full;
+    if (!lean) return full;
+    const countryStep: OnbStep = { id: "country", kind: "country", title: "Where you study", question: "Where are you currently studying?", help: "", estimate: "5 sec" };
+    return [countryStep, ...full.filter((s) => s.kind === "level" || s.kind === "course")];
   }, [country, level, lean]);
   const [intent, setIntent] = useState<OnboardingIntent | null>(() => {
     if (typeof window === "undefined") return null;
@@ -71,7 +76,11 @@ export function Onboarding() {
   const [screen, setScreen] = useState<"intent" | "plan" | "done" | number>(() => {
     const st = getState().profile.onboardingStep;
     // Lean flow: no intent chooser and no plan screen. Go straight to the first basic we do not have yet.
-    if (flag("NEW_ONBOARDING_V1", { id: getState().user?.id })) return getState().profile.level ? 1 : 0;
+    if (flag("NEW_ONBOARDING_V1", { id: getState().user?.id })) {
+      const p = getState().profile;
+      const confirmed = p.locationFacts?.educationCountry?.confidence === "confirmed";
+      return !confirmed ? 0 : p.level ? 2 : 1;
+    }
     if (st > 0 && st < plan.length) return st;
     if (typeof window !== "undefined" && isIntent(window.localStorage.getItem(INTENT_KEY))) return "plan";
     return "intent";
@@ -179,9 +188,11 @@ export function Onboarding() {
 
   switch (step.kind) {
     case "level":
-      return <LevelStep key={step.id} frame={frame} value={profile.level} country={cName} countryCode={country} onSave={(l) => { patchProfile({ level: l }); const nextPlan = planFor(country, l); go(nextPlan.length > 1 ? 1 : "done"); }} />;
+      return <LevelStep key={step.id} frame={frame} value={profile.level} country={cName} countryCode={country} onSave={(l) => { patchProfile({ level: l }); trackProduct("education_level_set", { level: l }); if (lean) return advance(i); const nextPlan = planFor(country, l); go(nextPlan.length > 1 ? 1 : "done"); }} />;
+    case "country":
+      return <CountryStep key={step.id} frame={frame} suggestion={profile.country} onSave={(code) => { setState((s) => ({ ...s, profile: applyUserCorrection(s.profile, "educationCountry", code) })); trackProduct("education_country_confirmed", { source: "onboarding" }); advance(i); }} />;
     case "course":
-      return <CourseStep key={step.id} frame={frame} question={step.question} help={step.help} level={level} initial={profile} onSave={(v) => { patchProfile(v); advance(i); }} />;
+      return <CourseStep key={step.id} frame={frame} question={step.question} help={step.help} level={level} initial={profile} onSave={(v) => { patchProfile(v); trackProduct("field_set"); advance(i); }} />;
     case "score":
       return <ScoreStep key={step.id} frame={frame} step={step as PlanStep} initial={profile.exams[step.id]} onSave={(v) => (saveExam(step.id, v), advance(i))} />;
     case "percent":

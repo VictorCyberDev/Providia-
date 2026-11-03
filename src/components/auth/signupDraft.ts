@@ -17,6 +17,14 @@ export interface OptionalChoices {
 
 export interface SignupDraft {
   method: "email" | "google";
+  /**
+   * Country used ONLY for the phone dialling code. It is never an education country, citizenship or residence.
+   */
+  phoneCountry: string;
+  /**
+   * A SUGGESTION for the education country (from the edge country hint). Never confirmed here: the person confirms
+   * "Where are you currently studying?" in onboarding or on Home. Kept as `country` for older drafts.
+   */
   country: string;
   countrySource: "ip" | "manual";
   fullName: string;
@@ -33,6 +41,7 @@ export interface SignupDraft {
 
 export const emptyDraft: SignupDraft = {
   method: "email",
+  phoneCountry: "",
   country: "",
   countrySource: "manual",
   fullName: "",

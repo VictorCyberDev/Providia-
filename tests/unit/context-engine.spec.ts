@@ -141,3 +141,52 @@ test.describe("essential vs optional personalisation", () => {
     expect(optionalFromLegacyConsents({ personalise: { on: true } }).marketing).toBe(false);
   });
 });
+
+test.describe("country semantics (phone, education, citizenship, residence, IP)", () => {
+  const confirmed = { source: "user" as const, confidence: "confirmed" as const };
+  test("Nigeria phone + UK education: dialling country never becomes the education country", () => {
+    // Sign-up stores the suggestion as inferred; the phone country is not part of the profile's location facts at all.
+    const p = profileOf({ phone: "+2348012345678", country: "GB", countrySource: "ip", locationFacts: { educationCountry: { source: "signup", confidence: "inferred" } } });
+    expect(ctxOf(p).education.educationCountry).toMatchObject({ value: "GB", confidence: "inferred" });
+    expect(educationCountryNeedsConfirmation(p)).toBe(true);
+    const c = applyUserCorrection(p, "educationCountry", "GB");
+    expect(c.country).toBe("GB");
+    expect(c.phone).toBe("+2348012345678");
+    expect(educationCountryNeedsConfirmation(c)).toBe(false);
+  });
+  test("UK phone + Nigeria education", () => {
+    const p = applyUserCorrection(profileOf({ phone: "+447700900123" }), "educationCountry", "NG");
+    expect(ctxOf(p).education.educationCountry?.value).toBe("NG");
+    expect(p.phone.startsWith("+44")).toBe(true);
+  });
+  test("US residence + Nigeria education + dual citizenship stay separate", () => {
+    let p = applyUserCorrection(applyUserCorrection(profileOf({}), "educationCountry", "NG"), "residenceCountry", "US");
+    p = { ...p, citizenshipCountries: ["NG", "GB"], locationFacts: { ...p.locationFacts, citizenshipCountries: confirmed } };
+    const c = ctxOf(p);
+    expect(c.education.educationCountry?.value).toBe("NG");
+    expect(c.environment.residenceCountry?.value).toBe("US");
+    expect(c.identity.citizenshipCountries?.value).toEqual(["NG", "GB"]);
+    expect(contextPayload(p)).toMatchObject({ citizenshipCountries: { value: ["NG", "GB"] }, residenceCountry: { value: "US" }, educationCountry: { value: "NG" } });
+  });
+  test("VPN or travel: an IP hint never replaces any stored education or residence fact", () => {
+    let p = applyUserCorrection(profileOf({}), "educationCountry", "NG");
+    p = applyUserCorrection(p, "residenceCountry", "NG");
+    for (const c of ["DE", "FR", "US"]) p = applyIpHint(p, c);
+    expect(p.country).toBe("NG");
+    expect(p.residenceCountry).toBe("NG");
+  });
+  test("even an unconfirmed sign-up suggestion is not replaced by an IP hint", () => {
+    const sug = located("GB", "signup", "inferred");
+    expect(mergeLocated(sug, located("DE", "ip", "inferred"))?.value).toBe("GB");
+    expect(mergeLocated(located("DE", "ip", "inferred"), located("FR", "ip", "inferred"))?.value).toBe("FR");
+  });
+  test("manually changing the education country takes effect and is confirmed", () => {
+    const p = applyUserCorrection(applyUserCorrection(profileOf({}), "educationCountry", "NG"), "educationCountry", "GH");
+    expect(p.country).toBe("GH");
+    expect(p.locationFacts?.educationCountry).toMatchObject({ source: "user", confidence: "confirmed" });
+  });
+  test("the education country alone drives grading vocabulary (UK study, Nigerian phone)", () => {
+    const c = ctxOf(profileOf({ phone: "+2348012345678", country: "GB", level: "postgraduate", locationFacts: { educationCountry: confirmed } }));
+    expect(c.education.educationCountry?.value).toBe("GB");
+  });
+});
