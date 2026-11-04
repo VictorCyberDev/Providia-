@@ -24,3 +24,12 @@ test("unpublished content and recommendations do not count", () => {
  expect(evaluateGrowthRun(e).counts.opportunity).toBe(0);
  expect(evaluateGrowthRun(e).counts.intervention).toBe(0);
 });
+
+test("evidence from a different day and duplicate IDs cannot satisfy today's gate", () => {
+ const e = empty();
+ e.opportunities.push({ id: "yesterday", runKey: "daily.2026-11-03", verified: true, published: true });
+ e.commercialDossiers.push(...Array.from({length:5}, () => ({id:"same",runKey:"daily.2026-11-04",verified:true,qualified:true,stage:"ready_for_review"})));
+ const result = evaluateGrowthRun(e, "daily.2026-11-04");
+ expect(result.counts.opportunity).toBe(0);
+ expect(result.counts.commercial).toBe(1);
+});
