@@ -48,7 +48,7 @@ export async function resumeGrowthRun(
         return { status: "incomplete", missing: [step] };
       }
     }
-    const gates = evaluateGrowthRun(await store.loadEvidence(runKey));
+    const gates = evaluateGrowthRun(await store.loadEvidence(runKey), runKey);
     if (!gates.complete) {
       await store.recordFailure(runKey, "completion_gates", "Missing: " + gates.missing.join(", "));
       return { status: "incomplete", missing: gates.missing };
