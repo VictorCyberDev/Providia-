@@ -5,7 +5,7 @@
  * invocation. Never mark a Growth Run completed based on a returned report.
  */
 export type GrowthLane = "opportunity" | "regional_acquisition" | "commercial" | "ambassador" | "intervention";
-export type Evidence = { id: string; verified: boolean; published?: boolean; region?: string; stage?: string; qualified?: boolean; executed?: boolean };
+export type Evidence = { id: string; runKey?: string; verified: boolean; published?: boolean; region?: string; stage?: string; qualified?: boolean; executed?: boolean };
 export type GrowthRunEvidence = {
   opportunities: Evidence[];
   acquisitionAssets: Evidence[];
@@ -18,13 +18,13 @@ export type GrowthGateResult = {
   missing: GrowthLane[];
   counts: Record<GrowthLane, number>;
 };
-export function evaluateGrowthRun(e: GrowthRunEvidence): GrowthGateResult {
+export function evaluateGrowthRun(e: GrowthRunEvidence, runKey?: string): GrowthGateResult {\n  const current = (x: Evidence) => !runKey || x.runKey === runKey;\n  const unique = (items: Evidence[]) => new Set(items.map(x => x.id)).size;
   const counts: Record<GrowthLane, number> = {
-    opportunity: e.opportunities.filter(x => x.verified && x.published && !!x.id).length,
-    regional_acquisition: new Set(e.acquisitionAssets.filter(x => x.verified && x.published && !!x.id).map(x => x.region?.toLowerCase()).filter(x => ["africa","europe","americas"].includes(x ?? ""))).size,
-    commercial: e.commercialDossiers.filter(x => x.verified && x.qualified && x.stage === "ready_for_review" && !!x.id).length,
-    ambassador: e.ambassadors.filter(x => x.verified && x.qualified && !!x.id).length,
-    intervention: e.interventions.filter(x => x.verified && x.executed && !!x.id).length
+    opportunity: unique(e.opportunities.filter(x => current(x) && x.verified && x.published && !!x.id)),
+    regional_acquisition: new Set(e.acquisitionAssets.filter(x => current(x) && x.verified && x.published && !!x.id).map(x => x.region?.toLowerCase()).filter(x => ["africa","europe","americas"].includes(x ?? ""))).size,
+    commercial: unique(e.commercialDossiers.filter(x => current(x) && x.verified && x.qualified && x.stage === "ready_for_review" && !!x.id)),
+    ambassador: unique(e.ambassadors.filter(x => current(x) && x.verified && x.qualified && !!x.id)),
+    intervention: unique(e.interventions.filter(x => current(x) && x.verified && x.executed && !!x.id))
   };
   const missing: GrowthLane[] = [];
   if (counts.opportunity < 1) missing.push("opportunity");
