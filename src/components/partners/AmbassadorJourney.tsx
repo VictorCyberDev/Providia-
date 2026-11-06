@@ -104,8 +104,19 @@ export function AmbassadorJourneyView({ program, adminPreview = false, busyId = 
 export function AmbassadorJourney({ adminId }: { adminId?: string }) {
   const [program,setProgram] = useState<AmbassadorProgram | null>(null);
   const [busyId,setBusyId] = useState<string | null>(null);
-  const load = async () => { const headers=await authHeader(); const url=adminId?`/api/admin/ambassadors/${adminId}/program`:"/api/partners/ambassadors/program"; const res=await fetch(url,{headers}).catch(()=>null); if(!res?.ok)return; const body=await res.json() as {program?:AmbassadorProgram}; if(body.program?.applied)setProgram(body.program); };
-  useEffect(() => { void load(); },[adminId]);
+  useEffect(() => {
+    let cancelled = false;
+    async function loadProgram() {
+      const headers = await authHeader();
+      const url = adminId ? `/api/admin/ambassadors/${adminId}/program` : "/api/partners/ambassadors/program";
+      const res = await fetch(url, { headers }).catch(() => null);
+      if (!res?.ok || cancelled) return;
+      const body = await res.json() as { program?: AmbassadorProgram };
+      if (!cancelled && body.program?.applied) setProgram(body.program);
+    }
+    void loadProgram();
+    return () => { cancelled = true; };
+  }, [adminId]);
   const submit: MissionAction = async (missionId,payload) => { setBusyId(missionId); try { const headers={...(await authHeader()),"Content-Type":"application/json"}; const res=await fetch("/api/partners/ambassadors/program",{method:"POST",headers,body:JSON.stringify({missionId,note:payload.note,link:payload.link})}); if(res.ok){const body=await res.json() as {program?:AmbassadorProgram}; if(body.program)setProgram(body.program);} } finally {setBusyId(null);} };
   const review: MissionAction = async (missionId,payload) => { if(!adminId||!payload.decision)return; setBusyId(missionId); try { const headers={...(await authHeader()),"Content-Type":"application/json"}; const res=await fetch(`/api/admin/ambassadors/${adminId}/program`,{method:"POST",headers,body:JSON.stringify({missionId,decision:payload.decision,note:payload.note??""})}); if(res.ok){const body=await res.json() as {program?:AmbassadorProgram}; if(body.program)setProgram(body.program);} } finally {setBusyId(null);} };
   if (!program) return null;
