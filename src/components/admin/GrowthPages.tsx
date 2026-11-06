@@ -108,7 +108,7 @@ export function ProspectDetail({ id }: { id: string }) {
     reload();
   };
   const p = data?.prospect;
-  const hasPublicEmail = typeof p?.contact_public === "string" && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(p.contact_public);
+  const hasPublicEmail = typeof p?.contact_public === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.contact_public);
   const canPrepareSend = Boolean(p && p.stage === "approved_to_contact" && !p.suppressed && hasPublicEmail && p.draft_subject && p.draft_body);
   return (
     <div className="flex flex-col gap-6">
