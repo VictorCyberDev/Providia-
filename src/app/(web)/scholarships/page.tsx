@@ -236,6 +236,7 @@ export default async function ScholarshipsHub({ searchParams }: { searchParams: 
 
         <div className="mt-1 flex flex-wrap items-center gap-2">
           <DiscoveryAcquisition />
+          <Link href="/fit-check" className="inline-flex min-h-10 items-center rounded-full border border-line bg-surface px-4 text-[14px] font-semibold text-accent-soft-ink hover:bg-surface-2">Try the free Scholarship Fit Check</Link>
           <span className="text-[13px] text-ink-3">Sharing preserves this discovery view and does not change ranking.</span>
         </div>
 
