@@ -29,7 +29,7 @@ export function fitCheckMatches(opportunities: Opportunity[], params: SearchPara
     && o.verification?.officialSource?.status === "confirmed"
     && o.verification?.eligibility?.status === "confirmed"
     && o.verification?.deadline?.status === "confirmed"
-    && o.lastVerified <= today
+    && o.lastVerified.slice(0, 10) <= today
     && o.deadline >= today
   );
 }
