@@ -2,6 +2,16 @@
 Date: 2026-11-06 | Project: Supabase lspjcibznfeqvwoqpquz | Production: providia.app
 Status: **Integration blueprint; NOT commissioned.** Does not authorize uncontrolled mail, social botting, unsafe deployments, paywall changes or misleading metrics.
 
+## 2026-11-06 production commissioning log (subsequent to initial research)
+- Restored missing `authority-distribute` in Supabase Cron (job 20) using the existing `private.call_collector('authority/distribute')` and the original 15-minute cadence. Verified `cron.job.active=true` and an independently scheduled cron execution on 2026-11-06 15:15 UTC.
+- Manually triggered one bounded worker batch and verified 20 persisted outcomes (15 web adapter `sent`, 3 third-party exports, 2 correctly dead-lettered retired content). Subsequently automated cron produced another bounded batch: at 15:18 UTC total state was 28 web adapter `sent`, 9 `exported` (not sent), 3 `dead_letter`, 72 scheduled.
+- Applied production migration `growth_recovery_stage_monotonic_20261106`, verified ambassador qualified count recovered to 1/1, and the four other gates are still pending.
+- Applied migration `authority_schedule_growth_funnel_truth_20261106`: `public.growth_funnel_truth_snapshot()` is production-read-only, service_role-only, returning aggregate registrations, saved/application/vault state counts, verified payments, attribution, queue outcomes, and NULL exact D1/D7 rates. Verified returned JSON and ACL with `tests/sql/growth-funnel-truth.sql`.
+- Updated the existing Daily and Hourly ChatGPT automations to consume the authoritative aggregate snapshot; no new competing scheduled ChatGPT task was created.
+- **Known evidence boundary:** Web adapter `sent` currently means the content version is marked `published` in the database; independent public HTTP GET has not been confirmed because network/browser tools were unavailable. Social and WhatsApp adapters are export-only. Six digest consents are on, 230 off; consent protections remain.
+- **Remaining engineering work:** user-linked retention requires a privacy-reviewed opt-in measurement flow; existing `signup_attribution` currently has zero rows and requires a real campaign-sourced signup for acceptance. Any direct prospect mail remains disabled because `PARTNER_OUTREACH_SEND` is absent and sender commissioning is incomplete. No Vercel deployment was made.
+- Production schema modifications are recorded already; the draft PR contains their source and regression tests for alignment. Reconcile migration history to avoid replaying them.
+
 ## Why the existing automation is not delivering
 Production observed on 2026-11-06: 245 registrations; 1 verified payment; 18 growth prospects; 112 `growth_distribution_jobs` with status=scheduled and attempts=0; 0 `growth_distribution_results`; 60 `growth_engine_registry` rows and 0 `growth_engine_observations`; 0 `growth_tool_runs`; 0 `growth_attribution_touches`; 0 `referral_attributions`. All `product_journey_events` lack user IDs. These values are snapshots, not ongoing immutable facts.
 - Existing daily 08:00 WAT automation: 1/5 objectives verified on Nov 6; hourly recovery at 15:05 WAT: 0/5 verified due to progress-stage regression and other blockers.
