@@ -89,6 +89,7 @@ select jsonb_build_object(
       'signup_referrals', (select count(*) from public.referral_attributions),
       'measured_exposures', (select count(*) from public.experiment_exposures)
     )
+  )
 );
 $snapshot$;
 revoke all on function public.growth_funnel_truth_snapshot() from public, anon, authenticated;
