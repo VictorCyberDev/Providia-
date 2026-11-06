@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { motion, useScroll, useTransform } from "framer-motion";
 import { ArrowRight, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -40,6 +41,9 @@ export function Hero() {
           </Button>
         </div>
         <span className="text-[14px] text-ink-3">No card needed · We never ask for application fees</span>
+        <Link href="/fit-check" className="inline-flex min-h-10 items-center text-[15px] font-semibold text-accent-soft-ink underline underline-offset-4 hover:text-ink">
+          Try the free one-minute Scholarship Fit Check
+        </Link>
       </div>
 
       <div className="relative mx-auto h-[400px] w-full max-w-[560px] lg:h-[640px]">

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- The existing collector normalizer accepts historical, heterogeneous source JSON. Its runtime field validation is unchanged; replace this boundary with a versioned parser in a dedicated data-contract change. */
 import "server-only";
 import { OPPORTUNITIES } from "./opportunities";
 import type { Field, Funding, Level, Opportunity, OpportunityType, Requirement, Verification } from "./types";
