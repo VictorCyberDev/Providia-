@@ -48,12 +48,12 @@ function FitLabel({ children }: { children: string }) {
 
 export function HomeScreen() {
   return (
-    <Phone size="sm" label="Providia home screen: an example engineering master’s award closes in 6 days with a next step to ask for a letter, and two picked opportunities labelled Strong fit and Good fit.">
-      <span className="text-[11px] text-ink-3">Thursday, 24 September</span>
+    <Phone size="sm" label="Illustrative Providia home screen: an example engineering award with a deadline reminder, a next step to ask for a letter, and two fictional opportunities.">
+      <span className="text-[11px] text-ink-3">Illustrative student dashboard</span>
       <span className="-mt-2 text-[22px] font-[720] tracking-[-0.03em]">Good morning, Alex</span>
       <div className="mt-1 flex flex-col gap-2 rounded-lg bg-surface p-3.5 shadow-1">
         <span className="flex items-center gap-1 text-[11px] font-semibold text-warning">
-          <Clock className="size-3" strokeWidth={2} /> Closes in 6 days
+          <Clock className="size-3" strokeWidth={2} /> Example deadline reminder
         </span>
         <span className="text-[15px] font-[650] leading-5 tracking-[-0.01em]">{DELTA_SHORT}</span>
         <span className="text-[11px] text-ink-3">Next: ask for a letter</span>
@@ -78,10 +78,10 @@ function MiniRow({ fit, title }: { fit: string; title: string }) {
 
 export function ArticleScreen() {
   return (
-    <Phone size="sm" label="Example opportunity article: checked 3 days ago, full tuition and a yearly stipend, with a Providia Insight saying you have 3 of 4 documents." className="rounded-[46px]">
+    <Phone size="sm" label="Illustrative opportunity article and source check, with example funding information and document readiness." className="rounded-[46px]">
       <span className="text-[22px] font-[720] tracking-[-0.03em]">Master’s Award</span>
       <div className="flex gap-1.5">
-        <MiniBadge icon={<CalendarCheck />}>Checked 3 days ago</MiniBadge>
+        <MiniBadge icon={<CalendarCheck />}>Example source check</MiniBadge>
       </div>
       <span className="text-[20px] font-[720] leading-[25px] tracking-[-0.02em]">Full tuition and a yearly stipend</span>
       <div className="rounded-md bg-accent-soft p-3 text-[13px] leading-[19px]">
@@ -108,7 +108,7 @@ function StoryCard({ fit, title, summary, days, isNew }: { fit: string; title: s
       <span className="flex items-center gap-1.5 text-[12px] text-ink-3">
         <span className={cn("inline-flex items-center gap-1", days <= 14 && "font-semibold text-warning")}>
           {days <= 14 && <Clock className="size-3" strokeWidth={2} />}
-          {days} days left
+          Illustrative deadline
         </span>
         · International
       </span>
@@ -187,12 +187,12 @@ export function StatementScreen() {
 
 export function TodayScreen() {
   const rows = [
-    { icon: <Clock strokeWidth={1.8} />, tone: "text-warning", title: "Master’s Award closes in 6 days", sub: "Next: ask for a letter" },
+    { icon: <Clock strokeWidth={1.8} />, tone: "text-warning", title: "Example deadline reminder", sub: "Next: ask for a letter" },
     { icon: <Bell strokeWidth={1.8} />, tone: "text-accent-soft-ink", title: "2 new opportunities for you", sub: "STEM Undergraduate Bursary…" },
     { icon: <FileText strokeWidth={1.8} />, tone: "text-accent-soft-ink", title: "Deadline reminder email", sub: "7 days before, if you switched it on" },
   ];
   return (
-    <Phone label="Today: a deadline reminder, two new opportunities, and a reminder email 7 days before a deadline.">
+    <Phone label="Illustrative Today screen with example deadline alerts, suggested opportunities and optional email reminders.">
       <span className="text-[22px] font-[720] tracking-[-0.03em]">Today</span>
       <div className="flex flex-col divide-y divide-line rounded-lg bg-surface shadow-1">
         {rows.map((r) => (
