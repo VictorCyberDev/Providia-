@@ -114,7 +114,7 @@ export default async function FitCheckPage({ searchParams }: { searchParams: Pro
           ) : (
             <div role="status" className="mt-6 rounded-lg border border-line bg-surface p-6">
               <h3 className="text-[19px] font-semibold">No confidently verified matches in this shortlist</h3>
-              <p className="mt-2 text-[14px] text-ink-2">Try another field or destination. We won't show an expired or weakly verified listing just to fill the results.</p>
+              <p className="mt-2 text-[14px] text-ink-2">Try another field or destination. We won&apos;t show an expired or weakly verified listing just to fill the results.</p>
               <Link href="/scholarships" className="mt-4 inline-block text-[14px] font-semibold text-accent-soft-ink underline">Browse the full opportunity catalogue</Link>
             </div>
           )}
