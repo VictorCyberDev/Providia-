@@ -5,7 +5,7 @@
  */
 export const DEFAULT_AMBASSADOR_ORIGINS = ["https://providia-ambassador.vercel.app"];
 
-const PATHS = [/^\/api\/partners\/ambassadors(\/|$)/, /^\/api\/partners\/admin\/ambassadors(\/|$)/, /^\/api\/admin\/ambassadors\/[0-9a-f-]{36}(\/|$)/];
+const PATHS = [/^\/api\/partners\/ambassadors(\/|$)/, /^\/api\/partners\/admin\/ambassadors(\/|$)/, /^\/api\/admin\/ambassadors\/[0-9a-f-]{36}(\/|$)/, /^\/api\/admin\/commissions(\/|$)/];
 
 export const ambassadorOrigins = (env: string | undefined = process.env.AMBASSADOR_APP_ORIGINS): string[] => {
   const list = (env ?? "").split(",").map((s) => s.trim().replace(/\/$/, "")).filter((s) => /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(s) || /^http:\/\/localhost(:\d+)?$/.test(s));

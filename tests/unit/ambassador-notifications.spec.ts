@@ -293,6 +293,7 @@ test.describe("CORS for the standalone Ambassador site", () => {
     expect(h && "Access-Control-Allow-Credentials" in h).toBe(false);
     expect(corsHeaders("/api/partners/admin/ambassadors/abc", origin, [origin])).not.toBeNull();
     expect(corsHeaders("/api/partners/ambassadors/info", origin, [origin])).not.toBeNull();
+    expect(corsHeaders("/api/admin/commissions", origin, [origin])).not.toBeNull();
     expect(corsHeaders("/api/pay/start", origin, [origin])).toBeNull();
     expect(corsHeaders("/api/admin/users/1", origin, [origin])).toBeNull();
     expect(corsHeaders("/api/partners/ambassadors", "https://evil.example", [origin])).toBeNull();
