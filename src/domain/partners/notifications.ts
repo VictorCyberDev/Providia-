@@ -71,7 +71,7 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { dateStyle:
 const payloadString = (p: Record<string, unknown>, k: string) => (typeof p[k] === "string" ? (p[k] as string) : "");
 
 const row = (label: string, value: string) =>
-  value ? `<tr><td style="padding:8px 12px 8px 0;vertical-align:top;font-size:12px;color:#66736d;white-space:nowrap">${esc(label)}</td><td style="padding:8px 0;font-size:14px;line-height:21px;color:#1f2328">${esc(value).replace(/\n/g, "<br>")}</td></tr>` : "";
+  value ? `<tr><td style="padding:8px 12px 8px 0;vertical-align:top;font-size:12px;color:#66736d;white-space:nowrap">${esc(label)}</td><td style="padding:8px 0;font-size:14px;line-height:21px;color:#1f2328;word-break:break-word;overflow-wrap:anywhere">${esc(value).replace(/\n/g, "<br>")}</td></tr>` : "";
 const table = (rows: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:8px 0 4px">${rows}</table>`;
 const para = (html: string) => `<p style="margin:0 0 14px">${html}</p>`;
 const textBlock = (lines: Array<string | null | false | undefined>) => lines.filter((l): l is string => typeof l === "string").join("\n");
