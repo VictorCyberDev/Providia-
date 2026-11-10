@@ -1,13 +1,17 @@
 import type { Metadata } from "next";
 import { AmbassadorJourney } from "@/components/partners/AmbassadorJourney";
 import { AmbassadorView } from "@/components/admin/GrowthPages2";
+import { ApplicationReview } from "@/components/admin/ApplicationReview";
 
 export const metadata: Metadata = { title: "Ambassador view" };
 
-export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ review?: string }> }) {
   const { id } = await params;
+  const { review } = await searchParams;
   return (
     <div className="flex flex-col gap-10">
+      <ApplicationReview id={id} focus={review === "1"} />
+
       <AmbassadorView id={id} />
 
       <section className="flex flex-col gap-4 border-t border-line pt-8">

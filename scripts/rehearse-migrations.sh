@@ -24,7 +24,7 @@ create schema vault; create table vault.secrets(id uuid default gen_random_uuid(
 create view vault.decrypted_secrets as select id, name, secret as decrypted_secret from vault.secrets;
 create function vault.create_secret(s text, n text, d text default null) returns uuid language sql as $$ insert into vault.secrets(name,description,secret) values(n,d,s) returning id $$;
 create schema cron; create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ select 1::bigint $$;
-create function cron.unschedule(n text) returns boolean language sql as $$ select true $$;
+create function cron.unschedule(n text) returns boolean language sql as $$ select true $$; create function cron.unschedule(j bigint) returns boolean language sql as $$ select true $$; create table cron.job(jobid bigint generated always as identity, jobname text);
 create schema net; create function net.http_post(url text, headers jsonb default '{}', body jsonb default '{}', timeout_milliseconds int default 1000) returns bigint language sql as $$ select 1::bigint $$;
 create schema storage; create table storage.buckets(id text primary key, name text, public boolean default false, file_size_limit bigint, allowed_mime_types text[]);
 create table storage.objects(id uuid default gen_random_uuid(), bucket_id text, name text, owner uuid);

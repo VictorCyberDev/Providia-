@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { authHeader } from "@/lib/supabase/client";
 import { inviteUrl } from "@/domain/partners/attribution";
 import type { Dashboard } from "@/domain/partners/ambassador";
+import { InfoRequestCard } from "@/components/partners/InfoRequestCard";
 
 interface Overview {
   applied: boolean;
@@ -247,6 +248,7 @@ export function AmbassadorPanel() {
           {s === "active" && <Button variant="secondary" onClick={() => void send("/api/partners/ambassadors", "PATCH", { status: "paused" }, "Ambassador activity paused.")}>Pause activity</Button>}
         </section>
       )}
+      {d.applied && s === "applied" && <InfoRequestCard />}
 
       {s === "active" && (
         <>

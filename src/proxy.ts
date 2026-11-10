@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SUPABASE_ON, userFromCookies } from "@/lib/supabase/server";
 import { isConfirmedAdmin } from "@/lib/security/admin-identity";
+import { corsHeaders } from "@/lib/partners/cors";
 
 /**
  * Edge proxy (Next 16 "middleware").
@@ -18,7 +19,11 @@ export async function proxy(request: NextRequest) {
     const to = new URL(request.nextUrl.pathname + request.nextUrl.search, "https://providia.app");
     return NextResponse.redirect(to, 308);
   }
+  // Standalone Ambassador site: Bearer-token CORS for the ambassador API paths only (see lib/partners/cors.ts).
+  const cors = corsHeaders(request.nextUrl.pathname, request.headers.get("origin"));
+  if (cors && request.method === "OPTIONS") return new NextResponse(null, { status: 204, headers: cors });
   const res = NextResponse.next();
+  if (cors) for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
   if (SUPABASE_ON && /^\/admin(\/|$)/.test(request.nextUrl.pathname)) {
     const user = await userFromCookies(request, res);
     if (!user) return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent(request.nextUrl.pathname)}`, request.url));

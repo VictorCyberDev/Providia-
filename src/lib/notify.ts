@@ -22,11 +22,33 @@ function parseFrom(from: string): { name?: string; email: string } {
   return m ? { name: m[1] || undefined, email: m[2]! } : { email: from.trim() };
 }
 
+export type SendResult = {
+  /** The provider ACCEPTED the message. This is not delivery: delivery arrives later through the provider webhook. */
+  ok: boolean;
+  provider: "brevo" | "resend" | null;
+  messageId: string | null;
+  /** A short code that is safe to store and show: never an address, key or body. */
+  error: string | null;
+  /** Worth trying again later (network, timeout, 429, 5xx). A 4xx other than 429 is not. */
+  retryable: boolean;
+};
+
+/** Stable form of a provider message id, shared by sending and by the webhook: no angle brackets, no spaces. */
+export const normaliseMessageId = (id: unknown): string | null => (typeof id === "string" && id.trim() ? id.trim().replace(/^<|>$/g, "").slice(0, 300) : null);
+
+const failedWith = (provider: SendResult["provider"], status: number | null): SendResult => ({
+  ok: false,
+  provider,
+  messageId: null,
+  error: status === null ? "network_or_timeout" : `http_${status}`,
+  retryable: status === null || status === 429 || status >= 500 || status === 408,
+});
+
 /**
- * Any transactional email from a providia.app address. Sends through Brevo when BREVO_API_KEY is set,
- * otherwise Resend (RESEND_API_KEY). Returns false when it couldn't be sent.
+ * Any transactional email from a providia.app address, with the provider's acceptance details. Sends through Brevo when BREVO_API_KEY is set,
+ * otherwise Resend (RESEND_API_KEY). `text` is the plain-text alternative (accessibility and spam filters).
  */
-export async function sendEmail(m: { from: string; to: string; subject: string; html: string; replyTo?: string | null; headers?: Record<string, string> }): Promise<boolean> {
+export async function sendEmailDetailed(m: { from: string; to: string; subject: string; html: string; text?: string; replyTo?: string | null; headers?: Record<string, string> }): Promise<SendResult> {
   const subject = m.subject.replace(/[\r\n]+/g, " ").slice(0, 180);
   const brevo = process.env.BREVO_API_KEY;
   if (brevo) {
@@ -38,15 +60,19 @@ export async function sendEmail(m: { from: string; to: string; subject: string; 
         to: [{ email: m.to }],
         subject,
         htmlContent: m.html,
+        ...(m.text ? { textContent: m.text } : {}),
         ...(validEmail(m.replyTo) ? { replyTo: { email: m.replyTo } } : {}),
         ...(m.headers ? { headers: m.headers } : {}),
       }),
       signal: AbortSignal.timeout(10_000),
     }).catch(() => null);
-    return !!res?.ok;
+    if (!res) return failedWith("brevo", null);
+    if (!res.ok) return failedWith("brevo", res.status);
+    const body = (await res.json().catch(() => null)) as { messageId?: string } | null;
+    return { ok: true, provider: "brevo", messageId: normaliseMessageId(body?.messageId), error: null, retryable: false };
   }
   const key = process.env.RESEND_API_KEY;
-  if (!key) return false;
+  if (!key) return { ok: false, provider: null, messageId: null, error: "no_provider_configured", retryable: true };
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
@@ -55,12 +81,21 @@ export async function sendEmail(m: { from: string; to: string; subject: string; 
       to: [m.to],
       subject,
       html: m.html,
+      ...(m.text ? { text: m.text } : {}),
       ...(validEmail(m.replyTo) ? { reply_to: m.replyTo } : {}),
       ...(m.headers ? { headers: m.headers } : {}),
     }),
     signal: AbortSignal.timeout(10_000),
   }).catch(() => null);
-  return !!res?.ok;
+  if (!res) return failedWith("resend", null);
+  if (!res.ok) return failedWith("resend", res.status);
+  const body = (await res.json().catch(() => null)) as { id?: string } | null;
+  return { ok: true, provider: "resend", messageId: normaliseMessageId(body?.id), error: null, retryable: false };
+}
+
+/** Compatibility wrapper: true when the provider accepted the message. Existing callers keep this signature. */
+export async function sendEmail(m: { from: string; to: string; subject: string; html: string; replyTo?: string | null; headers?: Record<string, string> }): Promise<boolean> {
+  return (await sendEmailDetailed(m)).ok;
 }
 
 /** A plain, branded email body. `body` is trusted HTML built by the caller (escape user text with escapeHtml). */

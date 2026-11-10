@@ -31,11 +31,13 @@ begin
   assert pg_temp.fails($q$select public.ambassador_link_create('$q$ || u || $q$', 'freshers-2026', 'campus')$q$, '%not_active_ambassador%'), 'applicant cannot make ambassador links';
   perform public.ambassador_transition(a, 'approved', 'admin@example.test', 'looks good');
   assert pg_temp.fails($q$select public.ambassador_link_create('$q$ || u || $q$', 'freshers-2026', 'campus')$q$, '%not_active_ambassador%'), 'approved is not yet active';
-  perform public.ambassador_transition(a, 'active', 'self', null);
-  assert pg_temp.fails($q$select public.ambassador_link_create('$q$ || u || $q$', 'freshers-2026', 'campus')$q$, '%campaign_not_live%'), 'draft campaign refused';
+  -- Since 0133 activation needs a live campaign and creates the first link itself.
+  assert pg_temp.fails($q$select public.ambassador_transition('$q$ || a || $q$', 'active', 'self', null)$q$, '%campaign_not_live%'), 'activation needs a live campaign';
   update public.ambassador_campaigns set status = 'live' where slug = 'freshers-2026';
-  r := public.ambassador_link_create(u, 'freshers-2026', 'campus');
-  assert (r->>'created')::boolean and (select ambassador_id = a and campaign = 'freshers-2026' and channel = 'campus' from public.referral_links where code = r->>'code'), 'ambassador-tagged link';
+  r := public.ambassador_transition(a, 'active', 'self', null);
+  assert (r->'referral'->>'created')::boolean and (select ambassador_id = a and campaign = 'freshers-2026' and channel = 'campus' from public.referral_links where code = r->'referral'->>'code'), 'activation creates the ambassador-tagged link';
+  insert into public.ambassador_campaigns (slug, name, status, created_by) values ('draft-only', 'Draft only', 'draft', 'admin@example.test');
+  assert pg_temp.fails($q$select public.ambassador_link_create('$q$ || u || $q$', 'draft-only', 'campus')$q$, '%campaign_not_live%'), 'draft campaign refused';
   assert not (public.ambassador_link_create(u, 'freshers-2026', 'campus')->>'created')::boolean, 'same link returned';
   assert pg_temp.fails($q$select public.ambassador_link_create('$q$ || u || $q$', 'no-such-campaign', 'campus')$q$, '%campaign_not_live%'), 'unknown campaign refused';
   perform public.ambassador_transition(a, 'paused', 'admin@example.test', 'term break');

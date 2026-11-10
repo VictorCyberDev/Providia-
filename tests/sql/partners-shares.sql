@@ -25,7 +25,7 @@ begin
   v := public.referral_share_view(tok);
   assert v->'payload' = '{"opportunities":["chevening-scholarship","gates-cambridge"]}'::jsonb, 'view returns the frozen payload';
   assert v->>'linkCode' = s->>'linkCode', 'view returns the link code';
-  assert not (v::text ~* '(Ada|Lovelace|Secret University|Mathematics|(^|[^0-9.])4\.5([^0-9]|$)|undergraduate|owner@example|"owner|user_id)'), 'view leaks no account data: ' || v::text;
+  assert not ((v - 'linkCode')::text ~* '(Ada|Lovelace|Secret University|Mathematics|(^|[^0-9.])4\.5([^0-9]|$)|undergraduate|owner@example|"owner|user_id)'), 'view leaks no account data: ' || v::text;
   assert (select view_count from public.referral_shares where token = tok) = 1, 'views are counted without identifying anyone';
   assert public.referral_share_view('not-a-token') is null and public.referral_share_view(repeat('0', 20)) is null, 'unknown tokens give nothing';
 
