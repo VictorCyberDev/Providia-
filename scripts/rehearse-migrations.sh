@@ -15,7 +15,7 @@ $P -d postgres -c "alter database $DB set search_path = \"\$user\", public, exte
 $P -d "$DB" >/dev/null 2>&1 <<'SQL'
 create schema extensions; create extension pgcrypto with schema extensions; create extension pg_trgm with schema extensions;
 create schema auth;
-create table auth.users(id uuid primary key default gen_random_uuid(), email text, created_at timestamptz default now(), raw_user_meta_data jsonb default '{}', raw_app_meta_data jsonb default '{}', last_sign_in_at timestamptz, email_confirmed_at timestamptz, encrypted_password text, phone text, deleted_at timestamptz);
+create table auth.users(id uuid primary key default gen_random_uuid(), email text, created_at timestamptz default now(), raw_user_meta_data jsonb default '{}', raw_app_meta_data jsonb default '{}', last_sign_in_at timestamptz, email_confirmed_at timestamptz, encrypted_password text, phone text, deleted_at timestamptz, banned_until timestamptz);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
 create function auth.jwt() returns jsonb language sql stable as $$ select '{}'::jsonb $$;
 create function auth.role() returns text language sql stable as $$ select 'anon' $$;

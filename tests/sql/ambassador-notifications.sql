@@ -99,14 +99,28 @@ begin
 
   -- ── approval: both obligations once, no double approval, onboarding provisioned ──
   assert pg_temp.fails($q$select public.ambassador_transition('$q$ || a || $q$', 'rejected', 'owner@example.test', '')$q$, '%reason_required%'), 'rejection needs a reason';
+  -- no live campaign yet: the approval still happens, but readiness is reported as NOT ready, with the failing checks named (never "provisioned" on a mission alone)
   r := public.ambassador_transition(a, 'approved', 'owner@example.test', 'strong plan');
-  assert r->>'status' = 'approved' and (r->'provisioning'->>'provisioned')::boolean, 'approval reports real provisioning: ' || r::text;
+  assert r->>'status' = 'approved' and not (r->'provisioning'->>'ready')::boolean and not (r->'provisioning'->>'provisioned')::boolean, 'approval without a live campaign is not ready: ' || r::text;
+  assert (select (c->>'ok')::boolean from jsonb_array_elements(r->'provisioning'->'checks') c where c->>'key' = 'missions') and not (select (c->>'ok')::boolean from jsonb_array_elements(r->'provisioning'->'checks') c where c->>'key' = 'referral_link'), 'mission ok, link missing';
+  insert into public.ambassador_campaigns (slug, name, status, created_by) values ('notify-live', 'Notify live', 'live', 'owner@example.test');
+  r := public.ambassador_provision(a);                      -- the admin "re-provision" repair: idempotent
+  assert (r->>'ready')::boolean and (r->>'provisioned')::boolean, 'provisioning repaired once a campaign is live: ' || r::text;
+  assert (select count(*) from public.referral_links where ambassador_id = a and code ~ '^[a-z0-9]{10}$') = 1 and (public.ambassador_provision(a)->>'ready')::boolean, 'one canonical link, and re-provisioning creates no second one';
+  assert (select count(*) from public.referral_links where ambassador_id = a) = 1, 'still one link';
   assert (select count(*) from public.ambassador_notifications where ambassador_id = a and event_type in ('application_approved_ambassador', 'application_approved_owner')) = 2, 'approval creates the ambassador email and the owner confirmation';
   assert exists (select 1 from public.ambassador_notifications where idempotency_key = 'approved:' || a and recipient_email = 'notify-amb@example.test'), 'approval mail goes to the applicant';
   select count(*) into v_before from public.ambassador_notifications where ambassador_id = a;
   assert pg_temp.fails($q$select public.ambassador_transition('$q$ || a || $q$', 'approved', 'owner@example.test', null)$q$, '%bad_transition%'), 'double approval refused';
   assert (select count(*) from public.ambassador_notifications where ambassador_id = a) = v_before, 'double approval creates nothing';
   assert pg_temp.fails($q$select public.ambassador_info_request_create('$q$ || a || $q$', 'Too late for a question now', 'owner@example.test')$q$, '%bad_transition%'), 'no info request after the decision';
+  -- an unverified / blocked account is NOT ready even with missions and links
+  update auth.users set banned_until = now() + interval '1 day' where id = u;
+  assert not (public.ambassador_provision_check(a)->>'ready')::boolean and (select c->>'detail' from jsonb_array_elements(public.ambassador_provision_check(a)->'checks') c where c->>'key' = 'account') = 'account blocked', 'a blocked account is not ready';
+  update auth.users set banned_until = null, email = 'changed@example.test' where id = u;
+  assert not (public.ambassador_provision_check(a)->>'ready')::boolean, 'an account whose email no longer matches the application is not ready';
+  update auth.users set email = 'notify-amb@example.test' where id = u;
+  assert (public.ambassador_provision_check(a)->>'ready')::boolean, 'ready again';
 
   -- ── rejection: reason carried to the applicant mail ──
   perform public.ambassador_transition(a2, 'rejected', 'owner@example.test', 'We only accept applications from students and educators at the moment.');
@@ -115,7 +129,7 @@ begin
 
   -- ── read models ──
   r := public.ambassador_admin_detail(a);
-  assert r->>'reference' = upper(substr(replace(a::text, '-', ''), 1, 8)) and jsonb_array_length(r->'history') >= 4 and jsonb_array_length(r->'notifications') = 6 and jsonb_array_length(r->'infoRequests') = 1, 'admin detail has history, notifications and requests';
+  assert r->>'reference' = upper(substr(replace(a::text, '-', ''), 1, 8)) and jsonb_array_length(r->'history') >= 4 and jsonb_array_length(r->'notifications') = 7 and jsonb_array_length(r->'infoRequests') = 1, 'admin detail has history, notifications and requests';
   r := public.ambassador_notification_summary();
   assert (r->>'sent')::int >= 1 and r ? 'permanentlyFailed' and r ? 'bounced', 'summary keys';
 

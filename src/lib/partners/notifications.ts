@@ -1,4 +1,4 @@
-import { applicationReference, backoffSeconds, render, OWNER_EVENTS, type MailContext, type NotificationEvent, type NotificationStatus } from "@/domain/partners/notifications";
+import { ACTIVE_PROGRAM_STATUSES, SUPPRESSIBLE_EVENTS, applicationReference, backoffSeconds, render, OWNER_EVENTS, type MailContext, type NotificationEvent, type NotificationStatus } from "@/domain/partners/notifications";
 import { SITE_URL } from "@/lib/config";
 import { emailOwner, sendEmailDetailed, type SendResult } from "@/lib/notify";
 import { call, partnersRpc, type Rpc } from "./rpc";
@@ -30,7 +30,10 @@ export interface Report {
   retryScheduled: number;
   permanentlyFailed: number;
   deferred: number;
-  results: Array<{ id: string; event: string; outcome: "sent" | "retry_scheduled" | "permanently_failed" | "deferred"; error?: string | null }>;
+  suppressed: number;
+  /** Rank advancements the recovery sweep found (cron path only). */
+  rankAdvances: number;
+  results: Array<{ id: string; event: string; outcome: "sent" | "retry_scheduled" | "permanently_failed" | "deferred" | "suppressed"; error?: string | null }>;
 }
 
 export interface Deps {
@@ -53,9 +56,11 @@ const FROM_OWNER = "Providia alerts <alerts@providia.app>";
 /** An owner confirmation waits for the ambassador's own approval mail to finish, but never longer than this. */
 const OWNER_CONFIRM_MAX_WAIT_MS = 30 * 60_000;
 
-export async function processAmbassadorNotifications(opts: { limit?: number; ambassadorId?: string } = {}, deps?: Deps): Promise<Report> {
+export async function processAmbassadorNotifications(opts: { limit?: number; ambassadorId?: string; sweep?: boolean } = {}, deps?: Deps): Promise<Report> {
   const d = deps ?? (await defaultDeps());
-  const report: Report = { claimed: 0, sent: 0, retryScheduled: 0, permanentlyFailed: 0, deferred: 0, results: [] };
+  const report: Report = { claimed: 0, sent: 0, retryScheduled: 0, permanentlyFailed: 0, deferred: 0, suppressed: 0, rankAdvances: 0, results: [] };
+  // Recovery path only: owe the recognition email for any level the triggers missed (idempotent by key).
+  if (opts.sweep) report.rankAdvances = Number((await call<number | null>(d.rpc, "ambassador_level_sweep", {}).catch(() => 0)) ?? 0);
   const rows = (await call<ClaimedRow[] | null>(d.rpc, "ambassador_notification_claim", { p_limit: opts.limit ?? 20, p_ambassador: opts.ambassadorId ?? null })) ?? [];
   report.claimed = rows.length;
 
@@ -82,6 +87,18 @@ export async function processAmbassadorNotifications(opts: { limit?: number; amb
       const isOwner = row.recipient_kind === "owner";
       const to = isOwner ? d.ownerEmail() : row.recipient_email || base.application.email;
       if (!to) { await finish(row, { ok: false, provider: null, messageId: null, error: isOwner ? "owner_email_not_configured" : "recipient_missing", retryable: isOwner }); continue; }
+
+      const suppress = async (reason: string) => {
+        await call(d.rpc, "ambassador_notification_suppress", { p_id: row.id, p_reason: reason });
+        report.suppressed++;
+        report.results.push({ id: row.id, event: row.event_type, outcome: "suppressed", error: reason });
+      };
+      // Program updates only go to someone who is still in the programme, has not opted out, and for whom the update still applies.
+      const isProgramUpdate = SUPPRESSIBLE_EVENTS.includes(row.event_type) || row.event_type === "payout_processed";
+      if (isProgramUpdate && !(ACTIVE_PROGRAM_STATUSES as readonly string[]).includes(base.application.status)) { await suppress("ambassador_not_in_programme"); continue; }
+      if (SUPPRESSIBLE_EVENTS.includes(row.event_type) && !(await call<boolean>(d.rpc, "ambassador_email_allowed", { p_ambassador: row.ambassador_id }))) { await suppress("recipient_opted_out"); continue; }
+      if (row.event_type === "first_mission_assigned" && base.missionStatus && base.missionStatus !== "assigned") { await suppress("already_started"); continue; }
+      if (row.event_type === "payout_processed" && base.payout && base.payout.status !== "paid") { await suppress("payout_not_paid"); continue; }
 
       const ctx: MailContext = { ...base, payload: row.payload ?? {} };
       if (row.event_type === "application_approved_owner") {
@@ -116,7 +133,7 @@ interface DetailJson {
   id: string; userId: string; status: string; appliedAt: string; decidedAt: string | null; name: string; email: string; institution: string; country: string; role: string; program: string;
   profileUrl: string; primaryChannel: string; audienceSize: string; experience: string; motivation: string; first30Days: string;
   notifications: Array<{ event: string; status: NotificationStatus; lastError: string | null }>;
-  provisioning: { provisioned: boolean };
+  provisioning: { provisioned: boolean; checks?: Array<{ key: string; ok: boolean; required: boolean }> };
 }
 
 export async function defaultDeps(rpcOverride?: Rpc): Promise<Deps> {
@@ -153,8 +170,22 @@ async function loadContext(rpc: Rpc, row: ClaimedRow, detail: (id: string) => Pr
   let level: string | undefined;
   let firstMission: string | undefined;
   let provisioned: boolean | undefined;
+  let provisioningFailures: string[] | undefined;
+  let missionStatus: string | undefined;
+  let payout: MailContext["payout"];
+  if (row.event_type === "first_mission_assigned") {
+    const profile = await call<{ missions?: Array<{ id?: string; status?: string }> }>(rpc, "ambassador_program_profile", { p_user: a.userId }).catch(() => null);
+    const mid = typeof row.payload?.missionId === "string" ? row.payload.missionId : "";
+    missionStatus = profile?.missions?.find((m) => m.id === mid)?.status;
+  }
+  if (row.event_type === "payout_processed") {
+    const pid = typeof row.payload?.payoutId === "string" ? row.payload.payoutId : "";
+    const p = pid ? await call<{ amountMinor: number; currency: string; transferReference: string | null; paidAt: string | null; rows: number; status: string } | null>(rpc, "ambassador_payout_summary", { p_payout: pid }).catch(() => null) : null;
+    payout = p ?? undefined;
+  }
   if (row.event_type === "application_approved_ambassador" || row.event_type === "application_approved_owner") {
     provisioned = Boolean(a.provisioning?.provisioned);
+    provisioningFailures = (a.provisioning?.checks ?? []).filter((c) => c.required && !c.ok).map((c) => c.key);
     const profile = await call<{ currentLevel?: { name?: string }; missions?: Array<{ name?: string; status?: string }> }>(rpc, "ambassador_program_profile", { p_user: a.userId }).catch(() => null);
     level = profile?.currentLevel?.name;
     firstMission = profile?.missions?.find((m) => m.status === "assigned" || m.status === "in_progress")?.name;
@@ -171,6 +202,9 @@ async function loadContext(rpc: Rpc, row: ClaimedRow, detail: (id: string) => Pr
     level,
     firstMission,
     provisioned,
+    provisioningFailures,
+    missionStatus,
+    payout,
   };
 }
 

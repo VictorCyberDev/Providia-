@@ -21,7 +21,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ job
   if (!backendReady()) return json({ ok: false, error: "offline" }, 503);
   const started = Date.now();
   if (job === "notifications") {
-    const report = await processAmbassadorNotifications({ limit: 50 });
+    const report = await processAmbassadorNotifications({ limit: 50, sweep: true });
     return json({ ok: true, job, report: { ...report, results: report.results.map((r) => ({ event: r.event, outcome: r.outcome, error: r.error ?? null })) }, ms: Date.now() - started });
   }
   const report = await evaluateBatch(await partnersRpc(), 500);

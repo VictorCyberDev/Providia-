@@ -105,7 +105,7 @@ test("approval: both mails owed, provider failure retries, owner confirmation te
   const confirm = sent.find((m) => m.subject.startsWith("Ambassador approved"))!;
   expect(confirm.to).toBe("owner@example.test");
   expect(confirm.html).toContain("Accepted by the email provider");
-  expect(confirm.html).toContain("Provisioned: first mission assigned");
+  expect(confirm.html).toContain("Workspace ready: account, permissions, mission and referral link all verified");
   expect(psql(`select count(*) from public.ambassador_approval_invites where ambassador_id = ${quote(applicationId)} and status = 'sent'`)).toBe("1");
 });
 
@@ -163,4 +163,68 @@ test("a permanently failing provider ends in permanently_failed, a durable admin
   await processAmbassadorNotifications({ ambassadorId: id3 }, await deps());
   expect(sent.length).toBe(before + 1);
   expect(psql(`select status from public.ambassador_notifications where id = ${quote(ids[0])}`)).toBe("sent");
+});
+
+test("program updates end to end: first mission, mission verified, rank, commission and payout reach the ambassador with real data; opt-out is honoured", async () => {
+  // a fresh approved + activated ambassador with a live campaign and a manual mission
+  const u4 = psql("select gen_random_uuid()");
+  const e4 = `flow4-${u4.slice(0, 8)}@example.test`;
+  const payer = psql("select gen_random_uuid()");
+  psql(`insert into auth.users (id, email, email_confirmed_at) values (${quote(u4)}, ${quote(e4)}, now()), (${quote(payer)}, ${quote(`payer-${payer.slice(0, 8)}@example.test`)}, now())`);
+  const id4 = JSON.parse(psql(`select public.ambassador_apply_v3(${quote(u4)}, 'Fourth Ambassador', ${quote(e4)}, 'University of Benin', 'NG', 'Student leader', '', '', 'WhatsApp', '', 'I run a student community of two hundred members.', 'I want to help students find funding.', 'Run two sessions and share tracked links.', '', '{}'::jsonb)`)).ambassadorId as string;
+  const approved = JSON.parse(psql(`select public.ambassador_transition(${quote(id4)}, 'approved', 'owner@example.test', null)`));
+  expect(approved.provisioning).toMatchObject({ ready: true, provisioned: true });
+  psql(`select public.ambassador_transition(${quote(id4)}, 'active', 'self', null)`);
+  await processAmbassadorNotifications({ ambassadorId: id4 }, await deps());   // welcome + owner mails; first-mission mail is not due yet
+  expect(sent.some((m) => m.to === e4 && m.subject.startsWith("Your first Providia mission"))).toBe(false);
+
+  // FIRST MISSION: due after 24h
+  psql(`update public.ambassador_notifications set next_attempt_at = now() - interval '1 minute' where ambassador_id = ${quote(id4)} and event_type = 'first_mission_assigned'`);
+  await processAmbassadorNotifications({ ambassadorId: id4 }, await deps());
+  const first = sent.find((m) => m.to === e4 && m.subject.startsWith("Your first Providia mission"))!;
+  expect(first.html).toContain("Open my missions");
+
+  // MISSION VERIFIED by a person, with the real mission name from the template
+  const tpl = JSON.parse(psql(`select public.ambassador_mission_template_upsert('flow-workshop', 'Run a flow workshop', 'Host a scholarship workshop for students.', 'Run one session and share the headcount.', 'manual_evidence', 1, 25, 'active', '{}'::jsonb, 'owner@example.test')`)).templateId as string;
+  const mid = JSON.parse(psql(`select public.ambassador_mission_assign(${quote(id4)}, ${quote(tpl)}, null, null, 'owner@example.test')`)).missionId as string;
+  psql(`select public.ambassador_mission_submit(${quote(u4)}, ${quote(mid)}, '{"note":"Ran it for 40 students"}'::jsonb)`);
+  psql(`select public.ambassador_mission_review(${quote(mid)}, 'verified', 'owner@example.test', 'good')`);
+  // RANK: pin the level (real thresholds need real activations) and let the level check owe the email once
+  psql(`update public.ambassadors set level_override = 'operator' where id = ${quote(id4)}`);
+  expect(psql(`select public.ambassador_level_sweep()`)).toBe("1");
+  expect(psql(`select public.ambassador_level_sweep()`)).toBe("0");
+
+  // COMMISSION EARNED then APPROVED, PAYOUT REQUESTED / DECIDED / PAID with a real-looking transfer reference
+  psql(`insert into public.payments (user_id, reference, amount_kobo, status, paid_at) values (${quote(payer)}, ${quote(`pv_flow_${payer.slice(0, 6)}`)}, 550000, 'success', now())`);
+  psql(`insert into public.ambassador_commission_policies (version, status, direct_rate_bps, approved_by, approved_at, approval_reference, effective_from) values ('flow-p1', 'approved', 1000, 'owner@example.test', now(), 'sign-off 777777', now() - interval '1 day') on conflict do nothing`);
+  psql(`insert into public.commission_ledger (partner_kind, partner_id, payment_reference, base_minor, currency, rate_bps, amount_minor, policy_version) values ('ambassador', ${quote(id4)}, ${quote(`pv_flow_${payer.slice(0, 6)}`)}, 550000, 'NGN', 1000, 55000, 'flow-p1')`);
+  const ledger = psql(`select max(id) from public.commission_ledger where partner_id = ${quote(id4)}`);
+  psql(`select public.ambassador_commission_approve(array[${ledger}]::bigint[], 'owner@example.test')`);
+  const payout = JSON.parse(psql(`select public.ambassador_payout_request(${quote(u4)}, 'NGN')`)).payoutId as string;
+  psql(`select public.ambassador_payout_decide(${quote(payout)}, 'approve', 'owner@example.test', null)`);
+  psql(`select public.ambassador_payout_mark_paid(${quote(payout)}, 'TRF/FLOW/000777', 'owner@example.test')`);
+  psql(`update public.ambassador_notifications set next_attempt_at = now() - interval '1 minute' where ambassador_id = ${quote(id4)}`);
+
+  const before = sent.length;
+  const rep = await processAmbassadorNotifications({ ambassadorId: id4, limit: 50 }, await deps());
+  expect(rep.sent).toBe(sent.length - before);
+  const mails = sent.slice(before).filter((m) => m.to === e4).map((m) => m.subject);
+  expect(mails).toEqual(expect.arrayContaining([
+    "Mission verified: Run a flow workshop",
+    "You've reached Operator on the Providia Ambassador programme",
+    expect.stringMatching(/^A commission of .*550.* was recorded$/),
+    expect.stringMatching(/^Your Providia payout of .*550.* was processed$/),
+  ]));
+  const payoutMail = sent.slice(before).find((m) => m.subject.startsWith("Your Providia payout"))!;
+  expect(payoutMail.html).toContain("TRF/FLOW/000777");
+  expect(psql(`select count(*) from public.ambassador_notifications where ambassador_id = ${quote(id4)} and status not in ('sent')`)).toBe("0");
+
+  // the same causes again create nothing new (idempotent), and an opt-out silences updates but never the payout
+  expect(psql(`select count(*) from public.ambassador_notifications where ambassador_id = ${quote(id4)} and event_type in ('payout_processed', 'rank_advanced', 'mission_verified', 'commission_earned', 'first_mission_assigned')`)).toBe("5");
+  psql(`insert into public.email_optouts (user_id, kind) values (${quote(u4)}, 'digest')`);
+  psql(`insert into public.payments (user_id, reference, amount_kobo, status, paid_at) values (${quote(payer)}, ${quote(`pv_flow2_${payer.slice(0, 6)}`)}, 550000, 'success', now())`);
+  psql(`insert into public.commission_ledger (partner_kind, partner_id, payment_reference, base_minor, currency, rate_bps, amount_minor, policy_version) values ('ambassador', ${quote(id4)}, ${quote(`pv_flow2_${payer.slice(0, 6)}`)}, 550000, 'NGN', 1000, 55000, 'flow-p1')`);
+  const r2 = await processAmbassadorNotifications({ ambassadorId: id4 }, await deps());
+  expect(r2).toMatchObject({ suppressed: 1, sent: 0 });
+  expect(psql(`select last_error from public.ambassador_notifications where ambassador_id = ${quote(id4)} and status = 'suppressed'`)).toBe("recipient_opted_out");
 });

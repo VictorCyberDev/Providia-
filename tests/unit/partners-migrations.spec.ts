@@ -8,7 +8,7 @@ const raw = FILES.map((f) => readFileSync(`supabase/migrations/${f}`, "utf8")).j
 const code = raw.replace(/--[^\n]*/g, "");
 // Later additive migrations that redefine or add functions of this workstream (security review PUB-01: 0110 outreach send claim). Used only to
 // know which functions exist and that each is revoked from clients and granted to service_role; the table and range checks above stay on 0075-0079.
-const LATER = ["0110_outreach_send_claim.sql", "0138_ambassador_notifications_and_review.sql"];
+const LATER = ["0110_outreach_send_claim.sql", "0138_ambassador_notifications_and_review.sql", "0139_ambassador_operations.sql"];
 const fnCode = [raw, ...LATER.map((f) => readFileSync(`supabase/migrations/${f}`, "utf8"))].join("\n").replace(/--[^\n]*/g, "");
 
 function walk(dir: string): string[] {
@@ -78,7 +78,7 @@ test.describe("migrations 0075-0079: shape and safety", () => {
   test("every function is revoked from clients and granted to service_role, except the two private triggers' helpers", () => {
     const fns = functions();
     expect(fns.size).toBeGreaterThan(30);
-    const triggerFns = new Set(["growth_outreach_gate", "growth_outreach_after", "ambassador_status_guard", "ambassador_resource_version_guard", "ambassador_fill_identity", "ambassador_notify_on_change", "ambassador_commission_policy_guard"]);
+    const triggerFns = new Set(["growth_outreach_gate", "growth_outreach_after", "ambassador_status_guard", "ambassador_resource_version_guard", "ambassador_fill_identity", "ambassador_notify_on_change", "ambassador_commission_policy_guard", "ambassador_first_mission_notify", "ambassador_mission_verified_notify", "ambassador_rank_check_attribution", "ambassador_commission_notify", "ambassador_payout_notify", "ambassador_ledger_payout_guard"]);
     const pureHelpers = new Set(["referral_payload_keys_ok", "widget_origins_ok"]);
     for (const [name] of fns) {
       if (pureHelpers.has(name)) continue;

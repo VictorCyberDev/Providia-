@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { createHmac } from "node:crypto";
-import { applicationReference, backoffSeconds, render, reviewUrl, type MailContext, type NotificationEvent } from "../../src/domain/partners/notifications";
+import { NOTIFICATION_EVENTS, SUPPRESSIBLE_EVENTS, applicationReference, backoffSeconds, decisionVerdict, money, render, reviewUrl, type MailContext, type NotificationEvent } from "../../src/domain/partners/notifications";
 import { processAmbassadorNotifications, type ClaimedRow, type Deps } from "../../src/lib/partners/notifications";
 import { bearerOk, parseBrevo, parseResend, verifySvix } from "../../src/lib/partners/email-webhook";
 import { corsHeaders } from "../../src/lib/partners/cors";
 import { ambassadorCommissionDecision, policyInForce, type CommissionPolicy } from "../../src/domain/commercial/ambassador-policy";
 import type { SendResult } from "../../src/lib/notify";
+const EVENT_TYPES: readonly NotificationEvent[] = NOTIFICATION_EVENTS;
 
 const ID = "5b3db507-46ce-4123-a30b-acdbb17c84a9";
 const base = (over: Partial<MailContext["application"]> = {}): Omit<MailContext, "payload"> => ({
@@ -71,11 +72,11 @@ test.describe("ambassador notifications: email content", () => {
     const ok = render("application_approved_owner", ctx({ decidedBy: "owner@example.test", approvedAt: "2026-11-10T12:00:00Z" }, { provisioned: true, approvalMail: { status: "sent", lastError: null } }));
     expect(ok.subject).toBe("Ambassador approved — Ada Okafor");
     expect(ok.html).toContain("Accepted by the email provider");
-    expect(ok.html).toContain("Provisioned: first mission assigned");
+    expect(ok.html).toContain("Workspace ready: account, permissions, mission and referral link all verified");
     const bad = render("application_approved_owner", ctx({}, { provisioned: false, approvalMail: { status: "permanently_failed", lastError: "http_422" } }));
     expect(bad.subject.startsWith("Action needed:")).toBe(true);
     expect(bad.html).toContain("FAILED permanently (http_422)");
-    expect(bad.html).toContain("NOT provisioned");
+    expect(bad.html).toContain("NOT ready");
     const pending = render("application_approved_owner", ctx({}, { provisioned: true, approvalMail: { status: "retry_scheduled", lastError: "http_503" } }));
     expect(pending.html).toContain("keeps retrying");
   });
@@ -107,9 +108,9 @@ test.describe("ambassador notifications: email content", () => {
 });
 
 // An in-memory outbox that applies the same rules as the SQL functions (claim/finish/defer), so the worker is tested against the contract.
-function harness(opts: { ownerEmail?: string | undefined; send?: (n: number, to: string) => SendResult; ctx?: () => Promise<Omit<MailContext, "payload"> | null>; now?: () => number } = {}) {
+function harness(opts: { optedOut?: boolean; ownerEmail?: string | undefined; send?: (n: number, to: string) => SendResult; ctx?: () => Promise<Omit<MailContext, "payload"> | null>; now?: () => number } = {}) {
   const rows: Array<ClaimedRow & { last_error?: string | null; next?: number }> = [];
-  const log = { sends: [] as Array<{ to: string; subject: string; from: string; text: string }>, alerts: [] as string[], mirrors: [] as string[], finishes: [] as Array<Record<string, unknown>>, defers: 0 };
+  const log = { suppressed: [] as string[], sweeps: 0, sends: [] as Array<{ to: string; subject: string; from: string; text: string }>, alerts: [] as string[], mirrors: [] as string[], finishes: [] as Array<Record<string, unknown>>, defers: 0 };
   let sendN = 0;
   const add = (event: NotificationEvent, kind: "owner" | "applicant", key: string, extra: Partial<ClaimedRow> = {}) => {
     rows.push({ id: `n-${rows.length + 1}`, ambassador_id: ID, event_type: event, recipient_kind: kind, recipient_email: kind === "owner" ? null : "ada@example.test", idempotency_key: key, payload: {}, status: "pending", attempt_count: 0, max_attempts: 3, created_at: new Date(0).toISOString(), ...extra });
@@ -128,6 +129,9 @@ function harness(opts: { ownerEmail?: string | undefined; send?: (n: number, to:
       return { data: { status: row.status }, error: null };
     }
     if (fn === "ambassador_notification_defer" && row) { row.status = "retry_scheduled"; row.attempt_count--; log.defers++; return { data: null, error: null }; }
+    if (fn === "ambassador_notification_suppress" && row) { row.status = "suppressed"; row.last_error = a.p_reason as string; log.suppressed.push(a.p_reason as string); return { data: null, error: null }; }
+    if (fn === "ambassador_email_allowed") return { data: !opts.optedOut, error: null };
+    if (fn === "ambassador_level_sweep") { log.sweeps++; return { data: 2, error: null }; }
     return { data: null, error: { message: `unexpected rpc ${fn}` } };
   };
   const deps: Deps = {
@@ -294,6 +298,9 @@ test.describe("CORS for the standalone Ambassador site", () => {
     expect(corsHeaders("/api/partners/admin/ambassadors/abc", origin, [origin])).not.toBeNull();
     expect(corsHeaders("/api/partners/ambassadors/info", origin, [origin])).not.toBeNull();
     expect(corsHeaders("/api/admin/commissions", origin, [origin])).not.toBeNull();
+    for (const p of ["campaigns", "resources", "missions", "commissions", "notifications"]) expect(corsHeaders(`/api/partners/admin/${p}`, origin, [origin]), p).not.toBeNull();
+    expect(corsHeaders("/api/partners/ambassadors/earnings", origin, [origin])).not.toBeNull();
+    expect(corsHeaders("/api/partners/admin/outreach", origin, [origin])).toBeNull();
     expect(corsHeaders("/api/pay/start", origin, [origin])).toBeNull();
     expect(corsHeaders("/api/admin/users/1", origin, [origin])).toBeNull();
     expect(corsHeaders("/api/partners/ambassadors", "https://evil.example", [origin])).toBeNull();
@@ -322,5 +329,121 @@ test.describe("ambassador commission policy", () => {
     expect(ambassadorCommissionDecision({ ...ok, earlierPaidPayments: 1 })).toEqual({ eligible: false, reason: "not_first_payment" });
     expect(ambassadorCommissionDecision({ ...ok, earlierPaidPayments: 4, policy: p({ firstPaymentOnly: false }) }).eligible).toBe(true);
     expect(ambassadorCommissionDecision({ ...ok, policy: p({ directRateBps: 0 }) })).toEqual({ eligible: false, reason: "zero_rate" });
+  });
+});
+
+test.describe("decision completion (P1: no pass without positive evidence)", () => {
+  const ok = (event: string) => ({ event, status: "sent", accepted: true });
+  const checks = (over: Record<string, boolean> = {}) => ["account", "identity", "profile", "permission", "campaign", "missions", "referral_link"].map((key) => ({ key, ok: over[key] ?? true, required: true, detail: key }));
+  const approved = { to: "approved", notifications: [ok("application_approved_ambassador"), { event: "application_approved_owner", status: "pending", accepted: false }], provisioning: { ready: true, checks: checks() } };
+
+  test("approval is complete only with the ambassador mail ACCEPTED, the owner record present and every required check passing", () => {
+    expect(decisionVerdict(approved)).toEqual({ complete: true, reasons: [], onboardingReady: true });
+  });
+  test("a MISSING notification record is never complete", () => {
+    expect(decisionVerdict({ ...approved, notifications: [] })).toMatchObject({ complete: false, reasons: ["missing_notification:approval_email", "missing_notification:owner_confirmation"] });
+    expect(decisionVerdict({ ...approved, notifications: [ok("application_approved_ambassador")] }).reasons).toEqual(["missing_notification:owner_confirmation"]);
+    expect(decisionVerdict({ ...approved, notifications: [{ event: "application_approved_owner", status: "pending", accepted: false }] }).reasons).toEqual(["missing_notification:approval_email"]);
+    expect(decisionVerdict({ to: "rejected", notifications: [] })).toMatchObject({ complete: false, reasons: ["missing_notification:decision_email"] });
+  });
+  test("a mail that is queued, retrying, failed or 'sent' without provider acceptance is not complete", () => {
+    for (const status of ["pending", "processing", "retry_scheduled", "permanently_failed", "suppressed"]) expect(decisionVerdict({ ...approved, notifications: [{ event: "application_approved_ambassador", status, accepted: false }, approved.notifications[1]] }).reasons, status).toEqual(["notification_not_sent:approval_email"]);
+    expect(decisionVerdict({ ...approved, notifications: [{ event: "application_approved_ambassador", status: "sent", accepted: false }, approved.notifications[1]] }).complete).toBe(false);
+  });
+  test("each failing REQUIRED provisioning check blocks completion and is named; an optional one does not", () => {
+    const v = decisionVerdict({ ...approved, provisioning: { ready: false, checks: checks({ referral_link: false, campaign: false }) } });
+    expect(v).toMatchObject({ complete: false, onboardingReady: false, reasons: ["provisioning_failed:campaign", "provisioning_failed:referral_link"] });
+    const withOptional = decisionVerdict({ ...approved, provisioning: { ready: true, checks: [...checks(), { key: "resources", ok: false, required: false, detail: "none" }] } });
+    expect(withOptional.complete).toBe(true);
+  });
+  test("missing provisioning evidence is a failure, and ready:true without the checks is not trusted", () => {
+    expect(decisionVerdict({ ...approved, provisioning: null }).reasons).toContain("missing_provisioning_checks");
+    expect(decisionVerdict({ ...approved, provisioning: { ready: true } }).reasons).toContain("missing_provisioning_checks");
+    expect(decisionVerdict({ ...approved, provisioning: { ready: false, checks: checks() } }).reasons).toEqual(["provisioning_not_ready"]);
+  });
+  test("moves that owe no email are complete", () => {
+    for (const to of ["active", "paused"]) expect(decisionVerdict({ to, notifications: [] }).complete).toBe(true);
+    expect(decisionVerdict({ to: "rejected", notifications: [ok("application_rejected_applicant")] }).complete).toBe(true);
+  });
+});
+
+test.describe("program update emails (first mission, mission verified, rank, commission, payout)", () => {
+  const prog = (payload: Record<string, unknown>, over: Partial<MailContext> = {}): MailContext => ({ ...base(), payload, ...over });
+  test("first mission: names the mission, its objective and points, links to the missions tab", () => {
+    const m = render("first_mission_assigned", prog({ name: "Run a campus workshop", objective: "Host one session.", points: 40 }));
+    expect(m.subject).toBe("Your first Providia mission is ready: Run a campus workshop");
+    for (const n of ["Run a campus workshop", "Host one session.", "40 impact points", "Open my missions", "#missions"]) expect(m.html + m.text, n).toContain(n);
+  });
+  test("mission verified: says whether the platform or the team verified it", () => {
+    expect(render("mission_verified", prog({ name: "Bring 3 students", points: 20, verification: "system" })).html).toContain("verified automatically from your real activity");
+    expect(render("mission_verified", prog({ name: "Run a workshop", points: 40, verification: "team" })).html).toContain("verified by our team");
+  });
+  test("rank advancement: recognises the level without income promises", () => {
+    const m = render("rank_advanced", prog({ levelName: "Operator", tagline: "Run repeatable campus growth." }));
+    expect(m.subject).toBe("You've reached Operator on the Providia Ambassador programme");
+    expect(m.html).toContain("not guaranteed income");
+    expect(m.html + m.text).not.toMatch(/you will earn|earn up to/i);
+  });
+  test("commission earned: formats real minor units, says it is held and reversible, promises no payment", () => {
+    const m = render("commission_earned", prog({ amountMinor: 55000, currency: "NGN", state: "held" }));
+    expect(money(55000, "NGN")).toMatch(/550/);
+    expect(m.subject).toContain(money(55000, "NGN"));
+    expect(m.html).toContain("held until our team approves it");
+    expect(m.html).toContain("reversed if the payment is refunded");
+    expect(m.html + m.text).not.toMatch(/will be paid|automatically paid to you/i);
+  });
+  test("payout processed: amount, the REAL transfer reference and rows; asks to quote the reference if it has not arrived", () => {
+    const m = render("payout_processed", prog({}, { payout: { amountMinor: 110000, currency: "NGN", transferReference: "TRF/2026/000123", paidAt: "2026-11-11T09:00:00Z", rows: 2, status: "paid" } }));
+    for (const n of ["TRF/2026/000123", "covering 2 commissions", "reply to this email with the transfer reference"]) expect(m.html, n).toContain(n);
+    expect(m.subject).toContain(money(110000, "NGN"));
+  });
+  test("every one of the twelve events renders a subject, HTML and text; hostile text is escaped", () => {
+    expect(EVENT_TYPES).toHaveLength(12);
+    const evil = { ...base({ name: "<b>x</b>" }), payload: { name: "<script>1</script>", objective: "<img src=x onerror=1>", levelName: "<script>2</script>", message: "<script>m</script>", reason: "<script>r</script>" } } as MailContext;
+    for (const e of EVENT_TYPES) {
+      const m = render(e, evil);
+      expect(m.subject.length, e).toBeGreaterThan(5);
+      expect(m.text.length, e).toBeGreaterThan(20);
+      expect(m.html, e).not.toMatch(/<script|<img src=x|<b>x/i);
+      expect(m.subject, e).not.toMatch(/[\r\n<>]/);
+    }
+  });
+  test("only program updates are suppressible; application, decision and PAYOUT mail always goes", () => {
+    expect([...SUPPRESSIBLE_EVENTS].sort()).toEqual(["commission_earned", "first_mission_assigned", "mission_verified", "rank_advanced"]);
+    expect(SUPPRESSIBLE_EVENTS).not.toContain("payout_processed");
+  });
+});
+
+test.describe("worker: suppression and recovery sweep", () => {
+  test("an opted-out ambassador gets no program update, and the reason is recorded; payout mail ignores the opt-out", async () => {
+    const h = harness({ optedOut: true, ctx: async () => ({ ...base({ status: "active" }), payout: { amountMinor: 1000, currency: "NGN", transferReference: "TRF-123456", paidAt: null, rows: 1, status: "paid" } }) });
+    h.add("mission_verified", "applicant", "mission-verified:m1", { payload: { name: "X", points: 1 } });
+    h.add("commission_earned", "applicant", "commission:1", { payload: { amountMinor: 100, currency: "NGN" } });
+    h.add("payout_processed", "applicant", "payout:p1", { payload: { payoutId: "p1" } });
+    const r = await processAmbassadorNotifications({}, h.deps);
+    expect(r).toMatchObject({ suppressed: 2, sent: 1 });
+    expect(h.log.suppressed).toEqual(["recipient_opted_out", "recipient_opted_out"]);
+    expect(h.log.sends.map((s) => s.subject)).toEqual([expect.stringContaining("payout")]);
+  });
+  test("updates to someone no longer in the programme are suppressed; a first-mission mail is suppressed once the mission was started", async () => {
+    const h = harness({ ctx: async () => ({ ...base({ status: "rejected" }) }) });
+    h.add("rank_advanced", "applicant", "rank:1:2", { payload: { levelName: "Builder" } });
+    expect(await processAmbassadorNotifications({}, h.deps)).toMatchObject({ suppressed: 1, sent: 0 });
+    expect(h.log.suppressed).toEqual(["ambassador_not_in_programme"]);
+    const h2 = harness({ ctx: async () => ({ ...base({ status: "active" }), missionStatus: "submitted" }) });
+    h2.add("first_mission_assigned", "applicant", "first-mission:1", { payload: { name: "M" } });
+    await processAmbassadorNotifications({}, h2.deps);
+    expect(h2.log.suppressed).toEqual(["already_started"]);
+    const h3 = harness({ ctx: async () => ({ ...base({ status: "active" }), missionStatus: "assigned" }) });
+    h3.add("first_mission_assigned", "applicant", "first-mission:1", { payload: { name: "M" } });
+    expect(await processAmbassadorNotifications({}, h3.deps)).toMatchObject({ sent: 1 });
+  });
+  test("the cron path runs the rank sweep first and reports it; the request path does not", async () => {
+    const h = harness();
+    expect(await processAmbassadorNotifications({ sweep: true }, h.deps)).toMatchObject({ rankAdvances: 2 });
+    expect(h.log.sweeps).toBe(1);
+    const h2 = harness();
+    expect(await processAmbassadorNotifications({}, h2.deps)).toMatchObject({ rankAdvances: 0 });
+    expect(h2.log.sweeps).toBe(0);
   });
 });

@@ -12,11 +12,25 @@ export const NOTIFICATION_EVENTS = [
   "application_rejected_applicant",
   "info_requested_applicant",
   "info_response_owner",
+  "first_mission_assigned",
+  "mission_verified",
+  "rank_advanced",
+  "commission_earned",
+  "payout_processed",
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
-export type NotificationStatus = "pending" | "processing" | "retry_scheduled" | "sent" | "permanently_failed";
+export type NotificationStatus = "pending" | "processing" | "retry_scheduled" | "sent" | "permanently_failed" | "suppressed";
 
 export const OWNER_EVENTS: readonly NotificationEvent[] = ["application_received_owner", "application_approved_owner", "info_response_owner"];
+
+/**
+ * Program updates the ambassador can opt out of (the existing `digest` unsubscribe). Application, decision, information and PAYOUT mail is
+ * transactional or financial and is always sent.
+ */
+export const SUPPRESSIBLE_EVENTS: readonly NotificationEvent[] = ["first_mission_assigned", "mission_verified", "rank_advanced", "commission_earned"];
+
+/** Statuses in which a program update still makes sense to send. */
+export const ACTIVE_PROGRAM_STATUSES = ["approved", "active", "paused"] as const;
 
 /** Attempt n (1-based) just failed: wait 1m, 2m, 4m, 8m, 16m ... capped at 6h, +/-20% so a provider outage does not get a synchronised stampede. */
 export function backoffSeconds(attempt: number, random: () => number = Math.random): number {
@@ -54,6 +68,12 @@ export interface MailContext {
   level?: string;
   firstMission?: string;
   provisioned?: boolean;
+  /** Required provisioning checks that did not pass, by key (account, identity, profile, permission, campaign, missions, referral_link). */
+  provisioningFailures?: string[];
+  /** Current status of the mission a first-mission mail is about (it is suppressed once the ambassador has started it). */
+  missionStatus?: string;
+  /** For payout_processed: the real payout the email describes. */
+  payout?: { amountMinor: number; currency: string; transferReference: string | null; paidAt: string | null; rows: number; status: string };
   /** For the owner's approval confirmation: how the ambassador's own approval mail went. */
   approvalMail?: { status: NotificationStatus | "missing"; lastError: string | null };
   payload: Record<string, unknown>;
@@ -150,7 +170,8 @@ export function renderOwnerApproval(c: MailContext): Rendered {
   const a = c.application;
   const mail = c.approvalMail;
   const mailLine = !mail || mail.status === "missing" ? "No approval email is on record" : mail.status === "sent" ? "Accepted by the email provider" : mail.status === "permanently_failed" ? `FAILED permanently (${mail.lastError ?? "unknown error"}). Use Resend in the admin review page` : `Not delivered yet (${mail.status.replace(/_/g, " ")}); the system keeps retrying`;
-  const onboard = c.provisioned ? "Provisioned: first mission assigned" : "NOT provisioned: no mission is assigned yet";
+  const fails = c.provisioningFailures ?? [];
+  const onboard = c.provisioned ? "Workspace ready: account, permissions, mission and referral link all verified" : `NOT ready${fails.length ? `: ${fails.join(", ").replace(/_/g, " ")} failed` : ""}. Use Re-provision in the admin review page`;
   const url = reviewUrl(c);
   const approvedAt = payloadString(c.payload, "approvedAt") || a.decidedAt || a.appliedAt;
   const failing = (mail && mail.status === "permanently_failed") || !c.provisioned;
@@ -207,6 +228,129 @@ export function renderInfoResponse(c: MailContext): Rendered {
   };
 }
 
+// ───────────────────────── program updates (migration 0139) ─────────────────────────
+export const money = (minor: number, currency: string): string => {
+  try {
+    return new Intl.NumberFormat("en-NG", { style: "currency", currency, maximumFractionDigits: 2 }).format(minor / 100);
+  } catch {
+    return `${(minor / 100).toFixed(2)} ${currency}`;
+  }
+};
+const num = (v: unknown, d = 0) => (typeof v === "number" && Number.isFinite(v) ? v : d);
+const footerProgram = "You received this because you are a Providia Ambassador. Reply to this email if anything looks wrong.";
+
+export function renderFirstMission(c: MailContext): Rendered {
+  const a = c.application;
+  const name = payloadString(c.payload, "name") || "your first mission";
+  const objective = payloadString(c.payload, "objective");
+  const points = num(c.payload.points);
+  const url = `${c.workspaceUrl}?utm_source=ambassador_mission&utm_medium=email&utm_campaign=first_mission#missions`;
+  return {
+    subject: `Your first Providia mission is ready: ${clean(name)}`.slice(0, 160),
+    html: emailHtml("Your first mission is ready", `${para(`Hi ${esc(firstName(a.name))},`)}${para(`Your first mission is waiting in your workspace: <strong>${esc(name)}</strong>.`)}${objective ? para(esc(objective)) : ""}${points ? para(`It is worth ${points} impact points once it is verified.`) : ""}${emailButton(url, "Open my missions")}`, footerProgram),
+    text: textBlock([`Hi ${firstName(a.name)},`, "", `Your first mission is waiting in your workspace: ${name}.`, objective, points ? `It is worth ${points} impact points once it is verified.` : "", "", `Open my missions: ${url}`]),
+  };
+}
+
+export function renderMissionVerified(c: MailContext): Rendered {
+  const a = c.application;
+  const name = payloadString(c.payload, "name") || "your mission";
+  const points = num(c.payload.points);
+  const system = payloadString(c.payload, "verification") === "system";
+  const url = `${c.workspaceUrl}?utm_source=ambassador_mission&utm_medium=email&utm_campaign=mission_verified#missions`;
+  return {
+    subject: `Mission verified: ${clean(name)}`.slice(0, 160),
+    html: emailHtml("Mission verified", `${para(`Hi ${esc(firstName(a.name))},`)}${para(`<strong>${esc(name)}</strong> is verified${system ? " automatically from your real activity" : " by our team"}.`)}${points ? para(`${points} impact points were added to your progress.`) : ""}${para("Your level reflects verified outcomes only, so this counts towards your next level. A new mission appears in your workspace when one is available.")}${emailButton(url, "See my progress")}`, footerProgram),
+    text: textBlock([`Hi ${firstName(a.name)},`, "", `${name} is verified${system ? " automatically from your real activity" : " by our team"}.`, points ? `${points} impact points were added to your progress.` : "", "Your level reflects verified outcomes only. A new mission appears in your workspace when one is available.", "", `See my progress: ${url}`]),
+  };
+}
+
+export function renderRankAdvanced(c: MailContext): Rendered {
+  const a = c.application;
+  const level = payloadString(c.payload, "levelName") || "a new level";
+  const tagline = payloadString(c.payload, "tagline");
+  const url = `${c.workspaceUrl}?utm_source=ambassador_rank&utm_medium=email&utm_campaign=rank_advanced`;
+  return {
+    subject: `You've reached ${clean(level)} on the Providia Ambassador programme`.slice(0, 160),
+    html: emailHtml(`You've reached ${level}`, `${para(`Hi ${esc(firstName(a.name))},`)}${para(`Your verified outcomes have taken you to <strong>${esc(level)}</strong>.`)}${tagline ? para(esc(tagline)) : ""}${para("Open your workspace to see what unlocks at this level, including recognition and resources. Earning eligibility, where it applies, depends on verified paid subscriptions and the commission policy in force; it is not guaranteed income.")}${emailButton(url, "See what unlocked")}`, footerProgram),
+    text: textBlock([`Hi ${firstName(a.name)},`, "", `Your verified outcomes have taken you to ${level}.`, tagline, "", "Open your workspace to see what unlocks at this level. Earning eligibility, where it applies, depends on verified paid subscriptions and the commission policy in force; it is not guaranteed income.", "", `See what unlocked: ${url}`]),
+  };
+}
+
+export function renderCommissionEarned(c: MailContext): Rendered {
+  const a = c.application;
+  const amount = money(num(c.payload.amountMinor), payloadString(c.payload, "currency") || "NGN");
+  const url = `${c.workspaceUrl}?utm_source=ambassador_commission&utm_medium=email&utm_campaign=commission_earned#earnings`;
+  return {
+    subject: `A commission of ${amount} was recorded`,
+    html: emailHtml("A commission was recorded", `${para(`Hi ${esc(firstName(a.name))},`)}${para(`A verified paid subscription from a student you referred earned a commission of <strong>${esc(amount)}</strong>.`)}${para("It is held until our team approves it, and it is reversed if the payment is refunded. Nothing is paid out automatically: once an approved balance is available and your level allows it, you can request a payout in your workspace.")}${emailButton(url, "See my earnings")}`, footerProgram),
+    text: textBlock([`Hi ${firstName(a.name)},`, "", `A verified paid subscription from a student you referred earned a commission of ${amount}.`, "It is held until our team approves it, and it is reversed if the payment is refunded. Nothing is paid out automatically: once an approved balance is available and your level allows it, you can request a payout in your workspace.", "", `See my earnings: ${url}`]),
+  };
+}
+
+export function renderPayoutProcessed(c: MailContext): Rendered {
+  const a = c.application;
+  const p = c.payout;
+  const amount = p ? money(p.amountMinor, p.currency) : "your payout";
+  const ref = p?.transferReference ?? "";
+  const url = `${c.workspaceUrl}?utm_source=ambassador_payout&utm_medium=email&utm_campaign=payout_processed#earnings`;
+  return {
+    subject: `Your Providia payout of ${amount} was processed`,
+    html: emailHtml("Your payout was processed", `${para(`Hi ${esc(firstName(a.name))},`)}${para(`We recorded a payment of <strong>${esc(amount)}</strong> to you${p?.rows ? ` covering ${p.rows} commission${p.rows === 1 ? "" : "s"}` : ""}.`)}${table(row("Transfer reference", ref) + row("Date", p?.paidAt ? when(p.paidAt) : ""))}${para("If it has not reached your account within the time your bank normally takes, reply to this email with the transfer reference and we will trace it.")}${emailButton(url, "See my payout history")}`, footerProgram),
+    text: textBlock([`Hi ${firstName(a.name)},`, "", `We recorded a payment of ${amount} to you${p?.rows ? ` covering ${p.rows} commission${p.rows === 1 ? "" : "s"}` : ""}.`, ref && `Transfer reference: ${ref}`, p?.paidAt && `Date: ${when(p.paidAt)}`, "", "If it has not reached your account within the time your bank normally takes, reply to this email with the transfer reference and we will trace it.", "", `See my payout history: ${url}`]),
+  };
+}
+
+// ───────────────────────── when is a decision COMPLETE? ─────────────────────────
+export interface DecisionNotification { event: string; status: string; accepted: boolean }
+export interface DecisionCheck { key: string; ok: boolean; required: boolean; detail: string }
+export interface DecisionInput {
+  to: string;
+  notifications: DecisionNotification[];
+  provisioning?: { ready?: boolean; checks?: DecisionCheck[] } | null;
+}
+export interface DecisionVerdict {
+  complete: boolean;
+  /** Every reason the decision is not complete, as stable codes the UI can explain. Empty when complete. */
+  reasons: string[];
+  onboardingReady: boolean | null;
+}
+
+/**
+ * A decision is complete only on POSITIVE evidence. A required notification record that is missing is a failure, never a pass:
+ *   approved  -> the ambassador mail exists AND was accepted by the provider, the owner confirmation record exists, and EVERY required
+ *                provisioning check passed (account, identity, profile, permission, campaign, missions, referral link);
+ *   rejected  -> the applicant mail exists AND was accepted.
+ * Other moves (activate, pause, resume) owe no email.
+ */
+export function decisionVerdict(i: DecisionInput): DecisionVerdict {
+  const reasons: string[] = [];
+  const find = (event: string) => i.notifications.find((n) => n.event === event);
+  const needsSent = (event: string, label: string) => {
+    const n = find(event);
+    if (!n) reasons.push(`missing_notification:${label}`);
+    else if (n.status !== "sent" || !n.accepted) reasons.push(`notification_not_sent:${label}`);
+  };
+  let onboardingReady: boolean | null = null;
+  if (i.to === "approved") {
+    needsSent("application_approved_ambassador", "approval_email");
+    if (!find("application_approved_owner")) reasons.push("missing_notification:owner_confirmation");
+    const checks = i.provisioning?.checks;
+    if (!i.provisioning || !Array.isArray(checks) || checks.length === 0) {
+      onboardingReady = false;
+      reasons.push("missing_provisioning_checks");
+    } else {
+      const failed = checks.filter((c) => c.required && !c.ok);
+      onboardingReady = failed.length === 0 && i.provisioning.ready === true;
+      for (const f of failed) reasons.push(`provisioning_failed:${f.key}`);
+      if (failed.length === 0 && i.provisioning.ready !== true) reasons.push("provisioning_not_ready");
+    }
+  } else if (i.to === "rejected") {
+    needsSent("application_rejected_applicant", "decision_email");
+  }
+  return { complete: reasons.length === 0, reasons, onboardingReady };
+}
+
 export function render(event: NotificationEvent, c: MailContext): Rendered {
   switch (event) {
     case "application_received_owner": return renderOwnerApplication(c);
@@ -216,5 +360,10 @@ export function render(event: NotificationEvent, c: MailContext): Rendered {
     case "application_rejected_applicant": return renderRejection(c);
     case "info_requested_applicant": return renderInfoRequest(c);
     case "info_response_owner": return renderInfoResponse(c);
+    case "first_mission_assigned": return renderFirstMission(c);
+    case "mission_verified": return renderMissionVerified(c);
+    case "rank_advanced": return renderRankAdvanced(c);
+    case "commission_earned": return renderCommissionEarned(c);
+    case "payout_processed": return renderPayoutProcessed(c);
   }
 }

@@ -26,6 +26,7 @@ export async function POST(request: Request) {
   const now = new Date().toISOString();
   const patch = b.to === "paid" ? { state: "paid", payout_reference: payoutReference, paid_at: now, paid_by: g.userId ?? "admin", updated_at: now } : { state: "approved", updated_at: now };
   const { data, error } = await g.db.from("commission_ledger").update(patch).eq("id", b.id as number).in("state", from).select("id, state, payout_reference, paid_at");
+  if (error?.message?.includes("payout_required")) return Response.json({ reason: "use-payout-flow" }, { status: 409, headers: noStore });   // ambassador commissions are paid only through a payout (0139)
   if (error) return Response.json({ reason: error.code === "23505" ? "payout-reference-conflict" : "update-failed" }, { status: error.code === "23505" ? 409 : 503, headers: noStore });
   if (!data?.length) return Response.json({ reason: "invalid-transition" }, { status: 409, headers: noStore });
   await audit(g.db, g.userId ?? "admin", `commission_${b.to}`, "commission", String(b.id));
