@@ -119,7 +119,7 @@ export function renderOwnerApplication(c: MailContext): Rendered {
     text: textBlock([
       `New Providia Ambassador Application — ${clean(a.name)}`, "",
       `Applicant: ${a.name}`, `Verified email: ${a.email}`, `University / organisation: ${a.institution}`, `Country: ${a.country}`, `Role: ${a.role}`,
-      a.program && `Programme: ${a.program}`, `Primary channel: ${a.primaryChannel}`, a.audienceSize && `Audience size: ${a.audienceSize}`, a.profileUrl && `Profile: ${a.profileUrl}`, "",
+      a.program ? `Programme: ${a.program}` : undefined, `Primary channel: ${a.primaryChannel}`, a.audienceSize ? `Audience size: ${a.audienceSize}` : undefined, a.profileUrl ? `Profile: ${a.profileUrl}` : undefined, "",
       `Experience: ${a.experience}`, "", `Motivation: ${a.motivation}`, "", `Proposed first 30 days: ${a.first30Days}`, "",
       `Application date: ${when(a.appliedAt)}`, `Application ID: ${a.id} (ref ${ref})`, `Review status: ${a.status}`, "",
       `Review Application (sign in required): ${url}`,
@@ -156,7 +156,7 @@ export function renderApproval(c: MailContext): Rendered {
       `${para(`Hi ${esc(firstName(a.name))},`)}${para(`Congratulations. Your application${a.institution ? ` for <strong>${esc(a.institution)}</strong>` : ""} has been <strong>approved</strong>.`)}${table(row("Your level", level) + row("Community", a.institution) + row("Your role", "Help students and educators in your community find credible opportunities through Providia, using approved materials and your own tracked links."))}${para("<strong>Your first steps</strong>")}<ol style=\"margin:0 0 14px;padding-left:20px\"><li>Sign in with your verified Providia account (the one you applied with) and press the button below to activate your workspace.</li><li>Your referral links appear in your workspace once it is active. Use the link for the channel you actually share on.</li>${c.firstMission ? `<li>Your first mission is waiting: <strong>${esc(c.firstMission)}</strong>.</li>` : "<li>Open your first mission from the Missions tab.</li>"}</ol>${emailButton(url, "Activate My Ambassador Workspace")}${para(`The approved ambassador resource kit (messages, templates and guides) is here: <a href="${esc(resources)}" style="color:#0b5d3b">open the resource kit</a>.`)}${para("<strong>How progress is tracked.</strong> Your level reflects verified outcomes: students who joined through your links and became active, and missions our team has verified. Clicks and sign-ups alone do not move you up.")}${para("<strong>Rewards and earning.</strong> Recognition and resources unlock as you progress. Earning eligibility opens at a higher level and only on verified paid subscriptions, under the commission policy in force at the time. It is eligibility, not a guaranteed income.")}<p style=\"margin:0;font-size:13px;color:#66736d\">Questions? Reply to this email or write to ${esc(c.supportEmail)}. We never ask for your password.</p>`,
       "You received this because your Providia Ambassador application was approved.",
     ),
-    text: textBlock([`Hi ${firstName(a.name)},`, "", `Congratulations. Your application${a.institution ? ` for ${a.institution}` : ""} has been approved.`, "", `Your level: ${level}`, a.institution && `Community: ${a.institution}`, "",
+    text: textBlock([`Hi ${firstName(a.name)},`, "", `Congratulations. Your application${a.institution ? ` for ${a.institution}` : ""} has been approved.`, "", `Your level: ${level}`, a.institution ? `Community: ${a.institution}` : undefined, "",
       "Your first steps:", "1. Sign in with your verified Providia account (the one you applied with) and open the link below to activate your workspace.", "2. Your referral links appear in your workspace once it is active.",
       c.firstMission ? `3. Your first mission is waiting: ${c.firstMission}.` : "3. Open your first mission from the Missions tab.", "",
       `Activate My Ambassador Workspace: ${url}`, `Resource kit: ${resources}`, "",
@@ -197,7 +197,7 @@ export function renderRejection(c: MailContext): Rendered {
       "You received this because you applied to the Providia Ambassador programme.",
     ),
     text: textBlock([`Hi ${firstName(a.name)},`, "", "Thank you for taking the time to apply to the Providia Ambassador programme and for your interest in helping students find opportunities.", "",
-      "After careful review we are not able to offer you a place in the programme at this time.", reason && "", reason && `A note from the review team: ${reason}`, "",
+      "After careful review we are not able to offer you a place in the programme at this time.", reason ? "" : undefined, reason ? `A note from the review team: ${reason}` : undefined, "",
       "This is not a judgement of you. Your Providia account and everything in it are unchanged, and we hope you keep using Providia."]),
   };
 }
@@ -248,7 +248,7 @@ export function renderFirstMission(c: MailContext): Rendered {
   return {
     subject: `Your first Providia mission is ready: ${clean(name)}`.slice(0, 160),
     html: emailHtml("Your first mission is ready", `${para(`Hi ${esc(firstName(a.name))},`)}${para(`Your first mission is waiting in your workspace: <strong>${esc(name)}</strong>.`)}${objective ? para(esc(objective)) : ""}${points ? para(`It is worth ${points} impact points once it is verified.`) : ""}${emailButton(url, "Open my missions")}`, footerProgram),
-    text: textBlock([`Hi ${firstName(a.name)},`, "", `Your first mission is waiting in your workspace: ${name}.`, objective, points ? `It is worth ${points} impact points once it is verified.` : "", "", `Open my missions: ${url}`]),
+    text: textBlock([`Hi ${firstName(a.name)},`, "", `Your first mission is waiting in your workspace: ${name}.`, objective || undefined, points ? `It is worth ${points} impact points once it is verified.` : undefined, "", `Open my missions: ${url}`]),
   };
 }
 
@@ -261,7 +261,7 @@ export function renderMissionVerified(c: MailContext): Rendered {
   return {
     subject: `Mission verified: ${clean(name)}`.slice(0, 160),
     html: emailHtml("Mission verified", `${para(`Hi ${esc(firstName(a.name))},`)}${para(`<strong>${esc(name)}</strong> is verified${system ? " automatically from your real activity" : " by our team"}.`)}${points ? para(`${points} impact points were added to your progress.`) : ""}${para("Your level reflects verified outcomes only, so this counts towards your next level. A new mission appears in your workspace when one is available.")}${emailButton(url, "See my progress")}`, footerProgram),
-    text: textBlock([`Hi ${firstName(a.name)},`, "", `${name} is verified${system ? " automatically from your real activity" : " by our team"}.`, points ? `${points} impact points were added to your progress.` : "", "Your level reflects verified outcomes only. A new mission appears in your workspace when one is available.", "", `See my progress: ${url}`]),
+    text: textBlock([`Hi ${firstName(a.name)},`, "", `${name} is verified${system ? " automatically from your real activity" : " by our team"}.`, points ? `${points} impact points were added to your progress.` : undefined, "Your level reflects verified outcomes only. A new mission appears in your workspace when one is available.", "", `See my progress: ${url}`]),
   };
 }
 
@@ -273,7 +273,7 @@ export function renderRankAdvanced(c: MailContext): Rendered {
   return {
     subject: `You've reached ${clean(level)} on the Providia Ambassador programme`.slice(0, 160),
     html: emailHtml(`You've reached ${level}`, `${para(`Hi ${esc(firstName(a.name))},`)}${para(`Your verified outcomes have taken you to <strong>${esc(level)}</strong>.`)}${tagline ? para(esc(tagline)) : ""}${para("Open your workspace to see what unlocks at this level, including recognition and resources. Earning eligibility, where it applies, depends on verified paid subscriptions and the commission policy in force; it is not guaranteed income.")}${emailButton(url, "See what unlocked")}`, footerProgram),
-    text: textBlock([`Hi ${firstName(a.name)},`, "", `Your verified outcomes have taken you to ${level}.`, tagline, "", "Open your workspace to see what unlocks at this level. Earning eligibility, where it applies, depends on verified paid subscriptions and the commission policy in force; it is not guaranteed income.", "", `See what unlocked: ${url}`]),
+    text: textBlock([`Hi ${firstName(a.name)},`, "", `Your verified outcomes have taken you to ${level}.`, tagline || undefined, "", "Open your workspace to see what unlocks at this level. Earning eligibility, where it applies, depends on verified paid subscriptions and the commission policy in force; it is not guaranteed income.", "", `See what unlocked: ${url}`]),
   };
 }
 
@@ -297,7 +297,7 @@ export function renderPayoutProcessed(c: MailContext): Rendered {
   return {
     subject: `Your Providia payout of ${amount} was processed`,
     html: emailHtml("Your payout was processed", `${para(`Hi ${esc(firstName(a.name))},`)}${para(`We recorded a payment of <strong>${esc(amount)}</strong> to you${p?.rows ? ` covering ${p.rows} commission${p.rows === 1 ? "" : "s"}` : ""}.`)}${table(row("Transfer reference", ref) + row("Date", p?.paidAt ? when(p.paidAt) : ""))}${para("If it has not reached your account within the time your bank normally takes, reply to this email with the transfer reference and we will trace it.")}${emailButton(url, "See my payout history")}`, footerProgram),
-    text: textBlock([`Hi ${firstName(a.name)},`, "", `We recorded a payment of ${amount} to you${p?.rows ? ` covering ${p.rows} commission${p.rows === 1 ? "" : "s"}` : ""}.`, ref && `Transfer reference: ${ref}`, p?.paidAt && `Date: ${when(p.paidAt)}`, "", "If it has not reached your account within the time your bank normally takes, reply to this email with the transfer reference and we will trace it.", "", `See my payout history: ${url}`]),
+    text: textBlock([`Hi ${firstName(a.name)},`, "", `We recorded a payment of ${amount} to you${p?.rows ? ` covering ${p.rows} commission${p.rows === 1 ? "" : "s"}` : ""}.`, ref ? `Transfer reference: ${ref}` : undefined, p?.paidAt ? `Date: ${when(p.paidAt)}` : undefined, "", "If it has not reached your account within the time your bank normally takes, reply to this email with the transfer reference and we will trace it.", "", `See my payout history: ${url}`]),
   };
 }
 

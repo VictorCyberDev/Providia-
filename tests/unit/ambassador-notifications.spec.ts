@@ -447,3 +447,14 @@ test.describe("worker: suppression and recovery sweep", () => {
     expect(h2.log.sweeps).toBe(0);
   });
 });
+
+test.describe("plain-text alternatives are tidy", () => {
+  test("no double blank lines or stray blanks when optional fields are empty", () => {
+    const sparse = { ...base({ program: "", audienceSize: "", profileUrl: "" }), payload: { message: "Please share your club page.", requestId: "r1", name: "Mission", objective: "Do the thing.", points: 5, levelName: "Builder", amountMinor: 1000, currency: "NGN", reason: "" } } as MailContext;
+    for (const e of EVENT_TYPES) {
+      const m = render(e, sparse);
+      expect(m.text, e).not.toMatch(/\n\n\n/);
+      expect(m.text, e).not.toMatch(/(^|\n)undefined|null|false/);
+    }
+  });
+});

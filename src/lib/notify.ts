@@ -50,7 +50,9 @@ const failedWith = (provider: SendResult["provider"], status: number | null): Se
  */
 export async function sendEmailDetailed(m: { from: string; to: string; subject: string; html: string; text?: string; replyTo?: string | null; headers?: Record<string, string> }): Promise<SendResult> {
   const subject = m.subject.replace(/[\r\n]+/g, " ").slice(0, 180);
-  const brevo = process.env.BREVO_API_KEY;
+  // Provider choice: Brevo when its key is set (the long-standing behaviour), unless MAIL_PROVIDER=resend asks for Resend. Delivery webhooks must be
+  // configured at the provider that actually sends (see docs/AMBASSADOR_OS.md).
+  const brevo = process.env.MAIL_PROVIDER?.toLowerCase() === "resend" ? undefined : process.env.BREVO_API_KEY;
   if (brevo) {
     const res = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
