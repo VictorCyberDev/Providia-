@@ -87,8 +87,8 @@ begin
               and has_table_privilege('authenticated', c.oid, 'select') loop
     bad := bad || r.relname::text;
   end loop;
-  -- the reviewed exceptions: a member may read their own links by policy (0075)
-  assert bad = array['referral_links'] or cardinality(bad) = 0, 'machine-facing tables readable by authenticated beyond the reviewed list: ' || array_to_string(bad, ', ');
+  -- the reviewed exceptions: a member may read their own links by policy (0075) and an ambassador their own missions by policy (0130, "ambassador own missions select")
+  assert bad <@ array['referral_links', 'ambassador_missions'], 'machine-facing tables readable by authenticated beyond the reviewed list: ' || array_to_string(bad, ', ');
   -- every view a client can read is security_invoker, so it cannot widen what RLS allows
   bad := '{}';
   for r in select c.relname, c.reloptions from pg_class c join pg_namespace n on n.oid = c.relnamespace

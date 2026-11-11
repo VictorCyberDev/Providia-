@@ -20,6 +20,16 @@ export const AMBASSADOR_RPC = [
   "ambassador_campaign_upsert", "ambassador_resource_save", "ambassador_resource_decide",
   "ambassador_program_profile", "ambassador_program_admin_snapshot",
   "ambassador_mission_submit", "ambassador_mission_review",
+  // 0138: outbox worker, information requests, review read models
+  "ambassador_notification_enqueue", "ambassador_notification_claim", "ambassador_notification_finish", "ambassador_notification_defer",
+  "ambassador_notification_delivery_event", "ambassador_notification_resend", "ambassador_notification_summary", "ambassador_notification_alert", "ambassador_approval_invite_record",
+  // 0139: provisioning, campaigns, resources, missions, commissions and payouts, notification administration, rank
+  "ambassador_ensure_link", "ambassador_provision", "ambassador_provision_check", "ambassador_admin_campaigns", "ambassador_admin_resources",
+  "ambassador_mission_template_upsert", "ambassador_mission_assign", "ambassador_admin_mission_templates", "ambassador_admin_missions",
+  "ambassador_commission_approve", "ambassador_commission_clawback_resolve", "ambassador_earnings", "ambassador_payout_request", "ambassador_payout_decide", "ambassador_payout_mark_paid",
+  "ambassador_payout_summary", "ambassador_admin_payouts", "ambassador_admin_commissions", "ambassador_commission_reconciliation",
+  "ambassador_notification_suppress", "ambassador_email_allowed", "ambassador_notification_list", "ambassador_level_sweep",
+  "ambassador_info_request_create", "ambassador_info_respond", "ambassador_admin_detail", "ambassador_provisioning",
 ] as const;
 
 export const OUTREACH_RPC = [
@@ -85,6 +95,9 @@ export function statusForCode(code: string): number {
   if (code === "not_found") return 404;
   if (code === "bad_transition" || code === "outreach_already_open" || code === "content_changed") return 409;
   if (code === "link_cap" || code === "share_cap") return 429;
-  if (code === "actor_required" || code === "bad_decision" || code === "bad_mode" || code === "bad_evidence" || code === "email_mismatch" || code === "email_unverified") return 400;
+  if (code === "info_request_open" || code === "already_assigned" || code === "payout_open" || code === "payout_stale" || code === "payout_reference_conflict" || code === "nothing_to_pay") return 409;
+  if (code === "earnings_locked" || code === "below_minimum" || code === "payout_required") return 422;
+  if (code === "evidence_required") return 400;
+  if (code === "actor_required" || code === "reason_required" || code === "bad_decision" || code === "bad_mode" || code === "bad_evidence" || code === "email_mismatch" || code === "email_unverified") return 400;
   return 422;
 }

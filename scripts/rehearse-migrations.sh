@@ -15,7 +15,7 @@ $P -d postgres -c "alter database $DB set search_path = \"\$user\", public, exte
 $P -d "$DB" >/dev/null 2>&1 <<'SQL'
 create schema extensions; create extension pgcrypto with schema extensions; create extension pg_trgm with schema extensions;
 create schema auth;
-create table auth.users(id uuid primary key default gen_random_uuid(), email text, created_at timestamptz default now(), raw_user_meta_data jsonb default '{}', raw_app_meta_data jsonb default '{}', last_sign_in_at timestamptz, email_confirmed_at timestamptz, encrypted_password text, phone text, deleted_at timestamptz);
+create table auth.users(id uuid primary key default gen_random_uuid(), email text, created_at timestamptz default now(), raw_user_meta_data jsonb default '{}', raw_app_meta_data jsonb default '{}', last_sign_in_at timestamptz, email_confirmed_at timestamptz, encrypted_password text, phone text, deleted_at timestamptz, banned_until timestamptz);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
 create function auth.jwt() returns jsonb language sql stable as $$ select '{}'::jsonb $$;
 create function auth.role() returns text language sql stable as $$ select 'anon' $$;
@@ -24,7 +24,7 @@ create schema vault; create table vault.secrets(id uuid default gen_random_uuid(
 create view vault.decrypted_secrets as select id, name, secret as decrypted_secret from vault.secrets;
 create function vault.create_secret(s text, n text, d text default null) returns uuid language sql as $$ insert into vault.secrets(name,description,secret) values(n,d,s) returning id $$;
 create schema cron; create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ select 1::bigint $$;
-create function cron.unschedule(n text) returns boolean language sql as $$ select true $$;
+create function cron.unschedule(n text) returns boolean language sql as $$ select true $$; create function cron.unschedule(j bigint) returns boolean language sql as $$ select true $$; create table cron.job(jobid bigint generated always as identity, jobname text);
 create schema net; create function net.http_post(url text, headers jsonb default '{}', body jsonb default '{}', timeout_milliseconds int default 1000) returns bigint language sql as $$ select 1::bigint $$;
 create schema storage; create table storage.buckets(id text primary key, name text, public boolean default false, file_size_limit bigint, allowed_mime_types text[]);
 create table storage.objects(id uuid default gen_random_uuid(), bucket_id text, name text, owner uuid);

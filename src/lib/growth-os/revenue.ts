@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { commissionFor, reverseForRefund, type LedgerRow } from "@/domain/commercial/commission";
+import { ambassadorCommissionDecision, policyInForce, type CommissionPolicy } from "@/domain/commercial/ambassador-policy";
 import { adminDb } from "@/lib/collector/db";
 
 /**
@@ -10,7 +11,7 @@ import { adminDb } from "@/lib/collector/db";
  */
 export async function recordPaymentGrowth(reference: string, db: SupabaseClient = adminDb()): Promise<void> {
   try {
-    const { data: pay } = await db.from("payments").select("user_id, amount_kobo, currency, status, refunded_at, price_version, commercial_market").eq("reference", reference).maybeSingle();
+    const { data: pay } = await db.from("payments").select("user_id, amount_kobo, currency, status, refunded_at, paid_at, price_version, commercial_market").eq("reference", reference).maybeSingle();
     if (!pay || pay.status !== "success" || pay.refunded_at) return;
     const userId = pay.user_id as string;
     const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
@@ -24,16 +25,48 @@ export async function recordPaymentGrowth(reference: string, db: SupabaseClient 
       const { data: creator } = await db.from("creators").select("id, commission_bps, status").in("code", codes).eq("status", "active").limit(1).maybeSingle();
       if (creator && (creator.commission_bps as number) > 0) await ledger(db, { partnerKind: "creator", partnerId: creator.id as string, reference, pay, rateBps: creator.commission_bps as number });
     }
-    const ambRate = Number(process.env.AMBASSADOR_COMMISSION_BPS || 0);
-    if (ra?.ambassador_id && ambRate > 0) await ledger(db, { partnerKind: "ambassador", partnerId: ra.ambassador_id as string, reference, pay, rateBps: ambRate });
+    if (ra?.ambassador_id) await ambassadorCommission(db, ra.ambassador_id as string, reference, pay as PayRow);
   } catch {
     /* growth bookkeeping never blocks a payment */
   }
 }
 
-async function ledger(db: SupabaseClient, o: { partnerKind: "creator" | "ambassador"; partnerId: string; reference: string; pay: { amount_kobo: unknown; currency: unknown }; rateBps: number }) {
+type PayRow = { user_id: string; amount_kobo: unknown; currency: unknown; paid_at: string | null };
+
+/**
+ * Ambassador commission is priced by a versioned, owner-approved policy (ambassador_commission_policies). The ambassador must be ACTIVE and at or above
+ * the policy's earning level, and by default only the referred user's FIRST paid, unrefunded payment earns. No approved policy = no commission, except that
+ * the legacy AMBASSADOR_COMMISSION_BPS switch keeps working only while NO policy has ever been approved (recorded as policy_version "env-legacy").
+ */
+async function ambassadorCommission(db: SupabaseClient, ambassadorId: string, reference: string, pay: PayRow) {
+  const { data: rows } = await db.from("ambassador_commission_policies").select("version, status, direct_rate_bps, first_payment_only, min_level_key, effective_from");
+  const policies: CommissionPolicy[] = (rows ?? []).map((r) => ({ version: r.version as string, status: r.status as CommissionPolicy["status"], directRateBps: r.direct_rate_bps as number, firstPaymentOnly: Boolean(r.first_payment_only), minLevelKey: r.min_level_key as string, effectiveFrom: r.effective_from as string }));
+  if (!policies.some((p) => p.status !== "draft")) {
+    const legacy = Number(process.env.AMBASSADOR_COMMISSION_BPS || 0);
+    if (legacy > 0) await ledger(db, { partnerKind: "ambassador", partnerId: ambassadorId, reference, pay, rateBps: legacy, policyVersion: "env-legacy" });
+    return;
+  }
+  const policy = policyInForce(policies, pay.paid_at ?? new Date().toISOString());
+  const { data: amb } = await db.from("ambassadors").select("user_id, status").eq("id", ambassadorId).maybeSingle();
+  if (!policy || !amb) return;
+  const [{ data: profile }, { data: levels }, { count: earlier }] = await Promise.all([
+    db.rpc("ambassador_program_profile", { p_user: amb.user_id }),
+    db.from("ambassador_levels").select("level_key, rank").eq("level_key", policy.minLevelKey).maybeSingle(),
+    db.from("payments").select("*", { count: "exact", head: true }).eq("user_id", pay.user_id).eq("status", "success").is("refunded_at", null).neq("reference", reference).lt("paid_at", pay.paid_at ?? new Date().toISOString()),
+  ]);
+  const decision = ambassadorCommissionDecision({
+    policy,
+    ambassadorStatus: amb.status as string,
+    levelRank: Number((profile as { currentLevel?: { rank?: number } } | null)?.currentLevel?.rank ?? 0),
+    minLevelRank: Number(levels?.rank ?? 99),
+    earlierPaidPayments: earlier ?? 0,
+  });
+  if (decision.eligible) await ledger(db, { partnerKind: "ambassador", partnerId: ambassadorId, reference, pay, rateBps: decision.rateBps, policyVersion: decision.policyVersion });
+}
+
+async function ledger(db: SupabaseClient, o: { partnerKind: "creator" | "ambassador"; partnerId: string; reference: string; pay: { amount_kobo: unknown; currency: unknown }; rateBps: number; policyVersion?: string }) {
   const row = commissionFor({ partnerKind: o.partnerKind, partnerId: o.partnerId, paymentReference: o.reference, baseMinor: Number(o.pay.amount_kobo), currency: String(o.pay.currency ?? "NGN"), rateBps: o.rateBps, paymentVerified: true, refunded: false });
-  if (row) await db.from("commission_ledger").upsert(row, { onConflict: "partner_kind,partner_id,payment_reference", ignoreDuplicates: true });
+  if (row) await db.from("commission_ledger").upsert((o.policyVersion ? { ...row, policy_version: o.policyVersion } : row) as Record<string, unknown>, { onConflict: "partner_kind,partner_id,payment_reference", ignoreDuplicates: true });
 }
 
 /** A refund reverses held and approved commission for that payment; commission already paid is flagged on the admin queue for clawback. */

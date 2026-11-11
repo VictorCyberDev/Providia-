@@ -8,7 +8,7 @@ const raw = FILES.map((f) => readFileSync(`supabase/migrations/${f}`, "utf8")).j
 const code = raw.replace(/--[^\n]*/g, "");
 // Later additive migrations that redefine or add functions of this workstream (security review PUB-01: 0110 outreach send claim). Used only to
 // know which functions exist and that each is revoked from clients and granted to service_role; the table and range checks above stay on 0075-0079.
-const LATER = ["0110_outreach_send_claim.sql"];
+const LATER = ["0110_outreach_send_claim.sql", "0138_ambassador_notifications_and_review.sql", "0139_ambassador_operations.sql"];
 const fnCode = [raw, ...LATER.map((f) => readFileSync(`supabase/migrations/${f}`, "utf8"))].join("\n").replace(/--[^\n]*/g, "");
 
 function walk(dir: string): string[] {
@@ -21,7 +21,7 @@ function walk(dir: string): string[] {
 /** name -> full definition text for every function this workstream creates */
 function functions(): Map<string, string> {
   const out = new Map<string, string>();
-  const re = /create or replace function public\.(\w+)\(([^)]*)\)[\s\S]*?(?:\$\$;|\$\$\s*;)/g;
+  const re = /create or replace function public\.(\w+)\(([^)]*)\)[\s\S]*?(?:\$\$\s*;|\$function\$\s*;)/g;
   for (const m of fnCode.matchAll(re)) out.set(m[1]!, m[0]);
   return out;
 }
@@ -78,7 +78,7 @@ test.describe("migrations 0075-0079: shape and safety", () => {
   test("every function is revoked from clients and granted to service_role, except the two private triggers' helpers", () => {
     const fns = functions();
     expect(fns.size).toBeGreaterThan(30);
-    const triggerFns = new Set(["growth_outreach_gate", "growth_outreach_after", "ambassador_status_guard", "ambassador_resource_version_guard"]);
+    const triggerFns = new Set(["growth_outreach_gate", "growth_outreach_after", "ambassador_status_guard", "ambassador_resource_version_guard", "ambassador_fill_identity", "ambassador_notify_on_change", "ambassador_commission_policy_guard", "ambassador_first_mission_notify", "ambassador_mission_verified_notify", "ambassador_rank_check_attribution", "ambassador_commission_notify", "ambassador_payout_notify", "ambassador_ledger_payout_guard"]);
     const pureHelpers = new Set(["referral_payload_keys_ok", "widget_origins_ok"]);
     for (const [name] of fns) {
       if (pureHelpers.has(name)) continue;
@@ -138,7 +138,8 @@ test.describe("migrations 0075-0079: shape and safety", () => {
 });
 
 test.describe("database door: the RPC allowlist and the SQL agree", () => {
-  const defined = new Set(functions().keys());
+  // Every function any migration creates (later migrations replaced or added some of the allowlisted ones, e.g. ambassador_apply_v3 in 0137).
+  const defined = new Set(readdirSync("supabase/migrations").flatMap((f) => [...readFileSync(`supabase/migrations/${f}`, "utf8").matchAll(/create or replace function public\.(\w+)\(/g)].map((m) => m[1]!)));
 
   test("every allowlisted function exists in the migrations, and no allowlist overlaps the growth operator's", () => {
     for (const fn of ALL_PARTNERS_RPC) expect(defined.has(fn), fn).toBe(true);

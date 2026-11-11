@@ -45,6 +45,7 @@ function typeOf(record: Record<string, unknown>): { type: OpportunityType; typeS
   return pick("other");
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- catalogue records are untyped JSON; normalize() validates every field it reads
 function verificationOf(record: Record<string, any>, lastVerified: string): Verification {
   const evidence = "Read from the official page by Providia’s collector";
   const confirmed = (condition: boolean, why: string) => condition
@@ -64,6 +65,7 @@ function verificationOf(record: Record<string, any>, lastVerified: string): Veri
   return base;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- catalogue records are untyped JSON; normalize() validates every field it reads
 function normalize(record: Record<string, any>): Opportunity | null {
   const now = today();
   if (record.status === "expired" || record.status === "rejected") return null;
@@ -83,7 +85,9 @@ function normalize(record: Record<string, any>): Opportunity | null {
   if (!levels.length && !record.career) return null;
   const funding: Funding = FUNDING.has(record.funding as Funding) ? record.funding as Funding : "partial";
   const requirements: Requirement[] = (Array.isArray(record.requirements) ? record.requirements : [])
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- catalogue records are untyped JSON; normalize() validates every field it reads
     .filter((item: any) => item && DOCS.has(item.doc))
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- catalogue records are untyped JSON; normalize() validates every field it reads
     .map((item: any) => ({ doc: item.doc, label: String(item.label ?? item.doc), status: item.status === "confirmed" ? "confirmed" : "verify", ...(item.min && typeof item.min === "object" ? { min: item.min } : {}) }));
   const lastVerified = String(record.lastVerified || record.addedAt || now);
   const addedAt = String(record.addedAt || now);
@@ -152,6 +156,7 @@ async function collected(): Promise<Opportunity[]> {
       signal: AbortSignal.timeout(20_000),
     });
     if (!response.ok) throw new Error(`Supabase catalogue HTTP ${response.status}`);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- catalogue records are untyped JSON; normalize() validates every field it reads
     const rows = await response.json() as Array<{ record?: Record<string, any> }>;
     return rows.map((row) => row.record ? normalize(row.record) : null).filter((item): item is Opportunity => Boolean(item));
   } catch (error) {

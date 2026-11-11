@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { after } from "next/server";
+import { applicationReference } from "@/domain/partners/notifications";
+import { processNow } from "@/lib/partners/notifications";
 import { applyAsAmbassador, dashboardFor, overview, selfTransition } from "@/lib/partners/ambassadors";
 import { adminDb } from "@/lib/collector/db";
 import { failure, json, readBody, requireUser } from "@/lib/partners/http";
@@ -69,7 +72,10 @@ export async function POST(request: Request) {
   try {
     const r = await applyAsAmbassador(await partnersRpc(), who.user.id, b.data);
     if (!r.ok) return json({ ok: false, error: r.error }, 422);
-    return json({ ok: true, status: r.status, created: r.created }, r.created ? 201 : 200);
+    // The obligation to email the owner and the applicant was written in the same transaction as the application (migration 0138).
+    // This only makes it fast; the cron recovery worker sends anything this misses.
+    if (r.created) after(() => processNow(r.ambassadorId));
+    return json({ ok: true, status: r.status, created: r.created, reference: applicationReference(r.ambassadorId) }, r.created ? 201 : 200);
   } catch (e) {
     return failure(e);
   }
