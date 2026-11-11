@@ -48,11 +48,17 @@ const failedWith = (provider: SendResult["provider"], status: number | null): Se
  * Any transactional email from a providia.app address, with the provider's acceptance details. Sends through Brevo when BREVO_API_KEY is set,
  * otherwise Resend (RESEND_API_KEY). `text` is the plain-text alternative (accessibility and spam filters).
  */
-export async function sendEmailDetailed(m: { from: string; to: string; subject: string; html: string; text?: string; replyTo?: string | null; headers?: Record<string, string> }): Promise<SendResult> {
+export async function sendEmailDetailed(
+  m: { from: string; to: string; subject: string; html: string; text?: string; replyTo?: string | null; headers?: Record<string, string> },
+  opts: { provider?: string | null } = {},
+): Promise<SendResult> {
   const subject = m.subject.replace(/[\r\n]+/g, " ").slice(0, 180);
   // Provider choice: Brevo when its key is set (the long-standing behaviour), unless MAIL_PROVIDER=resend asks for Resend. Delivery webhooks must be
   // configured at the provider that actually sends (see docs/AMBASSADOR_OS.md).
-  const brevo = process.env.MAIL_PROVIDER?.toLowerCase() === "resend" ? undefined : process.env.BREVO_API_KEY;
+  // A per-call provider (opts.provider, used by the ambassador worker through AMBASSADOR_MAIL_PROVIDER) wins over the global MAIL_PROVIDER, so one feature can be
+  // moved to Resend without moving every other transactional email with it.
+  const chosen = (opts.provider || process.env.MAIL_PROVIDER || "").toLowerCase();
+  const brevo = chosen === "resend" ? undefined : process.env.BREVO_API_KEY;
   if (brevo) {
     const res = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",

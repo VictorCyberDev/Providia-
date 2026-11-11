@@ -146,7 +146,8 @@ export async function defaultDeps(rpcOverride?: Rpc): Promise<Deps> {
       const n = (await detail(id)).notifications.find((x) => x.event === "application_approved_ambassador");
       return n ? { status: n.status, lastError: n.lastError } : { status: "missing", lastError: null };
     },
-    send: sendEmailDetailed,
+    // AMBASSADOR_MAIL_PROVIDER=resend moves ONLY these emails to Resend (and its signed delivery webhook); all other transactional mail is untouched.
+    send: (m) => sendEmailDetailed(m, { provider: process.env.AMBASSADOR_MAIL_PROVIDER }),
     ownerEmail: () => process.env.OWNER_EMAIL?.trim() || undefined,
     alert: (row, error) => alertOwner(rpc, row, error),
     mirrorApproval: async (row, r, recipient, error) => {

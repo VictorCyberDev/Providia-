@@ -40,6 +40,14 @@ test.describe("mail provider layer: acceptance is not delivery", () => {
     expect(calls[0].url).toBe("https://api.resend.com/emails");
     expect((calls[0].init.headers as Record<string, string>).Authorization).toBe("Bearer r");
   }));
+  test("a per-call provider moves one feature to Resend while the global setting (Brevo) is untouched", withFetch((u) => (u.includes("resend") ? json(200, { id: "re_scoped" }) : json(201, { messageId: "<b@x>" })), async (calls) => {
+    process.env.BREVO_API_KEY = "b"; process.env.RESEND_API_KEY = "r"; delete process.env.MAIL_PROVIDER;
+    expect(await sendEmailDetailed(mail, { provider: "resend" })).toMatchObject({ provider: "resend", messageId: "re_scoped" });
+    expect(await sendEmailDetailed(mail)).toMatchObject({ provider: "brevo" });
+    expect(await sendEmailDetailed(mail, { provider: "" })).toMatchObject({ provider: "brevo" });
+    expect(await sendEmailDetailed(mail, { provider: null })).toMatchObject({ provider: "brevo" });
+    expect(calls.map((c) => new URL(c.url).hostname)).toEqual(["api.resend.com", "api.brevo.com", "api.brevo.com", "api.brevo.com"]);
+  }));
   test("with only a Resend key, Resend is used; with no key, the failure is explicit and retryable (a config fix can recover it)", withFetch(() => json(200, { id: "re_9" }), async () => {
     delete process.env.BREVO_API_KEY; process.env.RESEND_API_KEY = "r"; delete process.env.MAIL_PROVIDER;
     expect((await sendEmailDetailed(mail)).provider).toBe("resend");
