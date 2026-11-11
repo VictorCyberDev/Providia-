@@ -26,7 +26,7 @@ export const AMBASSADOR_RPC = [
   // 0139: provisioning, campaigns, resources, missions, commissions and payouts, notification administration, rank
   "ambassador_ensure_link", "ambassador_provision", "ambassador_provision_check", "ambassador_admin_campaigns", "ambassador_admin_resources",
   "ambassador_mission_template_upsert", "ambassador_mission_assign", "ambassador_admin_mission_templates", "ambassador_admin_missions",
-  "ambassador_commission_approve", "ambassador_earnings", "ambassador_payout_request", "ambassador_payout_decide", "ambassador_payout_mark_paid",
+  "ambassador_commission_approve", "ambassador_commission_clawback_resolve", "ambassador_earnings", "ambassador_payout_request", "ambassador_payout_decide", "ambassador_payout_mark_paid",
   "ambassador_payout_summary", "ambassador_admin_payouts", "ambassador_admin_commissions", "ambassador_commission_reconciliation",
   "ambassador_notification_suppress", "ambassador_email_allowed", "ambassador_notification_list", "ambassador_level_sweep",
   "ambassador_info_request_create", "ambassador_info_respond", "ambassador_admin_detail", "ambassador_provisioning",

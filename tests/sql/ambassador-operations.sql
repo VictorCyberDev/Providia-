@@ -152,6 +152,20 @@ begin
   update public.payments set refunded_at = now(), status = 'refunded' where reference = 'pv_ref_one';
   assert (select (f->>'count')::int from jsonb_array_elements(public.ambassador_commission_reconciliation()->'findings') f where f->>'key' = 'refunded_not_reversed') = 1, 'a paid commission on a refunded payment is flagged for clawback';
   assert (select (f->>'count')::int from jsonb_array_elements(public.ambassador_commission_reconciliation()->'findings') f where f->>'key' = 'amount_mismatch') = 0, 'arithmetic holds';
+  -- the refund path (TS reverseCommissionForRefund) marks the PAID row 'reversed', keeping its payout evidence: now it is "clawback owed", visible and resolvable
+  update public.commission_ledger set state = 'reversed', updated_at = now() where id = l1;
+  r := public.ambassador_commission_reconciliation();
+  assert (select (f->>'count')::int from jsonb_array_elements(r->'findings') f where f->>'key' = 'refunded_not_reversed') = 0, 'reversed rows are no longer "live on a refunded payment"';
+  assert (select (f->>'count')::int from jsonb_array_elements(r->'findings') f where f->>'key' = 'clawback_outstanding') = 1 and (select f->'sample'->>0 from jsonb_array_elements(r->'findings') f where f->>'key' = 'clawback_outstanding') = l1::text, 'CLAWBACK OWED is reported: ' || r::text;
+  assert (select (f->>'count')::int from jsonb_array_elements(r->'findings') f where f->>'key' = 'payout_total_mismatch') = 0, 'a clawed-back row stays attached, so the paid payout still reconciles';
+  assert (select paid_at is not null and payout_reference = 'TRF/2026/000123' from public.commission_ledger where id = l1), 'payout evidence survives the reversal';
+  assert (public.ambassador_admin_commissions('reversed')->'rows'->0->>'paidThenReversed')::boolean, 'the ledger read model marks paid-then-reversed rows';
+  assert pg_temp.fails($q$select public.ambassador_commission_clawback_resolve($q$ || l1 || $q$, 'owner@example.test', 'short')$q$, '%reason_required%'), 'a real note is required';
+  assert pg_temp.fails($q$select public.ambassador_commission_clawback_resolve($q$ || l2 || $q$, 'owner@example.test', 'Row that was never paid back')$q$, '%bad_transition%'), 'only a paid-then-reversed row can be resolved';
+  perform public.ambassador_commission_clawback_resolve(l1, 'owner@example.test', 'Offset against the next approved commission, agreed with the ambassador');
+  assert (select (f->>'count')::int from jsonb_array_elements(public.ambassador_commission_reconciliation()->'findings') f where f->>'key' = 'clawback_outstanding') = 0, 'resolved clawbacks clear the finding';
+  assert pg_temp.fails($q$select public.ambassador_commission_clawback_resolve($q$ || l1 || $q$, 'owner@example.test', 'Trying to resolve it a second time')$q$, '%bad_transition%'), 'resolved once only';
+  assert (select clawback_resolved_by = 'owner@example.test' and clawback_note like 'Offset%' from public.commission_ledger where id = l1), 'who, when and why are recorded';
 
   -- ── notifications: filter, suppression, opt-out ──
   assert jsonb_array_length(public.ambassador_notification_list('all', 500)) >= 8 and (select bool_and(e->>'status' = 'pending' or e->>'status' = 'sent') from jsonb_array_elements(public.ambassador_notification_list('pending', 50)) e), 'list + filter';

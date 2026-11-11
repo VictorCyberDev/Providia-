@@ -1,105 +1,114 @@
 # Ambassador OS: architecture, commissioning and runbook
 
-Status of this document: written alongside migration 0138. Section 7 says exactly what has and has not been verified against real services.
+Companion PRs: `VictorCyberDev/Providia-` (migrations 0138 + 0139, API, worker) and `VictorCyberDev/Providia-ambassardor` (the standalone frontend).
+Section 9 is the verification matrix: it separates what ran against real services from what ran against local test doubles and from what has not run at all.
 
 ## 1. One system, two frontends
 
-Providia (this repo, Supabase project `Providia`) is the **only authority** for identity, applications, approvals, referral attribution, missions, ranks, payments, commissions and email obligations.
-The standalone site (`VictorCyberDev/Providia-ambassardor`, `providia-ambassador.vercel.app`) is a frontend. It signs people in with the same Supabase project and calls the HTTP API below with `Authorization: Bearer <access token>`. It owns no data. Its former Neon database is retired and kept only for reconciliation (section 5).
+Providia (this repo, Supabase project `Providia`) is the **only authority** for identity, applications, approvals, referral attribution, missions, ranks, payments, commissions, payouts and email obligations.
+The standalone site (`providia-ambassador.vercel.app`) signs people in with the same Supabase project and calls the HTTP API below with `Authorization: Bearer <access token>`. It owns no data. The former Neon database is retired and kept only as reconciliation evidence (section 6).
 
-## 2. Compatibility matrix (what existed, what was reused, what was added)
+## 2. Email events (all twelve have a real trigger, an idempotency key, retries and a template)
 
-| Capability | Main app before | Standalone before | Now |
-| --- | --- | --- | --- |
-| Identity | Supabase auth, verified email required to apply (`ambassador_apply_v3`) | none (name/email form) | one identity; standalone uses Supabase auth, API enforces verified email = application email |
-| Application storage | `ambassadors` (0077, 0124, 0137) | Neon `ambassadors` | `ambassadors` only |
-| Status graph | applied → approved/rejected, approved → active/paused, active → paused, paused → active/rejected (trigger-enforced) | pending/approved/rejected/suspended | unchanged; `ambassador_transition` now refuses same-status and requires a rejection reason |
-| Owner notification on application | none | none | outbox row written by trigger in the same transaction |
-| Applicant acknowledgement | none | none | same |
-| Approval email | best effort, no retry, no provider id | none | outbox, retries, provider message id, delivery webhook |
-| Owner confirmation of approval | none | none | outbox; waits for the ambassador mail, then reports its real state |
-| Rejection / more information | none | none | outbox; `ambassador_info_requests` (no new status) |
-| Admin review | list + approve | HTTP Basic shared password | `ApplicationReview` at `/admin/people/ambassadors/[id]` behind `ADMIN_EMAILS` + confirmed email |
-| Referral identity | `referral_links.code`, canonical `/join/[code]`, `pv_ref` cookie on providia.app | own codes, cookie on the ambassador domain | main only; standalone `/r/[code]` redirects to `/join/[code]` |
-| Signup / verification / activation | `handle_new_user`, `claim_referral`, `referral_evaluate` (antifraud, k-anonymity) | `POST /api/track/signup` fed by nothing | main only |
-| Paystack | `/api/pay/webhook` re-verifies every transaction; `metadata.user_id` | own webhook expecting `metadata.provider_user_id` | main only. One contract: `metadata.user_id`. The standalone webhook is deleted |
-| Commission | `commission_ledger` (rate from one env var, unversioned, no level gate) | own `commissions` (15 % + rank bonus + 3 % override) | `ambassador_commission_policies` (versioned, owner-approved) + `commission_ledger.policy_version` |
-| Ranks | Starter, Builder, Operator, Campus Lead, Regional Lead (`ambassador_levels`) | bronze…platinum | main ladder only |
-| Missions, campaigns, resources | present (0130–0136) | none | reused as is |
-| Payout | `/api/admin/commissions` requires a payout reference (6–120 chars) | "mark paid" button | main only |
+Every obligation is written **by a database trigger in the same transaction as its cause**, into `ambassador_notifications` (status `pending → processing → sent | retry_scheduled → permanently_failed`, or `suppressed`). `sent` means **the provider accepted** it; `delivery_state` (`unknown, delayed, delivered, bounced, complained`) arrives separately from the provider webhook. Backoff 1, 2, 4, 8, 16 minutes capped at 6 h (±20 %), 6 attempts; a permanently failed mail creates a `high` admin-queue item and attempts an owner email; the admin can Resend.
 
-Multi-level override commission (the standalone 3 %) is **not** carried over: it was never approved and the standalone README itself flags the legal risk of recruitment-linked payments. It needs explicit business and legal approval before anyone builds it.
+| Event | To | Trigger | Key | Opt-out honoured |
+| --- | --- | --- | --- | --- |
+| New application | owner (`OWNER_EMAIL`, read at send time) | insert into `ambassadors` | `app-owner:<id>` | no |
+| Application received | applicant | same | `app-ack:<id>` | no |
+| Approved | ambassador | status → approved | `approved:<id>` | no |
+| Approval complete | owner | same; waits for the ambassador mail (max 30 min) then reports its real state and the failed readiness checks | `approved-owner:<id>` | no |
+| Rejected | applicant | status → rejected (reason included) | `rejected:<id>` | no |
+| More information / reply | applicant / owner | info request created / answered | `info:<req>` / `info-response:<req>` | no |
+| First mission assigned | ambassador | first row in `ambassador_missions`; due +24 h, suppressed if already started | `first-mission:<id>` | yes |
+| Mission verified | ambassador | mission → verified (by a person or by the platform from real activity) | `mission-verified:<mission>` | yes |
+| Rank advanced | ambassador | level re-check after a verified mission or attribution change, plus a recovery sweep in cron; never announces a demotion; existing ambassadors start at their current level | `rank:<id>:<rank>` | yes |
+| Commission earned | ambassador | row inserted into `commission_ledger` | `commission:<ledger id>` | yes |
+| Payout processed | ambassador | commission rows become `paid` through a payout; one mail per payout, due +2 min | `payout:<payout id>` | **no** (financial) |
 
-## 3. Email events
+Opt-out uses the existing `digest` unsubscribe (`email_optouts`). A suppressed mail keeps its reason (`recipient_opted_out`, `already_started`, `ambassador_not_in_programme`, `payout_not_paid`).
 
-| Event | Recipient | Trigger (all in one DB transaction with the cause) | Key |
-| --- | --- | --- | --- |
-| New application | owner (`OWNER_EMAIL`, read at send time) | insert into `ambassadors` | `app-owner:<id>` |
-| Application received | applicant | same | `app-ack:<id>` |
-| Approved | ambassador | status → approved | `approved:<id>` |
-| Approval complete | owner | same; deferred until the ambassador mail is terminal (max 30 min) | `approved-owner:<id>` |
-| Rejected | applicant | status → rejected (reason included) | `rejected:<id>` |
-| More information | applicant | `ambassador_info_request_create` | `info:<request>` |
-| Applicant replied | owner | `ambassador_info_respond` | `info-response:<request>` |
+## 3. "Provisioned" is verified independently
 
-States: `pending → processing → sent | retry_scheduled → … → permanently_failed`. `sent` means **the provider accepted** the message. `delivery_state` (`unknown, delayed, delivered, bounced, complained`) is a separate signal from the provider webhook. Backoff 1, 2, 4, 8, 16 minutes, capped at 6 h, ±20 %; 6 attempts. A permanently failed mail creates a `high` admin-queue item (`admin_actions`) and attempts an owner email. The admin can Resend from the review page.
+Approval calls `ambassador_provision` (assigns the first mission, creates one canonical 10-character link in a live campaign) and then **`ambassador_provision_check`**, which tests each of these on its own evidence: verified account that can sign in (not deleted or blocked), application email equals the account email, profile exists, status allows access, a live campaign exists, a mission is assigned, a canonical link in a live campaign exists; plus the optional "approved resources exist". The admin decision response carries `complete` and `reasons[]` from `decisionVerdict()`: **a missing notification record, an unsent or unaccepted mail, a missing check list or any failed required check is never `complete`**. `reprovision` is an idempotent admin repair action.
 
-Not implemented (no trigger point was safe to add without product decisions): first-mission, mission-verified, rank-advancement, commission-earned and payout-processed emails. The outbox accepts new event types by adding them to the migration check and `NOTIFICATION_EVENTS`.
+## 4. Commissions, payouts, clawback
 
-## 4. API contract used by the standalone site
+* Commission is priced by a **versioned, owner-approved policy** (`ambassador_commission_policies`: rate, first-payment-only, earning level, minimum payout, sign-off reference). **None is seeded: nothing earns until you approve one.** Rows record `policy_version`. The ambassador must be active and at the earning level (Operator and above).
+* One real transfer can pay several commissions, so the transfer reference is unique on `ambassador_payouts.transfer_reference` (the ledger's old global unique index now applies to creators and partners only).
+* Flow: commission `held → approved` (admin; the payment must still be a successful, unrefunded one) → ambassador requests a payout of the available approved balance (policy minimum, one open request) → admin approves or rejects (reason required, rows released) → admin records the **real transfer reference** → rows become `paid`. A row can only become `paid` through a paid payout (database guard). If a refund changed the numbers after the request, mark-paid is refused (`payout_stale`). Money moves outside Providia; nothing here initiates a transfer.
+* Refund: unpaid commission becomes `reversed`. A commission that was **already paid** becomes `reversed` with its payout evidence kept, raises a `commission_clawback` admin action and shows as **`clawback_outstanding`** in reconciliation until an admin records how it was resolved (recovered, offset or written off, note required).
+* `ambassador_commission_reconciliation()` reports, over all rows: orphan payments, live commissions on refunded payments, arithmetic and base mismatches, duplicates per payment, paid rows without payout evidence, payout total mismatches, outstanding clawbacks (and an info line for legacy rows without a policy version).
+* Multi-level override commission is **not** built: it needs explicit business and legal approval.
 
-All `Authorization: Bearer`. CORS is allowed only for `AMBASSADOR_APP_ORIGINS` (default `https://providia-ambassador.vercel.app`), only for these paths, never with credentials.
+## 5. APIs used by the standalone site (all Bearer; CORS only for `AMBASSADOR_APP_ORIGINS`, default `https://providia-ambassador.vercel.app`, never with credentials)
 
 ```
-GET   /api/partners/ambassadors                  own status, links, campaigns, resources, dashboard
-POST  /api/partners/ambassadors                  apply (201 {status, created, reference})
-PATCH /api/partners/ambassadors                  {status:"active"|"paused"}
-GET/POST /api/partners/ambassadors/info          answer "more information" request
-GET/POST /api/partners/ambassadors/program       missions, submit evidence
-POST  /api/partners/ambassadors/links            tracked link (canonical URL is https://providia.app/join/<code>)
-GET   /api/partners/admin/ambassadors            queue + program snapshot + notification health   (ADMIN_EMAILS)
-GET   /api/partners/admin/ambassadors/[id]       full review record
-POST  /api/partners/admin/ambassadors            transition | request_info | resend | campaign | resource | resource_decide
-POST  /api/admin/ambassadors/[id]/program        review mission evidence
-GET/POST /api/admin/commissions                  ledger, approve, mark paid with payout reference
-POST  /api/webhooks/email/{resend|brevo}         delivery events (signed)
-POST  /api/cron/partners/notifications           recovery worker (CRON_SECRET)
+Ambassador   GET|POST|PATCH /api/partners/ambassadors   GET|POST .../info   GET|POST .../program   POST .../links   GET|POST .../earnings
+Admin        /api/partners/admin/{ambassadors,campaigns,resources,missions,commissions,notifications}  (+ /ambassadors/[id])
+             POST /api/admin/ambassadors/[id]/program (legacy mission review)   GET|POST /api/admin/commissions (creators/partners)
+Provider     POST /api/webhooks/email/{resend|brevo}        Recovery  POST /api/cron/partners/notifications  (CRON_SECRET)
 ```
 
-## 5. Reconciliation of the retired Neon database (read-only dry run, 2026-11-10)
+## 6. Reconciliation of the retired Neon database (read-only, 2026-11-10; re-checked against production 2026-11-11)
 
-Method: counts and one-way hashes only; nothing written; no personal data in this document.
+Counts and hashes only. Neon holds 3 ambassadors (all manually "approved"), 2 clicks, 1 signup, 2 payments, 2 `pending` commissions totalling ₦990. Two of the three emails have no Providia account; the third has one but no ambassador record. Neither payment reference exists in Providia's `payments` (which holds one real payment). Looks like test fixtures created the day the project was provisioned.
+**Decision: migrate nothing.** Importing would fabricate standing and earnings; the three people can apply through the real flow. Neon is left untouched as evidence.
+**Legacy referral links:** the old codes (6 letters + 4 hex) look canonical once lower-cased, so the old redirect forwarded them to `/join` where they matched nothing (and could collide with a real code). The standalone now lists all three by sha256 hash: mapped → canonical link, unmapped → "retired link" notice, **never forwarded**. None can be mapped (no verified identity); to map one later add `"<hash>": "<canonical code>"` in `lib/legacy-codes.ts`.
+Production at inspection: 2 ambassadors (both `active`, both would pass every readiness check), 1 approval invite (`sent`), 0 attributions, 0 `commission_ledger` rows, 1 payment, **0 approved ambassador resources**.
 
-* Neon holds 3 ambassadors (all `approved` by the old manual admin), 2 clicks, 1 signup, 2 payments, 2 `pending` commissions totalling ₦990 (sandbox-sized amounts).
-* Identity: 2 of 3 emails have **no Providia account**; 1 has an account but no ambassador record in Supabase.
-* Payments: both Neon payment references (`ref_first_1`, `ref_renew_2`) and the provider user id have **no counterpart** in Supabase `payments` (which holds one real payment). The commissions therefore reference payments that Providia cannot verify.
-* Everything was created on the day the Neon project was provisioned and the data has the shape of test fixtures.
+## 7. Release sequence (every step changes production and needs the owner's explicit go-ahead)
 
-Decision (conservative, reversible): **migrate nothing automatically.** The Neon approvals were never reviewed by the Providia process and the commissions are unverifiable, so importing them would fabricate standing and earnings. The three people can apply through the real flow; the one with an account is a candidate for an invitation (`/api/admin/ambassadors/invite`). The Neon project is left untouched as evidence (it is the free tier; do not delete without the owner's say-so). Unknown stays unknown.
+Production deploys from branch **`claude/modest-pascal-y5o1bu`** (the live deployment `dpl_14pmSyu4i9wxEsiPLiYGKxFGL9aj` is its commit `dd2ea75`, which is exactly the base of PR 31). A commit message containing `[deploy]` on that branch ships to production; the feature branches carry no such tag. Re-check that the branch has not moved before merging.
 
-Production Supabase at the time of inspection: 2 ambassadors (both `active`), 1 approval invite (`sent`), 0 referral attributions, 0 `commission_ledger` rows, 1 payment, 249 profiles.
+1. Merge the **main PR** into `claude/modest-pascal-y5o1bu` *without* `[deploy]`. Nothing deploys.
+2. Apply **0138 then 0139** to the `Providia` Supabase project (SQL editor or `supabase db push`). Both are additive; 0139's two relaxations and the rollback are in its header. Verified compatible with the real schema (constraint and index names, `auth.users` columns, levels, live `ambassador-evergreen` campaign). The cron job `partners-notifications` (every 5 min) is created by 0138; it needs the existing `collector_cron_secret` Vault entry, which already serves other jobs.
+3. Deploy providia.app (a commit with `[deploy]`, or the Vercel dashboard). Smoke: `GET /api/partners/ambassadors` unauthenticated → 401; `POST /api/cron/partners/notifications` without the secret → 404.
+4. Set `AMBASSADOR_APP_ORIGINS` only if the standalone domain differs from the default.
+5. **Delivery webhooks** (needs a secret placed in Vercel): production sends through **Brevo** when `BREVO_API_KEY` is set (it is), otherwise Resend. Either keep Brevo and create a Brevo transactional webhook to `https://providia.app/api/webhooks/email/brevo` with the header `Authorization: Bearer <BREVO_WEBHOOK_SECRET>` (≥ 24 random characters, stored in Vercel), or set `MAIL_PROVIDER=resend` and create a Resend webhook for `email.delivered, email.bounced, email.complained, email.delivery_delayed` to `/api/webhooks/email/resend` with `RESEND_WEBHOOK_SECRET`. Resend currently has **no webhook**. Until one exists mails reach `sent` but never `delivered`, and the UI says so.
+6. Owner authors and approves at least one **ambassador resource** (the welcome email links to the resource kit; production has none).
+7. Owner approves a **commission policy** after legal review (SQL in section 8). Nothing earns before this.
+8. Merge and promote the **standalone PR** and deploy with `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (the publishable key already in Vercel for the main app), `NEXT_PUBLIC_PROVIDIA_URL`. Supabase Auth: the OTP/confirm template must contain `{{ .Token }}` if people sign in with the emailed code. Only after steps 1-3.
+9. **Live acceptance** (section 9, column "Production") with your own test account: apply → owner email → Review Application → approve → welcome email → sign in on the standalone site → activate → dashboard; then check `select event_type,status,provider,delivery_state,attempt_count from ambassador_notifications order by seq desc limit 15`.
 
-## 6. Commissioning checklist (needs the owner: these change production)
+Rollback: unschedule `partners-notifications` to stop only the worker (rows wait); revert the deploy through Vercel; the migration headers list the exact SQL.
 
-1. Review and merge the PRs. **Apply migration 0138** (Supabase SQL editor or `supabase db push`). It is additive. Note it replaces `ambassador_transition` (adds checks) and schedules `partners-notifications`.
-2. Deploy providia.app (Vercel). `OWNER_EMAIL`, `RESEND_API_KEY`, `BREVO_API_KEY`, `CRON_SECRET`, `SUPABASE_SECRET_KEY` are already set in production; nothing else is required for the owner email or the approval email.
-3. Optional but recommended: create a Resend webhook → `https://providia.app/api/webhooks/email/resend` (events `email.delivered`, `email.bounced`, `email.complained`, `email.delivery_delayed`) and set `RESEND_WEBHOOK_SECRET` in Vercel. Brevo: `BREVO_WEBHOOK_SECRET` (min 24 chars) as the Bearer token. Without these, mails reach `sent` (provider accepted) but never `delivered`.
-4. Deploy the standalone site with `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_PROVIDIA_URL`. If its domain changes, set `AMBASSADOR_APP_ORIGINS` on providia.app.
-5. Supabase Auth: the "Magic link"/"Confirm signup" template must contain `{{ .Token }}` if people sign in with the emailed code.
-6. Acceptance with real services (use your own test account; no charges needed): submit an application → you receive the owner email → open Review Application → approve → the test address receives the welcome email → sign in → activate → the dashboard loads. Then `select status, provider, delivery_state, attempt_count from ambassador_notifications order by seq desc limit 10`.
-7. Commission: nothing is paid until you insert and approve a policy, e.g.
-   `insert into ambassador_commission_policies (version,status,direct_rate_bps,approved_by,approved_at,approval_reference) values ('v1','approved',<bps>,'<you>',now(),'<sign-off reference>');`
-   Get legal review of the programme terms first. Payouts stay manual with a real payout reference.
+## 8. Operator reference
 
-Rollback: the header of the migration lists the exact statements. Disable only the mail worker with `select cron.unschedule('partners-notifications')`; applications and approvals keep working and the rows wait in the outbox.
+```sql
+-- commission policy (nothing earns until this exists; get legal review first)
+insert into ambassador_commission_policies (version,status,direct_rate_bps,min_payout_minor,approved_by,approved_at,approval_reference)
+values ('v1','approved',<bps>,<minor units>,'<you>',now(),'<sign-off reference>');
+-- mail health
+select status, delivery_state, count(*) from ambassador_notifications group by 1,2;
+```
 
-## 7. Verification status (honest)
+## 9. Verification matrix
 
-Verified by running code:
+Levels: **SQL** = fresh PostgreSQL 16 with all 123 migrations; **Unit**; **Integration** = real worker over the real SQL, email faked; **Stack** = real main app + real standalone site + real SQL + real Chromium on two origins, with only the identity provider/PostgREST layer and outbound HTTP replaced by test doubles (`tests/stack/README.md`); **Provider** = real Resend with its documented test recipients; **Production** = the live system.
 
-* all 122 migrations apply to a fresh PostgreSQL 16, and every `tests/sql/*.sql` passes, including the new `ambassador-notifications.sql`;
-* 25 unit tests (templates, retry policy, worker branches, webhook signatures, CORS, commission policy);
-* 5 end-to-end tests of the real worker over the real SQL (application → owner + applicant mail → provider failure and retry → approval → ambassador + owner mail → double approval refused → activation → rejection with reason → information request → permanent failure, admin alert, resend). Mutation-checked: breaking the owner subject turns them red;
-* `tsc` clean, `next build` succeeds, the full unit project shows 2159 passed; 6 failures exist on the untouched baseline too (`bridge-contract`, `growth-safety`, `growth-worker`, `r0-glossary`, `twin-nav` ×2) and are unrelated.
+| Requirement | SQL | Unit / Integ. | Stack | Provider | Production |
+| --- | --- | --- | --- | --- | --- |
+| Application persisted once, owner + applicant obligations atomic | PASS | PASS | PASS | n/a | NOT RUN |
+| Owner email content and secure review link | n/a | PASS | PASS | PASS (template accepted) | NOT RUN |
+| Approval, no double approval, welcome + owner confirmation | PASS | PASS | PASS | PASS (accepted, delivered) | NOT RUN |
+| Completion needs positive evidence (missing records) | n/a | PASS | PASS | n/a | n/a |
+| Independent readiness checks, re-provision | PASS | PASS | PASS | n/a | prediction only (2 existing ambassadors would be ready) |
+| Provider failure, retry, recovery worker, permanent failure alert | PASS | PASS | PASS | n/a | NOT RUN |
+| Acceptance vs delivery kept separate | PASS | PASS | PASS (signed webhook) | PASS (delivered vs bounced reported by provider) | NOT RUN (no webhook configured) |
+| Delivery webhook signatures | n/a | PASS | PASS | NOT RUN | NOT RUN |
+| Cross-origin sign-in, CORS, Bearer only, forged/expired tokens | n/a | PASS | PASS (real browser preflight; IdP double) | n/a | **NOT RUN: needs a real Supabase environment** |
+| Referral link, `/join`, cookie, visits, k-anonymous dashboard | PASS | PASS | PASS | n/a | NOT RUN |
+| Legacy referral codes never forwarded | n/a | PASS | PASS | n/a | n/a |
+| Campaigns, resources, missions (create, assign, evidence, verify) | PASS | PASS | PASS | n/a | NOT RUN |
+| Commission policy, earning, idempotency, wrong-amount, replay | PASS | PASS | PASS (real webhook route, Paystack verify double) | NOT RUN | NOT RUN |
+| Payout request, approve, real-reference paid, stale refusal | PASS | PASS | PASS | n/a | NOT RUN |
+| Refund reversal and paid-then-refunded clawback tracking | PASS | PASS | PASS | n/a | NOT RUN |
+| Rank, mission, commission, payout, first-mission emails | PASS | PASS | PASS | PASS (payout mail accepted; bounce reported) | NOT RUN |
+| Mobile 375 px, a11y labels, targets, no overflow | n/a | n/a | PASS | n/a | NOT RUN |
+| Admin permissions (non-admin 403 on every admin route) | n/a | n/a | PASS | n/a | NOT RUN |
+| Security advisories (both apps) | n/a | `npm audit` 0 | n/a | n/a | n/a |
+| Production branch confirmed; PR 31 base = live revision | n/a | n/a | n/a | n/a | PASS (read-only) |
+| Migration compatibility with the real schema | n/a | n/a | n/a | n/a | PASS (read-only inspection) |
 
-Not verified against real services (no authorization or no credentials in this session): a real email through Resend/Brevo, the delivery webhooks, a real Supabase session from the standalone origin, a Paystack test transaction, and the production deployment. The only production access used was read-only inspection (migration list, row counts, env var names, Resend domain status).
+Known gaps and limits: the Paystack calls, the identity provider and PostgREST were test doubles in the stack (the shim does not enforce RLS or grants; `tests/sql` covers those); no real Paystack test transaction was made; no real person's address received any email in this work; 6 unrelated unit tests fail identically on the untouched base (`bridge-contract`, `growth-safety`, `growth-worker`, `r0-glossary`, `twin-nav` ×2).

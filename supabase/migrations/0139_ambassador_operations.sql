@@ -12,7 +12,7 @@
 --   drop trigger ambassador_rank_check_attribution on public.referral_attributions; drop trigger ambassador_commission_notify on public.commission_ledger;
 --   drop trigger ambassador_payout_notify on public.commission_ledger; drop trigger ambassador_ledger_payout_guard on public.commission_ledger;
 --   drop the functions created here (ambassador_%); drop table public.ambassador_payouts after clearing commission_ledger.payout_id;
---   alter table public.commission_ledger drop column payout_id; alter table public.ambassadors drop column level_rank_seen;
+--   alter table public.commission_ledger drop column payout_id, drop column clawback_resolved_at, drop column clawback_resolved_by, drop column clawback_note; alter table public.ambassadors drop column level_rank_seen;
 --   alter table public.ambassador_commission_policies drop column min_payout_minor;
 --   drop index commission_ledger_payout_reference_uq; create unique index commission_ledger_payout_reference_uq on public.commission_ledger (payout_reference) where payout_reference is not null;  -- only if no duplicates
 --   restore the status checks of ambassador_campaigns (draft, live, ended) and ambassador_notifications (0138), and ambassador_transition / ambassador_provisioning from 0138.
@@ -303,6 +303,31 @@ revoke all on function public.ambassador_ledger_payout_guard() from public, anon
 drop trigger if exists ambassador_ledger_payout_guard on public.commission_ledger;
 create trigger ambassador_ledger_payout_guard before update of state on public.commission_ledger for each row execute function public.ambassador_ledger_payout_guard();
 
+-- Clawback: a refund marks an already-PAID commission 'reversed' (state only; payout_reference and paid_at stay as evidence that money left). That row is
+-- "clawback owed" until an admin records how it was resolved (recovered, offset against future earnings, or written off) with a note. Nothing is silent.
+alter table public.commission_ledger add column if not exists clawback_resolved_at timestamptz;
+alter table public.commission_ledger add column if not exists clawback_resolved_by text;
+alter table public.commission_ledger add column if not exists clawback_note text check (clawback_note is null or length(clawback_note) between 10 and 500);
+do $$ begin
+  alter table public.commission_ledger add constraint commission_clawback_resolution_check
+    check ((clawback_resolved_at is null and clawback_resolved_by is null and clawback_note is null) or (clawback_resolved_at is not null and nullif(btrim(clawback_resolved_by), '') is not null and clawback_note is not null));
+exception when duplicate_object then null; end $$;
+
+create or replace function public.ambassador_commission_clawback_resolve(p_id bigint, p_actor text, p_note text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare l public.commission_ledger%rowtype;
+begin
+  if nullif(btrim(p_actor), '') is null then raise exception 'partners:actor_required' using errcode = 'P0001'; end if;
+  if length(btrim(coalesce(p_note, ''))) not between 10 and 500 then raise exception 'partners:reason_required' using errcode = 'P0001'; end if;
+  select * into l from public.commission_ledger where id = p_id and partner_kind = 'ambassador' for update;
+  if not found then raise exception 'partners:not_found' using errcode = 'P0001'; end if;
+  if l.state <> 'reversed' or l.paid_at is null or l.clawback_resolved_at is not null then raise exception 'partners:bad_transition' using errcode = 'P0001'; end if;
+  update public.commission_ledger set clawback_resolved_at = now(), clawback_resolved_by = p_actor, clawback_note = btrim(p_note), updated_at = now() where id = p_id;
+  return jsonb_build_object('id', p_id, 'resolved', true);
+end $$;
+revoke all on function public.ambassador_commission_clawback_resolve(bigint, text, text) from public, anon, authenticated;
+grant execute on function public.ambassador_commission_clawback_resolve(bigint, text, text) to service_role;
+
 create or replace function public.ambassador_commission_approve(p_ids bigint[], p_actor text) returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_n int;
@@ -435,7 +460,8 @@ language sql stable security definer set search_path = public, pg_temp as $$
     'rows', coalesce((select jsonb_agg(r order by r.created_at desc) from (
         select l.id, l.state, l.amount_minor as "amountMinor", l.base_minor as "baseMinor", l.currency, l.rate_bps as "rateBps", l.policy_version as "policyVersion", l.payment_reference as "paymentReference",
                l.payout_reference as "payoutReference", l.payout_id as "payoutId", l.created_at, l.paid_at as "paidAt", l.paid_by as "paidBy", a.id as "ambassadorId", a.applicant_name as ambassador, a.institution,
-               p.status as "paymentStatus", p.refunded_at as "refundedAt"
+               p.status as "paymentStatus", p.refunded_at as "refundedAt",
+               (l.state = 'reversed' and l.paid_at is not null) as "paidThenReversed", l.clawback_resolved_at as "clawbackResolvedAt", l.clawback_resolved_by as "clawbackResolvedBy", l.clawback_note as "clawbackNote"
           from public.commission_ledger l left join public.ambassadors a on a.id::text = l.partner_id left join public.payments p on p.reference = l.payment_reference
          where l.partner_kind = 'ambassador' and (p_state is null or l.state = p_state) order by l.created_at desc limit greatest(1, least(coalesce(p_limit, 200), 500))) r), '[]'::jsonb),
     'totals', coalesce((select jsonb_agg(jsonb_build_object('state', t.state, 'currency', t.currency, 'amountMinor', t.amt, 'rows', t.n)) from (
@@ -478,9 +504,15 @@ begin
      where l.partner_kind = 'ambassador' and l.state = 'paid' and (p.id is null or p.status <> 'paid' or p.transfer_reference is distinct from l.payout_reference);
   v := v || public.ambassador_recon_item('paid_without_payout_evidence', 'high', 'paid commissions not backed by a paid payout with the same transfer reference', ids);
 
+  -- approved payout: its APPROVED rows must add up (a refund since the request makes it stale); paid payout: ALL attached rows (a later clawback keeps its row attached)
   select coalesce(array_agg(p.id::text order by p.requested_at), '{}') into ids from public.ambassador_payouts p
-     where p.status in ('approved', 'paid') and p.amount_minor <> coalesce((select sum(l.amount_minor) from public.commission_ledger l where l.payout_id = p.id and l.state in ('approved', 'paid')), 0);
-  v := v || public.ambassador_recon_item('payout_total_mismatch', 'high', 'payout amount differs from the commission rows attached to it (reject it and request again)', ids);
+     where (p.status = 'approved' and p.amount_minor <> coalesce((select sum(l.amount_minor) from public.commission_ledger l where l.payout_id = p.id and l.state = 'approved'), 0))
+        or (p.status = 'paid' and p.amount_minor <> coalesce((select sum(l.amount_minor) from public.commission_ledger l where l.payout_id = p.id), 0));
+  v := v || public.ambassador_recon_item('payout_total_mismatch', 'high', 'payout amount differs from the commission rows attached to it (reject an approved one and request again)', ids);
+
+  select coalesce(array_agg(l.id::text order by l.id), '{}') into ids from public.commission_ledger l
+     where l.partner_kind = 'ambassador' and l.state = 'reversed' and l.paid_at is not null and l.clawback_resolved_at is null;
+  v := v || public.ambassador_recon_item('clawback_outstanding', 'high', 'a refunded payment had ALREADY been paid out: record how the clawback was resolved (recovered, offset or written off)', ids);
 
   select coalesce(array_agg(id::text order by id), '{}') into ids from public.commission_ledger where partner_kind = 'ambassador' and policy_version is null;
   v := v || public.ambassador_recon_item('no_policy_version', 'info', 'ambassador commissions created before policy versioning (legacy env rate)', ids);
