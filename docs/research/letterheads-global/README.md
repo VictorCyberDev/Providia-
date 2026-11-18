@@ -2,6 +2,8 @@
 
 **Scope:** IN, US, GB, PK, CA, CN, DE, AU, GH and ZA; 35 candidate institutions in each country (350 total).
 
+**Latest ROR identity audit (2026-11-18):** 350 checked; 322 exact algorithmic identity matches in the neutral university directory, 18 candidate matches and 10 with no confident match. This is NOT official stationery verification, and none of the university-brand letterheads may be published without appropriate authorization. The public directory allows typed, unofficial referee drafts for registry-matched institutions.
+
 The file `priority-10-countries.json` is a **research queue** and is **not an official university ranking or a verified letterhead library**. Priority numbers represent research order only. School names, current institution status, and relevant institutional permissions must be checked before publication.
 
 ## Existing Nigeria pattern retained
