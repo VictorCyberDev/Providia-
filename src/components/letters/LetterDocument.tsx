@@ -1,5 +1,6 @@
 "use client";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import type { GlobalInstitution } from "@/data/institutions-global";
 import { BadgeCheck, Building2, GraduationCap, Plus, Stamp } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { SampleTag } from "@/components/ui/Badge";
@@ -33,13 +34,27 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
   });
   const [focused, setFocused] = useState(false);
   const [countryFilter, setCountryFilter] = useState("");
+  const [registryInstitutions, setRegistryInstitutions] = useState<GlobalInstitution[]>([]);
+  useEffect(() => {
+    let mounted = true;
+    fetch("/api/institutions", { cache: "force-cache" })
+      .then((r) => r.ok ? r.json() : null)
+      .then((data: { institutions?: GlobalInstitution[] } | null) => { if (mounted) setRegistryInstitutions(data?.institutions ?? []); })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, []);
   const [claiming, setClaiming] = useState<string | null>(null);
   const [outOfFree, setOutOfFree] = useState(false);
   const set = (patch: Partial<LetterDetails>) => setD((x) => ({ ...x, ...patch }));
   const lh = resolveLetterhead(d, library);
-  const countries = useMemo(() => [...new Set(library.map((x) => x.country))].sort((a, b) => countryName(a).localeCompare(countryName(b))), [library]);
+  const countries = useMemo(() => [...new Set([...library.map((x) => x.country), ...registryInstitutions.map((x) => x.country)])].sort((a, b) => countryName(a).localeCompare(countryName(b))), [library, registryInstitutions]);
   const matches = useMemo(() => (lh ? [] : searchLetterheads(countryFilter ? library.filter((x) => x.country === countryFilter) : library, d.university)), [library, d.university, lh, countryFilter]);
-  const notFound = !lh && d.university.trim().length >= 3 && matches.length === 0;
+  const registryMatches = useMemo(() => {
+    const term = d.university.trim().toLowerCase();
+    if (lh || matches.length || term.length < 2) return [];
+    return registryInstitutions.filter((x) => (!countryFilter || x.country === countryFilter) && x.institution.toLowerCase().includes(term)).slice(0, 8);
+  }, [registryInstitutions, d.university, lh, matches.length, countryFilter]);
+  const notFound = !lh && d.university.trim().length >= 3 && matches.length === 0 && registryMatches.length === 0;
   const canNext = d.recipient.trim().length > 1 && (!d.inUniversity || d.university.trim().length > 1);
   const freeLeft = quota ? Math.max(0, quota.limit - quota.used) : null;
 
@@ -171,7 +186,7 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
                 placeholder={d.inUniversity ? "Start typing, e.g. University of Lagos or UNILAG" : "e.g. your school or organisation"}
                 autoComplete="off"
                 role="combobox"
-                aria-expanded={focused && matches.length > 0}
+                aria-expanded={focused && (matches.length > 0 || registryMatches.length > 0)}
                 aria-controls="lh-options"
                 aria-autocomplete="list"
               />
@@ -188,6 +203,18 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
                             {countryName(m.country)} · Official letterhead{m.sample ? " · Sample" : ""}
                           </span>
                         </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {focused && registryMatches.length > 0 && (
+                <ul role="listbox" aria-label="Universities available for typed recommendation drafts" className="mt-2 overflow-hidden rounded-md border border-line bg-surface shadow-1">
+                  {registryMatches.map((m) => (
+                    <li key={m.id} role="option" aria-selected={false}>
+                      <button type="button" onClick={() => { set({ university: m.institution, letterheadId: undefined, letterhead: undefined, blankLetterhead: true }); setFocused(false); }} className="w-full px-3.5 py-3 text-left hover:bg-surface-2">
+                        <span className="block text-[15px] font-medium">{m.institution}</span>
+                        <span className="block text-[12px] text-ink-3">{countryName(m.country)} · University verified in registry · Typed draft only, not official stationery</span>
                       </button>
                     </li>
                   ))}
