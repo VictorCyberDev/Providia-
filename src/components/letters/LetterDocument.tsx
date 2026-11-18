@@ -32,11 +32,13 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
     return hit && !hit.partial ? { ...init, letterheadId: hit.id, letterhead: hit, university: hit.institution } : init;
   });
   const [focused, setFocused] = useState(false);
+  const [countryFilter, setCountryFilter] = useState("");
   const [claiming, setClaiming] = useState<string | null>(null);
   const [outOfFree, setOutOfFree] = useState(false);
   const set = (patch: Partial<LetterDetails>) => setD((x) => ({ ...x, ...patch }));
   const lh = resolveLetterhead(d, library);
-  const matches = useMemo(() => (lh ? [] : searchLetterheads(library, d.university)), [library, d.university, lh]);
+  const countries = useMemo(() => [...new Set(library.map((x) => x.country))].sort((a, b) => countryName(a).localeCompare(countryName(b))), [library]);
+  const matches = useMemo(() => (lh ? [] : searchLetterheads(countryFilter ? library.filter((x) => x.country === countryFilter) : library, d.university)), [library, d.university, lh, countryFilter]);
   const notFound = !lh && d.university.trim().length >= 3 && matches.length === 0;
   const canNext = d.recipient.trim().length > 1 && (!d.inUniversity || d.university.trim().length > 1);
   const freeLeft = quota ? Math.max(0, quota.limit - quota.used) : null;
@@ -152,6 +154,15 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
             </div>
           ) : (
             <div className="relative">
+              {countries.length > 1 && (
+                <label className="mb-3 block text-[14px] font-medium text-ink-2">
+                  Filter universities by country
+                  <select aria-label="Filter universities by country" value={countryFilter} onChange={(e) => setCountryFilter(e.target.value)} className="mt-1 block min-h-11 w-full rounded-md border border-line bg-surface px-3 text-[15px] text-ink">
+                    <option value="">All countries</option>
+                    {countries.map((code) => <option key={code} value={code}>{countryName(code)}</option>)}
+                  </select>
+                </label>
+              )}
               <TextField
                 label={d.inUniversity ? "Your university" : "Your referee’s school or organisation (optional)"}
                 value={d.university}
