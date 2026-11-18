@@ -1,4 +1,5 @@
 "use client";
+/* eslint-disable react-hooks/set-state-in-effect -- Existing async programme loader updates state after network response. */
 
 import { useEffect, useState } from "react";
 import { authHeader } from "@/lib/supabase/client";
