@@ -14,12 +14,17 @@ test.describe("M8 Application Passport + Funding Command Center", () => {
     await expect(page.getByText("It is not a prediction of winning.")).toBeVisible();
     await expect(page.getByTestId("command-priority").first()).toHaveText(PRIORITY);
     await expect(page.getByTestId("command-eligibility").first()).toHaveText(ELIGIBILITY);
-    await expect(page.getByText(/% ready/).first()).toBeVisible();
+    const readiness = page.getByText(/^\d+% ready$/).first();
+    await expect(readiness).toBeVisible();
+    const readinessText = await readiness.innerText();
+    expect(Number.parseInt(readinessText, 10)).toBeLessThanOrEqual(100);
+    const progress = page.getByRole("progressbar", { name: /Application readiness:/ }).first();
+    expect(Number(await progress.getAttribute("aria-valuenow"))).toBeLessThanOrEqual(100);
   });
 
   test("application passport reports reusable evidence without validation claims", async ({ page }) => {
     await seed(page, "chidera");
-    await page.goto("/app/passport");
+    await page.goto("/app/application-passport");
 
     const passport = page.getByTestId("application-passport");
     await expect(passport).toBeVisible();
