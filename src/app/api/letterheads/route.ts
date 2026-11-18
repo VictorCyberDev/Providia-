@@ -1,4 +1,5 @@
 import { NG_LETTERHEADS } from "@/data/letterheads-ng";
+import { GLOBAL_LETTERHEADS } from "@/data/letterheads-global";
 import type { Letterhead } from "@/data/letterheads";
 import { adminDb } from "@/lib/collector/db";
 import { all } from "@/lib/letterheads-server";
@@ -33,7 +34,7 @@ const indexEntry = (l: Letterhead): Letterhead => ({
 });
 
 export async function GET(request: Request) {
-  if (!SUPABASE_ON) return json(200, { letterheads: NG_LETTERHEADS });
+  if (!SUPABASE_ON) return json(200, { letterheads: [...NG_LETTERHEADS, ...GLOBAL_LETTERHEADS] });
   const who = await planFromRequest(request);
   if (!who.signedIn) return json(401, { reason: "signed-out" });
   const list = await all();
