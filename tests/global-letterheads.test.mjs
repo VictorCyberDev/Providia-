@@ -28,7 +28,7 @@ test("generator parses and runs in an isolated empty research directory", () => 
     cpSync(join(root,"scripts","build-letterheads-global.mjs"),join(tmp,"scripts","build-letterheads-global.mjs"));
     const p=spawnSync(process.execPath,["scripts/build-letterheads-global.mjs"],{cwd:tmp,encoding:"utf8"});
     assert.equal(p.status,0,p.stderr);
-    assert.match(readFileSync(join(tmp,"src","data","letterheads-global.ts"),"utf8"),/GLOBAL_LETTERHEADS: Letterhead\\[\\] = \\[\\]/);
+    assert.match(readFileSync(join(tmp,"src","data","letterheads-global.ts"),"utf8"),/GLOBAL_LETTERHEADS: Letterhead\[\] = \[\]/);
   } finally {rmSync(tmp,{recursive:true,force:true});}
 });
 test("generator rejects an institution without authorization even with two sources", () => {
