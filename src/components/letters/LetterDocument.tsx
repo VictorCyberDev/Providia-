@@ -120,8 +120,8 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
         }}
       >
         <div>
-          <h2 className="text-[28px] font-[720] leading-[33px] tracking-[-0.03em] text-ink">Put it on official letterhead</h2>
-          <p className="mt-2 text-[16px] leading-[23px] text-ink-3">Pick your university and we set the letter on its official letterhead, ready for your referee to sign.</p>
+          <h2 className="text-[28px] font-[720] leading-[33px] tracking-[-0.03em] text-ink">Prepare your recommendation letter</h2>
+          <p className="mt-2 text-[16px] leading-[23px] text-ink-3">Select a university. Authorized stationery is available where supported; otherwise use a clearly identified typed draft for your referee to review and sign.</p>
         </div>
 
         <section className="flex flex-col gap-4" aria-labelledby="from-h">
@@ -214,7 +214,7 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
                     <li key={m.id} role="option" aria-selected={false}>
                       <button type="button" onClick={() => { set({ university: m.institution, letterheadId: undefined, letterhead: undefined, blankLetterhead: true }); setFocused(false); }} className="w-full px-3.5 py-3 text-left hover:bg-surface-2">
                         <span className="block text-[15px] font-medium">{m.institution}</span>
-                        <span className="block text-[12px] text-ink-3">{countryName(m.country)} · University verified in registry · Typed draft only, not official stationery</span>
+                        <span className="block text-[12px] text-ink-3">{countryName(m.country)} · University matched in ROR registry · Typed draft only, not official stationery</span>
                       </button>
                     </li>
                   ))}
