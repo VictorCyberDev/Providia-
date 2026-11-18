@@ -1,4 +1,5 @@
 import { NG_LETTERHEADS } from "@/data/letterheads-ng";
+import { GLOBAL_LETTERHEADS } from "@/data/letterheads-global";
 import { planFromRequest } from "@/lib/plan-server";
 import { userClient, SUPABASE_ON } from "@/lib/supabase/server";
 import { all } from "@/lib/letterheads-server";
@@ -14,7 +15,7 @@ export async function POST(request: Request) {
   const b = (await request.json().catch(() => null)) as { id?: string; letterId?: string } | null;
   if (!b?.id || !b.letterId) return json(400, { reason: "bad-request" });
   if (!SUPABASE_ON) {
-    const lh = NG_LETTERHEADS.find((l) => l.id === b.id);
+    const lh = [...NG_LETTERHEADS, ...GLOBAL_LETTERHEADS].find((l) => l.id === b.id);
     return lh ? json(200, { letterhead: lh }) : json(404, { reason: "not-found" });
   }
   const who = await planFromRequest(request);
