@@ -71,7 +71,7 @@ export function htmlToText(html: string, max = 9000): string {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
   const structured = structuredPageText(html);
-  return [visible, structured].filter(Boolean).join("\\n").slice(0, max);
+  return [visible, structured].filter(Boolean).join("\n").slice(0, max);
 }
 
 export const titleOf = (html: string) => decode(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim();
