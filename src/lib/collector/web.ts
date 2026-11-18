@@ -32,7 +32,7 @@ export const decode = (s: string) =>
  * an application window or a deadline from an unrelated page. */
 export function structuredPageText(html: string): string {
   const fragments: string[] = [];
-  for (const m of html.matchAll(/<meta\\b[^>]*>/gi)) {
+  for (const m of html.matchAll(/<meta\b[^>]*>/gi)) {
     const tag = m[0];
     const name = tag.match(/(?:name|property)=["']([^"']+)["']/i)?.[1]?.toLowerCase();
     const content = tag.match(/content=["']([^"']+)["']/i)?.[1];
@@ -40,7 +40,7 @@ export function structuredPageText(html: string): string {
       fragments.push(decode(content));
     }
   }
-  for (const m of html.matchAll(/<script\\b[^>]*type=["']application\\/ld\\+json["'][^>]*>([\\s\\S]*?)<\\/script>/gi)) {
+  for (const m of html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
     try {
       const value: unknown = JSON.parse(m[1]!.replace(/&quot;/g, '"'));
       const walk = (node: unknown, depth: number): void => {
@@ -55,7 +55,7 @@ export function structuredPageText(html: string): string {
       walk(value, 0);
     } catch { /* Malformed JSON-LD is ignored. */ }
   }
-  return fragments.join("\\n").slice(0, 6000);
+  return fragments.join("\n").slice(0, 6000);
 }
 
 /** Main readable text: drops scripts, styles, nav, header, footer, forms and asides. */
