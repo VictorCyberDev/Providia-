@@ -118,7 +118,7 @@ export function FundingCommandCenter() {
         <Summary value={needsInfo} label="need review" />
       </section>
 
-      <Link href="/app/passport" className="mb-5 flex min-h-[74px] items-center gap-3 rounded-[18px] bg-accent-soft px-4 py-3 text-accent-soft-ink shadow-1 hover:brightness-[0.98]">
+      <Link href="/app/application-passport" className="mb-5 flex min-h-[74px] items-center gap-3 rounded-[18px] bg-accent-soft px-4 py-3 text-accent-soft-ink shadow-1 hover:brightness-[0.98]">
         <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface/70"><FileCheck2 aria-hidden className="size-5" /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] font-[650]">Application Passport</span>
@@ -175,7 +175,7 @@ export function FundingCommandCenter() {
 }
 
 function FundingRow({ row }: { row: Row }) {
-  const pct = row.readiness === null ? null : Math.round(row.readiness * 100);
+  const pct = row.readiness === null ? null : Math.max(0, Math.min(100, Math.round(row.readiness)));
   const href = row.app ? `/app/applications/${row.app.id}` : `/app/s/${row.o.id}`;
   const priority = row.warning ? "Not prioritized" : row.submitted ? "Submitted" : row.priority ? PRIORITY_LABEL[row.priority.band] : "Not prioritized";
   const eligibility = row.warning ? "Warning listing — review before relying on it" : ELIGIBILITY_TEXT[row.eligibility];
@@ -202,7 +202,7 @@ function FundingRow({ row }: { row: Row }) {
           <p className="text-[12px] leading-[18px] text-ink-3" data-testid="command-eligibility">{eligibility}</p>
           {row.app ? (
             <div className="mt-2 flex items-center gap-3">
-              <FillBar value={row.submitted ? 1 : row.readiness ?? 0} label={row.submitted ? "Application submitted" : pct === null ? "Readiness not known" : `Application readiness: ${pct}%`} className="max-w-[180px]" />
+              <FillBar value={row.submitted ? 1 : (pct ?? 0) / 100} label={row.submitted ? "Application submitted" : pct === null ? "Readiness not known" : `Application readiness: ${pct}%`} className="max-w-[180px]" />
               <span className="text-[12px] tabular-nums text-ink-3">{row.submitted ? "Submitted" : pct === null ? "–" : `${pct}% ready`}</span>
             </div>
           ) : (
