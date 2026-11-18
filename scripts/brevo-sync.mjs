@@ -1,65 +1,58 @@
 /**
- * Providia -> Brevo audience sync. Run only in trusted server environment.
- * DRY RUN by default. Never sends campaigns.
- * Requires SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, BREVO_API_KEY.
- * Optional APPLY=1, BATCH_NUMBER=1, BATCH_SIZE=100, BREVO_LIST_ID.
+ * Providia/Brevo: explicit operator-controlled contact sync.
+ * Dry run by default; never sends email or schedules campaigns.
+ * Requires SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
+ * APPLY=1 also requires BREVO_API_KEY and BREVO_LIST_ID.
  */
-import { createClient } from '@supabase/supabase-js';
-const required = ['SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY'];
-for (const key of required) if (!process.env[key]) throw new Error('Missing '+key);
-const apply = process.env.APPLY === '1';
-if (apply && (!process.env.BREVO_API_KEY || !process.env.BREVO_LIST_ID)) throw new Error('APPLY requires BREVO_API_KEY and BREVO_LIST_ID');
-const batchSize = Number(process.env.BATCH_SIZE || 100);
-const batchNumber = Number(process.env.BATCH_NUMBER || 1);
-if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 100 || !Number.isInteger(batchNumber) || batchNumber < 1) throw new Error('Invalid batch settings');
-const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, {auth:{persistSession:false}});
-const users = [];
-for (let page=1;;page++) {
- const {data,error}=await supabase.auth.admin.listUsers({page,perPage:1000});
- if(error) throw error;
- users.push(...data.users);
- if(data.users.length<1000) break;
-}
-const states = new Map();
-for(let from=0;;from+=500) {
- const {data,error}=await supabase.from('user_state').select('user_id,state').range(from,from+499);
- if(error) throw error;
- for(const row of data) states.set(row.user_id,row.state);
- if(data.length<500) break;
-}
-const optouts = new Set();
-for(let from=0;;from+=500) {
- const {data,error}=await supabase.from('email_optouts').select('*').range(from,from+499);
- if(error) throw error;
- for(const row of data) {
-  if(row.email) optouts.add(String(row.email).toLowerCase());
-  if(row.user_id) optouts.add(String(row.user_id));
- }
- if(data.length<500) break;
-}
-const eligible = users.filter(u => {
+import {createClient} from '@supabase/supabase-js';
+const env=process.env;
+for(const key of ['SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY']) if(!env[key]) throw Error('Missing '+key);
+const apply=env.APPLY==='1', batch=Number(env.BATCH_NUMBER||1), size=Number(env.BATCH_SIZE||100);
+if(!Number.isInteger(batch)||batch<1||!Number.isInteger(size)||size<1||size>100) throw Error('Invalid batch configuration');
+if(apply&&(!env.BREVO_API_KEY||!/^\\d+$/.test(env.BREVO_LIST_ID||''))) throw Error('APPLY requires BREVO_API_KEY and numeric BREVO_LIST_ID');
+const db=createClient(env.SUPABASE_URL,env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+const users=[];
+for(let page=1;;page++){const {data,error}=await db.auth.admin.listUsers({page,perPage:500});if(error)throw error;users.push(...data.users);if(data.users.length<500)break;}
+async function all(table,columns){const rows=[];for(let offset=0;;offset+=500){const {data,error}=await db.from(table).select(columns).order('user_id',{ascending:true}).range(offset,offset+499);if(error)throw error;rows.push(...data);if(data.length<500)break;}return rows;}
+const states=new Map((await all('user_state','user_id,state')).map(r=>[r.user_id,r.state||{}]));
+const optouts=new Set((await all('email_optouts','user_id,kind')).filter(r=>r.kind!=='resubscribed').map(r=>r.user_id));
+const seen=new Set();
+const eligible=users.filter(u=>{
  const email=u.email?.trim().toLowerCase();
+ if(!email||seen.has(email)||optouts.has(u.id)||u.banned_until)return false;
  const state=states.get(u.id)||{};
  const digest=state.consents?.digest;
- // Legacy false defaults are NOT interpreted as explicit unsubscribes.
- // Only explicit optouts, disabled users, and Brevo suppression block delivery.
- return email && !optouts.has(email) && !optouts.has(u.id) && !u.banned_until &&
-   digest?.explicitOptOut !== true && digest?.unsubscribed === undefined;
-}).sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id));
-const selected=eligible.slice((batchNumber-1)*batchSize,batchNumber*batchSize);
-const output={mode:apply?'APPLY':'DRY_RUN',totalUsers:users.length,eligible:eligible.length,batchNumber,batchSize,selected:selected.length,imported:0,skipped:0,failed:0};
-if(apply) {
- for(const u of selected) {
+ // A legacy false default is not proof of an explicit unsubscribe.
+ // But an explicit unsubscribe/opt-out always wins.
+ if(digest?.explicitOptOut===true||digest?.unsubscribed===true||state.emailUnsubscribed===true)return false;
+ seen.add(email);return true;
+}).sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))||a.id.localeCompare(b.id));
+const selected=eligible.slice((batch-1)*size,batch*size);
+const summary={mode:apply?'APPLY':'DRY_RUN',users:users.length,eligible:eligible.length,batch,size,selected:selected.length,created:0,updated:0,suppressed:0,failed:0};
+async function brevo(path,method,body){
+ const response=await fetch('https://api.brevo.com/v3'+path,{method,headers:{'api-key':env.BREVO_API_KEY,'content-type':'application/json'},body:body?JSON.stringify(body):undefined});
+ const raw=await response.text();let json={};try{json=JSON.parse(raw)}catch{}
+ return {ok:response.ok,status:response.status,data:json};
+}
+if(apply){
+ // Never mutate a global list: caller must supply a dedicated list for this batch.
+ const list=await brevo('/contacts/lists/'+env.BREVO_LIST_ID,'GET');
+ if(!list.ok)throw Error('Brevo list validation failed: '+list.status);
+ if(!selected.length)throw Error('Empty batch');
+ for(const u of selected){
   const p=states.get(u.id)?.profile||{};
-  const fullName=(u.user_metadata?.full_name||u.user_metadata?.name||'').trim();
-  const firstName=(p.firstName||fullName.split(/\\s+/)[0]||'Student').slice(0,80);
-  const payload={email:u.email,attributes:{FIRSTNAME:firstName},listIds:[Number(process.env.BREVO_LIST_ID)],updateEnabled:true};
-  // COUNTRY and LEVEL require existing Brevo attributes; add only after verified schema.
-  const res=await fetch('https://api.brevo.com/v3/contacts',{method:'POST',headers:{'api-key':process.env.BREVO_API_KEY,'content-type':'application/json'},body:JSON.stringify(payload)});
-  if(res.ok) output.imported++;
-  else if(res.status===400 && /blacklist|unsubscrib/i.test(await res.text())) output.skipped++;
-  else {output.failed++; console.error('Brevo import failed',res.status,'user_id',u.id);}
+  const fullName=String(p.fullName||u.user_metadata?.full_name||u.user_metadata?.name||'').trim();
+  const firstName=String(p.firstName||fullName.split(/\\s+/)[0]||'Student').slice(0,80);
+  const email=u.email.trim().toLowerCase();
+  // Read existing suppression first. Do not reactivate blacklisted contacts.
+  const existing=await brevo('/contacts/'+encodeURIComponent(email),'GET');
+  if(existing.ok&&(existing.data.emailBlacklisted===true||existing.data.listUnsubscribed?.includes(Number(env.BREVO_LIST_ID)))){summary.suppressed++;continue;}
+  if(!existing.ok&&existing.status!==404){summary.failed++;console.error('Contact lookup error',u.id,existing.status);continue;}
+  const payload={email,attributes:{FIRSTNAME:firstName},listIds:[Number(env.BREVO_LIST_ID)],updateEnabled:true};
+  const result=await brevo('/contacts','POST',payload);
+  if(result.ok){if(existing.ok)summary.updated++;else summary.created++;}
+  else{summary.failed++;console.error('Contact import error',u.id,result.status,result.data.code||'');}
  }
 }
-console.log(JSON.stringify(output,null,2));
-if(output.failed) process.exitCode=1;
+console.log(JSON.stringify(summary,null,2));
+if(summary.failed)process.exitCode=1;
