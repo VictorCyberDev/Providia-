@@ -8,7 +8,7 @@ The file `priority-10-countries.json` is a **research queue** and is **not an of
 
 1. Research from the institution's official website and an independent institution registry / accreditation list.
 2. Record the actual institution name, acronym, physical address, official domain, logo URL, colors, optional motto, and source URLs.
-3. Review document branding and usage rights. A logo and a university page **do not** authorize Providia to issue official correspondence. Unapproved templates must be clearly identified as drafts.
+3. Obtain explicit institutional authorization for reproducing official stationery. A logo and a university page **do not** authorize Providia to issue official correspondence. Unapproved records must remain research-only; a separately implemented neutral, clearly labeled student-draft format may be offered without imitating university-issued stationery.
 4. Add records to `docs/research/letterheads-global/verified/<country>.json` with human reviewer and date.
 5. Run `node scripts/build-letterheads-global.mjs`, which validates records and generates `src/data/letterheads-global.ts`.
 6. Run full project checks; visually test desktop/mobile/print plus broken-logo fallback.
@@ -28,12 +28,14 @@ The file `priority-10-countries.json` is a **research queue** and is **not an of
   "colors": {"primary": "#123456", "accent": "#987654"},
   "crest": {"kind": "shield", "monogram": "EU"},
   "layout": "centered",
+  "stationeryAuthorization": "approved",
+  "authorizationEvidenceUrl": "https://example.edu/authorized-use",
   "reviewedBy": "reviewer-id",
   "reviewedAt": "2026-11-18"
 }
 ```
 
-The above example must **never** be added as a real institution. The build tool checks the structure but cannot independently validate external sources, logo licensing, or whether an accreditor is legitimate. Those remain mandatory editorial checks.
+The above example must **never** be added as a real institution. Explicit written authorization for official stationery reproduction is a required publishing gate; an ordinary public branding page is insufficient. The build tool checks the structure but cannot independently validate external sources, logo licensing, or whether an accreditor is legitimate. Those remain mandatory editorial checks.
 
 ## Acceptance criteria
 
