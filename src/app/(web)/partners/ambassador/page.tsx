@@ -28,7 +28,7 @@ export default function AmbassadorPage() {
               <h2 className="mt-3 max-w-2xl text-[28px] font-[720] leading-tight tracking-[-.03em] md:text-[36px]">Build a track record people can see.</h2>
               <p className="mt-4 max-w-2xl text-[15px] leading-7 text-ink-2">Providia Ambassadors grow through verified impact: qualified student activations, completed campus missions, useful workshops, partnerships and Plus outcomes. Strong performance unlocks recognition, leadership and eligible earning opportunities.</p>
               <div className="mt-5 flex flex-wrap gap-2 text-[12px] font-semibold">
-                {['Leadership experience','Verified impact','Mission playbooks','Plus access','Career opportunity alerts'].map(x => <span key={x} className="rounded-full bg-surface-2 px-3 py-2">{x}</span>)}
+                {['Leadership experience','Measured impact','Mission playbooks','Plus access','Career opportunity alerts'].map(x => <span key={x} className="rounded-full bg-surface-2 px-3 py-2">{x}</span>)}
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">

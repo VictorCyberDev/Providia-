@@ -79,7 +79,10 @@ export function RuntimeOpportunityArticle({ opportunity }: { opportunity: Opport
             <div><dt className="text-ink-3">Deadline</dt><dd className="mt-1 font-semibold text-ink">{opportunity.deadline || "Check official page"}</dd></div>
             <div><dt className="text-ink-3">Levels</dt><dd className="mt-1 font-semibold text-ink">{opportunity.levels.join(", ") || "See official page"}</dd></div>
             <div><dt className="text-ink-3">Fields</dt><dd className="mt-1 font-semibold text-ink">{opportunity.fields.join(", ")}</dd></div>
-            <div><dt className="text-ink-3">Last checked</dt><dd className="mt-1 font-semibold text-ink">{opportunity.lastVerified}</dd></div>
+            <div>
+              <dt className="text-ink-3">Last checked</dt>
+              <dd className="mt-1 font-semibold text-ink">{opportunity.lastVerified}</dd>
+            </div>
           </dl>
           <p className="mt-5 text-[12px] leading-5 text-ink-3">Providia summarizes the official source. The provider’s own page remains authoritative if anything changes.</p>
         </aside>
