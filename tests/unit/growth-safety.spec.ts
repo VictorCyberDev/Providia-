@@ -105,9 +105,12 @@ test.describe("growth: safety boundary (SQL grants and code reach)", () => {
     }
   });
 
-  test("the cron route is a new file and the existing cron route is untouched by growth", () => {
+  test("the dedicated growth route remains isolated; the shared cron exposes only the approved lifecycle worker", () => {
     expect(statSync("src/app/api/cron/growth/[job]/route.ts").isFile()).toBe(true);
-    expect(readFileSync("src/app/api/cron/[job]/route.ts", "utf8")).not.toMatch(/growth/i);
+    const shared = readFileSync("src/app/api/cron/[job]/route.ts", "utf8");
+    expect(shared).toContain('@/lib/growth-os/lifecycle-delivery');
+    expect(shared).toContain('"lifecycle"');
+    expect(shared).not.toMatch(/@\/lib\/growth\//);
   });
 
   test("no GitHub Actions workflow is added or referenced for growth", () => {
