@@ -24,6 +24,8 @@ for (const file of candidates) {
     if (ids.has(record.id)) { fail("duplicate ID"); continue; }
     if (typeof record.institution !== "string" || !record.institution.trim()) { fail("missing institution"); continue; }
     if (!record.reviewedBy || !/^\d{4}-\d{2}-\d{2}$/.test(record.reviewedAt ?? "")) { fail("missing reviewer/date"); continue; }
+    // A public logo/brand guide does not grant authorization to simulate institutional stationery.
+    if (record.stationeryAuthorization !== "approved" || !/^https:\/\//.test(record.authorizationEvidenceUrl ?? "")) { fail("missing written official-stationery authorization evidence"); continue; }
     const sources = Array.isArray(record.sources) ? record.sources.filter((s) => /^https:\/\//.test(s)) : [];
     if (new Set(sources).size < 2) { fail("requires 2 distinct HTTPS source URLs"); continue; }
     const officialHost = websiteHost(record.officialWebsite);
@@ -35,7 +37,7 @@ for (const file of candidates) {
     if (!layoutAllowed.has(record.layout)) { fail("invalid layout"); continue; }
     if (!(record.crest?.kind === "image" && /^https:\/\//.test(record.crest.src ?? "")) && !(["shield","seal","book"].includes(record.crest?.kind) && record.crest.monogram)) { fail("invalid crest"); continue; }
     ids.add(record.id);
-    const { reviewedAt, reviewedBy, officialWebsite, ...lh } = record;
+    const { reviewedAt, reviewedBy, officialWebsite, stationeryAuthorization, authorizationEvidenceUrl, ...lh } = record;
     approved.push({ ...lh, website: officialHost, source: "Reviewed institution and registry sources", sources, updatedAt: reviewedAt, sample: false });
   }
 }
