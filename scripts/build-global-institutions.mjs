@@ -1,7 +1,8 @@
 // Generate the neutral, registry-matched institution directory from archived ROR evidence.
 // Never generates official letterhead stationery or logos.
-import { readFileSync, writeFileSync } from "node:fs";
-const input="docs/research/letterheads-global/evidence/ror-enrichment-44323146784.json";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+const current="docs/research/letterheads-global/evidence/ror-enrichment-current.json";
+const input=existsSync(current)?current:"docs/research/letterheads-global/evidence/ror-enrichment-44323146784.json";
 const raw=JSON.parse(readFileSync(input,"utf8"));
 if(raw.total!==350 || raw.records?.length!==350) throw new Error("Research batch must have 350 rows");
 const records=raw.records.filter(r=>r.confidence==="exact" && r.match?.country===r.country && r.match?.status==="active");
