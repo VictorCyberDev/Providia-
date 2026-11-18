@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Legacy dynamic catalogue shape; tracked for typed schema migration. */
 import "server-only";
 import { OPPORTUNITIES } from "./opportunities";
 import type { Field, Funding, Level, Opportunity, OpportunityType, Requirement, Verification } from "./types";
@@ -100,7 +101,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
     shortTitle: String(record.shortTitle || record.title || slug),
     summary: String(record.summary ?? ""),
     provider: String(record.provider ?? ""),
-    trust: age(lastVerified) <= 21 ? "verified" : "unverified",
+    trust: record.verification && typeof record.verification === "object" && record.verification.officialSource?.status !== "confirmed" ? "unverified" : age(lastVerified) <= 21 ? "verified" : "unverified",
     country: host,
     continent: continentOf(host),
     levels,

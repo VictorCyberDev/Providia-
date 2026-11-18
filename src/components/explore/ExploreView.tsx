@@ -10,7 +10,7 @@ import { LargeTitle } from "@/components/home/LargeTitle";
 import { assessMatch, intelProfileOf, matchRank } from "@/lib/intel";
 import { useFirstLoad } from "@/components/home/useSessionOnce";
 import { useViewerCountry } from "@/components/web/useViewerCountry";
-import { countryName, getOpportunities, getOpportunity, isWarning, type Opportunity } from "@/data";
+import { countryName, isWarning, type Opportunity } from "@/data";
 import { destinationsOf } from "@/data/global";
 import { cn } from "@/lib/cn";
 import { haptic } from "@/lib/haptics";
@@ -64,7 +64,7 @@ function writeMemo(m: Memo) {
 }
 
 /** Explore (Opportunities 7.1–7.4): local first, then Africa, then global. Warnings last, never recommended. */
-export function ExploreView() {
+export function ExploreView({ opportunities }: { opportunities: Opportunity[] }) {
   const params = useSearchParams();
   const router = useRouter();
   const savedView = params.get("view") === "saved";
@@ -102,10 +102,10 @@ export function ExploreView() {
 
   const scored = useMemo(() => {
     const ip = intelProfileOf(profile, personalise);
-    return getOpportunities()
+    return opportunities
       .filter((o) => !hidden.includes(o.id) && daysLeft(o.deadline) >= 0)
       .map((o) => ({ o, rank: matchRank(assessMatch(o, ip)), region: regionOf(o, viewer) }));
-  }, [profile, personalise, hidden, viewer]);
+  }, [profile, personalise, hidden, viewer, opportunities]);
 
   const destinations = useMemo(() => destinationsOf(scored.map((x) => x.o)), [scored]);
   const inScope = (f: Filters, r: RegionTab = region) => scored.filter((x) => (r === "all" || x.region === r) && matchesQuery(x.o, q) && passesFilters(x.o, f));
@@ -145,7 +145,7 @@ export function ExploreView() {
   })();
   const regionName = region === "all" ? "any country" : region === "local" ? countryName(viewer) : region === "africa" ? "Africa" : "the rest of the world";
 
-  const savedOpps = saved.map((id) => getOpportunity(id)).filter((o): o is Opportunity => Boolean(o)).sort((a, b) => daysLeft(a.deadline) - daysLeft(b.deadline));
+  const savedOpps = saved.map((id) => opportunities.find((o) => o.id === id || o.slug === id)).filter((o): o is Opportunity => Boolean(o)).sort((a, b) => daysLeft(a.deadline) - daysLeft(b.deadline));
 
   return (
     <div>

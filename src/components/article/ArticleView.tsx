@@ -42,8 +42,8 @@ const SHARED = { layout: { type: "spring" as const, stiffness: 380, damping: 32 
  *  - in-app `/app/s/[slug]`: NO ads, Insight mapped to the Vault, "Why 94%".
  * Warning listings render the Scam Shield page instead (no Apply, no ads).
  */
-export function ArticleView({ slug, mode }: { slug: string; mode: ArticleMode }) {
-  const o = getOpportunity(slug);
+export function ArticleView({ slug, mode, opportunity }: { slug: string; mode: ArticleMode; opportunity?: Opportunity }) {
+  const o = opportunity ?? getOpportunity(slug);
   if (!o) return null; // pages call notFound() before rendering
   if (o.trust === "warning") return <WarningListing o={o} mode={mode} />;
   return <Article o={o} mode={mode} />;
