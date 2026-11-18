@@ -2,6 +2,13 @@
 export interface GlobalInstitution { id: string; institution: string; country: string; website: string; rorId: string }
 export const GLOBAL_INSTITUTIONS: GlobalInstitution[] = [
   {
+    "id": "https://ror.org/028g18b61",
+    "institution": "Adelaide University",
+    "country": "AU",
+    "website": "https://adelaide.edu.au",
+    "rorId": "https://ror.org/028g18b61"
+  },
+  {
     "id": "https://ror.org/04cxm4j25",
     "institution": "Australian Catholic University",
     "country": "AU",
@@ -189,6 +196,13 @@ export const GLOBAL_INSTITUTIONS: GlobalInstitution[] = [
     "country": "AU",
     "website": "https://www.uts.edu.au",
     "rorId": "https://ror.org/03f0f6041"
+  },
+  {
+    "id": "https://ror.org/016gb9e15",
+    "institution": "University of the Sunshine Coast",
+    "country": "AU",
+    "website": "https://www.unisc.edu.au",
+    "rorId": "https://ror.org/016gb9e15"
   },
   {
     "id": "https://ror.org/047272k79",
