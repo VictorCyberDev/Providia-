@@ -3,7 +3,7 @@
 // Output is NEVER an approved/usable official letterhead.
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 const queue=JSON.parse(readFileSync("docs/research/letterheads-global/priority-10-countries.json","utf8"));
-const normalized=(s)=>String(s??"").normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g," ").trim().replace(/\\s+/g," ");
+const normalized=(s)=>String(s??"").normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g," ").trim().replace(/\s+/g," ");
 const common=(a,b)=>a.split(" ").filter(x=>b.split(" ").includes(x)).length;
 const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
 const results=new Array(queue.records.length);
@@ -45,7 +45,7 @@ await Promise.all(Array.from({length:concurrency},async()=>{
 }));
 const counts={};for(const r of results)counts[r.confidence]=(counts[r.confidence]??0)+1;
 mkdirSync("artifacts/letterheads-global",{recursive:true});
-writeFileSync("artifacts/letterheads-global/ror-enrichment.json",JSON.stringify({generatedAt:new Date().toISOString(),source:"ROR API v2 public-domain metadata",total:results.length,counts,records:results},null,2)+"\\n");
-writeFileSync("artifacts/letterheads-global/report.md",`# ROR identity enrichment\\n\\nTotal: ${results.length}\\n\\n${Object.entries(counts).map(([k,v])=>`- ${k}: ${v}`).join("\\n")}\\n\\nEvery record remains unapproved for official stationery. ROR validates institutional identity and metadata, not crest licensing or letterhead rights.\\n`);
+writeFileSync("artifacts/letterheads-global/ror-enrichment.json",JSON.stringify({generatedAt:new Date().toISOString(),source:"ROR API v2 public-domain metadata",total:results.length,counts,records:results},null,2)+"\n");
+writeFileSync("artifacts/letterheads-global/report.md",`# ROR identity enrichment\n\nTotal: ${results.length}\n\n${Object.entries(counts).map(([k,v])=>`- ${k}: ${v}`).join("\n")}\n\nEvery record remains unapproved for official stationery. ROR validates institutional identity and metadata, not crest licensing or letterhead rights.\n`);
 console.log(JSON.stringify({total:results.length,counts},null,2));
 if(results.length!==350)process.exitCode=1;
