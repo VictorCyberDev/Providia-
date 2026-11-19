@@ -30,3 +30,14 @@ test("country filter searches international universities without offering an off
   await expect(page.getByLabel("Your university")).toHaveValue("University of Oxford");
   await expect(page.getByTestId("letterhead-picked")).toHaveCount(0);
 });
+
+test("Nigerian university branded catalog remains available after global expansion", async ({ page }) => {
+  await seed(page, "chidera");
+  await page.goto("/app/letters/new?app=app_delta");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Prepare your recommendation letter" })).toBeVisible();
+  await page.getByLabel("Your university").fill("unilag");
+  await page.getByRole("listbox", { name: "Universities with official letterheads" })
+    .getByRole("button", { name: /University of Lagos/ }).click();
+  await expect(page.getByTestId("letterhead-picked")).toContainText("University of Lagos");
+});
