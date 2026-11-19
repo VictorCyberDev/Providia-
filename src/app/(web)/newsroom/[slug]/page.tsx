@@ -27,6 +27,20 @@ export default async function NewsroomItem({ params }: Params) {
   if (!v) notFound();
   const url = `${SITE_URL}/newsroom/${slug}`;
   const signupHref = `/signup?utm_source=newsroom&utm_medium=organic&utm_campaign=${encodeURIComponent(slug)}`;
+  // These two existing news updates receive actual organic readers. Route them to a fuller,
+  // source-backed application decision guide instead of duplicating the newsroom text.
+  const relatedGuide: { href: string; title: string; detail: string } | undefined = ({
+    "erasmus-mundus-scholarships-2027-application-window": {
+      href: "/guides/erasmus-mundus-scholarships-2027",
+      title: "Compare Erasmus Mundus master's programmes for 2027",
+      detail: "Programme-level academic rules, English evidence, scholarship deadlines and an application checklist."
+    },
+    "mastercard-foundation-scholarships-africa-open-2026": {
+      href: "/guides/mastercard-foundation-scholarships-2027",
+      title: "Find eligible Mastercard Foundation university partners",
+      detail: "Partner-specific application pathways, funding conditions and the difference between course deadlines and fee-waiver requests."
+    }
+  } as Record<string, { href: string; title: string; detail: string }>)[slug];
   return (
     <article className="mx-auto max-w-[760px] px-5 pb-16 pt-6 lg:pt-14">
       <JsonLd
@@ -55,6 +69,14 @@ export default async function NewsroomItem({ params }: Params) {
         {v.needsUpdate && <p role="note" className="rounded-lg bg-surface p-3 text-[14px] text-ink-2 shadow-1">A fact on this page changed after it was written. Open the listing for the current details.</p>}
       </header>
       <Blocks blocks={v.blocks} />
+      {relatedGuide && (
+        <aside aria-label="Detailed application guide" className="mt-8 rounded-xl border border-line bg-surface-2 p-5">
+          <p className="text-[12px] font-semibold uppercase tracking-wide text-accent-soft-ink">Deeper scholarship guide</p>
+          <h2 className="mt-2 text-[21px] font-bold leading-[27px] text-ink">{relatedGuide.title}</h2>
+          <p className="mt-2 text-[15px] leading-[23px] text-ink-2">{relatedGuide.detail}</p>
+          <Link href={relatedGuide.href} className="mt-3 inline-block text-[15px] font-semibold text-accent-soft-ink underline underline-offset-4">Read the detailed 2027 guide</Link>
+        </aside>
+      )}
       <aside className="mt-10 rounded-xl border border-line bg-surface p-5 shadow-1" aria-label="Providia account benefits">
         <p className="text-[13px] font-semibold uppercase tracking-[0.06em] text-accent-soft-ink">Turn this research into action</p>
         <h2 className="mt-2 text-[22px] font-bold tracking-[-0.02em]">Get opportunities matched to you, not just another list.</h2>
