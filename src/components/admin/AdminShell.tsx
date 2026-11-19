@@ -25,6 +25,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { group: "Growth", href: "/admin/growth/campuses", label: "Campuses", icon: GraduationCap },
   { group: "Growth", href: "/admin/insights", label: "Insights", icon: TrendingUp },
   { group: "Growth", href: "/admin/marketing", label: "Marketing", icon: Megaphone },
+  { group: "Growth", href: "/admin/recommendation-seo", label: "Recommendation SEO", icon: BarChart3 },
   { group: "Growth", href: "/admin/experiments", label: "Experiments", icon: FlaskConical },
   { group: "People", href: "/admin/users", label: "People", icon: Users },
   { group: "People", href: "/admin/engagement/lifecycle", label: "Lifecycle", icon: Repeat },
