@@ -1,6 +1,6 @@
 "use client";
 import { assessReadiness } from "@/lib/intel/readiness";
-import { DEMO_TODAY, DOC_TYPES, getOpportunity, type Requirement } from "@/data";
+import { DEMO_TODAY, DOC_TYPES, getOpportunity, type Opportunity, type Requirement } from "@/data";
 import { daysUntil } from "@/lib/format";
 import type { Application, CvDoc, LetterDraft, Profile, VaultDoc } from "@/lib/store";
 
@@ -27,8 +27,10 @@ const humanize = (slug: string) =>
     .map((w) => (w.length <= 3 && w !== "and" && w !== "of" && w !== "the" && w !== "in" ? w.toUpperCase() : w[0]!.toUpperCase() + w.slice(1)))
     .join(" ");
 
-export function oppFor(oppId: string): OppLite {
-  const o = getOpportunity(oppId);
+export function oppFor(oppId: string, opportunities: readonly Opportunity[] = []): OppLite {
+  // The in-app Explore and article routes use the runtime catalogue; resolving only
+  // bundled examples silently drops live-only saved applications from this workflow.
+  const o = opportunities.find((item) => item.id === oppId || item.slug === oppId) ?? getOpportunity(oppId);
   if (o) {
     return {
       id: o.id,
