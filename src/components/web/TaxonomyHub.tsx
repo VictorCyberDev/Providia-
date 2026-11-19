@@ -38,10 +38,12 @@ export function TaxonomyHub({ taxonomy: slug }: { taxonomy: SearchTaxonomySlug }
           "@graph": [
             {
               "@type": "BreadcrumbList",
-              itemListElement: [
-                { "@type": "ListItem", position: 1, name: "Opportunities", item: `${SITE_URL}/opportunities` },
-                { "@type": "ListItem", position: 2, name: taxonomy.title, item: url },
-              ],
+              itemListElement: slug === "opportunities"
+                ? [{ "@type": "ListItem", position: 1, name: taxonomy.title, item: url }]
+                : [
+                    { "@type": "ListItem", position: 1, name: "Opportunities", item: `${SITE_URL}/opportunities` },
+                    { "@type": "ListItem", position: 2, name: taxonomy.title, item: url },
+                  ],
             },
             {
               "@type": "ItemList",

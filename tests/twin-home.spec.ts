@@ -31,7 +31,7 @@ for (const size of SIZES) {
     test.use({ viewport: { width: size.width, height: size.height }, isMobile: false, hasTouch: false });
     test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "this spec sets its own viewport"));
 
-    test("Home is short: one next step, what closes soon, the top opportunity, and one place for the rest", async ({ page }) => {
+    test("Home is short: one next step, what closes soon, and the top opportunity", async ({ page }) => {
       await seed(page, "chidera");
       await page.goto("/app");
       await ready(page, "mission-control");
@@ -44,11 +44,11 @@ for (const size of SIZES) {
       await expect(page.getByTestId("sec-deadlines")).toBeVisible();
       // the top opportunity (the M7 radar): its fit, its priority and one next action
       await expect(page.getByTestId("radar")).toBeVisible();
-      // the rest is one labelled disclosure, closed by default, not repeated on Home
-      await expect(page.getByTestId("home-more")).toBeVisible();
-      expect(await page.getByTestId("home-more").evaluate((el) => (el as HTMLDetailsElement).open)).toBe(false);
+      // Advanced tools stay contextual; Home is not a product directory.
+      await expect(page.getByTestId("home-more")).toHaveCount(0);
+      await expect(page.getByTestId("workspace-links")).toHaveCount(0);
       for (const id of ["journey-here", "sec-goal", "sec-learning", "sec-gaps", "sec-proof", "sec-applications", "sec-changes", "sec-today", "sec-fits"]) await expect(page.getByTestId(id), id).toHaveCount(0);
-      // the budget: at most four blocks above the disclosure and exactly one primary next-step button
+      // the budget: at most four decision blocks
       const blocks = await page.getByTestId("mission-control").locator("section[data-testid^='sec-'], section[data-testid='twin-next']").count();
       expect(blocks).toBeLessThanOrEqual(4);
       // no probability anywhere
@@ -57,13 +57,12 @@ for (const size of SIZES) {
       expect(await noHorizontalScroll(page)).toBe(true);
     });
 
-    test("every workspace link and the reminders bell are on Home", async ({ page }) => {
+    test("advanced tools stay contextual while reminders remain reachable", async ({ page }) => {
       await seed(page, "chidera");
       await page.goto("/app");
       await ready(page, "mission-control");
-      await page.getByTestId("home-more").locator("summary").click();
-      const links = page.getByTestId("workspace-links");
-      for (const l of HOME_LINKS) await expect(links.locator(`a[href="${l.href}"]`), l.href).toHaveCount(1);
+      const home = page.getByTestId("mission-control");
+      for (const l of HOME_LINKS) await expect(home.locator(`a[href="${l.href}"]`), l.href).toHaveCount(0);
       const bell = size.width < 1024 ? page.locator(`main a[href="${HOME_BELL.href}"]`) : page.locator(`a[href="${HOME_BELL.href}"]`).first();
       await expect(bell).toHaveCount(1);
     });
@@ -141,12 +140,9 @@ test.describe("navigation shell", () => {
       await expect(page.getByRole("navigation", { name: "Primary" }).last().getByRole("link", { name: "Career" })).toHaveAttribute("aria-current", "page");
     });
 
-    test("a workspace link from Home lands on its page, and Home stays the active tab", async ({ page }) => {
+    test("a contextual workspace route remains associated with Home", async ({ page }) => {
       await seed(page, "chidera");
-      await page.goto("/app");
-      await ready(page, "mission-control");
-      await page.getByTestId("home-more").locator("summary").click();
-      await page.getByTestId("workspace-links").locator('a[href="/app/vault"]').click();
+      await page.goto("/app/vault");
       await expect(page).toHaveURL(/\/app\/vault/);
       await expect(page.getByRole("navigation", { name: "Primary" }).last().getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
     });
@@ -155,15 +151,16 @@ test.describe("navigation shell", () => {
   test.describe("desktop", () => {
     test.use({ viewport: { width: 1280, height: 900 }, isMobile: false, hasTouch: false });
 
-    test("the sidebar highlights the most specific item", async ({ page }) => {
+    test("the sidebar keeps contextual tools under their primary journey", async ({ page }) => {
       await seed(page, "chidera");
       await page.goto("/app/applications");
-      const side = page.locator("aside[aria-label='Primary']");
-      await expect(side.getByRole("link", { name: "Applications" })).toHaveAttribute("aria-current", "page");
-      await expect(side.getByRole("link", { name: "Home", exact: true })).not.toHaveAttribute("aria-current", "page");
-      for (const t of ["Home", "Explore", "Learn", "Career", "Me", "Applications", "Vault", "Passport", "Today", "Career Twin"]) await expect(side.getByRole("link", { name: t, exact: true }), t).toBeVisible();
+      let side = page.locator("aside[aria-label='Primary']");
+      await expect(side.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
+      for (const t of ["Home", "Opportunities", "Learn", "Career", "Me"]) await expect(side.getByRole("link", { name: t, exact: true }), t).toBeVisible();
+      await expect(side.getByRole("link")).toHaveCount(5);
       await page.goto("/app/twin");
-      await expect(side.getByRole("link", { name: "Career Twin" })).toHaveAttribute("aria-current", "page");
+      side = page.locator("aside[aria-label='Primary']");
+      await expect(side.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
     });
   });
 });

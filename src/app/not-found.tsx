@@ -37,7 +37,7 @@ export default function NotFound() {
           placeholder="Search scholarships"
           className="h-[50px] w-full rounded-[14px] border-[1.5px] border-line bg-surface pl-11 pr-24 text-base text-ink placeholder:text-ink-3 focus:border-accent focus:shadow-[0_0_0_4px_var(--pv-accent-soft)] focus-visible:outline-none"
         />
-        <button type="submit" className="absolute right-1.5 top-1/2 h-10 -translate-y-1/2 rounded-[10px] px-3 text-[15px] font-semibold text-accent-soft-ink hover:bg-accent-soft">
+        <button type="submit" className="absolute right-1.5 top-1/2 h-11 -translate-y-1/2 rounded-[10px] px-3 text-[15px] font-semibold text-accent-soft-ink hover:bg-accent-soft">
           Search
         </button>
       </form>
