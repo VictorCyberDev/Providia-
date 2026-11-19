@@ -85,9 +85,9 @@ export function DeadlineCalendar2027() {
           <li>Confirm the programme is eligible for your nationality, degree level, field and academic results.</li>
           <li>Check the deadline's exact time zone: 11:59 a.m. and 11:59 p.m. are not the same.</li>
           <li>Distinguish scholarship, university admission, nomination, document and fee-waiver deadlines.</li>
-          <li>Save a copy of the provider's current instructions; submit early and preserve confirmation.</li>
+          <li>Save a copy of the provider’s current instructions; submit early and preserve confirmation.</li>
         </ol>
-        <p className="mt-3 text-[13px]">Calendar reviewed {fmtTime(new Date("2026-11-19T00:00:00Z"))}. Future changes are not guaranteed to appear immediately: always follow the provider's official page.</p>
+        <p className="mt-3 text-[13px]">Calendar reviewed {fmtTime(new Date("2026-11-19T00:00:00Z"))}. Future changes are not guaranteed to appear immediately: always follow the provider’s official page.</p>
       </div>
       <GuideConversion slug="closing-soon" placement="intro" label="Create my free deadline shortlist" />
     </section>
