@@ -1,0 +1,84 @@
+import { test, expect } from "@playwright/test";
+
+const slugs = [
+  "commonwealth-shared-scholarship-2027",
+  "erasmus-mundus-scholarships-2027",
+  "scholarships-without-ielts-2027",
+  "stipendium-hungaricum-2027-2028",
+  "mastercard-foundation-scholarships-2027",
+  "full-ride-usa-scholarships-2027",
+  "fully-funded-scholarships-african-students-2027",
+  "scholarships-with-low-gpa-2027",
+  "eth-zurich-esop-scholarship-2027",
+] as const;
+
+test.describe("SEO 2027 browser release acceptance", () => {
+  for (const slug of slugs) {
+    test(`guide ${slug}: content, canonical, sources and signup journey`, async ({ page }) => {
+      const response = await page.goto(`/guides/${slug}`, { waitUntil: "domcontentloaded" });
+      expect(response?.status(), slug).toBe(200);
+      const article = page.locator("article").first();
+      await expect(article.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(article.getByRole("heading", { level: 2 }).first()).toBeVisible();
+      await expect(article.locator("section").first()).toBeVisible();
+      const canon = page.locator('link[rel="canonical"]');
+      await expect(canon).toHaveAttribute("href", new RegExp(`/guides/${slug}$`));
+      const jsonLd = await page.locator('script[type="application/ld+json"]').allTextContents();
+      expect(jsonLd.some((v) => v.includes('"@type":"Article"')), slug).toBeTruthy();
+      const sourceBlock = article.getByRole("heading", { name: "Official sources and verification" });
+      await expect(sourceBlock).toBeVisible();
+      await expect(article.locator('a[href^="https://"]').first()).toBeVisible();
+      const primary = article.locator('a[href^="/signup?utm_source=seo"]');
+      await expect(primary.first()).toBeVisible();
+      expect(await primary.count()).toBeGreaterThanOrEqual(3);
+      const href = await primary.first().getAttribute("href");
+      expect(href).toContain(`utm_content=${encodeURIComponent(slug)}`);
+      await expect(article.getByRole("link", { name: "Browse without signing up" }).first()).toBeVisible();
+    });
+  }
+
+  test("ETH deadline is explicitly before noon, with no contradictory midnight claim", async ({ page }) => {
+    await page.goto("/guides/eth-zurich-esop-scholarship-2027");
+    const body = await page.locator("article").innerText();
+    expect(body).toMatch(/30 November 2026[^.]*11:59 a\.m\. CET/);
+    expect(body).not.toMatch(/30 November 2026[^\n]*23:59/);
+  });
+
+  test("Hungary guide is an honest preparation guide and not an open-application claim", async ({ page }) => {
+    await page.goto("/guides/stipendium-hungaricum-2027-2028");
+    await expect(page.getByText(/2027\/28 call not yet published/i)).toBeVisible();
+  });
+
+  test("canonical closing-soon page retains sitemap eligibility and a real deadline calendar", async ({ page }) => {
+    const res = await page.goto("/scholarships/for/closing-soon", { waitUntil: "domcontentloaded" });
+    expect(res?.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Scholarship deadlines");
+    await expect(page.getByRole("heading", { name: "Verified 2027-entry application milestones" })).toBeVisible();
+    await expect(page.getByRole("table").first()).toBeVisible();
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/scholarships\/for\/closing-soon$/);
+    expect(await page.locator('meta[name="robots"]').getAttribute("content")).not.toContain("noindex");
+  });
+
+  test("guides are discoverable from the index and the XML sitemap", async ({ page, request }) => {
+    const response = await page.goto("/guides");
+    expect(response?.status()).toBe(200);
+    for (const slug of slugs) {
+      await expect(page.locator(`a[href="/guides/${slug}"]`)).toHaveCount(1);
+    }
+    const xml = await request.get("/sitemaps/core.xml");
+    expect(xml.status()).toBe(200);
+    const text = await xml.text();
+    for (const slug of slugs) expect(text, slug).toContain(`/guides/${slug}`);
+  });
+
+  test("existing Erasmus and Mastercard news content links to its corresponding deep guide", async ({ page }) => {
+    for (const [news, guide] of [
+      ["erasmus-mundus-scholarships-2027-application-window", "erasmus-mundus-scholarships-2027"],
+      ["mastercard-foundation-scholarships-africa-open-2026", "mastercard-foundation-scholarships-2027"]
+    ]) {
+      const response = await page.goto(`/newsroom/${news}`);
+      expect(response?.status()).toBe(200);
+      await expect(page.locator(`a[href="/guides/${guide}"]`)).toBeVisible();
+    }
+  });
+});
