@@ -1,11 +1,16 @@
 import { GLOBAL_INSTITUTIONS } from "@/data/institutions-global";
 export const dynamic = "force-static";
-/** Public institution identity directory. No logos, signatures, or official stationery. */
+/** Identity directory: a shortlist, never official logos or institution-issued stationery. */
 export async function GET() {
   return Response.json({
     institutions: GLOBAL_INSTITUTIONS,
-    status: "registry-matched-identity-only",
+    status: "identity-research-only",
     officialStationeryAuthorized: false,
     count: GLOBAL_INSTITUTIONS.length,
+    counts: {
+      registryExact: GLOBAL_INSTITUTIONS.filter((x) => x.verification === "registry-exact").length,
+      registryCandidate: GLOBAL_INSTITUTIONS.filter((x) => x.verification === "registry-candidate").length,
+      researchPending: GLOBAL_INSTITUTIONS.filter((x) => x.verification === "research-pending").length,
+    },
   }, { headers: { "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400" } });
 }
