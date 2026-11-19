@@ -84,7 +84,8 @@ test.describe("migrations 0075-0079: shape and safety", () => {
   test("every function is revoked from clients and granted to service_role, except the two private triggers' helpers", () => {
     const fns = functions();
     expect(fns.size).toBeGreaterThan(30);
-    const triggerFns = new Set(["growth_outreach_gate", "growth_outreach_after", "ambassador_status_guard", "ambassador_resource_version_guard"]);
+    // Trigger functions run only through triggers; no direct service_role RPC grant is needed.
+    const triggerFns = new Set(["growth_outreach_gate", "growth_outreach_after", "ambassador_status_guard", "ambassador_resource_version_guard", "ambassador_mission_unlock_trigger", "ambassador_mission_after_verify_trigger", "ambassador_referral_progress_trigger"]);
     const pureHelpers = new Set(["referral_payload_keys_ok", "widget_origins_ok"]);
     for (const [name] of fns) {
       if (pureHelpers.has(name)) continue;
@@ -103,7 +104,8 @@ test.describe("migrations 0075-0079: shape and safety", () => {
   });
 
   test("every SECURITY DEFINER function pins its search_path", () => {
-    for (const [name, def] of functions()) if (/security definer/i.test(def)) expect(def, name).toMatch(/set\s+search_path\s*(?:=|to)\s+\'?public\'?(?:\s*,\s*(?:auth|pg_temp))*\b/i);
+    // PostgreSQL accepts both search_path=public,pg_temp and search_path to quoted public.
+    for (const [name, def] of functions()) if (/security definer/i.test(def)) expect(def, name).toMatch(/set\s+search_path\s*(?:=|to)\s*\'?public\'?(?:\s*,\s*(?:auth|pg_temp))*\b/i);
   });
 
   test("the operator role gets no table privilege from this workstream, only execute on the three gate helpers", () => {
