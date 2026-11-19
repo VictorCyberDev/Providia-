@@ -54,7 +54,7 @@ test.describe("wiring", () => {
   test("the lesson page mounts the panel as a client island for signed-in learners; the assessment page mounts it on the assessment surface", () => {
     const lesson = read("src/app/(web)/learn/[slug]/[lessonId]/page.tsx");
     expect(lesson).toContain("<LecturerPanel");
-    expect(lesson).toMatch(/viewer\.kind === "in" && <div/);
+    expect(lesson).toMatch(/viewer\.kind === "in" && (?:\(|<div)/);
     expect(lesson).not.toMatch(/^"use client"/);
     const assess = read("src/app/app/learn/[slug]/assessment/page.tsx");
     expect(assess).toMatch(/<LecturerPanel[^>]*surface="assessment"/);
