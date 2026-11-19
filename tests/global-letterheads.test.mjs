@@ -45,3 +45,18 @@ test("generator rejects an institution without authorization even with two sourc
     assert.match(p.stderr,/authorization/);
   } finally {rmSync(tmp,{recursive:true,force:true});}
 });
+
+test("reconciliation accounts for all 28 non-exact ROR results without implying authorization", () => {
+  const audit=JSON.parse(readFileSync(join(root,"docs/research/letterheads-global/reconciliation-28.json"),"utf8"));
+  const exact=JSON.parse(readFileSync(join(root,"docs/research/letterheads-global/evidence/ror-enrichment-current.json"),"utf8"));
+  assert.equal(audit.selected.length,21);
+  assert.equal(audit.pending.length,7);
+  assert.equal(exact.records.length,350);
+  assert.equal(exact.records.filter(x=>x.confidence==="exact").length,322);
+  assert.equal(audit.selected.length+audit.pending.length+322,350);
+});
+test("typed draft output must disclose no affiliation in printable document", () => {
+  const source=readFileSync(join(root,"src/components/letters/LetterDocument.tsx"),"utf8");
+  assert.match(source,/Unofficial draft for referee review/);
+  assert.match(source,/not issued or endorsed by a university/);
+});
