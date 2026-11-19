@@ -150,7 +150,7 @@ export function ApplicationDetail({ id, opportunities = [] }: { id: string; oppo
           </div>
         ) : (
           <div className="flex flex-col gap-2 pb-2">
-            <Button block icon={<ExternalLink />} onClick={() => setPortal(true)} disabled={days !== null && days < 0}>
+            <Button block icon={<ExternalLink />} onClick={() => setPortal(true)} disabled={opp.missing || !opp.officialUrl || (days !== null && days < 0)}>
               Open official portal to submit
             </Button>
             <Button variant="text" size="md" block onClick={() => setConfirm(true)}>
