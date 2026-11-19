@@ -33,6 +33,7 @@ test.describe("SEO 2027 browser release acceptance", () => {
       expect(await primary.count()).toBeGreaterThanOrEqual(3);
       const href = await primary.first().getAttribute("href");
       expect(href).toContain(`utm_content=${encodeURIComponent(slug)}`);
+      expect(href).toContain(`utm_campaign=scholarships-2027-${encodeURIComponent(slug)}`);
       await expect(article.getByRole("link", { name: "Browse without signing up" }).first()).toBeVisible();
     });
   }
@@ -69,6 +70,13 @@ test.describe("SEO 2027 browser release acceptance", () => {
     expect(xml.status()).toBe(200);
     const text = await xml.text();
     for (const slug of slugs) expect(text, slug).toContain(`/guides/${slug}`);
+  });
+
+  test("one tracked guide signup CTA opens the actual free account screen", async ({ page }) => {
+    await page.goto("/guides/commonwealth-shared-scholarship-2027");
+    await page.locator('a[href^="/signup?utm_source=seo"]').first().click();
+    await expect(page).toHaveURL(/\/signup\?utm_source=seo/);
+    await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
   });
 
   test("existing Erasmus and Mastercard news content links to its corresponding deep guide", async ({ page }) => {
