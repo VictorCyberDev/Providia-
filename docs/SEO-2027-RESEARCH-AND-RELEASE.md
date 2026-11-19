@@ -7,6 +7,21 @@ Win qualified organic acquisition by making application decisions easier for rea
 
 Data currently available: public search results, official scholarship and university pages, student-intent discussions, the live Providia site and the production GitHub repository. Data currently **unavailable**: first-party Google Search Console impressions/clicks/positions because the connected GSC Wizard account returned `payment_required`; independently audited Google Keyword Planner, Ahrefs or Semrush per-keyword monthly-volume measurements. No keyword search volume, difficulty scores or CTR forecasts have been fabricated.
 
+## First-party intelligence (production Supabase, 30 days to 19 November 2026)
+
+This is first-party **site behaviour**, not third-party Google keyword volume. Aggregate read-only SQL across `analytics_events`, `growth_search_terms`, `growth_content_assets` and `product_journey_events` found:
+
+- 3,332 recorded page views across the site in the last 30 days (not unique users).
+- Existing `/newsroom/mastercard-foundation-scholarships-africa-open-2026`: 27 views from 27 recorded visitor identifiers.
+- Existing `/newsroom/erasmus-mundus-scholarships-2027-application-window`: 26 views from 26 recorded visitor identifiers.
+- `/scholarships/for/nigerian-students`: 28 views from eight recorded identifiers. `/scholarships/for/closing-soon`: only one recorded view. Existing guides receive very little recorded traffic, so information architecture and internal linking require more attention.
+- Only six recorded in-product scholarship search events (five distinct terms, three searching identifiers). These cannot statistically establish the global keyword hierarchy. One recorded zero-result query was "scholarship for 200lv students" and another "thailand", useful for future content but not proof of volume.
+- Existing Analytics recorded 137 signup page views and 117 `onboarding_done` events in the same window; the events are not a deduplicated registration funnel. The `signup_attribution` table contains only four rows overall, and `product_journey_events` has no `signup_completed` action in that 30-day sample. **Do not claim signup conversion has been measured reliably until a single-session attribution join or robust completed-registration event exists.**
+
+This strengthens priorities #2 Erasmus and #5 Mastercard because existing Providia discovery pages for those topics already have real readers. It does **not** demonstrate large demand or instant ranking potential. An implementation cross-link from these two newsroom pages to the new guides improves a real entry point into more decision-useful content.
+
+The recorded numbers are snapshot observations; visitor IDs and personal profiles were not extracted. No personal user data is reproduced here.
+
 ## Priority and intent hierarchy
 
 | Priority | Canonical route | Search intent / current fact | Signup use case |
