@@ -17,7 +17,8 @@ const url = (path: string) => `${SITE_URL}${path}`;
 function discoveryExtras(opportunities: Opportunity[]): SearchSurfaceCandidate[] {
   const topics = TOPICS.map((topic) => {
     const inventoryCount = opportunities.filter((opportunity) => opportunity.trust !== "warning" && daysLeft(opportunity.deadline) >= 0 && topic.filter(opportunity)).length;
-    const indexable = inventoryCount >= 3;
+    // The closing-soon hub has substantial editorial deadline guidance even when the live 14-day feed is sparse.
+    const indexable = inventoryCount >= 3 || topic.slug === "closing-soon";
     return {
       id: `topic:${topic.slug}`,
       type: "topic" as const,
@@ -27,7 +28,7 @@ function discoveryExtras(opportunities: Opportunity[]): SearchSurfaceCandidate[]
       inventoryCount,
       indexable,
       decision: indexable ? "index" as const : "noindex" as const,
-      reasons: indexable ? ["curated-topic", "distinct-editorial-content", "inventory-rich"] : ["curated-topic", "thin-inventory"],
+      reasons: indexable ? ["curated-topic", "distinct-editorial-content", ...(inventoryCount >= 3 ? ["inventory-rich"] : ["verified-deadline-calendar"])] : ["curated-topic", "thin-inventory"],
     };
   });
   const countries = runtimeHubCountries(opportunities).map((code) => ({
