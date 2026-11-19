@@ -83,8 +83,13 @@ test.describe("platform", () => {
     await page.goto("/scholarships");
     const money = page.locator("[data-money]").first();
     await expect(money).toContainText("$");
-    await page.getByTestId("currency-switch").first().selectOption("NGN");
-    await expect(page.locator("[data-money]").first()).toContainText("₦");
+    const switcher = page.getByTestId("currency-switch").first();
+    // Wait until client hydration attaches the listener; otherwise a native change can be lost.
+    await expect(switcher).toHaveAttribute("data-hydrated", "true");
+    await expect(switcher).toBeEnabled();
+    await switcher.selectOption("NGN");
+    await expect(switcher).toHaveValue("NGN");
+    await expect(money).toContainText("₦");
   });
 
   test("public pages hydrate cleanly on a later day and in another timezone", async ({ browser }) => {
