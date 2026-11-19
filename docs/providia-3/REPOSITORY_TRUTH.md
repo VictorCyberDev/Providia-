@@ -4,10 +4,10 @@ Reconciled 2026-11-19.
 
 - Private repo: `VictorCyberDev/Providia-`
 - Default/production branch: `claude/modest-pascal-y5o1bu`
-- Audited production head: `74fa000b609580a5f68466d06c01e850498e1b49`
+- **Current production head and deployed SHA verified through Vercel**: `045aab241b21feb3f1ec5d6e43f6a6f78594ed7d` (PR #37; 19 Nov 2026). Production deployment `dpl_FmEMXFHCigUEtfh9gEc8YFeVyZTf`, READY and aliased to providia.app.
 - Branch protection: disabled; required checks: none.
 - Providia 3 branch: `providia-3/m00-truth-and-critical-fixes-20261118`
-- Active PR: #34 (draft, mergeable). Production is unchanged.
+- Active PR: #34 (draft, mergeable as of c9858734; unmerged). M00 fixes are not deployed. GitHub Actions exact-head execution has not succeeded.
 
 ## PR reconciliation
 
@@ -29,6 +29,17 @@ Reconciled 2026-11-19.
 - PR #34 run `44476644287`: 2 migration-contract false negatives; 2,980 expected, 43 skipped, 0 flaky.
 - The two remaining contracts were corrected without weakening ACL or search-path assertions.
 - Current exact-head validation is pending. Do not treat an earlier green run as acceptance for a later commit.
+
+## Production database read-only audit (19 Nov 2026)
+
+Supabase project `lspjcibznfeqvwoqpquz` reports 137 applied migrations. 260 registered accounts; 253 free and seven Plus-designated profiles (six `trial`, one `admin`), with one currently active Plus window. **Plus-designated does not mean seven paying customers.** The payments table has one successful NGN record totaling 550000 minor units (₦5,500), which is not independent proof of full payment reconciliation. 117 live and 78 expired collected opportunity records; 41 of 117 live entries have `lastVerified` older than 21 days. All 117 list HTTPS official URLs and two sources, but zero have an explicit `verification.officialSource.status=confirmed` in their live record. Do not promote them to source-verified on this evidence alone. 16 Learn enrollments, 19 learning sessions, one recorded lesson completion, zero assessment attempts, zero course completions. Authenticated server `applications` has zero rows, but the browser workspace currently persists local applications, so zero database rows **does not prove zero user-created applications**. 37 paused vs four completed growth runs, 6,960 analytics events and 784 distinct visitor tokens over 30 days. Tokens are not necessarily unique users.
+
+## New M00 engineering changes (branch only)
+
+- Live opportunity catalogue now reaches `/app/applications`, `/app/applications/[id]`, and `/app/applications/[id]/statement`, resolving live-only saved records across all three workflows and keeping legacy editorial fallbacks.
+- An unavailable opportunity no longer provides a fabricated `example.org` application portal; portal actions are guarded.
+- SQL security-contract tests now recognize protected trigger functions and valid PostgreSQL search path syntax. Mobile currency picker prevents interaction before hydration; Playwright now asserts hydration.
+- New regression file `tests/unit/workspace-runtime-resolution.spec.ts`; these changes are implemented but **not yet verified by successful exact-head CI**.
 
 ## Integrated critical fixes
 

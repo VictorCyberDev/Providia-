@@ -29,3 +29,12 @@ The final two failures were false negatives in the partner migration harness: va
 - Official-page structured metadata extraction: allowlisted meta fields and bounded JSON-LD; malformed/arbitrary scripts excluded.
 
 Current head must complete CI before it is accepted. Real authenticated production journeys, live Paystack purchase/refund flows, production migration application, ChatGPT/Claude MCP clients, and commercial outcomes remain separate commissioning gates.
+
+## 19 Nov 2026 live-catalogue continuity and release status
+
+- New source integration: `/app/applications`, `/app/applications/[id]` and `/app/applications/[id]/statement` pass `getRuntimeOpportunities()` to components; `oppFor()` now resolves runtime before legacy bundled editorial.
+- New unit regression: `tests/unit/workspace-runtime-resolution.spec.ts` covers live-only IDs, updated official sources when IDs overlap, editorial fallback, and missing-record truthfulness. **Committed only, execution not verified.**
+- Missing applications no longer return a fabricated `https://example.org/apply` fallback and disable/guard portal controls.
+- Follow-on migration safety correction: explicit protected trigger function set; valid `search_path=public,pg_temp` accepted; mobile currency selects only after hydration.
+- CI runs after changes currently fail in a few seconds, with no reported test steps (example `44593958837`). No verified recent typecheck, lint, build, Playwright or accessibility result. Do not mark TESTED. First investigate Actions runner startup, then rerun on the exact integration commit.
+- Current production Vercel SHA `045aab2` is *not* the M00 branch; READY/aliased only, not a 3.0 E2E pass.

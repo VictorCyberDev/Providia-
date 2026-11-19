@@ -17,3 +17,11 @@
 | Payments/Plus | Code exists | Paystack, webhook, refund, entitlement proof pending |
 | MCP | Code exists | Live-catalogue and real-client proof pending |
 | Ambassador OS | Draft PR #31 | Not live; external acceptance pending |
+
+| `/app/applications` | Previously used bundled IDs and could hide saved live-only Supabase opportunities | Branch resolves runtime catalogue with editorial compatibility; CI and authenticated live journey not yet accepted |
+| `/app/applications/[id]` | Application OS and fallback detail previously used bundled lookup | Branch passes runtime catalogue through both components; CI/E2E pending |
+| `/app/applications/[id]/statement` | Statement assistant previously looked up only bundled opportunity | Branch now passes current runtime catalogue; E2E pending |
+| Missing/removed application source | Fallback previously pointed to an invented `example.org` portal | Branch has no fabricated portal and disables unauthoritative outbound actions |
+| Supabase Learn records | 16 enrollments, one completed lesson, zero assessment attempts/completions | Primary activation/learning outcome gap; not evidence of course completion |
+| Supabase payments | One successful NGN payment record, Plus-designated seven profiles (six trial, one admin) | Do not count seven paid users; no end-to-end gateway reconciliation or new product orders verified |
+| Search indexing | PR #37 site guides released at deployed commit `045aab2` | Vercel READY does not prove Google/Bing indexing or impressions; Search Console verification pending |
