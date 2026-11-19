@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { handleMcp, originOk, TOOLS, type McpData } from "../../src/lib/mcp/server";
 import type { Opportunity } from "../../src/data/types";
 
@@ -8,6 +9,13 @@ const data: McpData = { list: () => LIST, today: () => "2026-10-30", site: "http
 const call = (body: unknown, headers: Record<string, string> = {}, method = "POST") => handleMcp({ method, headers, body }, data);
 const rpc = (method: string, params: unknown = {}, id: number | undefined = 1) => ({ jsonrpc: "2.0", id, method, params });
 const parse = (r: { body?: unknown }) => JSON.parse(((r.body as { result: { content: Array<{ text: string }> } }).result).content[0]!.text);
+
+test("the public MCP route uses the same runtime catalogue as production Explore", () => {
+  const route = readFileSync("src/app/api/mcp/route.ts", "utf8");
+  expect(route).toContain('getRuntimeOpportunities');
+  expect(route).toContain('from "@/data/runtime"');
+  expect(route).not.toMatch(/\bgetOpportunities\b/);
+});
 
 test.describe("MCP protocol", () => {
   test("earlier-revision handshake works with no session id, and tools list includes the ChatGPT-convention search and fetch", () => {
