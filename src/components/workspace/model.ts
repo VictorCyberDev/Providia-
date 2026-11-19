@@ -40,13 +40,13 @@ export function oppFor(oppId: string, opportunities: readonly Opportunity[] = []
       deadlineNote: o.deadlineNote,
       requirements: o.requirements,
       statementPrompt: o.statementPrompt,
-      officialUrl: o.officialUrl || "https://example.org/apply",
+      officialUrl: o.officialUrl || "",
       provider: o.provider,
       missing: false,
     };
   }
   const name = FALLBACK_TITLES[oppId] ?? humanize(oppId);
-  return { id: oppId, title: name, shortTitle: name, deadline: null, requirements: [], officialUrl: "https://example.org/apply", provider: "Sample provider", missing: true };
+  return { id: oppId, title: name, shortTitle: name, deadline: null, requirements: [], officialUrl: "", provider: "Unknown provider", missing: true };
 }
 
 export const TODAY = new Date(DEMO_TODAY + "T00:00:00Z");
