@@ -43,7 +43,7 @@ interface Row {
   submitted: boolean;
 }
 
-export function FundingCommandCenter() {
+export function FundingCommandCenter({ opportunities = [] }: { opportunities?: readonly Opportunity[] }) {
   const hydrated = useHydrated();
   const apps = useStore(selApps);
   const saved = useStore(selSaved);
@@ -59,7 +59,7 @@ export function FundingCommandCenter() {
     const ip = intelProfileOf(profile, personalise);
     return ids
       .map((id) => {
-        const o = getOpportunity(id);
+        const o = opportunities.find((item) => item.id === id || item.slug === id) ?? getOpportunity(id);
         if (!o) return null;
         const app = apps.find((a) => a.oppId === id) ?? null;
         const warning = isWarning(o);
@@ -88,7 +88,7 @@ export function FundingCommandCenter() {
         } else if (a.priority !== b.priority) return a.priority ? -1 : 1;
         return (a.days ?? 9999) - (b.days ?? 9999) || a.o.id.localeCompare(b.o.id);
       });
-  }, [apps, saved, vault, letters, profile, cv, personalise]);
+  }, [apps, saved, vault, letters, profile, cv, personalise, opportunities]);
 
   if (!hydrated) return <CommandCenterSkeleton />;
 
