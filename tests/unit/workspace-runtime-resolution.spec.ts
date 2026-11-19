@@ -42,5 +42,7 @@ test.describe("M00 live opportunity continuity across saved applications", () =>
   test("missing or removed records are never represented as verified catalogue entries", () => {
     const result = oppFor("not-in-the-runtime-catalogue", [live]);
     expect(result.missing).toBe(true);
+    expect(result.officialUrl).toBe("");
+    expect(result.provider).toBe("Unknown provider");
   });
 });
