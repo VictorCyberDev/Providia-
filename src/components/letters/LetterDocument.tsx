@@ -212,9 +212,9 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
                 <ul role="listbox" aria-label="Universities available for typed recommendation drafts" className="mt-2 overflow-hidden rounded-md border border-line bg-surface shadow-1">
                   {registryMatches.map((m) => (
                     <li key={m.id} role="option" aria-selected={false}>
-                      <button type="button" onClick={() => { set({ university: m.institution, letterheadId: undefined, letterhead: undefined, blankLetterhead: true }); setFocused(false); }} className="w-full px-3.5 py-3 text-left hover:bg-surface-2">
+                      <button type="button" onClick={() => { set({ university: m.institution, letterheadId: undefined, letterhead: undefined, blankLetterhead: false }); setFocused(false); }} className="w-full px-3.5 py-3 text-left hover:bg-surface-2">
                         <span className="block text-[15px] font-medium">{m.institution}</span>
-                        <span className="block text-[12px] text-ink-3">{countryName(m.country)} · University matched in ROR registry · Typed draft only, not official stationery</span>
+                        <span className="block text-[12px] text-ink-3">{countryName(m.country)} · {m.verification === "registry-exact" ? "ROR identity match" : m.verification === "registry-candidate" ? "Registry name requires confirmation" : "Institution identity awaiting review"} · Unofficial typed draft</span>
                       </button>
                     </li>
                   ))}
@@ -343,6 +343,11 @@ export function LetterDocument({
 
   return (
     <article className={cn("pv-paper font-serif text-ink", className)}>
+      {!lh && (
+        <p data-testid="unofficial-draft-notice" className="mb-5 border-b border-dashed border-ink/40 pb-2 text-center font-sans text-[11px] font-semibold uppercase tracking-wide text-ink-2">
+          Unofficial draft for referee review — not issued or endorsed by a university
+        </p>
+      )}
       {lh ? (
         <OfficialLetterhead lh={lh} department={d?.department} />
       ) : d?.blankLetterhead ? (
@@ -391,14 +396,14 @@ export function LetterheadCue({ details }: { details?: LetterDetails }) {
   if (!isPlus && !lh)
     return (
       <Cue tone="neutral" icon={<Stamp aria-hidden />}>
-        The heading is typed. Free accounts get 3 official letterheads a month; Plus puts every letter on your university’s official letterhead.
+        This is an unofficial typed draft. Your referee must review the content and use authorized institutional stationery when applicable.
       </Cue>
     );
   return (
     <Cue tone={lh ? "accent" : "neutral"} icon={lh ? <BadgeCheck aria-hidden /> : <Stamp aria-hidden />}>
       {lh
         ? `Set on the official ${lh.institution} letterhead. Export the PDF and give it to your referee to sign.`
-        : "We don’t have your university’s letterhead yet, so the heading is typed. Pick your university in Letter details when it’s added."}
+        : "The university has no authorized stationery template here. Your document is an unofficial draft for referee review."}
     </Cue>
   );
 }
