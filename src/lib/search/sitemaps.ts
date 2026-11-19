@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { xmlEscape as escapeXml } from "@/lib/discovery/xml";
 import { GUIDES } from "@/content/guides";
+import { COUNTRY_REFERENCE_GUIDES, SCHOLARSHIP_REFERENCE_GUIDES, countryPath, schoolPath, featuredSchools } from "@/content/recommendation-seo";
 import { TOPICS } from "@/components/web/topics";
 import { countrySlug } from "@/components/web/countries";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
@@ -51,10 +52,13 @@ export function buildSitemapSegments(today = new Date().toISOString().slice(0, 1
     throw new Error(`M5 query ownership conflict: ${compiled.conflicts.map((conflict) => `${conflict.intentKey}:${[conflict.ownerPath, ...conflict.competingPaths].join(",")}`).join(";")}`);
   }
 
-  const corePaths = ["", "/scholarships", "/guides", "/install", "/check", "/pricing", "/about", "/editorial", "/methodology", "/privacy", "/terms", "/cookies"];
+  const corePaths = ["", "/scholarships", "/guides", "/install", "/check", "/pricing", "/about", "/editorial", "/methodology", "/privacy", "/terms", "/cookies", "/recommendation-letters", "/tools/scholarship-recommendation-letter"];
   const core: MetadataRoute.Sitemap = [
     ...corePaths.map((path) => ({ url: url(path), lastModified: today, priority: path === "" || path === "/scholarships" ? 1 : 0.5 })),
     ...GUIDES.map((guide) => ({ url: url(`/guides/${guide.slug}`), lastModified: guide.updated, priority: 0.7 })),
+    ...COUNTRY_REFERENCE_GUIDES.map((country) => ({ url: url(countryPath(country)), priority: 0.7 })),
+    ...SCHOLARSHIP_REFERENCE_GUIDES.map((guide) => ({ url: url(`/scholarship-references/${guide.slug}`), priority: 0.7 })),
+    ...featuredSchools().map((school) => ({ url: url(schoolPath(school)), priority: 0.6 })),
   ];
 
   const discovery: MetadataRoute.Sitemap = compiled.surfaces

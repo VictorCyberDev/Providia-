@@ -6,8 +6,8 @@ import { track } from "@/lib/analytics";
 type Placement = "intro" | "mid" | "end";
 
 export function GuideConversion({ slug, placement, label }: { slug: string; placement: Placement; label?: string }) {
-  // Signup attribution stores campaign but not utm_content, so embed the guide slug into the campaign for per-guide registration measurement.
-  const href = `/signup?utm_source=seo&utm_medium=guide&utm_campaign=${encodeURIComponent(`scholarships-2027-${slug}`)}&utm_content=${encodeURIComponent(slug)}`;
+  // Preserve the original acquisition source. A click from an internal guide is not a new SEO referral.
+  const href = "/signup";
   return (
     <aside aria-label="Personalize your scholarship search" className="rounded-xl border border-line bg-surface p-5 shadow-1 sm:p-6">
       <p className="text-[12px] font-semibold uppercase tracking-wide text-accent-soft-ink">Your next step on Providia</p>
