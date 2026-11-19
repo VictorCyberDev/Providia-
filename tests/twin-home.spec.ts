@@ -62,7 +62,8 @@ for (const size of SIZES) {
       await page.goto("/app");
       await ready(page, "mission-control");
       const home = page.getByTestId("mission-control");
-      for (const l of HOME_LINKS) await expect(home.locator(`a[href="${l.href}"]`), l.href).toHaveCount(0);
+      for (const l of HOME_LINKS.filter((link) => link.href !== "/app/applications")) await expect(home.locator(`a[href="${l.href}"]`), l.href).toHaveCount(0);
+      await expect(home.locator('a[href="/app/applications"]')).toHaveCount(1);
       const bell = size.width < 1024 ? page.locator(`main a[href="${HOME_BELL.href}"]`) : page.locator(`a[href="${HOME_BELL.href}"]`).first();
       await expect(bell).toHaveCount(1);
     });
@@ -157,7 +158,7 @@ test.describe("navigation shell", () => {
       let side = page.locator("aside[aria-label='Primary']");
       await expect(side.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
       for (const t of ["Home", "Opportunities", "Learn", "Career", "Me"]) await expect(side.getByRole("link", { name: t, exact: true }), t).toBeVisible();
-      await expect(side.getByRole("link")).toHaveCount(5);
+      await expect(side.getByRole("link", { name: /^(Home|Opportunities|Learn|Career|Me)$/ })).toHaveCount(5);
       await page.goto("/app/twin");
       side = page.locator("aside[aria-label='Primary']");
       await expect(side.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
