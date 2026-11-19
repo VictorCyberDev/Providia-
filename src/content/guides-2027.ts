@@ -604,7 +604,7 @@ export const GUIDES_2027: Guide[] = [
       {
         "heading": "Real partner examples and why their deadlines are different",
         "paras": [
-          "The University of Cambridge announced 2027/28 applications with a scholarship statement integrated into the postgraduate course application; its programme instructs applicants to complete the scholarship form by 20 November 2026. The University of Cape Town has described separate 2027 application arrangements for undergraduates and postgraduates, with an undergraduate date that had already passed by November.",
+          "The University of Cambridge opened 2027/28 applications with its scholarship statement integrated into the postgraduate course application. Certain applicants must separately request an application-fee waiver by 20 November 2026. That date is for the fee waiver only; the scholarship application follows the chosen course's funding deadline, typically in December 2026 or January 2027. The University of Cape Town has described separate 2027 application arrangements for undergraduates and postgraduates, with an undergraduate date that had already passed by November.",
           "UC Berkeley asks graduate candidates to follow the ordinary programme admissions calendar and may require early application steps for fee-waiver consideration. These cases show why copying a deadline across universities will send qualified applicants to closed forms."
         ],
         "table": {
@@ -617,7 +617,7 @@ export const GUIDES_2027: Guide[] = [
             [
               "Cambridge",
               "Choose an eligible master's course and follow its Scholar instructions",
-              "Published scholarship form date: 20 Nov 2026"
+              "20 Nov fee-waiver request for relevant applicants; course-specific funding deadline later"
             ],
             [
               "UC Berkeley",
@@ -1177,7 +1177,7 @@ export const GUIDES_2027: Guide[] = [
   {
     "slug": "eth-zurich-esop-scholarship-2027",
     "title": "ETH Zurich ESOP 2027: eligibility, CHF 13,500 stipend and application checklist",
-    "description": "The official ETH Zurich ESOP application window closes 30 November 2026. Check the top-10%-of-class guidance, thesis pre-proposal, references and master's application process.",
+    "description": "The official ETH Zurich ESOP application window closes at 11:59 a.m. CET on 30 November 2026. Check the top-10%-of-class guidance, thesis pre-proposal, references and master's application process.",
     "updated": "2026-11-19",
     "readMinutes": 10,
     "topics": [
@@ -1186,7 +1186,7 @@ export const GUIDES_2027: Guide[] = [
       "study-abroad"
     ],
     "status": "open",
-    "statusText": "Open · closes 30 November 2026 at 23:59 CET",
+    "statusText": "Open · closes 30 November 2026 at 11:59 a.m. CET",
     "primaryAction": "Prepare my ETH Zurich scholarship application",
     "featuredOpportunitySlugs": [
       "eth-zurich-excellence-masters-scholarship-2027"
@@ -1232,7 +1232,7 @@ export const GUIDES_2027: Guide[] = [
           "Prepare the ESOP thesis pre-proposal yourself with citations",
           "Invite two professors or complete the references the relevant course requires",
           "Check contact information and keep yourself reachable for a potential interview",
-          "Submit the complete application by 30 November 2026, 23:59 CET"
+          "Submit the complete application by 30 November 2026, 11:59 a.m. CET"
         ]
       },
       {
@@ -1281,7 +1281,7 @@ export const GUIDES_2027: Guide[] = [
     "faqs": [
       {
         "q": "When is the ETH Zurich ESOP 2027 deadline?",
-        "a": "30 November 2026 at 23:59 CET for the autumn 2027 intake, according to ETH Zurich."
+        "a": "30 November 2026 at 11:59 a.m. CET for the autumn 2027 intake, according to ETH Zurich."
       },
       {
         "q": "How much is the ESOP stipend in 2027?",
