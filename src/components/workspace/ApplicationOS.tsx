@@ -84,12 +84,13 @@ export function ApplicationOS({ id, opportunities = [] }: { id: string; opportun
 
           <div className="mt-4 flex flex-wrap gap-2">
             {nextHref && <Button href={nextHref}>{plan.next.label}</Button>}
-            {(plan.next.kind === "requirements-check" || plan.next.kind === "deadline-check") && (
+            {opp.missing && <Button href="/app/explore" variant="secondary">Find the current official listing</Button>}
+            {(plan.next.kind === "requirements-check" || plan.next.kind === "deadline-check") && !opp.missing && Boolean(opp.officialUrl) && (
               <a href={opp.officialUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-accent px-4 text-[15px] font-semibold text-accent-ink shadow-accent">
                 <ExternalLink aria-hidden className="size-4" /> Check official page
               </a>
             )}
-            {plan.next.kind === "portal-review" && (
+            {plan.next.kind === "portal-review" && !opp.missing && Boolean(opp.officialUrl) && (
               <>
                 <a href={opp.officialUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-accent px-4 text-[15px] font-semibold text-accent-ink shadow-accent">
                   <ExternalLink aria-hidden className="size-4" /> Open official portal
