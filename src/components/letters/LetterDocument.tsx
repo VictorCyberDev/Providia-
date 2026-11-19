@@ -212,7 +212,7 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
                 <ul role="listbox" aria-label="Universities available for typed recommendation drafts" className="mt-2 overflow-hidden rounded-md border border-line bg-surface shadow-1">
                   {registryMatches.map((m) => (
                     <li key={m.id} role="option" aria-selected={false}>
-                      <button type="button" onClick={() => { set({ university: m.institution, letterheadId: undefined, letterhead: undefined, blankLetterhead: false }); setFocused(false); }} className="w-full px-3.5 py-3 text-left hover:bg-surface-2">
+                      <button type="button" onClick={() => { set({ university: m.institution, universityAddress: "", department: "", letterheadId: undefined, letterhead: undefined, blankLetterhead: false }); setFocused(false); }} className="w-full px-3.5 py-3 text-left hover:bg-surface-2">
                         <span className="block text-[15px] font-medium">{m.institution}</span>
                         <span className="block text-[12px] text-ink-3">{countryName(m.country)} · {m.verification === "registry-exact" ? "ROR identity match" : m.verification === "registry-candidate" ? "Registry name requires confirmation" : m.verification === "official-site-identified" ? "Institutional website identified" : "Institution identity awaiting review"} · Unofficial typed draft</span>
                       </button>
