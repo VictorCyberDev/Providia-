@@ -54,6 +54,7 @@ test("reconciliation accounts for all 28 non-exact ROR results without implying 
   assert.equal(exact.records.length,350);
   assert.equal(exact.records.filter(x=>x.confidence==="exact").length,322);
   assert.equal(audit.selected.length+audit.pending.length+322,350);
+  assert.ok(audit.pending.every(x=>x.status==="official-site-identified" && x.website && x.sources?.length>=2));
 });
 test("typed draft output must disclose no affiliation in printable document", () => {
   const source=readFileSync(join(root,"src/components/letters/LetterDocument.tsx"),"utf8");

@@ -1,7 +1,7 @@
-/** Global academic institution directory: 350 candidates, with explicit ROR match confidence.
- * Identity listings are not official stationery or university endorsement.
+/** Neutral global university identity directory. Not an official-letterhead asset collection.
+ * Regulator/registry matching never implies university-issued stationery or partnership.
  */
-export type InstitutionVerification = "registry-exact" | "registry-candidate" | "research-pending";
+export type InstitutionVerification = "registry-exact" | "registry-candidate" | "official-site-identified" | "research-pending";
 export interface GlobalInstitution { id: string; institution: string; country: string; website: string; rorId: string; verification: InstitutionVerification }
 export const GLOBAL_INSTITUTIONS: GlobalInstitution[] = [
   {
@@ -504,9 +504,9 @@ export const GLOBAL_INSTITUTIONS: GlobalInstitution[] = [
     "id": "ca-university-of-sherbrooke",
     "institution": "University of Sherbrooke",
     "country": "CA",
-    "website": "",
+    "website": "https://www.usherbrooke.ca/",
     "rorId": "",
-    "verification": "research-pending"
+    "verification": "official-site-identified"
   },
   {
     "id": "https://ror.org/03dbr7087",
@@ -928,9 +928,9 @@ export const GLOBAL_INSTITUTIONS: GlobalInstitution[] = [
     "id": "de-technical-university-of-dresden",
     "institution": "Technical University of Dresden",
     "country": "DE",
-    "website": "",
+    "website": "https://tu-dresden.de/",
     "rorId": "",
-    "verification": "research-pending"
+    "verification": "official-site-identified"
   },
   {
     "id": "https://ror.org/02kkvpp62",
@@ -1464,9 +1464,9 @@ export const GLOBAL_INSTITUTIONS: GlobalInstitution[] = [
     "id": "gh-central-university-ghana",
     "institution": "Central University Ghana",
     "country": "GH",
-    "website": "",
+    "website": "https://central.edu.gh/",
     "rorId": "",
-    "verification": "research-pending"
+    "verification": "official-site-identified"
   },
   {
     "id": "https://ror.org/05hvkkr89",
@@ -2528,9 +2528,9 @@ export const GLOBAL_INSTITUTIONS: GlobalInstitution[] = [
     "id": "za-afda-the-school-for-the-creative-economy",
     "institution": "AFDA The School for the Creative Economy",
     "country": "ZA",
-    "website": "",
+    "website": "https://afda.co.za/",
     "rorId": "",
-    "verification": "research-pending"
+    "verification": "official-site-identified"
   },
   {
     "id": "https://ror.org/056e9h402",
@@ -2565,12 +2565,12 @@ export const GLOBAL_INSTITUTIONS: GlobalInstitution[] = [
     "verification": "registry-exact"
   },
   {
-    "id": "za-iie-varsity-college",
-    "institution": "IIE Varsity College",
+    "id": "za-emeris-the-iie",
+    "institution": "Emeris (The IIE)",
     "country": "ZA",
-    "website": "",
+    "website": "https://www.emeris.ac.za/",
     "rorId": "",
-    "verification": "research-pending"
+    "verification": "official-site-identified"
   },
   {
     "id": "https://ror.org/054r97095",
@@ -2632,9 +2632,9 @@ export const GLOBAL_INSTITUTIONS: GlobalInstitution[] = [
     "id": "za-richfield-graduate-institute-of-technology",
     "institution": "Richfield Graduate Institute of Technology",
     "country": "ZA",
-    "website": "",
+    "website": "https://www.richfield.ac.za/",
     "rorId": "",
-    "verification": "research-pending"
+    "verification": "official-site-identified"
   },
   {
     "id": "https://ror.org/003hsr719",
@@ -2664,9 +2664,9 @@ export const GLOBAL_INSTITUTIONS: GlobalInstitution[] = [
     "id": "za-stadio-higher-education",
     "institution": "STADIO Higher Education",
     "country": "ZA",
-    "website": "",
+    "website": "https://stadio.ac.za/",
     "rorId": "",
-    "verification": "research-pending"
+    "verification": "official-site-identified"
   },
   {
     "id": "https://ror.org/05bk57929",

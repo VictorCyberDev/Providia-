@@ -6,7 +6,7 @@ test("the international institution directory serves 350 candidates without inst
   expect(response.ok()).toBe(true);
   const data = await response.json();
   expect(data.count).toBe(350);
-  expect(data.counts).toEqual({ registryExact: 322, registryCandidate: 21, researchPending: 7 });
+  expect(data.counts).toEqual({ registryExact: 322, registryCandidate: 21, officialSiteIdentified: 7, researchPending: 0 });
   expect(data.officialStationeryAuthorized).toBe(false);
   expect(data.institutions.filter((x: { country: string }) => x.country === "IN")).toHaveLength(35);
   expect(data.institutions.filter((x: { country: string }) => x.country === "GB")).toHaveLength(35);

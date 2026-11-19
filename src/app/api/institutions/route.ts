@@ -10,6 +10,7 @@ export async function GET() {
     counts: {
       registryExact: GLOBAL_INSTITUTIONS.filter((x) => x.verification === "registry-exact").length,
       registryCandidate: GLOBAL_INSTITUTIONS.filter((x) => x.verification === "registry-candidate").length,
+      officialSiteIdentified: GLOBAL_INSTITUTIONS.filter((x) => x.verification === "official-site-identified").length,
       researchPending: GLOBAL_INSTITUTIONS.filter((x) => x.verification === "research-pending").length,
     },
   }, { headers: { "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400" } });
