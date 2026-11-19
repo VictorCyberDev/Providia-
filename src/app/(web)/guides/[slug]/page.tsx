@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Fragment } from "react";
+import { GuideConversion } from "@/components/web/GuideConversion";
 import { notFound } from "next/navigation";
 import { GUIDES, guideBySlug } from "@/content/guides";
 import { topicBySlug } from "@/components/web/topics";
@@ -28,7 +30,11 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
   const topics = g.topics.map(topicBySlug).filter((t): t is NonNullable<typeof t> => Boolean(t));
   // A few live listings from the guide's first topic, so readers can act straight away.
   const first = topics[0];
-  const live = first ? getOpportunities().filter((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0 && first.filter(o)).sort((a, b) => a.deadline.localeCompare(b.deadline)).slice(0, 4) : [];
+  const current = getOpportunities().filter((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0);
+  // Intent-specific 2027 guides must never attach a random programme simply because it shares a broad topic.
+  const live = g.featuredOpportunitySlugs
+    ? current.filter((o) => g.featuredOpportunitySlugs?.includes(o.slug) && Date.now() - Date.parse(`${o.lastVerified}T00:00:00Z`) <= 21 * 86400000).slice(0, 4)
+    : first ? current.filter(first.filter).sort((a, b) => a.deadline.localeCompare(b.deadline)).slice(0, 4) : [];
   const url = `${SITE_URL}/guides/${g.slug}`;
 
   return (
@@ -57,14 +63,28 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
       <header className="mb-8 flex flex-col gap-3">
         <h1 className="text-[32px] font-[740] leading-[38px] tracking-[-0.03em] lg:text-[44px] lg:leading-[50px]">{g.title}</h1>
         <p className="text-[18px] leading-[27px] text-ink-2">{g.description}</p>
+        {g.statusText && <p className="w-fit rounded-full bg-surface-2 px-3 py-1.5 text-[13px] font-semibold text-ink-2">{g.statusText}</p>}
         <p className="text-[14px] text-ink-3">
           Providia Editorial · Updated {fmt(g.updated)} · {g.readMinutes} min read
         </p>
       </header>
 
+      {g.facts && (
+        <dl className="mb-7 grid gap-3 sm:grid-cols-3">
+          {g.facts.map((fact) => (
+            <div key={fact.label} className="rounded-lg bg-surface p-4 shadow-1">
+              <dt className="text-[12px] font-semibold uppercase tracking-wide text-ink-3">{fact.label}</dt>
+              <dd className="mt-1 text-[15px] font-semibold leading-[21px] text-ink">{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {g.primaryAction && <div className="mb-8"><GuideConversion slug={g.slug} placement="intro" label={g.primaryAction} /></div>}
+
       <div className="flex flex-col gap-8 text-[17px] leading-[27px] text-ink-2">
-        {g.sections.map((s) => (
-          <section key={s.heading} className="flex flex-col gap-3">
+        {g.sections.map((s, index) => (
+          <Fragment key={s.heading}>
+          <section className="flex flex-col gap-3">
             <h2 className="text-[23px] font-[700] leading-[30px] tracking-[-0.02em] text-ink">{s.heading}</h2>
             {s.paras?.map((p) => <p key={p}>{p}</p>)}
             {s.list && (
@@ -81,12 +101,28 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
                 ))}
               </ol>
             )}
+            {s.table && (
+              <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+                <table className="w-full min-w-[460px] border-collapse text-left text-[14px] leading-[21px]">
+                  <thead className="bg-surface-2">
+                    <tr>{s.table.headers.map((header) => <th key={header} scope="col" className="border-b border-line px-3 py-3 font-semibold text-ink">{header}</th>)}</tr>
+                  </thead>
+                  <tbody>{s.table.rows.map((cells, row) => (
+                    <tr key={row} className="border-b border-line last:border-b-0">{cells.map((cell, i) => <td key={i} className="px-3 py-3 align-top">{cell}</td>)}</tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            )}
           </section>
+          {g.primaryAction && index === Math.floor((g.sections.length - 1) / 2) && (
+            <GuideConversion slug={g.slug} placement="mid" />
+          )}
+          </Fragment>
         ))}
 
         {live.length > 0 && first && (
           <section className="flex flex-col gap-3">
-            <h2 className="text-[23px] font-[700] leading-[30px] tracking-[-0.02em] text-ink">Open now: {first.title.toLowerCase()}</h2>
+            <h2 className="text-[23px] font-[700] leading-[30px] tracking-[-0.02em] text-ink">{g.featuredOpportunitySlugs ? "Related recently checked opportunities" : `Open now: ${first.title.toLowerCase()}`}</h2>
             <div className="grid gap-3">
               {live.map((o) => (
                 <PublicCard key={o.id} o={toCardOpportunity(o)} />
@@ -110,6 +146,18 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
           </section>
         )}
 
+        {g.sources && (
+          <section className="flex flex-col gap-3 border-t border-line pt-6">
+            <h2 className="text-[23px] font-[700] leading-[30px] text-ink">Official sources and verification</h2>
+            <p className="text-[15px] leading-[23px]">Reviewed {fmt(g.updated)} against the primary provider and university pages below. Scholarship terms and admissions deadlines can change; always confirm the current rules before submission.</p>
+            <ul className="list-disc space-y-2 pl-5 text-[15px]">
+              {g.sources.map((s) => (
+                <li key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent-soft-ink underline underline-offset-[3px]">{s.label}</a></li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {g.primaryAction && <GuideConversion slug={g.slug} placement="end" />}
         <section className="flex flex-col gap-2 border-t border-line pt-6">
           <h2 className="text-[19px] font-[680] text-ink">Scholarship lists</h2>
           <ul className="flex flex-wrap gap-2">
