@@ -16,6 +16,7 @@ export default function GuidesIndex() {
         <h1 className="text-[34px] font-[740] leading-10 tracking-[-0.035em] lg:text-[48px] lg:leading-[52px]">Scholarship guides</h1>
         <p className="text-[17px] leading-[26px] text-ink-2">Practical help for every step, from finding a scholarship to submitting a strong application.</p>
       </header>
+      <aside className="mb-8 rounded-xl border border-line bg-surface p-5"><h2 className="text-xl font-bold">Need a scholarship recommendation?</h2><p className="mt-2 text-sm leading-6 text-ink-2">Check reference requirements and prepare a free request for your lecturer or supervisor before applying.</p><Link href="/recommendation-letters" className="mt-3 inline-flex min-h-11 items-center font-semibold text-accent-soft-ink underline">See the recommendation letter guides and tool</Link></aside>
       <ul className="grid gap-4 sm:grid-cols-2">
         {GUIDES.map((g) => (
           <li key={g.slug}>
