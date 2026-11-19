@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { CURRENCIES, RATES_DATE, convertText, setCurrency, useCurrency, type Currency } from "@/lib/currency";
 import { cn } from "@/lib/cn";
 
@@ -23,13 +23,16 @@ export function MoneyText({ text }: { text: string }) {
   );
 }
 
+// Stable subscription lets the native select stay disabled during server rendering
+// without a setState-in-effect hydration cycle (React 19 lint and SSR safe).
+const subscribeHydration = () => () => {};
+
 /** Compact currency picker: USD, GBP, EUR, NGN. Remembered on this device. */
 export function CurrencySwitch({ className }: { className?: string }) {
   const c = useCurrency();
   // Do not permit interaction before React attaches the change handler. A pre-hydration
   // native selection would otherwise appear to succeed without updating MoneyText.
-  const [hydrated, setHydrated] = useState(false);
-  useEffect(() => setHydrated(true), []);
+  const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
   return (
     <label className={cn("relative inline-flex items-center", className)}>
       <span className="sr-only">Show amounts in</span>
