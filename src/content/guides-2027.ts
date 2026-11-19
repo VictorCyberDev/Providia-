@@ -1223,7 +1223,7 @@ export const GUIDES_2027: Guide[] = [
       {
         "heading": "How and when to apply",
         "paras": [
-          "The application window is 1–30 November 2026. ETH's official page specifies a close of 23:59 Central European Time (CET). ESOP applications are submitted within the university's eApply master's admission system, not by emailing a scholarship agent.",
+          "The application window is 1–30 November 2026. ETH's official application date page specifies a close of 11:59 a.m. Central European Time (CET) on 30 November; this is before noon, not midnight. ESOP applications are submitted within the university's eApply master's admission system, not by emailing a scholarship agent.",
           "The programme asks for a thesis pre-proposal produced by the applicant and handled with scientific citation standards. Applicants whose master's course does not ordinarily request references must name two professors to provide letters under the ESOP route. Incomplete or plagiarised work risks disqualification."
         ],
         "steps": [
