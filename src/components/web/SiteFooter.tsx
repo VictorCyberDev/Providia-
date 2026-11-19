@@ -14,6 +14,8 @@ const COLUMNS: Array<{ title: string; links: Array<{ label: string; href: string
       { label: "Fully funded", href: "/scholarships/for/fully-funded" },
       { label: "Closing soon", href: "/scholarships/for/closing-soon" },
       { label: "Guides", href: "/guides" },
+      { label: "Recommendation letters", href: "/recommendation-letters" },
+      { label: "Free referee request tool", href: "/tools/scholarship-recommendation-letter" },
     ],
   },
   {
