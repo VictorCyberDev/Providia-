@@ -2,6 +2,7 @@
 
 import { Check, Circle, ExternalLink, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import type { Opportunity } from "@/data";
 import { useHydrated, useStore, type State } from "@/lib/store";
 import { buildApplicationOsPlan } from "@/lib/intel/application-os";
 import { ApplicationDetail } from "./ApplicationDetail";
@@ -17,7 +18,7 @@ const selCv = (s: State) => s.cv;
 const PORTAL_REVIEW = "m9:portal-reviewed";
 const FINAL_REVIEW = "m9:final-reviewed";
 
-export function ApplicationOS({ id }: { id: string }) {
+export function ApplicationOS({ id, opportunities = [] }: { id: string; opportunities?: readonly Opportunity[] }) {
   const hydrated = useHydrated();
   const app = useStore(selApps).find((a) => a.id === id);
   const vault = useStore(selVault);
@@ -25,8 +26,8 @@ export function ApplicationOS({ id }: { id: string }) {
   const profile = useStore(selProfile);
   const cv = useStore(selCv);
 
-  if (!hydrated || !app) return <ApplicationDetail id={id} />;
-  const opp = oppFor(app.oppId);
+  if (!hydrated || !app) return <ApplicationDetail id={id} opportunities={opportunities} />;
+  const opp = oppFor(app.oppId, opportunities);
   const states = requirementStates(app, opp, vault, letters, profile, cv);
   const plan = buildApplicationOsPlan({
     status: app.status,
