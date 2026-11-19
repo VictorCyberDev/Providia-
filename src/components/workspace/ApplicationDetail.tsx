@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useMemo, useState, type CSSProperties } from "react";
 import { ChevronRight, ExternalLink, FileQuestion, Info, Sparkles, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import type { Opportunity } from "@/data";
 import { FillBar } from "@/components/ui/FillBar";
 import { Sheet } from "@/components/ui/Sheet";
 import { Skeleton, StateView } from "@/components/ui/States";
@@ -22,7 +23,7 @@ const selLetters = (s: State) => s.letters;
 const selProfile = (s: State) => s.profile;
 const selCv = (s: State) => s.cv;
 
-export function ApplicationDetail({ id }: { id: string }) {
+export function ApplicationDetail({ id, opportunities = [] }: { id: string; opportunities?: readonly Opportunity[] }) {
   const hydrated = useHydrated();
   const apps = useStore(selApps);
   const vault = useStore(selVault);
@@ -31,7 +32,7 @@ export function ApplicationDetail({ id }: { id: string }) {
   const cv = useStore(selCv);
   const online = useOnline();
   const app = apps.find((a) => a.id === id);
-  const opp = useMemo(() => (app ? oppFor(app.oppId) : null), [app]);
+  const opp = useMemo(() => (app ? oppFor(app.oppId, opportunities) : null), [app, opportunities]);
   const states = useMemo(() => (app && opp ? requirementStates(app, opp, vault, letters, profile, cv) : []), [app, opp, vault, letters, profile, cv]);
   const [sheet, setSheet] = useState<ReqState | null>(null);
   const [portal, setPortal] = useState(false);
