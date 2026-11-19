@@ -8,7 +8,13 @@ const raw = FILES.map((f) => readFileSync(`supabase/migrations/${f}`, "utf8")).j
 const code = raw.replace(/--[^\n]*/g, "");
 // Later additive migrations that redefine or add functions of this workstream (security review PUB-01: 0110 outreach send claim). Used only to
 // know which functions exist and that each is revoked from clients and granted to service_role; the table and range checks above stay on 0075-0079.
-const LATER = ["0110_outreach_send_claim.sql", "0137_ambassador_application_identity.sql"];
+const LATER = [
+  "0110_outreach_send_claim.sql",
+  "0133_ambassador_progression_and_leadership_os.sql",
+  "0135_ambassador_progressive_mission_engine.sql",
+  "0136_ambassador_mission_live_progress.sql",
+  "0137_ambassador_application_identity.sql",
+];
 const fnCode = [raw, ...LATER.map((f) => readFileSync(`supabase/migrations/${f}`, "utf8"))].join("\n").replace(/--[^\n]*/g, "");
 
 function walk(dir: string): string[] {
@@ -97,7 +103,7 @@ test.describe("migrations 0075-0079: shape and safety", () => {
   });
 
   test("every SECURITY DEFINER function pins its search_path", () => {
-    for (const [name, def] of functions()) if (/security definer/i.test(def)) expect(def, name).toMatch(/set search_path = (public|public, pg_temp)\b/);
+    for (const [name, def] of functions()) if (/security definer/i.test(def)) expect(def, name).toMatch(/set\s+search_path\s+(?:=|to)\s+\'?public\'?(?:\s*,\s*pg_temp)?\b/i);
   });
 
   test("the operator role gets no table privilege from this workstream, only execute on the three gate helpers", () => {
