@@ -83,7 +83,7 @@ export function DeadlineCalendar2027() {
         <h3 className="text-[18px] font-semibold text-ink">Before you commit to an application</h3>
         <ol className="mt-3 list-decimal space-y-1.5 pl-5">
           <li>Confirm the programme is eligible for your nationality, degree level, field and academic results.</li>
-          <li>Check the deadline's exact time zone: 11:59 a.m. and 11:59 p.m. are not the same.</li>
+          <li>Check the deadline’s exact time zone: 11:59 a.m. and 11:59 p.m. are not the same.</li>
           <li>Distinguish scholarship, university admission, nomination, document and fee-waiver deadlines.</li>
           <li>Save a copy of the provider’s current instructions; submit early and preserve confirmation.</li>
         </ol>
