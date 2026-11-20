@@ -4,6 +4,18 @@ import type { Letterhead } from "@/data/letterheads";
 import { isInternationalStationeryAuthorized } from "@/lib/international-letterhead-authorization";
 import { adminDb } from "@/lib/collector/db";
 
+/** Audit URLs can point to confidential license grants. Never expose them to students. */
+export function publicLetterhead(record: Letterhead): Letterhead {
+  const {
+    stationeryAuthorization: _permission,
+    authorizationEvidenceUrl: _evidence,
+    authorizationReviewedBy: _reviewer,
+    authorizationReviewedAt: _date,
+    ...studentFacing
+  } = record;
+  return studentFacing;
+}
+
 /** The full letterhead library on the server: team-added ones (Supabase) first, then the built-in set. Server only. */
 async function custom(): Promise<Letterhead[]> {
   if (!process.env.SUPABASE_SECRET_KEY) return [];
