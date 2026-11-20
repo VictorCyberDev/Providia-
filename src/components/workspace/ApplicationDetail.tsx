@@ -155,7 +155,7 @@ export function ApplicationDetail({ id, opportunities = [] }: { id: string; oppo
             <Button block icon={<ExternalLink />} onClick={() => setPortal(true)} disabled={opp.missing || !opp.officialUrl || (days !== null && days < 0)}>
               Open official portal to submit
             </Button>
-            <Button variant="text" size="md" block onClick={() => setConfirm(true)}>
+            <Button variant="text" size="md" block disabled={opp.missing || (days !== null && days < 0)} onClick={() => setConfirm(true)}>
               I submitted it on the official portal
             </Button>
             <p className="px-2 text-center text-[13px] leading-5 text-ink-3">Providia never submits for you. You submit on the official portal, then confirm here.</p>

@@ -29,10 +29,12 @@ export function ApplicationOS({ id, opportunities = [] }: { id: string; opportun
   if (!hydrated || !app) return <ApplicationDetail id={id} opportunities={opportunities} />;
   const opp = oppFor(app.oppId, opportunities);
   const states = requirementStates(app, opp, vault, letters, profile, cv);
-  const isClosed = (daysLeftOf(opp.deadline) ?? 0) < 0;
+  const daysRemaining = daysLeftOf(opp.deadline);
+  const isClosed = daysRemaining !== null && daysRemaining < 0;
+  const unavailable = opp.missing || isClosed;
   const plan = buildApplicationOsPlan({
     status: app.status,
-    daysLeft: daysLeftOf(opp.deadline),
+    daysLeft: daysRemaining,
     requirementsKnown: !opp.missing && opp.requirements.length > 0,
     portalReviewed: Boolean(app.checklist[PORTAL_REVIEW]),
     finalReviewed: Boolean(app.checklist[FINAL_REVIEW]),
@@ -45,6 +47,15 @@ export function ApplicationOS({ id, opportunities = [] }: { id: string; opportun
       verified: s.verified,
     })),
   });
+
+  // Saved work stays editable, but a missing/expired official cycle must not
+  // advertise portal review, final approval or submission as the next step.
+  const nextIsSubmission = ["portal-review", "final-review", "submit"].includes(plan.next.kind);
+  const displayNext = unavailable && nextIsSubmission
+    ? { label: "Review saved preparation", detail: opp.missing
+        ? "The listing is unavailable or withdrawn. Your drafts remain safe; find a current official cycle before applying."
+        : "This deadline has passed. Keep your preparation and find a current official application cycle." }
+    : plan.next;
 
   const nextHref = (() => {
     if (plan.next.kind !== "requirement") return null;
@@ -80,13 +91,14 @@ export function ApplicationOS({ id, opportunities = [] }: { id: string; opportun
 
         <div className="mt-5 rounded-lg bg-surface-2 p-4">
           <p className="text-[12px] font-[700] uppercase tracking-[0.06em] text-ink-3">Next best action</p>
-          <p className="mt-1 text-[17px] font-[680] text-ink">{plan.next.label}</p>
-          <p className="mt-1 text-[14px] leading-5 text-ink-3">{plan.next.detail}</p>
+          <p className="mt-1 text-[17px] font-[680] text-ink">{displayNext.label}</p>
+          <p className="mt-1 text-[14px] leading-5 text-ink-3">{displayNext.detail}</p>
 
           <div className="mt-4 flex flex-wrap gap-2">
             {nextHref && <Button href={nextHref}>{plan.next.label}</Button>}
             {opp.missing && <Button href="/app/explore" variant="secondary">Find the current official listing</Button>}
-            {isClosed && <span role="status" className="text-[13px] text-ink-3">This deadline has passed. Check for the next official cycle.</span>}
+            {isClosed && <Button href="/app/explore" variant="secondary">Find a current application cycle</Button>}
+            {isClosed && <span role="status" className="text-[13px] text-ink-3">This deadline has passed. Submission progression is disabled for this cycle.</span>}
             {(plan.next.kind === "requirements-check" || plan.next.kind === "deadline-check") && !opp.missing && !isClosed && Boolean(opp.officialUrl) && (
               <a href={opp.officialUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-accent px-4 text-[15px] font-semibold text-accent-ink shadow-accent">
                 <ExternalLink aria-hidden className="size-4" /> Check official page
@@ -100,8 +112,8 @@ export function ApplicationOS({ id, opportunities = [] }: { id: string; opportun
                 <Button variant="secondary" onClick={() => ws.setChecked(app.id, PORTAL_REVIEW, true)}>I reviewed it</Button>
               </>
             )}
-            {plan.next.kind === "final-review" && <Button onClick={() => ws.setChecked(app.id, FINAL_REVIEW, true)}>Final review complete</Button>}
-            {plan.next.kind === "submit" && <Button href={`/app/applications/${app.id}`}>Continue to submission</Button>}
+            {plan.next.kind === "final-review" && !unavailable && <Button onClick={() => ws.setChecked(app.id, FINAL_REVIEW, true)}>Final review complete</Button>}
+            {plan.next.kind === "submit" && !unavailable && <Button href={`/app/applications/${app.id}`}>Continue to submission</Button>}
             {plan.next.kind === "track" && <Button href="/app/applications">Back to Funding</Button>}
           </div>
         </div>

@@ -21,6 +21,7 @@ import { useHydrated, useStore, type Application, type State } from "@/lib/store
 import { useOnline } from "@/lib/useOnline";
 import { ELIGIBILITY_LABEL } from "@/lib/trust-glossary";
 import { daysLeftOf, daysText, oppFor, unresolvedSavedOpportunityIds } from "./model";
+import { summarizeFunding } from "@/lib/intel/funding-summary";
 
 const selApps = (s: State) => s.applications;
 const selSaved = (s: State) => s.saved;
@@ -104,9 +105,7 @@ export function FundingCommandCenter({ opportunities = [] }: { opportunities?: r
   const missing = unresolvedSavedOpportunityIds(saved, apps.map((a) => a.oppId), opportunities);
   if (!hydrated) return <CommandCenterSkeleton />;
 
-  const active = rows.filter((r) => !r.submitted && !r.closed && !r.warning).length;
-  const urgent = rows.filter((r) => !r.submitted && !r.closed && !r.warning && r.days !== null && r.days >= 0 && r.days <= 14).length;
-  const needsInfo = missing.length + rows.filter((r) => !r.submitted && !r.warning && (r.closed || r.sourceUnconfirmed || r.eligibility === "cannot-tell" || r.eligibility === "likely")).length;
+  const { active, urgent, needsInfo } = summarizeFunding(rows, missing.length);
 
   return (
     <div className="mx-auto max-w-3xl" data-testid="funding-command-center">
