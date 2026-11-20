@@ -26,6 +26,7 @@ const HEADER: PublicLink[] = [
 const MENU_EXTRA: PublicLink[] = [
   { label: "Newsroom", href: "/newsroom" },
   { label: "Countries", href: "/scholarships#countries" },
+  { label: "Recommendation letters", href: "/recommendation-letters" },
   { label: "How it works", href: "/#how-it-works" },
   { label: "Safety", href: "/#safety" },
   { label: "Partners", href: "/partners" },

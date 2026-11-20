@@ -1,5 +1,6 @@
 "use client";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import type { GlobalInstitution } from "@/data/institutions-global";
 import { BadgeCheck, Building2, GraduationCap, Plus, Stamp } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { SampleTag } from "@/components/ui/Badge";
@@ -32,12 +33,28 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
     return hit && !hit.partial ? { ...init, letterheadId: hit.id, letterhead: hit, university: hit.institution } : init;
   });
   const [focused, setFocused] = useState(false);
+  const [countryFilter, setCountryFilter] = useState("");
+  const [registryInstitutions, setRegistryInstitutions] = useState<GlobalInstitution[]>([]);
+  useEffect(() => {
+    let mounted = true;
+    fetch("/api/institutions", { cache: "force-cache" })
+      .then((r) => r.ok ? r.json() : null)
+      .then((data: { institutions?: GlobalInstitution[] } | null) => { if (mounted) setRegistryInstitutions(data?.institutions ?? []); })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, []);
   const [claiming, setClaiming] = useState<string | null>(null);
   const [outOfFree, setOutOfFree] = useState(false);
   const set = (patch: Partial<LetterDetails>) => setD((x) => ({ ...x, ...patch }));
   const lh = resolveLetterhead(d, library);
-  const matches = useMemo(() => (lh ? [] : searchLetterheads(library, d.university)), [library, d.university, lh]);
-  const notFound = !lh && d.university.trim().length >= 3 && matches.length === 0;
+  const countries = useMemo(() => [...new Set([...library.map((x) => x.country), ...registryInstitutions.map((x) => x.country)])].sort((a, b) => countryName(a).localeCompare(countryName(b))), [library, registryInstitutions]);
+  const matches = useMemo(() => (lh ? [] : searchLetterheads(countryFilter ? library.filter((x) => x.country === countryFilter) : library, d.university)), [library, d.university, lh, countryFilter]);
+  const registryMatches = useMemo(() => {
+    const term = d.university.trim().toLowerCase();
+    if (lh || matches.length || term.length < 2) return [];
+    return registryInstitutions.filter((x) => (!countryFilter || x.country === countryFilter) && x.institution.toLowerCase().includes(term)).slice(0, 8);
+  }, [registryInstitutions, d.university, lh, matches.length, countryFilter]);
+  const notFound = !lh && d.university.trim().length >= 3 && matches.length === 0 && registryMatches.length === 0;
   const canNext = d.recipient.trim().length > 1 && (!d.inUniversity || d.university.trim().length > 1);
   const freeLeft = quota ? Math.max(0, quota.limit - quota.used) : null;
 
@@ -103,8 +120,8 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
         }}
       >
         <div>
-          <h2 className="text-[28px] font-[720] leading-[33px] tracking-[-0.03em] text-ink">Put it on official letterhead</h2>
-          <p className="mt-2 text-[16px] leading-[23px] text-ink-3">Pick your university and we set the letter on its official letterhead, ready for your referee to sign.</p>
+          <h2 className="text-[28px] font-[720] leading-[33px] tracking-[-0.03em] text-ink">Prepare your recommendation letter</h2>
+          <p className="mt-2 text-[16px] leading-[23px] text-ink-3">Select a university. Authorized stationery is available where supported; otherwise use a clearly identified typed draft for your referee to review and sign.</p>
         </div>
 
         <section className="flex flex-col gap-4" aria-labelledby="from-h">
@@ -152,6 +169,15 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
             </div>
           ) : (
             <div className="relative">
+              {countries.length > 1 && (
+                <label className="mb-3 block text-[14px] font-medium text-ink-2">
+                  Filter universities by country
+                  <select aria-label="Filter universities by country" value={countryFilter} onChange={(e) => setCountryFilter(e.target.value)} className="mt-1 block min-h-11 w-full rounded-md border border-line bg-surface px-3 text-[15px] text-ink">
+                    <option value="">All countries</option>
+                    {countries.map((code) => <option key={code} value={code}>{countryName(code)}</option>)}
+                  </select>
+                </label>
+              )}
               <TextField
                 label={d.inUniversity ? "Your university" : "Your referee’s school or organisation (optional)"}
                 value={d.university}
@@ -160,7 +186,7 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
                 placeholder={d.inUniversity ? "Start typing, e.g. University of Lagos or UNILAG" : "e.g. your school or organisation"}
                 autoComplete="off"
                 role="combobox"
-                aria-expanded={focused && matches.length > 0}
+                aria-expanded={focused && (matches.length > 0 || registryMatches.length > 0)}
                 aria-controls="lh-options"
                 aria-autocomplete="list"
               />
@@ -177,6 +203,18 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
                             {countryName(m.country)} · Official letterhead{m.sample ? " · Sample" : ""}
                           </span>
                         </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {focused && registryMatches.length > 0 && (
+                <ul role="listbox" aria-label="Universities available for typed recommendation drafts" className="mt-2 overflow-hidden rounded-md border border-line bg-surface shadow-1">
+                  {registryMatches.map((m) => (
+                    <li key={m.id} role="option" aria-selected={false}>
+                      <button type="button" onClick={() => { set({ university: m.institution, universityAddress: "", department: "", letterheadId: undefined, letterhead: undefined, blankLetterhead: false }); setFocused(false); }} className="w-full px-3.5 py-3 text-left hover:bg-surface-2">
+                        <span className="block text-[15px] font-medium">{m.institution}</span>
+                        <span className="block text-[12px] text-ink-3">{countryName(m.country)} · {m.verification === "registry-exact" ? "ROR identity match" : m.verification === "registry-candidate" ? "Registry name requires confirmation" : m.verification === "official-site-identified" ? "Institutional website identified" : "Institution identity awaiting review"} · Unofficial typed draft</span>
                       </button>
                     </li>
                   ))}
@@ -305,6 +343,11 @@ export function LetterDocument({
 
   return (
     <article className={cn("pv-paper font-serif text-ink", className)}>
+      {!lh && (
+        <p data-testid="unofficial-draft-notice" className="mb-5 border-b border-dashed border-ink/40 pb-2 text-center font-sans text-[11px] font-semibold uppercase tracking-wide text-ink-2">
+          Unofficial draft for referee review — not issued or endorsed by a university
+        </p>
+      )}
       {lh ? (
         <OfficialLetterhead lh={lh} department={d?.department} />
       ) : d?.blankLetterhead ? (
@@ -353,14 +396,14 @@ export function LetterheadCue({ details }: { details?: LetterDetails }) {
   if (!isPlus && !lh)
     return (
       <Cue tone="neutral" icon={<Stamp aria-hidden />}>
-        The heading is typed. Free accounts get 3 official letterheads a month; Plus puts every letter on your university’s official letterhead.
+        This is an unofficial typed draft. Your referee must review the content and use authorized institutional stationery when applicable.
       </Cue>
     );
   return (
     <Cue tone={lh ? "accent" : "neutral"} icon={lh ? <BadgeCheck aria-hidden /> : <Stamp aria-hidden />}>
       {lh
         ? `Set on the official ${lh.institution} letterhead. Export the PDF and give it to your referee to sign.`
-        : "We don’t have your university’s letterhead yet, so the heading is typed. Pick your university in Letter details when it’s added."}
+        : "The university has no authorized stationery template here. Your document is an unofficial draft for referee review."}
     </Cue>
   );
 }

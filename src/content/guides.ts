@@ -1,3 +1,4 @@
+import { GUIDES_2027 } from "./guides-2027";
 /**
  * Evergreen guides (/guides/<slug>). Written for Nigerian students; facts that change each year point to
  * the live lists or official pages instead of being stated here. Update `updated` when a guide changes.
@@ -10,11 +11,19 @@ export interface Guide {
   readMinutes: number;
   /** Topic hubs to link to inside and under the guide. */
   topics: string[];
-  sections: Array<{ heading: string; paras?: string[]; list?: string[]; steps?: string[] }>;
+  /** Research status and decision facts; never inferred from a year in a URL. */
+  status?: "open" | "preparing" | "varies" | "informational";
+  statusText?: string;
+  primaryAction?: string;
+  featuredOpportunitySlugs?: string[];
+  facts?: Array<{ label: string; value: string }>;
+  sources?: Array<{ label: string; url: string }>;
+  sections: Array<{ heading: string; paras?: string[]; list?: string[]; steps?: string[]; table?: { headers: string[]; rows: string[][] } }>;
   faqs: Array<{ q: string; a: string }>;
 }
 
 export const GUIDES: Guide[] = [
+  ...GUIDES_2027,
   {
     slug: "how-to-apply-for-scholarships-in-nigeria",
     title: "How to apply for scholarships in Nigeria: a step-by-step guide",

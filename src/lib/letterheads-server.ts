@@ -1,4 +1,5 @@
 import { NG_LETTERHEADS } from "@/data/letterheads-ng";
+import { GLOBAL_LETTERHEADS } from "@/data/letterheads-global";
 import type { Letterhead } from "@/data/letterheads";
 import { adminDb } from "@/lib/collector/db";
 
@@ -12,5 +13,5 @@ async function custom(): Promise<Letterhead[]> {
 export async function all(): Promise<Letterhead[]> {
   const extra = await custom();
   const ids = new Set(extra.map((l) => l.id));
-  return [...extra, ...NG_LETTERHEADS.filter((l) => !ids.has(l.id))];
+  return [...extra, ...[...NG_LETTERHEADS, ...GLOBAL_LETTERHEADS].filter((l) => !ids.has(l.id))];
 }
