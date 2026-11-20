@@ -20,7 +20,7 @@ import {
 import { useHydrated, useStore, type Application, type State } from "@/lib/store";
 import { useOnline } from "@/lib/useOnline";
 import { ELIGIBILITY_LABEL } from "@/lib/trust-glossary";
-import { daysLeftOf, daysText } from "./model";
+import { daysLeftOf, daysText, oppFor, unresolvedSavedOpportunityIds } from "./model";
 
 const selApps = (s: State) => s.applications;
 const selSaved = (s: State) => s.saved;
@@ -40,6 +40,7 @@ interface Row {
   readiness: number | null;
   days: number | null;
   warning: boolean;
+  closed: boolean;
   submitted: boolean;
 }
 
@@ -63,7 +64,8 @@ export function FundingCommandCenter({ opportunities = [] }: { opportunities?: r
         if (!o) return null;
         const app = apps.find((a) => a.oppId === id) ?? null;
         const warning = isWarning(o);
-        const match = warning ? null : assessMatch(o, ip, DEMO_TODAY);
+        const closed = Boolean(o.deadline && o.deadline < DEMO_TODAY);
+        const match = warning || closed ? null : assessMatch(o, ip, DEMO_TODAY);
         const priority = match ? assessPriority(o, match, DEMO_TODAY) : null;
         const ready = app ? assessReadiness({ requirements: o.requirements, app, vault, letters, cv }).pct : null;
         const submitted = app?.status === "submitted" || app?.status === "decision";
@@ -75,6 +77,7 @@ export function FundingCommandCenter({ opportunities = [] }: { opportunities?: r
           readiness: ready,
           days: daysLeftOf(o.deadline),
           warning,
+          closed,
           submitted,
         } satisfies Row;
       })
@@ -82,6 +85,7 @@ export function FundingCommandCenter({ opportunities = [] }: { opportunities?: r
       .sort((a, b) => {
         if (a.submitted !== b.submitted) return Number(a.submitted) - Number(b.submitted);
         if (a.warning !== b.warning) return Number(a.warning) - Number(b.warning);
+        if (a.closed !== b.closed) return Number(a.closed) - Number(b.closed);
         if (a.priority && b.priority) {
           const diff = comparePriority(a.priority, b.priority);
           if (diff) return diff;
@@ -90,11 +94,14 @@ export function FundingCommandCenter({ opportunities = [] }: { opportunities?: r
       });
   }, [apps, saved, vault, letters, profile, cv, personalise, opportunities]);
 
+  // Never erase a saved application from the workspace when its live catalogue
+  // listing expires, is withdrawn or a collector fetch temporarily fails.
+  const missing = unresolvedSavedOpportunityIds(saved, apps.map((a) => a.oppId), opportunities);
   if (!hydrated) return <CommandCenterSkeleton />;
 
-  const active = rows.filter((r) => !r.submitted).length;
-  const urgent = rows.filter((r) => !r.submitted && r.days !== null && r.days >= 0 && r.days <= 14).length;
-  const needsInfo = rows.filter((r) => !r.submitted && !r.warning && (r.eligibility === "cannot-tell" || r.eligibility === "likely")).length;
+  const active = rows.filter((r) => !r.submitted && !r.closed && !r.warning).length;
+  const urgent = rows.filter((r) => !r.submitted && !r.closed && !r.warning && r.days !== null && r.days >= 0 && r.days <= 14).length;
+  const needsInfo = missing.length + rows.filter((r) => !r.submitted && !r.warning && (r.closed || r.eligibility === "cannot-tell" || r.eligibility === "likely")).length;
 
   return (
     <div className="mx-auto max-w-3xl" data-testid="funding-command-center">
@@ -127,7 +134,7 @@ export function FundingCommandCenter({ opportunities = [] }: { opportunities?: r
         <ChevronRight aria-hidden className="size-5 shrink-0" />
       </Link>
 
-      {rows.length === 0 ? (
+      {rows.length === 0 && missing.length === 0 ? (
         <div className="rounded-xl bg-surface shadow-1">
           <StateView
             icon={<Compass />}
@@ -140,6 +147,7 @@ export function FundingCommandCenter({ opportunities = [] }: { opportunities?: r
       ) : (
         <ul className="space-y-3" aria-label="Your funding targets">
           {rows.map((row) => <FundingRow key={row.o.id} row={row} />)}
+          {missing.map((id) => <UnavailableSavedRow key={id} id={id} app={apps.find((a) => a.oppId === id) ?? null} />)}
         </ul>
       )}
 
@@ -177,8 +185,8 @@ export function FundingCommandCenter({ opportunities = [] }: { opportunities?: r
 function FundingRow({ row }: { row: Row }) {
   const pct = row.readiness === null ? null : Math.max(0, Math.min(100, Math.round(row.readiness)));
   const href = row.app ? `/app/applications/${row.app.id}` : `/app/s/${row.o.id}`;
-  const priority = row.warning ? "Not prioritized" : row.submitted ? "Submitted" : row.priority ? PRIORITY_LABEL[row.priority.band] : "Not prioritized";
-  const eligibility = row.warning ? "Warning listing — review before relying on it" : ELIGIBILITY_TEXT[row.eligibility];
+  const priority = row.warning || row.closed ? "Not prioritized" : row.submitted ? "Submitted" : row.priority ? PRIORITY_LABEL[row.priority.band] : "Not prioritized";
+  const eligibility = row.warning ? "Warning listing — review before relying on it" : row.closed ? "Deadline has passed. Confirm whether a new application cycle exists on the official site." : ELIGIBILITY_TEXT[row.eligibility];
 
   return (
     <li className="overflow-hidden rounded-[20px] bg-surface shadow-1">
@@ -210,6 +218,27 @@ function FundingRow({ row }: { row: Row }) {
           )}
         </div>
       </Link>
+    </li>
+  );
+}
+
+/** Keep existing local work accessible; never manufacture a provider or a source URL. */
+function UnavailableSavedRow({ id, app }: { id: string; app: Application | null }) {
+  const saved = oppFor(id);
+  const href = app ? `/app/applications/${app.id}` : "/app/explore";
+  return (
+    <li className="rounded-[20px] border border-line bg-surface p-4 shadow-1" data-testid="unavailable-saved-opportunity">
+      <div className="flex items-start gap-3">
+        <AlertTriangle aria-hidden className="mt-1 size-5 shrink-0 text-warning" />
+        <div className="min-w-0 flex-1">
+          <p className="text-[16px] font-semibold text-ink">{saved.shortTitle}</p>
+          <p className="mt-1 text-[13px] leading-5 text-ink-3">Not found in the current catalogue. It may have closed, been removed, or be temporarily unavailable. The work saved on this device remains intact.</p>
+          {app && <p className="mt-1 text-[12px] text-ink-3">Application status: {app.status.replace("-", " ")}</p>}
+          <Link href={href} className="mt-3 inline-flex min-h-10 items-center gap-2 text-[14px] font-semibold text-accent-soft-ink underline underline-offset-4">
+            {app ? "Continue saved preparation" : "Explore current opportunities"} <ChevronRight aria-hidden className="size-4" />
+          </Link>
+        </div>
+      </div>
     </li>
   );
 }
