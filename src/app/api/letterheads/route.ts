@@ -3,7 +3,7 @@ import { GLOBAL_LETTERHEADS } from "@/data/letterheads-global";
 import { isInternationalStationeryAuthorized } from "@/lib/international-letterhead-authorization";
 import type { Letterhead } from "@/data/letterheads";
 import { adminDb } from "@/lib/collector/db";
-import { all } from "@/lib/letterheads-server";
+import { all, publicLetterhead } from "@/lib/letterheads-server";
 import { planFromRequest } from "@/lib/plan-server";
 import { SUPABASE_ON } from "@/lib/supabase/server";
 
@@ -39,7 +39,7 @@ export async function GET(request: Request) {
   const who = await planFromRequest(request);
   if (!who.signedIn) return json(401, { reason: "signed-out" });
   const list = await all();
-  if (who.plus || who.admin) return json(200, { letterheads: list, plus: true });
+  if (who.plus || who.admin) return json(200, { letterheads: who.admin ? list : list.map(publicLetterhead), plus: true });
   return json(200, { letterheads: list.map(indexEntry), plus: false });
 }
 
