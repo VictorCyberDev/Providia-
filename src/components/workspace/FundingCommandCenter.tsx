@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { AlertTriangle, ChevronRight, Compass, FileCheck2, FolderKanban, ShieldAlert, WifiOff } from "lucide-react";
-import { DEMO_TODAY, getOpportunity, isWarning, type Opportunity } from "@/data";
+import { getOpportunity, isWarning, type Opportunity } from "@/data";
 import { FillBar } from "@/components/ui/FillBar";
 import { Button } from "@/components/ui/Button";
 import { Skeleton, StateView } from "@/components/ui/States";
@@ -41,6 +41,7 @@ interface Row {
   days: number | null;
   warning: boolean;
   closed: boolean;
+  sourceUnconfirmed: boolean;
   submitted: boolean;
 }
 
@@ -54,6 +55,7 @@ export function FundingCommandCenter({ opportunities = [] }: { opportunities?: r
   const cv = useStore(selCv);
   const personalise = useStore(selPersonalise);
   const online = useOnline();
+  const asOf = new Date().toISOString().slice(0, 10);
 
   const rows = useMemo<Row[]>(() => {
     const ids = Array.from(new Set([...saved, ...apps.map((a) => a.oppId)]));
@@ -64,9 +66,10 @@ export function FundingCommandCenter({ opportunities = [] }: { opportunities?: r
         if (!o) return null;
         const app = apps.find((a) => a.oppId === id) ?? null;
         const warning = isWarning(o);
-        const closed = Boolean(o.deadline && o.deadline < DEMO_TODAY);
-        const match = warning || closed ? null : assessMatch(o, ip, DEMO_TODAY);
-        const priority = match ? assessPriority(o, match, DEMO_TODAY) : null;
+        const closed = Boolean(o.deadline && o.deadline < asOf);
+        const sourceUnconfirmed = o.trust !== "verified";
+        const match = warning || closed || sourceUnconfirmed ? null : assessMatch(o, ip, asOf);
+        const priority = match ? assessPriority(o, match, asOf) : null;
         const ready = app ? assessReadiness({ requirements: o.requirements, app, vault, letters, cv }).pct : null;
         const submitted = app?.status === "submitted" || app?.status === "decision";
         return {
@@ -75,9 +78,10 @@ export function FundingCommandCenter({ opportunities = [] }: { opportunities?: r
           priority,
           eligibility: match?.eligibility.state ?? "likely",
           readiness: ready,
-          days: daysLeftOf(o.deadline),
+          days: daysLeftOf(o.deadline, asOf),
           warning,
           closed,
+          sourceUnconfirmed,
           submitted,
         } satisfies Row;
       })
@@ -86,13 +90,14 @@ export function FundingCommandCenter({ opportunities = [] }: { opportunities?: r
         if (a.submitted !== b.submitted) return Number(a.submitted) - Number(b.submitted);
         if (a.warning !== b.warning) return Number(a.warning) - Number(b.warning);
         if (a.closed !== b.closed) return Number(a.closed) - Number(b.closed);
+        if (a.sourceUnconfirmed !== b.sourceUnconfirmed) return Number(a.sourceUnconfirmed) - Number(b.sourceUnconfirmed);
         if (a.priority && b.priority) {
           const diff = comparePriority(a.priority, b.priority);
           if (diff) return diff;
         } else if (a.priority !== b.priority) return a.priority ? -1 : 1;
         return (a.days ?? 9999) - (b.days ?? 9999) || a.o.id.localeCompare(b.o.id);
       });
-  }, [apps, saved, vault, letters, profile, cv, personalise, opportunities]);
+  }, [apps, saved, vault, letters, profile, cv, personalise, opportunities, asOf]);
 
   // Never erase a saved application from the workspace when its live catalogue
   // listing expires, is withdrawn or a collector fetch temporarily fails.
@@ -101,7 +106,7 @@ export function FundingCommandCenter({ opportunities = [] }: { opportunities?: r
 
   const active = rows.filter((r) => !r.submitted && !r.closed && !r.warning).length;
   const urgent = rows.filter((r) => !r.submitted && !r.closed && !r.warning && r.days !== null && r.days >= 0 && r.days <= 14).length;
-  const needsInfo = missing.length + rows.filter((r) => !r.submitted && !r.warning && (r.closed || r.eligibility === "cannot-tell" || r.eligibility === "likely")).length;
+  const needsInfo = missing.length + rows.filter((r) => !r.submitted && !r.warning && (r.closed || r.sourceUnconfirmed || r.eligibility === "cannot-tell" || r.eligibility === "likely")).length;
 
   return (
     <div className="mx-auto max-w-3xl" data-testid="funding-command-center">
@@ -176,7 +181,7 @@ export function FundingCommandCenter({ opportunities = [] }: { opportunities?: r
 
       <p className="mt-4 flex items-start gap-2 rounded-[14px] bg-surface-2 px-3.5 py-3 text-[12px] leading-5 text-ink-3">
         <ShieldAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-        Private priority never uses sponsorship, ads, Plus status or provider payments. Warning listings are not scored or prioritized. Always confirm requirements and deadlines on the official page before applying.
+        Private priority never uses sponsorship, ads, Plus status or provider payments. Warning, closed and source-unconfirmed listings are not prioritized. Always confirm requirements and deadlines on the official page before applying.
       </p>
     </div>
   );
@@ -185,8 +190,8 @@ export function FundingCommandCenter({ opportunities = [] }: { opportunities?: r
 function FundingRow({ row }: { row: Row }) {
   const pct = row.readiness === null ? null : Math.max(0, Math.min(100, Math.round(row.readiness)));
   const href = row.app ? `/app/applications/${row.app.id}` : `/app/s/${row.o.id}`;
-  const priority = row.warning || row.closed ? "Not prioritized" : row.submitted ? "Submitted" : row.priority ? PRIORITY_LABEL[row.priority.band] : "Not prioritized";
-  const eligibility = row.warning ? "Warning listing — review before relying on it" : row.closed ? "Deadline has passed. Confirm whether a new application cycle exists on the official site." : ELIGIBILITY_TEXT[row.eligibility];
+  const priority = row.warning || row.closed || row.sourceUnconfirmed ? "Not prioritized" : row.submitted ? "Submitted" : row.priority ? PRIORITY_LABEL[row.priority.band] : "Not prioritized";
+  const eligibility = row.warning ? "Warning listing — review before relying on it" : row.closed ? "Deadline has passed. Confirm whether a new application cycle exists on the official site." : row.sourceUnconfirmed ? "Source confirmation pending. Check the provider before trusting funding or eligibility." : ELIGIBILITY_TEXT[row.eligibility];
 
   return (
     <li className="overflow-hidden rounded-[20px] bg-surface shadow-1">

@@ -1,0 +1,51 @@
+import { expect, test } from "@playwright/test";
+import { normalizeCollectedOpportunity } from "../../src/data/runtime";
+
+const today = new Date().toISOString().slice(0, 10);
+const snapshot = {
+  slug: "m00-source-trust-2027",
+  title: "University Scholarships 2027",
+  provider: "University Program",
+  officialUrl: "https://university.example.edu/funding",
+  sources: ["https://university.example.edu/funding", "https://university.example.edu/eligibility"],
+  lastVerified: today,
+  deadline: "2027-12-31",
+  levels: ["postgraduate"],
+  fields: ["engineering"],
+  funding: "full",
+  amountText: "Full tuition",
+  eligibleCountries: ["NG"],
+  requirements: [],
+};
+
+test.describe("M00 collector provenance truth", () => {
+  test("fresh timestamps and two HTTPS URLs do not prove source, funding or eligibility", () => {
+    const listing = normalizeCollectedOpportunity(snapshot);
+    expect(listing).not.toBeNull();
+    expect(listing!.trust).toBe("unverified");
+    for (const field of ["officialSource", "deadline", "funding", "eligibility", "provider"] as const) {
+      expect(listing!.verification?.[field].status).toBe("unconfirmed");
+    }
+  });
+
+  test("a recorded editorial source confirmation is retained, but an old check is not considered current", () => {
+    const recent = normalizeCollectedOpportunity({
+      ...snapshot,
+      verification: { officialSource: { status: "confirmed", source: snapshot.officialUrl, checkedAt: today, method: "editorial", evidence: "Recorded editorial inspection" } },
+    })!;
+    expect(recent.trust).toBe("verified");
+    expect(recent.verification?.officialSource.status).toBe("confirmed");
+
+    const stale = normalizeCollectedOpportunity({
+      ...snapshot,
+      lastVerified: "2026-01-01",
+      verification: { officialSource: { status: "confirmed", source: snapshot.officialUrl, checkedAt: "2026-01-01", method: "editorial" } },
+    })!;
+    expect(stale.trust).toBe("unverified");
+  });
+
+  test("expired records and non-HTTPS application URLs never enter the runtime catalogue", () => {
+    expect(normalizeCollectedOpportunity({ ...snapshot, deadline: "2026-01-01" })).toBeNull();
+    expect(normalizeCollectedOpportunity({ ...snapshot, officialUrl: "http://university.example.edu/funding" })).toBeNull();
+  });
+});

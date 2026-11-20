@@ -57,7 +57,9 @@ export function oppFor(oppId: string, opportunities: readonly Opportunity[] = []
 }
 
 export const TODAY = new Date(DEMO_TODAY + "T00:00:00Z");
-export const daysLeftOf = (deadline: string | null) => (deadline ? daysUntil(deadline, TODAY) : null);
+/** UTC date is live in production; inject asOf for deterministic regression tests. */
+export const daysLeftOf = (deadline: string | null, asOf: string = new Date().toISOString().slice(0, 10)) =>
+  deadline ? daysUntil(deadline, new Date(`${asOf}T00:00:00Z`)) : null;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "24 Sep" (canvas style; en-GB would print "Sept"). */

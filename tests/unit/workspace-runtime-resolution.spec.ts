@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { OPPORTUNITIES } from "../../src/data/opportunities";
-import { oppFor } from "../../src/components/workspace/model";
+import { daysLeftOf, oppFor, unresolvedSavedOpportunityIds } from "../../src/components/workspace/model";
 import type { Opportunity } from "../../src/data/types";
 
 const editorial = OPPORTUNITIES[0]!;
@@ -37,6 +37,26 @@ test.describe("M00 live opportunity continuity across saved applications", () =>
   test("legacy browser-saved editorial opportunities remain accessible", () => {
     expect(oppFor(editorial.id, [live]).title).toBe(editorial.title);
     expect(oppFor(editorial.id).missing).toBe(false);
+  });
+
+  test("withdrawn and temporarily missing live-only records preserve saved work without fake source URLs", () => {
+    expect(unresolvedSavedOpportunityIds(["withdrawn-runtime-2027", "withdrawn-runtime-2027"], ["withdrawn-runtime-2027", live.id], [live])).toEqual(["withdrawn-runtime-2027"]);
+    const missing = oppFor("withdrawn-runtime-2027", [live]);
+    expect(missing.missing).toBe(true);
+    expect(missing.officialUrl).toBe("");
+  });
+
+  test("reappearance clears the unresolved marker but does not remove the saved record; editorial remains compatible", () => {
+    expect(unresolvedSavedOpportunityIds([live.id], [live.id], [])).toEqual([live.id]);
+    expect(unresolvedSavedOpportunityIds([live.id], [live.id], [live])).toEqual([]);
+    expect(unresolvedSavedOpportunityIds([editorial.id], [editorial.id], [])).toEqual([]);
+  });
+
+  test("deadlines are evaluated against real UTC dates instead of the fixed demo clock", () => {
+    expect(daysLeftOf("2026-11-01", "2026-11-20")).toBe(-19);
+    expect(daysLeftOf("2026-11-20", "2026-11-20")).toBe(0);
+    expect(daysLeftOf("2026-12-04", "2026-11-20")).toBe(14);
+    expect(daysLeftOf(null, "2026-11-20")).toBeNull();
   });
 
   test("missing or removed records are never represented as verified catalogue entries", () => {

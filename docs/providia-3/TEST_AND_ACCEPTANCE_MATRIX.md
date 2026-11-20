@@ -38,3 +38,24 @@ Current head must complete CI before it is accepted. Real authenticated producti
 - Follow-on migration safety correction: explicit protected trigger function set; valid `search_path=public,pg_temp` accepted; mobile currency selects only after hydration.
 - CI runs after changes currently fail in a few seconds, with no reported test steps (example `44593958837`). No verified recent typecheck, lint, build, Playwright or accessibility result. Do not mark TESTED. First investigate Actions runner startup, then rerun on the exact integration commit.
 - Current production Vercel SHA `045aab2` is *not* the M00 branch; READY/aliased only, not a 3.0 E2E pass.
+
+## 20 November 2026 — independent attempt and honest acceptance ledger
+
+| Verification item | Verified environment/source | Actual result |
+|---|---|---|
+| Existing work and production reconciliation | GitHub PR 34, merge commit `e249eb1` with production parent `14b7d43` | PASS: production PRs #36–#38 preserved in M00 ancestry |
+| Actions quota evidence | Owner's billing-screen confirmation and GitHub zero-step jobs | BLOCKED: full included Actions allowance consumed; no steps |
+| Node runtime | Isolated container, `node --version` | AVAILABLE: v22.16.0 |
+| Private repository checkout | Isolated container, `GIT_TERMINAL_PROMPT=0 git ls-remote https://github.com/VictorCyberDev/Providia-.git HEAD` | FAILED: DNS cannot resolve github.com |
+| Dependencies / TypeScript / lint | Full exact-head source unavailable | NOT RUN |
+| Production build/start | Full exact-head source unavailable | NOT RUN |
+| Global identity and university authorization | Existing workflow checks retained, unexecuted | NOT RUN |
+| New unit tests (withdrawn/recovered/expired/source trust/MCP) | Definitions committed for future Playwright unit project | NOT RUN |
+| SQL/migration contract and security tests | Full DB-specific harness unavailable | NOT RUN |
+| New synthetic desktop/mobile browser fixture | Tests authored, server unavailable | NOT RUN |
+| Authenticated live-only Explore → Save → Applications → Detail → Statement | No authorized live account/test session | NOT RUN |
+| Accessibility and performance device QA | No running exact-head server | NOT RUN |
+| Vercel preview | Not accepted as a substitute for complete suite | NOT USED |
+| Production merge, deployment or migration | Release remains NO-GO | NOT DONE |
+
+**Interpretation:** Passing string/source patch checks and GitHub blob creation verify code staging, not runtime correctness. No Actions rerun, paid infrastructure or unsupported release acceptance. Do not infer the old 2980+ test count remains valid at the new head.

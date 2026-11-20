@@ -90,10 +90,12 @@ export function ApplicationDetail({ id, opportunities = [] }: { id: string; oppo
             {submitted
               ? `You confirmed it on ${app.submittedAt ? fmtDay(app.submittedAt) : "the official portal"}. Decisions usually take about 6 weeks.`
               : opp.missing
-                ? "This listing has closed or was removed. Check the official page for details."
+                ? "This listing is unavailable, withdrawn or temporarily unreachable. Your saved preparation remains on this device. Find current official opportunities before relying on old details."
                 : adviceFor(states, days)}
           </p>
         </section>
+
+        {opp.missing && <Button href="/app/explore" variant="secondary">Find current opportunities</Button>}
 
         {states.length > 0 && (
           <section className="pv-enter space-y-3" style={{ "--i": 1 } as CSSProperties} aria-labelledby="req-h">

@@ -10,7 +10,7 @@ Statuses follow the mandate: NOT_STARTED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, T
 | M03 UI system | IN_PROGRESS | Existing component baseline, responsive repairs staged; complete WCAG 2.2 AA route coverage and representative visual reviews missing |
 | M04 adaptive first use | IN_PROGRESS | Adaptive Home/Fit Check exist; activation value and live personalization require tracked, real-user verification |
 | M05 complete redesign | IN_PROGRESS | Explore/applications data parity repaired on branch; full public+auth route regression and visual QA missing |
-| M06 Learn/Paths | IN_PROGRESS | 16 enrollments, one completed lesson, no assessments/completions in Supabase; validated flagship curriculum and finished real learning journey missing |
+| M06 Learn/Paths | IN_PROGRESS | 16 enrollments, one lesson-progress row (completion status unverified), no assessments/completions in Supabase; validated flagship curriculum and finished real learning journey missing |
 | M07 personal momentum | IN_PROGRESS | Existing next-action logic and reminders; meaningful return-event cohorts D1/D7/D30 unverified |
 | M08 paid pilot validation | BLOCKED | Three complete pilot products, confirmed pilot buyers, delivery and actual paid purchase outcomes not established |
 | M09 unified digital commerce | IN_PROGRESS | Existing Plus Paystack verify and HMAC code inspected; one-time orders, entitlements, protected assets and real refunds not implemented/commissioned |
@@ -22,3 +22,11 @@ Statuses follow the mandate: NOT_STARTED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, T
 | M15 commissioning | BLOCKED | No exact-head green CI or complete launch gates; net revenue/cohort economics and safe release sign-off remain |
 
 **Release decision:** NO-GO for M00 branch merge/deploy and for company-wide Providia 3.0 launch until specific gates pass. The earlier default branch remains the live release.
+
+## 20 November 2026 source-only milestone update
+
+- **M00 IN_PROGRESS / RELEASE BLOCKED:** PR #34 reconciled with production `14b7d43` via merge `e249eb1`. Source fixes and new tests for live UTC deadline status, unavailable saved opportunities, explicit collected-source verification and MCP provenance staged. Owner confirmed GitHub Actions 100% allowance consumed; zero-step jobs provide no acceptance. Authorized exact-head Node/Playwright full checkout unavailable in this environment. PR remains draft, unmerged and not in production.
+- **M06 IN_PROGRESS:** previous single-row `learn_lesson_progress` count did **not** inspect outcome; it is **one recorded progress row**, not independently confirmed as a completed lesson. No user journey/assessment completion asserted.
+- **M11 IN_PROGRESS:** production contains merged #36 global institution selection (not licensed stationery), #37 scholarship SEO and #38 recommendation SEO. Organic indexing, impressions, clicks and signup activation remain unverified.
+- **M13 IMPLEMENTED_UNVERIFIED:** MCP server uses runtime catalogue and now explicitly reports source-status evidence in the staged branch; no real client acceptance claimed.
+- **M08, M09, M10, M12, M14, M15:** continue under original external/payment/growth/partner evidence gates. No fabricated customer, release or paid outcome.

@@ -62,6 +62,14 @@ test.describe("MCP tools", () => {
     expect(all.results.map((x: { id: string }) => x.id)).toEqual(["b", "a"]);
     expect(JSON.stringify(all)).not.toMatch(/Fake Scholarship|Closed Award/);
   });
+  test("MCP reports an unconfirmed source honestly in search and provenance", () => {
+    const alt: McpData = { list: () => [opp({ trust: "unverified", verification: undefined })], today: () => "2026-10-30", site: "https://providia.app" };
+    const s = handleMcp({ method: "POST", headers: {}, body: rpc("tools/call", { name: "search_opportunities", arguments: {} }) }, alt);
+    expect(parse(s).results[0]).toMatchObject({ trust: "unverified", sourceStatus: "unchecked" });
+    const p = handleMcp({ method: "POST", headers: {}, body: rpc("tools/call", { name: "get_provenance", arguments: { id: "a" } }) }, alt);
+    expect(parse(p)).toMatchObject({ trust: "unverified", sourceStatus: "unchecked" });
+  });
+
   test("filters: country (nationality or host), level, full funding, limit", () => {
     expect(parse(tool("search_opportunities", { country: "GH" })).results.map((x: { id: string }) => x.id).sort()).toEqual(["a", "b"]);
     expect(parse(tool("search_opportunities", { country: "FR" })).results.map((x: { id: string }) => x.id)).toEqual(["b"]);
@@ -71,7 +79,7 @@ test.describe("MCP tools", () => {
   });
   test("fetch, provenance and deadlines", () => {
     expect(parse(tool("fetch", { id: "a" })).metadata.officialUrl).toBe("https://alpha.example/apply");
-    expect(parse(tool("get_provenance", { id: "a" }))).toMatchObject({ lastVerified: "2026-10-20", sources: ["https://alpha.example/apply"] });
+    expect(parse(tool("get_provenance", { id: "a" }))).toMatchObject({ lastVerified: "2026-10-20", sources: ["https://alpha.example/apply"], trust: "verified", sourceStatus: "unchecked" });
     expect(parse(tool("find_deadlines", { withinDays: 10 })).results.map((x: { id: string }) => x.id)).toEqual(["b"]);
     const missing = tool("fetch", { id: "zzz" });
     expect((missing.body as { result: { isError: boolean } }).result.isError).toBe(true);

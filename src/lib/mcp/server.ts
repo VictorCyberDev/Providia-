@@ -6,7 +6,7 @@ import type { Opportunity } from "@/data/types";
  *    must match the body, else 400 with code -32020. Unknown versions get 400 with the list of supported ones.
  *  - Earlier revisions (2025-03-26 .. 2025-11-25, what current ChatGPT/Claude connectors speak): initialize / tools/list / tools/call, no session id minted.
  *  - GET and DELETE answer 405. Origin, when present, must be on the allowlist (DNS-rebinding guard).
- * Tools are public data only: verified opportunities and where they came from. No account, no private data, no writes.
+ * Tools are public data only: open opportunity listings and their recorded source status. No account, no private data, no writes.
  */
 export const SUPPORTED_VERSIONS = ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"] as const;
 export const LEGACY_VERSIONS = new Set(["2025-11-25", "2025-06-18", "2025-03-26"]);
@@ -26,7 +26,7 @@ const text = (obj: unknown, isError = false): Json => ({ content: [{ type: "text
 /* ---------------------------------------------------------------- data access (injected so tests need no site data) */
 export interface McpData { list(): readonly Opportunity[]; today(): string; site: string }
 
-const brief = (o: Opportunity, site: string) => ({ id: o.id, title: o.title, provider: o.provider, country: o.country, funding: o.funding, levels: o.levels, deadline: o.deadline, url: `${site}/s/${o.slug}`, officialUrl: o.officialUrl, lastVerified: o.lastVerified });
+const brief = (o: Opportunity, site: string) => ({ id: o.id, title: o.title, provider: o.provider, country: o.country, funding: o.funding, levels: o.levels, deadline: o.deadline, url: `${site}/s/${o.slug}`, officialUrl: o.officialUrl, lastVerified: o.lastVerified, trust: o.trust, sourceStatus: o.verification?.officialSource?.status ?? "unchecked" });
 const open = (o: Opportunity, today: string) => o.trust !== "warning" && o.deadline >= today;
 const norm = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9 ]+/g, " ");
 
@@ -55,13 +55,13 @@ export function eligibility(d: McpData, a: { id: string; nationality: string; le
 /* ---------------------------------------------------------------- tools */
 const obj = (properties: Json, required: string[] = []) => ({ type: "object", properties, required, additionalProperties: false });
 export const TOOLS = [
-  { name: "search", title: "Search opportunities", description: "Search verified scholarships, fellowships, internships and similar opportunities that are still open. Returns ids, titles and links.", inputSchema: obj({ query: { type: "string" } }, ["query"]), annotations: { readOnlyHint: true } },
+  { name: "search", title: "Search opportunities", description: "Search open scholarship, fellowship and internship listings. Some sources are unconfirmed; check all requirements with the official provider. Returns ids, titles and links.", inputSchema: obj({ query: { type: "string" } }, ["query"]), annotations: { readOnlyHint: true } },
   { name: "fetch", title: "Fetch an opportunity", description: "Full public details of one opportunity by id, including requirements and sources.", inputSchema: obj({ id: { type: "string" } }, ["id"]), annotations: { readOnlyHint: true } },
   { name: "search_opportunities", title: "Search with filters", description: "Search open opportunities with optional country (open to this nationality or hosted there), study level and full-funding filters.", inputSchema: obj({ query: { type: "string" }, country: { type: "string", description: "ISO 3166-1 alpha-2" }, level: { type: "string" }, fundingOnly: { type: "boolean" }, limit: { type: "integer" } }), annotations: { readOnlyHint: true } },
   { name: "get_opportunity", title: "Get opportunity", description: "Details of one opportunity by id.", inputSchema: obj({ id: { type: "string" } }, ["id"]), annotations: { readOnlyHint: true } },
   { name: "find_deadlines", title: "Upcoming deadlines", description: "Open opportunities closing within a number of days, soonest first.", inputSchema: obj({ withinDays: { type: "integer" }, country: { type: "string" } }), annotations: { readOnlyHint: true } },
   { name: "check_eligibility", title: "Check listed eligibility", description: "Compare a nationality (and optional study level) with the countries and levels listed for an opportunity. Not a decision.", inputSchema: obj({ id: { type: "string" }, nationality: { type: "string", description: "ISO 3166-1 alpha-2" }, level: { type: "string" } }, ["id", "nationality"]), annotations: { readOnlyHint: true } },
-  { name: "get_provenance", title: "Where this came from", description: "The sources an opportunity was checked against and when it was last verified.", inputSchema: obj({ id: { type: "string" } }, ["id"]), annotations: { readOnlyHint: true } },
+  { name: "get_provenance", title: "Where this came from", description: "Captured source links, source-confirmation status, and last recorded check. Links alone do not prove verification.", inputSchema: obj({ id: { type: "string" } }, ["id"]), annotations: { readOnlyHint: true } },
 ] as const;
 
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.slice(0, max) : undefined);
@@ -95,7 +95,7 @@ export function callTool(d: McpData, name: string, a: Json): { result: Json; ok:
     case "get_provenance": {
       const o = d.list().find((x) => x.id === need("id"));
       if (!o) return { ok: false, result: text({ error: "not_found" }, true) };
-      return { ok: true, result: text({ id: o.id, officialUrl: o.officialUrl, sources: o.sources ?? [o.officialUrl], lastVerified: o.lastVerified, trust: o.trust }) };
+      return { ok: true, result: text({ id: o.id, officialUrl: o.officialUrl, sources: o.sources ?? [o.officialUrl], lastVerified: o.lastVerified, trust: o.trust, sourceStatus: o.verification?.officialSource?.status ?? "unchecked" }) };
     }
     default:
       return { ok: false, result: text({ error: "unknown_tool" }, true) };
@@ -133,7 +133,7 @@ export function handleMcp(req: McpHttpRequest, d: McpData, log: (e: { tool: stri
     case "initialize": {
       // Earlier revisions only. No session id is minted: this server keeps no per-client state.
       const wanted = typeof params.protocolVersion === "string" && (SUPPORTED_VERSIONS as readonly string[]).includes(params.protocolVersion) && LEGACY_VERSIONS.has(params.protocolVersion) ? params.protocolVersion : "2025-06-18";
-      return { status: 200, body: rpcOk(id, { protocolVersion: wanted, capabilities: { tools: { listChanged: false } }, serverInfo: SERVER_INFO, instructions: "Read-only access to verified, still-open opportunities. Always send people to the official page to confirm rules before they apply." }) };
+      return { status: 200, body: rpcOk(id, { protocolVersion: wanted, capabilities: { tools: { listChanged: false } }, serverInfo: SERVER_INFO, instructions: "Read-only open opportunity listings. Source status is shown per record; unverified records are not endorsed. Confirm rules with the official provider." }) };
     }
     case "ping":
       return { status: 200, body: rpcOk(id, {}) };
