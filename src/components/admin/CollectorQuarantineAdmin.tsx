@@ -99,7 +99,7 @@ export function CollectorQuarantineAdmin() {
           </label>
           <p className="text-[13px] leading-5 text-ink-3">Clearance cannot bypass nine-fact strict verification, the second-reviewer gate or a current source-check record. No purchase or customer data is changed.</p>
           <button disabled={busy} type="submit" className="w-fit rounded-md bg-accent px-5 py-3 text-[15px] font-semibold text-accent-ink disabled:opacity-60">
-            {busy ? "Recording..." : action === "quarantine" ? "Record quarantine" : "Request verified clearance"}
+            {busy ? "Recording..." : action === "quarantine" ? "Record quarantine" : "Record independent clearance"}
           </button>
         </form>
       </section>

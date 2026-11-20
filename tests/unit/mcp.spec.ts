@@ -78,7 +78,10 @@ test.describe("MCP tools", () => {
 
   test("legacy and modern MCP clients both receive additive trust without losing search keys", () => {
     const legacy = call(rpc("tools/call", { name: "search", arguments: { query: "engineering" } }), { "mcp-protocol-version": "2025-03-26" });
-    const modern = call(rpc("tools/call", { name: "search", arguments: { query: "engineering", _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } }), {
+    const modern = call(rpc("tools/call", {
+      name: "search", arguments: { query: "engineering" },
+      _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" },
+    }), {
       "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "search",
     });
     expect(legacy.status).toBe(200);

@@ -33,7 +33,7 @@ export async function GET(request: Request) {
     (slug ? eventsQuery.eq("slug", slug) : eventsQuery).order("at", { ascending: false }).limit(200),
   ]);
   if (cases.error || events.error)
-    return Response.json({ reason: "editorial-quarantine-unavailable", migrationPending: true }, { status: 503, headers: noStore });
+    return Response.json({ reason: "editorial-quarantine-unavailable" }, { status: 503, headers: noStore });
   return Response.json({ cases: cases.data ?? [], events: events.data ?? [] }, { headers: noStore });
 }
 
