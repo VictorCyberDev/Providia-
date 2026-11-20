@@ -109,7 +109,7 @@ export function ApplicationOS({ id, opportunities = [] }: { id: string; opportun
         )}
       </section>
 
-      <ApplicationDetail id={id} />
+      <ApplicationDetail id={id} opportunities={opportunities} />
     </div>
   );
 }
