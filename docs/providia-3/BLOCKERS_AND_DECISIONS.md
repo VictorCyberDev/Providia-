@@ -37,3 +37,9 @@ External dependencies: authorized production account; Paystack sandbox/provider 
 | B-010 — Growth operator/recovery division | 39 paused, four completed; 14 starts over seven days all paused. Daily worker explicitly records `OPERATOR_HANDOFF: sensing-only cron finished; recovery owns unfinished business stages`. | Verify the existing recovery worker/scheduler and external delivery receipts; do not build a duplicate worker or equate pause with an application exception. |
 
 Sources: production Supabase read-only SQL (20 November 2026); official provider 2025 campaign `https://candidate.scholastica.ng/schemes/NNPCLTDSNEPCo25`, official 2026 campaign `https://candidate.scholastica.ng/schemes/NNPCLTDSNEPCo26`. These publicly readable pages establish a specific mismatched cycle, not blanket approval of every listing.
+
+## 20 November 2026 — B-010 root cause established
+
+Automations state shows Providia Completion Recovery (6aeaffd85e608191a4d4f9155c9e251e) DISABLED since 14 November 2026. Its last result records unattended Supabase SQL authorization failure and self-pause. Daily Providia Growth Engine (6ae8b74ed1608191a407feac243716bf) remains enabled and hands uncompleted stages to the disabled worker. This is a confirmed missing recovery-executor issue, not proof the daily sensing job is broken.
+
+Decision: no substitute automation and no blind reactivation. Verify unattended SQL read/write access within the recovery task environment and then re-enable the existing task only after that gate. Production five-lane acceptance still requires real sources, receipts and ledgers. GitHub Actions allowance and the Supabase unattended authorization blocker are independent.
