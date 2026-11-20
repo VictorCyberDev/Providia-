@@ -214,7 +214,7 @@ export function DetailsStep({ letter, opp, back }: { letter: LetterDraft; opp?: 
                     <li key={m.id} role="option" aria-selected={false}>
                       <button type="button" onClick={() => { set({ university: m.institution, universityAddress: "", department: "", letterheadId: undefined, letterhead: undefined, blankLetterhead: false }); setFocused(false); }} className="w-full px-3.5 py-3 text-left hover:bg-surface-2">
                         <span className="block text-[15px] font-medium">{m.institution}</span>
-                        <span className="block text-[12px] text-ink-3">{countryName(m.country)} · {m.verification === "registry-exact" ? "ROR identity match" : m.verification === "registry-candidate" ? "Registry name requires confirmation" : m.verification === "official-site-identified" ? "Institutional website identified" : "Institution identity awaiting review"} · Unofficial typed draft</span>
+                        <span className="block text-[12px] text-ink-3">{countryName(m.country)} · {m.verification === "registry-exact" ? "ROR identity match" : m.verification === "registry-candidate" ? "Registry name requires confirmation" : m.verification === "official-site-identified" ? "Institutional website identified" : "Institution identity awaiting review"} · Unofficial referee-review draft · Official stationery must come from university</span>
                       </button>
                     </li>
                   ))}
@@ -358,10 +358,11 @@ export function LetterDocument({
           </span>
         </div>
       ) : hasHead ? (
-        <header className="mb-8 border-b border-ink/70 pb-4 text-center">
-          {d.university && <p className="text-[19px] font-semibold uppercase leading-6 tracking-[0.06em]">{d.university}</p>}
-          {d.department && <p className="mt-1 text-[15px] leading-5">{d.department}</p>}
-          {addr.length > 0 && <p className="mt-1 text-[13px] leading-[18px] text-ink-2">{addr.join(" · ")}</p>}
+        <header data-testid="independent-school-context" className="mb-8 border-b border-ink/30 pb-4 text-center">
+          <p className="mb-2 font-sans text-[10px] font-semibold uppercase tracking-wide text-ink-3">Institution named for student context only — not issuing university stationery</p>
+          {d.university && <p className="font-sans text-[17px] font-semibold leading-6">{d.university}</p>}
+          {d.department && <p className="mt-1 font-sans text-[13px] leading-5">{d.department}</p>}
+          {addr.length > 0 && <p className="mt-1 font-sans text-[12px] leading-[18px] text-ink-2">{addr.join(" · ")}</p>}
         </header>
       ) : null}
 
