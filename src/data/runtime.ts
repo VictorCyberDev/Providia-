@@ -86,6 +86,8 @@ function conflictsWithProviderCampaignCycle(record: Record<string, any>, url: st
   } catch { return false; }
 }
 
+const deadlineSafeFromRecord = (record: Record<string, any>) => typeof record.deadline === "string" ? record.deadline : "";
+
 function normalize(record: Record<string, any>): Opportunity | null {
   const now = today();
   if (record.status === "expired" || record.status === "rejected") return null;
@@ -94,6 +96,15 @@ function normalize(record: Record<string, any>): Opportunity | null {
   const officialUrl = typeof record.officialUrl === "string" ? record.officialUrl : "";
   if (!/^https:\/\//.test(officialUrl)) return null;
   if (conflictsWithProviderCampaignCycle(record, officialUrl)) return null;
+  // Time-bounded source-review quarantine: this exact 100x Impact 2026/27
+  // collector snapshot claimed a 30 Nov 2026 deadline, whereas 100x's official
+  // 2026/27 timetable closed applications 10 Nov 2025. A corrected cycle record
+  // must pass normal confirmation and will not match the invalid snapshot key.
+  if (
+    slug === "100x-impact-150000-funding-opportunity-for-high-impact-ventures-2026-2027-cycle" &&
+    deadlineSafeFromRecord(record) === "2026-11-30" &&
+    /^https:\/\/(?:www\.)?100ximpact\.org\/how-to-apply(?:[/?#]|$)/i.test(officialUrl)
+  ) return null;
   const sources = Array.isArray(record.sources) ? record.sources.filter((value: unknown): value is string => typeof value === "string" && /^https?:\/\//.test(value)) : [];
   if (sources.length < 2) return null;
   const deadline = typeof record.deadline === "string" ? record.deadline : "";

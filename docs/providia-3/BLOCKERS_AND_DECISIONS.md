@@ -43,3 +43,7 @@ Sources: production Supabase read-only SQL (20 November 2026); official provider
 Automations state shows Providia Completion Recovery (6aeaffd85e608191a4d4f9155c9e251e) DISABLED since 14 November 2026. Its last result records unattended Supabase SQL authorization failure and self-pause. Daily Providia Growth Engine (6ae8b74ed1608191a407feac243716bf) remains enabled and hands uncompleted stages to the disabled worker. This is a confirmed missing recovery-executor issue, not proof the daily sensing job is broken.
 
 Decision: no substitute automation and no blind reactivation. Verify unattended SQL read/write access within the recovery task environment and then re-enable the existing task only after that gate. Production five-lane acceptance still requires real sources, receipts and ledgers. GitHub Actions allowance and the Supabase unattended authorization blocker are independent.
+
+## 20 November 2026 — B-011 manual source quarantine
+
+Provider-owned 100x Impact published timeline states the 2026/27 cohort application window closed 10 November 2025, whereas live collector slug 100x-impact-150000-funding-opportunity-for-high-impact-ventures-2026-2027-cycle claims 30 November 2026. A precisely keyed runtime quarantine was staged; it preserves stored records and saved user work. Official NNPC–SNEPCo 2025 cycle mismatch remains a separate high-confidence defect. The ten-record evidence queue is docs/providia-3/OPPORTUNITY_REVERIFICATION_QUEUE.md. Editorial cleanup and authenticated UI acceptance are still required before deployment.

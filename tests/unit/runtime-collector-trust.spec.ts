@@ -68,6 +68,18 @@ test.describe("M00 collector provenance truth", () => {
     expect(current?.trust).toBe("unverified");
   });
 
+  test("the evidenced 100x 2026/27 false deadline is withheld until source review", () => {
+    const old = normalizeCollectedOpportunity({
+      ...snapshot,
+      slug: "100x-impact-150000-funding-opportunity-for-high-impact-ventures-2026-2027-cycle",
+      title: "100x Impact funding for 2026/27 ventures",
+      officialUrl: "https://www.100ximpact.org/how-to-apply",
+      sources: ["https://www.100ximpact.org/how-to-apply", "https://www.100ximpact.org/what-we-offer"],
+      deadline: "2026-11-30",
+    });
+    expect(old).toBeNull();
+  });
+
   test("a fresh record date cannot launder an old source confirmation into verified status", () => {
     const oldSource = normalizeCollectedOpportunity({
       ...snapshot,
