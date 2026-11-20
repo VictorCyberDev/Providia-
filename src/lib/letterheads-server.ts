@@ -6,14 +6,12 @@ import { adminDb } from "@/lib/collector/db";
 
 /** Audit URLs can point to confidential license grants. Never expose them to students. */
 export function publicLetterhead(record: Letterhead): Letterhead {
-  const {
-    stationeryAuthorization: _permission,
-    authorizationEvidenceUrl: _evidence,
-    authorizationReviewedBy: _reviewer,
-    authorizationReviewedAt: _date,
-    ...studentFacing
-  } = record;
-  return studentFacing;
+  const safe: Letterhead = { ...record };
+  delete safe.stationeryAuthorization;
+  delete safe.authorizationEvidenceUrl;
+  delete safe.authorizationReviewedBy;
+  delete safe.authorizationReviewedAt;
+  return safe;
 }
 
 /** The full letterhead library on the server: team-added ones (Supabase) first, then the built-in set. Server only. */
