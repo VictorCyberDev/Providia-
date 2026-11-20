@@ -1,5 +1,6 @@
 "use client";
 import { PROVIDERS } from "@/lib/company";
+import type { Opportunity } from "@/data";
 import { DEMO_MODE } from "@/lib/config";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -35,14 +36,14 @@ const selPlan = (s: State) => s.plan;
 type Field = "course" | "level" | "cgpa";
 const FIELD_LABEL: Record<Field, string> = { course: "Course", level: "Level", cgpa: "CGPA" };
 
-export function StatementFlow({ appId }: { appId: string }) {
+export function StatementFlow({ appId, opportunities = [] }: { appId: string; opportunities?: readonly Opportunity[] }) {
   const hydrated = useHydrated();
   const app = useStore(selApps).find((a) => a.id === appId);
   const user = useStore(selUser);
   const profile = useStore(selProfile);
   const aiConsent = useStore(selAiConsent);
   const plan = useStore(selPlan);
-  const opp = useMemo(() => (app ? oppFor(app.oppId) : null), [app]);
+  const opp = useMemo(() => (app ? oppFor(app.oppId, opportunities) : null), [app, opportunities]);
   const [view, setView] = useState<"chat" | "draft" | null>(null);
   const [fields, setFields] = useState<Field[]>(["course", "level"]);
 

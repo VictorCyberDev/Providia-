@@ -46,32 +46,65 @@ function typeOf(record: Record<string, unknown>): { type: OpportunityType; typeS
   return pick("other");
 }
 
-function verificationOf(record: Record<string, any>, lastVerified: string): Verification {
-  const evidence = "Read from the official page by Providia’s collector";
-  const confirmed = (condition: boolean, why: string) => condition
-    ? { status: "confirmed" as const, checkedAt: lastVerified, source: String(record.officialUrl ?? ""), method: "collector" as const, evidence }
-    : { status: "unconfirmed" as const, checkedAt: lastVerified, source: String(record.officialUrl ?? ""), method: "collector" as const, evidence: why };
-  const amountText = String(record.amountText ?? "");
+function verificationOf(record: Record<string, any>): Verification {
+  // An HTTPS URL, two captured citations and a current timestamp are not proof of verification.
+  // Never synthesize a "confirmed" field without an explicit upstream source decision.
+  const unconfirmed = (reason: string) => ({
+    status: "unconfirmed" as const,
+    ...(record.lastVerified ? { checkedAt: String(record.lastVerified) } : {}),
+    source: String(record.officialUrl ?? ""),
+    method: "collector" as const,
+    evidence: reason,
+  });
   const base: Verification = {
-    officialSource: confirmed(/^https:\/\//.test(String(record.officialUrl ?? "")) && Array.isArray(record.sources) && record.sources.length >= 2, "No official page recorded"),
+    officialSource: unconfirmed("Source links do not establish official-source ownership."),
     applicationPortal: { status: "unchecked" },
-    deadline: confirmed(Boolean(record.deadline) && !record.deadlineUnconfirmed, "The deadline isn’t confirmed on the official page"),
-    funding: confirmed(Boolean(amountText) && !/not stated|not specified|no cash stated|check the official/i.test(amountText), "The official page doesn’t state the amount"),
-    eligibility: confirmed(Boolean(record.eligibleCountries) && (record.levels ?? []).length > 0, "Eligibility isn’t fully stated on the official page"),
-    provider: confirmed(Boolean(record.provider), "The provider isn’t named on the official page"),
+    deadline: unconfirmed("Deadline requires a current official-cycle check."),
+    funding: unconfirmed("Funding claim requires evidence from the official source."),
+    eligibility: unconfirmed("Eligibility rules require evidence from the official source."),
+    provider: unconfirmed("Provider identity has not been independently confirmed."),
   };
   const later = record.verification && typeof record.verification === "object" ? record.verification : {};
-  for (const key of Object.keys(base) as Array<keyof Verification>) if (later[key]?.status) base[key] = later[key];
+  const allowed = new Set(["confirmed", "changed", "unconfirmed", "unchecked"]);
+  for (const key of Object.keys(base) as Array<keyof Verification>) {
+    if (allowed.has(later[key]?.status)) base[key] = later[key];
+  }
   return base;
 }
 
+/** Certain provider scheme IDs encode the application-cycle year.
+ * A new-cycle label pointing at the old provider campaign is unsafe, even with an
+ * apparently future deadline: withhold the record until the collector rechecks it.
+ * Only enforce this for a provider whose official scheme-code format is confirmed. */
+function conflictsWithProviderCampaignCycle(record: Record<string, any>, url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname.toLowerCase() !== "candidate.scholastica.ng") return false;
+    const code = /^\/schemes\/NNPCLTDSNEPCo(\d{2})\/?$/i.exec(parsed.pathname);
+    const advertised = /\b20(\d{2})\b/.exec(String(record.title ?? ""));
+    return Boolean(code && advertised && code[1] !== advertised[1]);
+  } catch { return false; }
+}
+
+const deadlineSafeFromRecord = (record: Record<string, any>) => typeof record.deadline === "string" ? record.deadline : "";
+
 function normalize(record: Record<string, any>): Opportunity | null {
   const now = today();
-  if (record.status === "expired" || record.status === "rejected") return null;
+  if (record.status === "expired" || record.status === "rejected" || record.status === "quarantined") return null;
   const slug = typeof record.slug === "string" ? record.slug : "";
   if (!slug || !/^[a-z0-9-]+$/.test(slug)) return null;
   const officialUrl = typeof record.officialUrl === "string" ? record.officialUrl : "";
   if (!/^https:\/\//.test(officialUrl)) return null;
+  if (conflictsWithProviderCampaignCycle(record, officialUrl)) return null;
+  // Time-bounded source-review quarantine: this exact 100x Impact 2026/27
+  // collector snapshot claimed a 30 Nov 2026 deadline, whereas 100x's official
+  // 2026/27 timetable closed applications 10 Nov 2025. A corrected cycle record
+  // must pass normal confirmation and will not match the invalid snapshot key.
+  if (
+    slug === "100x-impact-150000-funding-opportunity-for-high-impact-ventures-2026-2027-cycle" &&
+    deadlineSafeFromRecord(record) === "2026-11-30" &&
+    /^https:\/\/(?:www\.)?100ximpact\.org\/how-to-apply(?:[/?#]|$)/i.test(officialUrl)
+  ) return null;
   const sources = Array.isArray(record.sources) ? record.sources.filter((value: unknown): value is string => typeof value === "string" && /^https?:\/\//.test(value)) : [];
   if (sources.length < 2) return null;
   const deadline = typeof record.deadline === "string" ? record.deadline : "";
@@ -93,6 +126,12 @@ function normalize(record: Record<string, any>): Opportunity | null {
   const article = record.article && typeof record.article === "object" ? record.article : null;
   const words = article ? [article.dek, article.whatYouGet, article.tips, ...(article.whoFor ?? []), ...(article.howToApply ?? [])].join(" ").split(/\s+/).length : 0;
   const inferred = typeOf(record);
+  const verification = verificationOf(record);
+  const sourceCheck = verification.officialSource;
+  const sourceRecent = sourceCheck.status === "confirmed" &&
+    typeof sourceCheck.checkedAt === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sourceCheck.checkedAt) &&
+    age(sourceCheck.checkedAt) >= 0 && age(sourceCheck.checkedAt) <= 21 &&
+    typeof sourceCheck.source === "string" && /^https:\/\//.test(sourceCheck.source);
 
   return {
     id: slug,
@@ -101,7 +140,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
     shortTitle: String(record.shortTitle || record.title || slug),
     summary: String(record.summary ?? ""),
     provider: String(record.provider ?? ""),
-    trust: record.verification && typeof record.verification === "object" && record.verification.officialSource?.status !== "confirmed" ? "unverified" : age(lastVerified) <= 21 ? "verified" : "unverified",
+    trust: sourceRecent && Boolean(record.lastVerified) && age(lastVerified) >= 0 && age(lastVerified) <= 21 ? "verified" : "unverified",
     country: host,
     continent: continentOf(host),
     levels,
@@ -119,7 +158,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
     officialUrl,
     lastVerified,
     ...inferred,
-    verification: verificationOf(record, lastVerified),
+    verification,
     ...(record.career && typeof record.career === "object" ? { career: record.career } : {}),
     ...(record.domain && typeof record.domain === "object" ? { domain: record.domain } : {}),
     scamSignals: [],
@@ -129,7 +168,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
       dek: String(article.dek),
       kicker: `${place(host)} · ${levels.map((level) => LEVEL_LABEL[level]).join(" · ")}`,
       editor: "Providia collector",
-      editorRole: "Checked automatically against the official page",
+      editorRole: "Automatically extracted; check facts with official source",
       authorship: "automated",
       reviewedOn: lastVerified,
       readMinutes: Math.max(2, Math.round(words / 200)),
@@ -141,6 +180,9 @@ function normalize(record: Record<string, any>): Opportunity | null {
     } } : {}),
   };
 }
+
+/** Pure normalization entrypoint for deterministic source-truth regression tests. */
+export const normalizeCollectedOpportunity = (record: Record<string, any>) => normalize(record);
 
 async function collected(): Promise<Opportunity[]> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

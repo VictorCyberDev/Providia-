@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useMemo, useState, type CSSProperties } from "react";
 import { ChevronRight, ExternalLink, FileQuestion, Info, Sparkles, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import type { Opportunity } from "@/data";
 import { FillBar } from "@/components/ui/FillBar";
 import { Sheet } from "@/components/ui/Sheet";
 import { Skeleton, StateView } from "@/components/ui/States";
@@ -22,7 +23,7 @@ const selLetters = (s: State) => s.letters;
 const selProfile = (s: State) => s.profile;
 const selCv = (s: State) => s.cv;
 
-export function ApplicationDetail({ id }: { id: string }) {
+export function ApplicationDetail({ id, opportunities = [] }: { id: string; opportunities?: readonly Opportunity[] }) {
   const hydrated = useHydrated();
   const apps = useStore(selApps);
   const vault = useStore(selVault);
@@ -31,7 +32,7 @@ export function ApplicationDetail({ id }: { id: string }) {
   const cv = useStore(selCv);
   const online = useOnline();
   const app = apps.find((a) => a.id === id);
-  const opp = useMemo(() => (app ? oppFor(app.oppId) : null), [app]);
+  const opp = useMemo(() => (app ? oppFor(app.oppId, opportunities) : null), [app, opportunities]);
   const states = useMemo(() => (app && opp ? requirementStates(app, opp, vault, letters, profile, cv) : []), [app, opp, vault, letters, profile, cv]);
   const [sheet, setSheet] = useState<ReqState | null>(null);
   const [portal, setPortal] = useState(false);
@@ -89,10 +90,12 @@ export function ApplicationDetail({ id }: { id: string }) {
             {submitted
               ? `You confirmed it on ${app.submittedAt ? fmtDay(app.submittedAt) : "the official portal"}. Decisions usually take about 6 weeks.`
               : opp.missing
-                ? "This listing has closed or was removed. Check the official page for details."
+                ? "This listing is unavailable, withdrawn or temporarily unreachable. Your saved preparation remains on this device. Find current official opportunities before relying on old details."
                 : adviceFor(states, days)}
           </p>
         </section>
+
+        {opp.missing && <Button href="/app/explore" variant="secondary">Find current opportunities</Button>}
 
         {states.length > 0 && (
           <section className="pv-enter space-y-3" style={{ "--i": 1 } as CSSProperties} aria-labelledby="req-h">
@@ -149,10 +152,10 @@ export function ApplicationDetail({ id }: { id: string }) {
           </div>
         ) : (
           <div className="flex flex-col gap-2 pb-2">
-            <Button block icon={<ExternalLink />} onClick={() => setPortal(true)} disabled={days !== null && days < 0}>
+            <Button block icon={<ExternalLink />} onClick={() => setPortal(true)} disabled={opp.missing || !opp.officialUrl || (days !== null && days < 0)}>
               Open official portal to submit
             </Button>
-            <Button variant="text" size="md" block onClick={() => setConfirm(true)}>
+            <Button variant="text" size="md" block disabled={opp.missing || (days !== null && days < 0)} onClick={() => setConfirm(true)}>
               I submitted it on the official portal
             </Button>
             <p className="px-2 text-center text-[13px] leading-5 text-ink-3">Providia never submits for you. You submit on the official portal, then confirm here.</p>

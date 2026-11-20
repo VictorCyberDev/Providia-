@@ -20,7 +20,7 @@ const at = (path: string, base: string) => path === base || path.startsWith(`${b
 const anyOf = (path: string, bases: readonly string[]) => bases.some((b) => at(path, b));
 
 const TAB_PATHS: Record<TabId, readonly string[]> = {
-  home: ["/app/twin", "/app/routines", "/app/applications", "/app/letters", "/app/vault", "/app/passport"],
+  home: ["/app/twin", "/app/routines", "/app/applications", "/app/letters", "/app/vault", "/app/passport", "/app/application-passport"],
   explore: ["/app/explore", "/app/s", "/app/today", "/app/check"],
   learn: ["/app/learn"],
   career: ["/app/career", "/app/launch", "/app/proof"],
@@ -65,6 +65,7 @@ export interface HomeLink {
 /** Contextual destinations available to journeys that need them; Home no longer dumps the full catalogue. */
 export const HOME_LINKS: HomeLink[] = [
   { href: "/app/applications", label: "Applications", hint: "Your checklists and drafts", icon: LayoutList },
+  { href: "/app/application-passport", label: "Application Passport", hint: "Reusable facts and documents for your applications", icon: FileCheck2 },
   { href: "/app/letters", label: "Recommendation letters", hint: "Prepare letters when an application needs them", icon: FileText },
   { href: "/app/vault", label: "Documents", hint: "Your private application documents", icon: FolderLock },
   { href: "/app/passport", label: "Share progress", hint: "Create a privacy-safe shareable snapshot", icon: BadgeCheck },
@@ -103,6 +104,7 @@ export const APP_ROUTES: AppRoute[] = [
   T("/app/career", "Career", "career"),
   T("/app/me", "Me", "me"),
   H("/app/applications", "Applications", "home"),
+  H("/app/application-passport", "Application Passport", "home"),
   H("/app/letters", "Recommendation letters", "home"),
   H("/app/vault", "Documents", "home"),
   H("/app/passport", "Share progress", "home"),

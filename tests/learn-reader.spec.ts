@@ -116,7 +116,7 @@ test.describe("lesson reader", () => {
   test("renders the full lesson structure in reading order and is readable without an account", async ({ page }) => {
     await page.goto(`/learn/${course.slug}/${first.id}`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(first.title);
-    const order = ["By the end of this lesson", "The idea", "Example:", "Worked example:", "A common misconception", "Try it yourself", "Checkpoint", "Recap"];
+    const order = ["By the end of this lesson", "Read: the idea", "Example:", "Worked example:", "A common misconception", "Practice: try it yourself", "Checkpoint", "Recap"];
     const heads = await page.locator("main h2").allTextContents();
     let at = -1;
     for (const label of order) {
@@ -126,6 +126,7 @@ test.describe("lesson reader", () => {
     }
     await expect(page.getByText("Lesson 1 of 8")).toBeVisible();
     await expect(page.getByRole("link", { name: /Next lesson/ })).toHaveAttribute("href", `/learn/${course.slug}/${lessons[1]!.id}`);
+    await expect(page.getByRole("navigation", { name: "Lesson modes" }).getByRole("link", { name: "Checkpoint" })).toHaveAttribute("href", "#checkpoint");
     await expect(page.getByRole("link", { name: /Previous/ })).toHaveCount(0);
   });
 
