@@ -26,3 +26,14 @@ External dependencies: authorized production account; Paystack sandbox/provider 
 | B-005 — M00 release | PR #34 draft and unmerged. Production remains on `14b7d43`, Vercel `dpl_HkVYaEnutsTL4S5T7EFo71tJ94XY`. No production migration or deployment authorized until credible equivalent exact-head tests + data safety + authenticated checks. |
 
 **CI policy:** production-branch pushes plus pull_request events, not duplicate all-branch pushes and pull_request checks. Preserve typecheck, lint, build, university identity/auth authorization, unit, mobile and desktop Playwright gates. Consider merge-queue-specific triggers only when a verified merge queue exists. No test removal for budget savings.
+
+## 20 November 2026 — live source and growth-recovery findings
+
+| ID | Current exact evidence | Safe engineering disposition |
+|---|---|---|
+| B-007 — historical provider portal advertised as open cycle | Live 2026 NNPC–SNEPCo collector record linked to `/schemes/NNPCLTDSNEPCo25`; provider explicitly says ended August 29, 2025. Provider 2026 campaign is `/schemes/NNPCLTDSNEPCo26` with separate Providia record. | Runtime code now withholds inconsistent provider scheme-year references; do not silently rewrite source record or imply authorized status. Quarantine/review DB record through approved editorial process after staging tests. |
+| B-008 — source metadata deficient | 115 live, 44 last checked over 21 days ago, **zero explicit confirmed officialSource** in record JSON. | Do not call unconfirmed records 'verified'. Stage collector metadata fix, recheck official source/deadline, preserve evidence. |
+| B-009 — Learn completion truth | 16 enrollments, 19 sessions, one progress row scored 0.3333 and `passed=false`, zero passed lessons, formal assessments or completions. | Trace production auth checkpoint POST, lesson accessibility and user feedback; refrain from claiming a broken assessment absent reproduced failure. |
+| B-010 — Growth operator/recovery division | 39 paused, four completed; 14 starts over seven days all paused. Daily worker explicitly records `OPERATOR_HANDOFF: sensing-only cron finished; recovery owns unfinished business stages`. | Verify the existing recovery worker/scheduler and external delivery receipts; do not build a duplicate worker or equate pause with an application exception. |
+
+Sources: production Supabase read-only SQL (20 November 2026); official provider 2025 campaign `https://candidate.scholastica.ng/schemes/NNPCLTDSNEPCo25`, official 2026 campaign `https://candidate.scholastica.ng/schemes/NNPCLTDSNEPCo26`. These publicly readable pages establish a specific mismatched cycle, not blanket approval of every listing.

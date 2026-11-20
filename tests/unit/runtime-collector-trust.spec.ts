@@ -44,6 +44,39 @@ test.describe("M00 collector provenance truth", () => {
     expect(stale.trust).toBe("unverified");
   });
 
+  test("2026 NNPC-SNEPCo listings cannot advertise the provider's ended 2025 campaign", () => {
+    const old = normalizeCollectedOpportunity({
+      ...snapshot,
+      title: "2026 NNPC - SNEPCo National University Scholarship",
+      officialUrl: "https://candidate.scholastica.ng/schemes/NNPCLTDSNEPCo25",
+      sources: [
+        "https://candidate.scholastica.ng/schemes/NNPCLTDSNEPCo25",
+        "https://candidate.scholastica.ng/home/activescholarships",
+      ],
+    });
+    expect(old).toBeNull();
+    const current = normalizeCollectedOpportunity({
+      ...snapshot,
+      title: "2026 NNPC - SNEPCo National University Scholarship",
+      officialUrl: "https://candidate.scholastica.ng/schemes/NNPCLTDSNEPCo26",
+      sources: [
+        "https://candidate.scholastica.ng/schemes/NNPCLTDSNEPCo26",
+        "https://candidate.scholastica.ng/home/activescholarships",
+      ],
+    });
+    expect(current).not.toBeNull();
+    expect(current?.trust).toBe("unverified");
+  });
+
+  test("a fresh record date cannot launder an old source confirmation into verified status", () => {
+    const oldSource = normalizeCollectedOpportunity({
+      ...snapshot,
+      lastVerified: today,
+      verification: { officialSource: { status: "confirmed", checkedAt: "2026-01-01", source: snapshot.officialUrl, method: "editorial" } },
+    });
+    expect(oldSource?.trust).toBe("unverified");
+  });
+
   test("expired records and non-HTTPS application URLs never enter the runtime catalogue", () => {
     expect(normalizeCollectedOpportunity({ ...snapshot, deadline: "2026-01-01" })).toBeNull();
     expect(normalizeCollectedOpportunity({ ...snapshot, officialUrl: "http://university.example.edu/funding" })).toBeNull();

@@ -30,3 +30,9 @@ Statuses follow the mandate: NOT_STARTED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, T
 - **M11 IN_PROGRESS:** production contains merged #36 global institution selection (not licensed stationery), #37 scholarship SEO and #38 recommendation SEO. Organic indexing, impressions, clicks and signup activation remain unverified.
 - **M13 IMPLEMENTED_UNVERIFIED:** MCP server uses runtime catalogue and now explicitly reports source-status evidence in the staged branch; no real client acceptance claimed.
 - **M08, M09, M10, M12, M14, M15:** continue under original external/payment/growth/partner evidence gates. No fabricated customer, release or paid outcome.
+
+## 20 November 2026 — evidence-driven milestone corrections
+
+- **M06 IN_PROGRESS / NOT ACCEPTED:** Production has 16 Learn enrollments, 19 sessions, one attempted lesson checkpoint with `passed=false` and `best_score=0.3333`, **zero passed lessons**, zero assessment attempts, zero course completions. Learning persistence exists, so drop-off causation is unknown; the first authenticated lesson→checkpoint→assessment test and user study are required before redesigning assumptions.
+- **M11 IN_PROGRESS / SOURCE-QUALITY BLOCKER:** 115 live collector rows, 44 older than 21 days, zero explicit official-source confirmations. The public 2025 NNPC–SNEPCo campaign is closed while a 2026-labelled record erroneously links to it. Source-code cycle mismatch withholding and collector no-auto-confirmation are staged; 44 live rechecks and run-level provenance records still need execution. SEO indexing/attribution remain separate.
+- **M12 IN_PROGRESS / RECOVERY UNVERIFIED:** 39 paused Growth OS runs, four completed historically; 14/14 most recent seven-day starts paused. The normal daily worker reports a sensing-only `OPERATOR_HANDOFF`; verify the designated recovery worker before changing schedules or claiming delivery failure. No new worker created.

@@ -59,3 +59,10 @@ Current head must complete CI before it is accepted. Real authenticated producti
 | Production merge, deployment or migration | Release remains NO-GO | NOT DONE |
 
 **Interpretation:** Passing string/source patch checks and GitHub blob creation verify code staging, not runtime correctness. No Actions rerun, paid infrastructure or unsupported release acceptance. Do not infer the old 2980+ test count remains valid at the new head.
+
+## 20 November 2026 — source integrity and production diagnostics
+
+- Source truth regression newly staged: `tests/unit/runtime-collector-trust.spec.ts` checks an official 2025 campaign cannot masquerade as a 2026 listing and that a recently refreshed record timestamp cannot launder an old explicit check; `src/lib/collector/pipeline.ts` writes `unconfirmed` rather than unearned official confirmation. **Tests NOT RUN** without exact-head checkout.
+- Production truth rechecked read-only: 115 live records; 44 stale by >21 days; 0 explicit confirmed `officialSource`; 16 Learn enrollments, zero passed checkpoints/completions; 39 paused growth runs. SQL queries succeeded but do **not** validate source-code behaviour in a running app.
+- Public independent evidence: `https://candidate.scholastica.ng/schemes/NNPCLTDSNEPCo25` says applications ended August 29, 2025 while the separate 2026 path is `.../NNPCLTDSNEPCo26`. Mismatch is source-researched; staged gating needs isolated unit, browser and production commissioning before acceptance.
+- Next exact-head acceptance requires Node 22 full checkout; read-only source truth alone is not acceptance. No merge/deploy, no Actions spending or rerun.

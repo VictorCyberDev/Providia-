@@ -72,6 +72,20 @@ function verificationOf(record: Record<string, any>): Verification {
   return base;
 }
 
+/** Certain provider scheme IDs encode the application-cycle year.
+ * A new-cycle label pointing at the old provider campaign is unsafe, even with an
+ * apparently future deadline: withhold the record until the collector rechecks it.
+ * Only enforce this for a provider whose official scheme-code format is confirmed. */
+function conflictsWithProviderCampaignCycle(record: Record<string, any>, url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname.toLowerCase() !== "candidate.scholastica.ng") return false;
+    const code = /^\/schemes\/NNPCLTDSNEPCo(\d{2})\/?$/i.exec(parsed.pathname);
+    const advertised = /\b20(\d{2})\b/.exec(String(record.title ?? ""));
+    return Boolean(code && advertised && code[1] !== advertised[1]);
+  } catch { return false; }
+}
+
 function normalize(record: Record<string, any>): Opportunity | null {
   const now = today();
   if (record.status === "expired" || record.status === "rejected") return null;
@@ -79,6 +93,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
   if (!slug || !/^[a-z0-9-]+$/.test(slug)) return null;
   const officialUrl = typeof record.officialUrl === "string" ? record.officialUrl : "";
   if (!/^https:\/\//.test(officialUrl)) return null;
+  if (conflictsWithProviderCampaignCycle(record, officialUrl)) return null;
   const sources = Array.isArray(record.sources) ? record.sources.filter((value: unknown): value is string => typeof value === "string" && /^https?:\/\//.test(value)) : [];
   if (sources.length < 2) return null;
   const deadline = typeof record.deadline === "string" ? record.deadline : "";
@@ -101,6 +116,11 @@ function normalize(record: Record<string, any>): Opportunity | null {
   const words = article ? [article.dek, article.whatYouGet, article.tips, ...(article.whoFor ?? []), ...(article.howToApply ?? [])].join(" ").split(/\s+/).length : 0;
   const inferred = typeOf(record);
   const verification = verificationOf(record);
+  const sourceCheck = verification.officialSource;
+  const sourceRecent = sourceCheck.status === "confirmed" &&
+    typeof sourceCheck.checkedAt === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sourceCheck.checkedAt) &&
+    age(sourceCheck.checkedAt) >= 0 && age(sourceCheck.checkedAt) <= 21 &&
+    typeof sourceCheck.source === "string" && /^https:\/\//.test(sourceCheck.source);
 
   return {
     id: slug,
@@ -109,7 +129,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
     shortTitle: String(record.shortTitle || record.title || slug),
     summary: String(record.summary ?? ""),
     provider: String(record.provider ?? ""),
-    trust: verification.officialSource.status === "confirmed" && Boolean(record.lastVerified) && age(lastVerified) <= 21 ? "verified" : "unverified",
+    trust: sourceRecent && Boolean(record.lastVerified) && age(lastVerified) >= 0 && age(lastVerified) <= 21 ? "verified" : "unverified",
     country: host,
     continent: continentOf(host),
     levels,

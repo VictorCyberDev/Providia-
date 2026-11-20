@@ -126,6 +126,7 @@ test.describe("lesson reader", () => {
     }
     await expect(page.getByText("Lesson 1 of 8")).toBeVisible();
     await expect(page.getByRole("link", { name: /Next lesson/ })).toHaveAttribute("href", `/learn/${course.slug}/${lessons[1]!.id}`);
+    await expect(page.getByRole("navigation", { name: "Lesson modes" }).getByRole("link", { name: "Checkpoint" })).toHaveAttribute("href", "#checkpoint");
     await expect(page.getByRole("link", { name: /Previous/ })).toHaveCount(0);
   });
 
