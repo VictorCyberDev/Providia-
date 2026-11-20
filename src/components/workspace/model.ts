@@ -27,6 +27,13 @@ const humanize = (slug: string) =>
     .map((w) => (w.length <= 3 && w !== "and" && w !== "of" && w !== "the" && w !== "in" ? w.toUpperCase() : w[0]!.toUpperCase() + w.slice(1)))
     .join(" ");
 
+/** A saved or tracked live-only record may disappear from the current catalogue after expiry, withdrawal or a network error.
+ * Retain its local workspace identity without inventing a working scholarship portal. */
+export function unresolvedSavedOpportunityIds(saved: readonly string[], tracked: readonly string[], opportunities: readonly Opportunity[]): string[] {
+  const current = new Set(opportunities.flatMap((o) => [o.id, o.slug]));
+  return [...new Set([...saved, ...tracked])].filter((id) => !current.has(id) && !getOpportunity(id));
+}
+
 export function oppFor(oppId: string, opportunities: readonly Opportunity[] = []): OppLite {
   // The in-app Explore and article routes use the runtime catalogue; resolving only
   // bundled examples silently drops live-only saved applications from this workflow.
