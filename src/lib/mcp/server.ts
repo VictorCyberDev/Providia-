@@ -49,13 +49,16 @@ export function eligibility(d: McpData, a: { id: string; nationality: string; le
   const country = c === "any" ? "yes" : Array.isArray(c) && c.includes(nat) ? "yes" : Array.isArray(c) ? "no" : "unknown";
   const level = !a.level ? "unknown" : (o.levels as string[]).includes(a.level) ? "yes" : "no";
   const verdict = country === "no" || level === "no" ? "not_eligible_on_listed_rules" : country === "yes" && level !== "unknown" ? "meets_listed_rules" : "unclear";
-  return { found: true as const, id: o.id, verdict, nationalityMatches: country, levelMatches: level, note: o.eligibility.note ?? null, caveat: "Based only on the countries and levels listed for this opportunity. It is not a decision: confirm every rule on the official page.", officialUrl: o.officialUrl, lastVerified: o.lastVerified };
+  return { found: true as const, id: o.id, verdict, nationalityMatches: country, levelMatches: level, note: o.eligibility.note ?? null,
+    trust: o.trust, sourceStatus: o.verification?.officialSource?.status ?? "unchecked",
+    caveat: "Based only on the listed countries and levels, not an admission decision. The source status may be unconfirmed; confirm every rule with the provider.",
+    officialUrl: o.officialUrl, lastVerified: o.lastVerified };
 }
 
 /* ---------------------------------------------------------------- tools */
 const obj = (properties: Json, required: string[] = []) => ({ type: "object", properties, required, additionalProperties: false });
 export const TOOLS = [
-  { name: "search", title: "Search opportunities", description: "Search open scholarship, fellowship and internship listings. Some sources are unconfirmed; check all requirements with the official provider. Returns ids, titles and links.", inputSchema: obj({ query: { type: "string" } }, ["query"]), annotations: { readOnlyHint: true } },
+  { name: "search", title: "Search opportunities", description: "Search open listings. Results retain id/title/url and also include trust, sourceStatus, lastVerified and an explicit source warning. Confirm requirements with the official provider.", inputSchema: obj({ query: { type: "string" } }, ["query"]), annotations: { readOnlyHint: true } },
   { name: "fetch", title: "Fetch an opportunity", description: "Full public details of one opportunity by id, including requirements and sources.", inputSchema: obj({ id: { type: "string" } }, ["id"]), annotations: { readOnlyHint: true } },
   { name: "search_opportunities", title: "Search with filters", description: "Search open opportunities with optional country (open to this nationality or hosted there), study level and full-funding filters.", inputSchema: obj({ query: { type: "string" }, country: { type: "string", description: "ISO 3166-1 alpha-2" }, level: { type: "string" }, fundingOnly: { type: "boolean" }, limit: { type: "integer" } }), annotations: { readOnlyHint: true } },
   { name: "get_opportunity", title: "Get opportunity", description: "Details of one opportunity by id.", inputSchema: obj({ id: { type: "string" } }, ["id"]), annotations: { readOnlyHint: true } },
@@ -70,14 +73,22 @@ export function callTool(d: McpData, name: string, a: Json): { result: Json; ok:
   switch (name) {
     case "search": {
       const hits = searchOpportunities(d, { query: need("query"), limit: 10 });
-      return { ok: true, result: text({ results: hits.map((h) => ({ id: h.id, title: h.title, url: h.url })) }) };
+      // Preserve the legacy ChatGPT search contract (id/title/url), with
+      // additive provenance fields that older consumers may ignore.
+      return { ok: true, result: text({ results: hits.map((h) => ({
+        id: h.id, title: h.title, url: h.url,
+        trust: h.trust, sourceStatus: h.sourceStatus, lastVerified: h.lastVerified,
+        verificationNote: h.sourceStatus === "confirmed" && h.trust === "verified"
+          ? "Editorial source check recorded; verify current provider details before applying."
+          : "Source not currently confirmed; verify the provider and application cycle.",
+      })) }) };
     }
     case "fetch":
     case "get_opportunity": {
       const o = d.list().find((x) => x.id === need("id"));
       if (!o) return { ok: false, result: text({ error: "not_found" }, true) };
       const body = { ...brief(o, d.site), summary: o.summary, amountText: o.amountText, opens: o.opens ?? null, deadlineNote: o.deadlineNote ?? null, fields: o.fields, eligibility: o.eligibility, requirements: o.requirements.map((r) => r), sources: o.sources ?? [o.officialUrl] };
-      return { ok: true, result: text(name === "fetch" ? { id: o.id, title: o.title, text: `${o.summary}\n\nProvider: ${o.provider}\nFunding: ${o.amountText}\nDeadline: ${o.deadline}\nOfficial page: ${o.officialUrl}`, url: body.url, metadata: body } : body) };
+      return { ok: true, result: text(name === "fetch" ? { id: o.id, title: o.title, text: `${o.summary}\n\nProvider: ${o.provider}\nFunding: ${o.amountText}\nDeadline: ${o.deadline}\nRecorded source: ${o.officialUrl}\nSource confirmation: ${o.verification?.officialSource?.status ?? "unchecked"}; trust: ${o.trust}. Confirm the current official conditions before applying.`, url: body.url, metadata: body } : body) };
     }
     case "search_opportunities":
       return { ok: true, result: text({ results: searchOpportunities(d, { query: str(a.query), country: str(a.country, 2), level: str(a.level, 30), fundingOnly: a.fundingOnly === true, limit: typeof a.limit === "number" ? a.limit : 10 }) }) };

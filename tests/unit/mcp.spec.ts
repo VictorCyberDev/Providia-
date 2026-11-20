@@ -58,6 +58,8 @@ test.describe("MCP tools", () => {
   test("search returns only open, non-warning listings; an empty query lists them by deadline", () => {
     const r = parse(tool("search", { query: "engineering" }));
     expect(r.results.map((x: { id: string }) => x.id)).toEqual(["a"]);
+    expect(r.results[0]).toMatchObject({ id: "a", title: "Alpha Engineering Scholarship", url: "https://providia.app/s/a", trust: "verified", sourceStatus: "unchecked", lastVerified: "2026-10-20" });
+    expect(r.results[0].verificationNote).toMatch(/Source not currently confirmed/);
     const all = parse(tool("search_opportunities", {}));
     expect(all.results.map((x: { id: string }) => x.id)).toEqual(["b", "a"]);
     expect(JSON.stringify(all)).not.toMatch(/Fake Scholarship|Closed Award/);
@@ -68,6 +70,24 @@ test.describe("MCP tools", () => {
     expect(parse(s).results[0]).toMatchObject({ trust: "unverified", sourceStatus: "unchecked" });
     const p = handleMcp({ method: "POST", headers: {}, body: rpc("tools/call", { name: "get_provenance", arguments: { id: "a" } }) }, alt);
     expect(parse(p)).toMatchObject({ trust: "unverified", sourceStatus: "unchecked" });
+    const shorthand = handleMcp({ method: "POST", headers: {}, body: rpc("tools/call", { name: "search", arguments: { query: "engineering" } }) }, alt);
+    const result = parse(shorthand).results[0];
+    expect(result).toMatchObject({ id: "a", title: "Alpha Engineering Scholarship", url: "https://providia.app/s/a", trust: "unverified", sourceStatus: "unchecked" });
+    expect(result.verificationNote).toMatch(/not currently confirmed/);
+  });
+
+  test("legacy and modern MCP clients both receive additive trust without losing search keys", () => {
+    const legacy = call(rpc("tools/call", { name: "search", arguments: { query: "engineering" } }), { "mcp-protocol-version": "2025-03-26" });
+    const modern = call(rpc("tools/call", { name: "search", arguments: { query: "engineering", _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } }), {
+      "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "search",
+    });
+    expect(legacy.status).toBe(200);
+    expect(modern.status).toBe(200);
+    for (const result of [legacy, modern]) {
+      const listing = parse(result).results[0];
+      expect(Object.keys(listing)).toEqual(expect.arrayContaining(["id", "title", "url", "trust", "sourceStatus", "verificationNote"]));
+      expect(listing.url).toBe("https://providia.app/s/a");
+    }
   });
 
   test("filters: country (nationality or host), level, full funding, limit", () => {
@@ -78,8 +98,13 @@ test.describe("MCP tools", () => {
     expect(parse(tool("search_opportunities", { limit: 1 })).results).toHaveLength(1);
   });
   test("fetch, provenance and deadlines", () => {
-    expect(parse(tool("fetch", { id: "a" })).metadata.officialUrl).toBe("https://alpha.example/apply");
+    const full = parse(tool("fetch", { id: "a" }));
+    expect(full.metadata.officialUrl).toBe("https://alpha.example/apply");
+    expect(full.metadata).toMatchObject({ trust: "verified", sourceStatus: "unchecked" });
+    expect(full.text).toContain("Source confirmation: unchecked");
     expect(parse(tool("get_provenance", { id: "a" }))).toMatchObject({ lastVerified: "2026-10-20", sources: ["https://alpha.example/apply"], trust: "verified", sourceStatus: "unchecked" });
+    expect(parse(tool("check_eligibility", { id: "a", nationality: "GH", level: "postgraduate" })))
+      .toMatchObject({ sourceStatus: "unchecked", trust: "verified" });
     expect(parse(tool("find_deadlines", { withinDays: 10 })).results.map((x: { id: string }) => x.id)).toEqual(["b"]);
     const missing = tool("fetch", { id: "zzz" });
     expect((missing.body as { result: { isError: boolean } }).result.isError).toBe(true);

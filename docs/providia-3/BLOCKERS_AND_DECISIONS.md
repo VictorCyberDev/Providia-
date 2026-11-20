@@ -47,3 +47,16 @@ Decision: no substitute automation and no blind reactivation. Verify unattended 
 ## 20 November 2026 — B-011 manual source quarantine
 
 Provider-owned 100x Impact published timeline states the 2026/27 cohort application window closed 10 November 2025, whereas live collector slug 100x-impact-150000-funding-opportunity-for-high-impact-ventures-2026-2027-cycle claims 30 November 2026. A precisely keyed runtime quarantine was staged; it preserves stored records and saved user work. Official NNPC–SNEPCo 2025 cycle mismatch remains a separate high-confidence defect. The ten-record evidence queue is docs/providia-3/OPPORTUNITY_REVERIFICATION_QUEUE.md. Editorial cleanup and authenticated UI acceptance are still required before deployment.
+
+## 20 November 2026 — additional code review closure / release blockers
+
+| Finding | Source implementation | Status |
+|---|---|---|
+| Unconfirmed active/urgent inflation | Pure summary excludes unconfirmed/closed/warning and preserves review counts; unit specs added | IMPLEMENTED_UNVERIFIED |
+| Expired submit next-action path | ApplicationOS suppresses final approval/submission, ApplicationDetail disables portal/submit confirmation, saved work remains | IMPLEMENTED_UNVERIFIED |
+| Hardcoded source safeguards | Staged 0138 audited quarantine, private case/event history, editor UI and service role API; two initial cases conditionally seeded | IMPLEMENTED_UNVERIFIED; migration NOT applied |
+| MCP shorthand lacks trust | Legacy keys preserved; sourceStatus, trust, warning and check timestamp added across search/fetch/eligibility | IMPLEMENTED_UNVERIFIED |
+
+**B-012:** Node 22 isolated container has git/npm but cannot resolve `github.com`; private repo not transferable via connected GitHub file tools as an authenticated full checkout. Exact-head tests and disposable local PG rehearsal unavailable; use scripted, authorized full checkout. This is separate from the owner-confirmed GitHub Actions included allowance (100%), and cannot be resolved by rerunning Actions.
+
+**B-013:** Quarantine migration and admin controls require independent authorization testing, SQL replay, two reviewer actors and source record regression before any production application. Database read-only schema check confirms current `collected_opportunities.status` only accepts `live/expired/rejected`, so direct unreviewed status updates would currently fail. No table or status changes executed against Supabase.

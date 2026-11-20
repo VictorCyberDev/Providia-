@@ -40,3 +40,11 @@ Statuses follow the mandate: NOT_STARTED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, T
 ## 20 November 2026 — M12 recovery-blocker evidence
 
 M12 remains IN_PROGRESS / BLOCKED. Existing Providia Completion Recovery (6aeaffd85e608191a4d4f9155c9e251e) is disabled since 14 November after unattended Supabase SQL authorization failed. Daily Growth Engine remains enabled; its sensing handoff has no active hourly recovery execution. Require verified unattended SQL access in that worker environment and resume the same task before judging real external distribution outputs. No schedule mutation here.
+
+## 20 November 2026 — four additional source review findings
+
+- **M00 IN_PROGRESS / blocked for release:** Funding actionable counts and expired submission flow reconciled, tests staged. Full exact-head validation remains NOT RUN; PR #34 draft, unmerged, production untouched.
+- **M03/M05 IN_PROGRESS:** private summary indicators and saved application continuity corrected in source; actual desktop/mobile/a11y smoke acceptance pending.
+- **M11 IN_PROGRESS:** 0138 collector moderation migration + audited admin API/UI, two-person strict release gate, quarantined runtime exclusion and SQL contract tests staged; not installed in production. Emergency provider-specific filters remain until permanent scheme accepted.
+- **M13 IMPLEMENTED_UNVERIFIED:** MCP legacy `search` and `fetch` return explicit trust/source status without breaking id/title/url; current/legacy protocol regression specs authored, not executed against real clients.
+- **M12 BLOCKED externally:** original Completion Recovery automation disabled due unattended Supabase authorization. Do not duplicate or blindly resume it. Restore and verify permissions in the recovery runner first.

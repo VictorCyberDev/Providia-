@@ -90,7 +90,7 @@ const deadlineSafeFromRecord = (record: Record<string, any>) => typeof record.de
 
 function normalize(record: Record<string, any>): Opportunity | null {
   const now = today();
-  if (record.status === "expired" || record.status === "rejected") return null;
+  if (record.status === "expired" || record.status === "rejected" || record.status === "quarantined") return null;
   const slug = typeof record.slug === "string" ? record.slug : "";
   if (!slug || !/^[a-z0-9-]+$/.test(slug)) return null;
   const officialUrl = typeof record.officialUrl === "string" ? record.officialUrl : "";

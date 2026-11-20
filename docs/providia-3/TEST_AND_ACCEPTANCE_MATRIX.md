@@ -66,3 +66,19 @@ Current head must complete CI before it is accepted. Real authenticated producti
 - Production truth rechecked read-only: 115 live records; 44 stale by >21 days; 0 explicit confirmed `officialSource`; 16 Learn enrollments, zero passed checkpoints/completions; 39 paused growth runs. SQL queries succeeded but do **not** validate source-code behaviour in a running app.
 - Public independent evidence: `https://candidate.scholastica.ng/schemes/NNPCLTDSNEPCo25` says applications ended August 29, 2025 while the separate 2026 path is `.../NNPCLTDSNEPCo26`. Mismatch is source-researched; staged gating needs isolated unit, browser and production commissioning before acceptance.
 - Next exact-head acceptance requires Node 22 full checkout; read-only source truth alone is not acceptance. No merge/deploy, no Actions spending or rerun.
+
+## 20 November 2026 — code-review corrective patch validation
+
+| Gate | Evidence written | Execution result |
+|---|---|---|
+| Trust-aligned Funding Command Center counters | `tests/unit/funding-summary.spec.ts` | NOT RUN on exact head |
+| Expired submission UI + retained local work | `tests/m00-expired-submission.spec.ts`, `tests/m00-saved-unavailable.spec.ts` | NOT RUN on exact head |
+| Quarantine status check, RLS, RPC ACL, immutable journal, idempotency, two-person clearance | `0138_collector_editorial_quarantine.sql`, `tests/sql/collector-quarantine.sql`, `tests/unit/collector-quarantine-contract.spec.ts` | SQL MIGRATION NOT APPLIED; TESTS NOT RUN |
+| Confirmed admin-only UI and RPC code | `src/app/api/admin/collector-quarantine/route.ts`, `tests/unit/collector-quarantine-admin.spec.ts` | NOT RUN |
+| MCP legacy+2026 client search metadata | `tests/unit/mcp.spec.ts` (2025-03-26 and 2026-07-28) | NOT RUN; actual ChatGPT/Claude client verification missing |
+| Node 22 full independent acceptance | `scripts/validate-m00-independent.sh` with optional local PG rehearsal | HARNESS CREATED; NOT RUN because full authorized checkout unavailable |
+| Authenticated Supabase Learn and Applications | Real user test and evidence | NOT RUN, test credentials/session not available |
+| GitHub-hosted Actions | 100% included allowance owner-confirmed | BLOCKED; no rerun requested or executed |
+| M00 merge/production deploy | Exact-head acceptance required | NO-GO; NOT DONE |
+
+No success conclusion can be drawn from staged tests, code scans, Vercel READY or scheduled task completion. Exact-head attestation is still mandatory before merge.

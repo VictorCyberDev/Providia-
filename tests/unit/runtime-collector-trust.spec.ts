@@ -89,6 +89,10 @@ test.describe("M00 collector provenance truth", () => {
     expect(oldSource?.trust).toBe("unverified");
   });
 
+  test("an editorially quarantined collector record is excluded even if passed directly to the normalizer", () => {
+    expect(normalizeCollectedOpportunity({ ...snapshot, status: "quarantined" })).toBeNull();
+  });
+
   test("expired records and non-HTTPS application URLs never enter the runtime catalogue", () => {
     expect(normalizeCollectedOpportunity({ ...snapshot, deadline: "2026-01-01" })).toBeNull();
     expect(normalizeCollectedOpportunity({ ...snapshot, officialUrl: "http://university.example.edu/funding" })).toBeNull();

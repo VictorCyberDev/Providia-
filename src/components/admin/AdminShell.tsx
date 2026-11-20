@@ -39,6 +39,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { group: "Revenue", href: "/admin/revenue/commissions", label: "Commissions", icon: Wallet },
   { group: "Distribution", href: "/admin/distribution/viral", label: "Viral assets", icon: Share2 },
   { group: "Distribution", href: "/admin/sources", label: "Sources", icon: ShieldCheck },
+  { group: "Distribution", href: "/admin/collector-quarantine", label: "Quarantine review", icon: ShieldCheck },
   { group: "Operations", href: "/admin/operations/jobs", label: "Jobs", icon: Timer },
   { group: "Operations", href: "/admin/system", label: "System", icon: Activity },
   { group: "Operations", href: "/admin/letterheads", label: "Letterheads", icon: Landmark },
