@@ -29,6 +29,7 @@ const blank = (): Letterhead => ({
   source: "",
   updatedAt: new Date().toISOString().slice(0, 10),
   sample: false,
+  stationeryAuthorization: "not-documented",
 });
 
 const LAYOUTS: Array<{ id: LetterheadLayout; label: string }> = [
@@ -56,7 +57,14 @@ export function LetterheadsAdmin() {
   const set = (patch: Partial<Letterhead>) => setDraft((d) => (d ? { ...d, ...patch } : d));
   const monogram = draft && draft.crest.kind !== "image" ? draft.crest.monogram : "";
   const withAddr = draft ? { ...draft, addressLines: address.split("\n").map((x) => x.trim()).filter(Boolean) } : null;
-  const valid = Boolean(draft && draft.institution.trim().length > 2 && draft.source.trim() && withAddr && withAddr.addressLines.length > 0);
+  const international = Boolean(draft && draft.country !== "NG");
+  const permissionReviewed = !international || Boolean(
+    draft?.stationeryAuthorization === "approved" &&
+    /^https:\/\//.test(draft?.authorizationEvidenceUrl ?? "") &&
+    draft?.authorizationReviewedBy?.trim() &&
+    /^\d{4}-\d{2}-\d{2}$/.test(draft?.authorizationReviewedAt ?? "")
+  );
+  const valid = Boolean(draft && draft.institution.trim().length > 2 && draft.source.trim() && withAddr && withAddr.addressLines.length > 0 && permissionReviewed);
 
   const onCrest = (file: File | undefined) => {
     if (!file) return;
@@ -230,6 +238,45 @@ export function LetterheadsAdmin() {
                 ))}
               </div>
               <TextField label="Source" value={draft.source} onChange={(e) => set({ source: e.target.value })} placeholder="e.g. Registry office, official website" hint="Where this letterhead came from." />
+               {international && (
+                 <fieldset className="rounded-lg border border-line bg-surface-2 p-4">
+                   <legend className="px-1 text-sm font-bold">International stationery authorization</legend>
+                   <p className="mb-4 text-sm leading-6 text-ink-2">
+                     University names, public crests and brand guidelines are NOT authorization to create official correspondence.
+                     Only publish a university-issued design after verifying an explicit written grant permitting Providia to reproduce it.
+                   </p>
+                   <label className="mb-4 flex items-start gap-3 text-sm font-semibold text-ink">
+                     <input
+                       type="checkbox"
+                       checked={draft.stationeryAuthorization === "approved"}
+                       onChange={(e) => set({ stationeryAuthorization: e.target.checked ? "approved" : "not-documented" })}
+                       className="mt-1 size-4"
+                     />
+                     I have reviewed a written grant allowing Providia to reproduce this university's official stationery.
+                   </label>
+                   <div className="flex flex-col gap-3">
+                     <TextField
+                       label="Written authorization evidence URL (HTTPS)"
+                       value={draft.authorizationEvidenceUrl ?? ""}
+                       onChange={(e) => set({ authorizationEvidenceUrl: e.target.value })}
+                       placeholder="https://.../authorized-grant"
+                       hint="A public university logo or marketing guide alone is not a permission grant."
+                     />
+                     <TextField
+                       label="Reviewer"
+                       value={draft.authorizationReviewedBy ?? ""}
+                       onChange={(e) => set({ authorizationReviewedBy: e.target.value })}
+                       placeholder="Name of staff reviewer"
+                     />
+                     <TextField
+                       label="Review date (YYYY-MM-DD)"
+                       value={draft.authorizationReviewedAt ?? ""}
+                       onChange={(e) => set({ authorizationReviewedAt: e.target.value })}
+                       placeholder="YYYY-MM-DD"
+                     />
+                   </div>
+                 </fieldset>
+               )}
               <div className="flex gap-2">
                 <Button type="submit" size="md" disabled={!valid}>
                   Save to library
