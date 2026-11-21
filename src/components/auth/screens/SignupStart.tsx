@@ -35,7 +35,20 @@ export function SignupStart() {
       subtitle={country.status === "detecting" ? "Takes about a minute." : "Takes about a minute. We’ll only ask what we need right now."}
       footer={
         <>
-          <GoogleButton onClick={() => setGoogle(true)} />
+          {country.code && country.source === "manual" ? (
+            <GoogleButton onClick={() => setGoogle(true)} />
+          ) : (
+            GOOGLE_ON && (
+              <Button
+                variant="secondary"
+                block
+                data-testid="google-country-first"
+                onClick={() => setSheet(true)}
+              >
+                Confirm your country to continue with Google
+              </Button>
+            )
+          )}
           {GOOGLE_ON && <OrDivider />}
           <Button
             variant="secondary"
@@ -59,7 +72,12 @@ export function SignupStart() {
         </>
       }
     >
-      <CountryChip status={country.status} code={country.code} source={country.source} onChange={() => setSheet(true)} />
+      <div data-testid="signup-country-first">
+        <CountryChip status={country.status} code={country.code} source={country.source} onChange={() => setSheet(true)} />
+        <p className="mt-2 text-[13px] leading-[18px] text-ink-3">
+          Required for signup: confirm your country of residence or study, even if we suggested one. You can choose another country. Nationality is separate.
+        </p>
+      </div>
       <CountrySheet open={sheet} onClose={() => setSheet(false)} value={country.code} failed={country.status === "failed"} onPick={(c) => country.set(c.code)} />
       <GoogleChooser open={google} onClose={() => setGoogle(false)} />
     </AuthPage>
