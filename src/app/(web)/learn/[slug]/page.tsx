@@ -6,6 +6,7 @@ import type { Level } from "@/domain/career/types";
 import { CERTIFICATE_NOT_CLAIMED, MIN_ITEMS_PER_SKILL, MAX_ASSESSMENT_ATTEMPTS_PER_DAY } from "@/domain/learn/completion";
 import { flattenLessons, formatMinutes } from "@/domain/learn/progress";
 import { Prose } from "@/components/learn/Prose";
+import { CourseJourney } from "@/components/learn/CourseJourney";
 import { BackendOff, Chip, Notice, PROBLEM_COPY, ProgressBar, SignInPrompt, btn } from "@/components/learn/ui";
 import { JsonLd } from "@/components/web/JsonLd";
 import { SITE_URL } from "@/lib/config";
@@ -109,6 +110,15 @@ export default async function CoursePage({ params, searchParams }: Props) {
           {viewer.kind === "in" && status?.enrolled && status.progress.allLessonsPassed && status.resume === null && !status.certificate && <Link href={`/app/learn/${course.slug}/certificate`} className={btn.secondary}>Certificate status</Link>}
         </div>
       </section>
+
+      <div className="mb-10">
+        <CourseJourney
+          course={course}
+          lessonsPassed={status?.progress.allLessonsPassed === true}
+          assessmentPassed={typeof status?.bestAssessmentScore === "number" && status.bestAssessmentScore >= course.assessment.passMark}
+          projectAccepted={status?.projectAccepted === true}
+        />
+      </div>
 
       <div className="flex flex-col gap-12">
         <section aria-labelledby="outcomes" className="flex flex-col gap-4">
