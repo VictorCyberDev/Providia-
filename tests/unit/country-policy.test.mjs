@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateCountryConfirmation, needsGoogleCompletion, persistCountryConfirmation } from '../../src/lib/auth/country-policy.ts';
+import { validateCountryConfirmation, needsGoogleCompletion, persistCountryConfirmation, confirmationTimestamps } from '../../src/lib/auth/country-policy.ts';
 const countries = ['NG', 'GB', 'US', 'CA', 'GH'];
 test('manual selected supported country and affirmative terms pass', () => {
   assert.deepEqual(validateCountryConfirmation({country:'NG',countrySource:'manual',terms:true},countries),{ok:true,country:'NG'});
@@ -42,4 +42,22 @@ test('durable boundary writes exactly one supported country', async () => {
 test('database failure never yields signup completion', async () => {
   const out = await persistCountryConfirmation({country:'NG',countrySource:'manual',terms:true}, countries, async () => { throw new Error('down'); });
   assert.deepEqual(out, {ok:false,reason:'unavailable'});
+});
+
+test('retry of same country preserves original country and Terms confirmation dates', () => {
+  const first = { country: 'NG', country_confirmed_at: '2026-11-23T09:00:00Z', signup_terms_accepted_at: '2026-11-23T09:00:00Z' };
+  assert.deepEqual(confirmationTimestamps(first, 'NG', '2026-11-23T10:00:00Z'), {
+    country_confirmed_at: '2026-11-23T09:00:00Z', signup_terms_accepted_at: '2026-11-23T09:00:00Z'
+  });
+});
+test('a deliberate country change never erases earlier Terms acceptance', () => {
+  const first = { country: 'NG', country_confirmed_at: '2026-11-23T09:00:00Z', signup_terms_accepted_at: '2026-11-23T08:00:00Z' };
+  assert.deepEqual(confirmationTimestamps(first, 'GH', '2026-11-24T10:00:00Z'), {
+    country_confirmed_at: '2026-11-24T10:00:00Z', signup_terms_accepted_at: '2026-11-23T08:00:00Z'
+  });
+});
+test('first verified signup writes fresh server timestamps', () => {
+  assert.deepEqual(confirmationTimestamps(null, 'NG', '2026-11-23T10:00:00Z'), {
+    country_confirmed_at: '2026-11-23T10:00:00Z', signup_terms_accepted_at: '2026-11-23T10:00:00Z'
+  });
 });
