@@ -25,6 +25,12 @@ export function SignupChecks() {
   function submit() {
     setTried(true);
     setDraft({ level, isAdult, terms, optional });
+    const d = getDraft();
+    if (!d.country || d.countrySource !== "manual") {
+      haptic("error");
+      router.push("/signup/email");
+      return;
+    }
     if (!terms) {
       haptic("error");
       return;
