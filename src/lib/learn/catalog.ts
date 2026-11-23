@@ -29,7 +29,7 @@ export function loadCourses(): AnyCourse[] {
   return (courseCache = out.sort((a, b) => a.slug.localeCompare(b.slug)));
 }
 
-export const getCourse = (slug: string): Course | undefined => loadCourses().find((c) => c.slug === slug);
+export const getCourse = (slug: string): AnyCourse | undefined => loadCourses().find((c) => c.slug === slug);
 
 export function loadPaths(): LearningPath[] {
   if (pathCache) return pathCache;
