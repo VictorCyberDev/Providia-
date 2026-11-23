@@ -1,7 +1,7 @@
 import { getCountries } from "libphonenumber-js";
 import { adminDb } from "@/lib/collector/db";
 import { userFromRequest } from "@/lib/supabase/server";
-import { persistCountryConfirmation } from "@/lib/auth/country-policy";
+import { persistCountryConfirmation, confirmationTimestamps } from "@/lib/auth/country-policy";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -22,11 +22,16 @@ export async function POST(request: Request) {
   const when = new Date().toISOString();
   // Server authoritative timestamp: user metadata, IP and client-sent dates are never trusted.
   const result = await persistCountryConfirmation(body, getCountries(), async (country) => {
-    const { data, error } = await adminDb().from("profiles")
+    const db = adminDb();
+    const { data: existing, error: readError } = await db.from("profiles")
+      .select("country,country_confirmed_at,signup_terms_accepted_at")
+      .eq("id", who.user.id).maybeSingle();
+    if (readError || !existing) return false;
+    const dates = confirmationTimestamps(existing, country, when);
+    const { data, error } = await db.from("profiles")
       .update({
         country,
-        country_confirmed_at: when,
-        signup_terms_accepted_at: when,
+        ...dates,
         signup_terms_version: "v1.0",
         updated_at: when,
       })
