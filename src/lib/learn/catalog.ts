@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { courseSchema, type Course, type MatrixEntry } from "@/domain/learn/course";
+import { validateAnyCourse, type Course, type MatrixEntry } from "@/domain/learn/course";
 import { pathSchema, type LearningPath } from "@/domain/learn/path";
 
 /**
@@ -23,7 +23,7 @@ export function loadCourses(): Course[] {
   const dir = join(root(), "content/courses");
   const out: Course[] = [];
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".json"))) {
-    const r = courseSchema.safeParse(JSON.parse(readFileSync(join(dir, f), "utf8")));
+    const r = validateAnyCourse(JSON.parse(readFileSync(join(dir, f), "utf8")));
     if (r.success && f === `${r.data.slug}.json`) out.push(r.data);
   }
   return (courseCache = out.sort((a, b) => a.slug.localeCompare(b.slug)));
