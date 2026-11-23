@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { validateAnyCourse, type Course, type MatrixEntry } from "@/domain/learn/course";
+import { validateAnyCourse, type Course, type AnyCourse, type MatrixEntry } from "@/domain/learn/course";
 import { pathSchema, type LearningPath } from "@/domain/learn/path";
 
 /**
@@ -10,7 +10,7 @@ import { pathSchema, type LearningPath } from "@/domain/learn/path";
  * Never import this from a client component: it would pull the whole curriculum into the browser.
  */
 const root = () => process.cwd();
-let courseCache: Course[] | null = null;
+let courseCache: AnyCourse[] | null = null;
 let pathCache: LearningPath[] | null = null;
 let matrixCache: MatrixEntry[] | null = null;
 
@@ -18,10 +18,10 @@ export function loadMatrix(): MatrixEntry[] {
   return (matrixCache ??= JSON.parse(readFileSync(join(root(), "content/courses/_matrix/matrix.json"), "utf8")) as MatrixEntry[]);
 }
 
-export function loadCourses(): Course[] {
+export function loadCourses(): AnyCourse[] {
   if (courseCache) return courseCache;
   const dir = join(root(), "content/courses");
-  const out: Course[] = [];
+  const out: AnyCourse[] = [];
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".json"))) {
     const r = validateAnyCourse(JSON.parse(readFileSync(join(dir, f), "utf8")));
     if (r.success && f === `${r.data.slug}.json`) out.push(r.data);
