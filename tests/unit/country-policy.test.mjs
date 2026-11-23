@@ -1,0 +1,27 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { validateCountryConfirmation, needsGoogleCompletion } from '../../src/lib/auth/country-policy.ts';
+const countries = ['NG', 'GB', 'US', 'CA', 'GH'];
+test('manual selected supported country and affirmative terms pass', () => {
+  assert.deepEqual(validateCountryConfirmation({country:'NG',countrySource:'manual',terms:true},countries),{ok:true,country:'NG'});
+});
+test('IP suggestion cannot become confirmation', () => {
+  assert.deepEqual(validateCountryConfirmation({country:'NG',countrySource:'ip',terms:true},countries),{ok:false,reason:'unconfirmed-country'});
+});
+test('empty, unknown, lowercase and non-ISO countries are rejected', () => {
+  for (const country of ['', 'ZZ', 'ng', 'NGN', 'US\n', undefined, null]) {
+    assert.equal(validateCountryConfirmation({country,countrySource:'manual',terms:true},countries).ok,false);
+  }
+});
+test('explicit terms required, optional marketing never required', () => {
+  assert.deepEqual(validateCountryConfirmation({country:'GH',countrySource:'manual',terms:false},countries),{ok:false,reason:'terms-required'});
+  assert.equal(validateCountryConfirmation({country:'GH',countrySource:'manual',terms:true},countries).ok,true);
+});
+test('new Google profile cannot be completed by auth account creation alone', () => {
+  assert.equal(needsGoogleCompletion(null,false),true);
+  assert.equal(needsGoogleCompletion({country:'NG'},false),true);
+  assert.equal(needsGoogleCompletion({country:'NG',country_confirmed_at:'2026-11-23',signup_terms_accepted_at:'2026-11-23'},false),false);
+});
+test('legacy-account restoration does not lock out existing accounts', () => {
+  assert.equal(needsGoogleCompletion({country:''},true),false);
+});
