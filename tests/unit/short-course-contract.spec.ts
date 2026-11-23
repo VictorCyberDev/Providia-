@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { courseSchema, shortCourseSchema, validateAnyCourse, auditCourses } from "../../src/domain/learn/course";
+import { FakeLearnStore, FakeLedger } from "../fixtures/courses/fake-store";
+import { permutation } from "../../src/domain/learn/completion";
+import { ensureVersion, submitCheckpoint, startAssessment, submitAssessment, recordCompletionIfComplete, issueCertificate, courseStatus, type LearnDeps } from "../../src/lib/learn/service";
 
 /** Contract regression only; no production learner, licence, or publication is fabricated. */
 const full = courseSchema.parse(JSON.parse(readFileSync("tests/fixtures/courses/fixture-learning-basics.json", "utf8")));
@@ -53,4 +56,41 @@ test("duration, practice, assessment and local accessible visual are mandatory",
   expect(shortCourseSchema.safeParse({...original, modules:[{...original.modules[0],visual:undefined}]}).success).toBe(false);
   expect(shortCourseSchema.safeParse({...original, completion:{...original.completion,projectRequired:false}}).success).toBe(false);
   expect(shortCourseSchema.safeParse({...original, modules:[{...original.modules[0],visual:{...original.modules[0].visual,src:"https://remote.example/image.png"}}]}).success).toBe(false);
+});
+
+test("short-v1 uses the real scoring/completion service and requires accepted project evidence", async () => {
+  const course = shortCourseSchema.parse(shortFixture());
+  const store = new FakeLearnStore();
+  const evidence = new FakeLedger();
+  const uid = "00000000-0000-4000-8000-0000000000a1";
+  let acceptedProject = false;
+  const deps: LearnDeps = {
+    store, evidence, newSeed: () => "short-fixture-0123456789abcdef",
+    projectAccepted: async () => acceptedProject,
+  };
+  await ensureVersion(deps, course);
+  await store.enroll(uid, course.slug, course.version);
+  expect((await courseStatus(deps, uid, course)).enrolled).toBe(true);
+  for (const lesson of course.modules.flatMap(m => m.lessons)) {
+    const result = await submitCheckpoint(deps, {
+      userId: uid, course, lessonId: lesson.id, answers: lesson.checkpoint.map(q => q.answer),
+    });
+    expect(result.passed).toBe(true);
+  }
+  const started = await startAssessment(deps, {userId:uid,course});
+  const row = await store.attempt(uid,started.attemptId);
+  expect(row).not.toBeNull();
+  const answers = Object.fromEntries((row?.itemIds ?? []).map(id => {
+    const item = course.assessment.items.find(x => x.id === id)!;
+    return [id, permutation(row!.seed,id,4).indexOf(item.answer)];
+  }));
+  const graded = await submitAssessment(deps, {userId:uid,course,attemptId:started.attemptId,answers});
+  expect(graded.result.passed).toBe(true);
+  expect(graded.completion.complete).toBe(false);
+  await expect(issueCertificate(deps,{userId:uid,course,name:"Ada Learner",namePublic:false})).rejects.toMatchObject({code:"not-complete"});
+  acceptedProject = true; // simulated external reviewer acceptance, not a fabricated production review
+  expect(await recordCompletionIfComplete(deps,uid,course)).toBe(true);
+  expect((await courseStatus(deps,uid,course)).completion.complete).toBe(true);
+  const cert = await issueCertificate(deps,{userId:uid,course,name:"Ada Learner",namePublic:false});
+  expect(cert.created).toBe(true);
 });
