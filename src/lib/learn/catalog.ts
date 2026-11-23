@@ -16,7 +16,13 @@ let pathCache: LearningPath[] | null = null;
 let matrixCache: MatrixEntry[] | null = null;
 
 export function loadMatrix(): MatrixEntry[] {
-  return (matrixCache ??= JSON.parse(readFileSync(join(root(), "content/courses/_matrix/matrix.json"), "utf8")) as MatrixEntry[]);
+  if (!matrixCache) {
+    const historical = JSON.parse(readFileSync(join(root(), "content/courses/_matrix/matrix.json"), "utf8")) as MatrixEntry[];
+    const approved = [...approvedShortCourses().values()].map(({ n, slug, title, school, schoolName, cluster }) =>
+      ({ n, slug, title, school, schoolName, cluster }));
+    matrixCache = [...historical, ...approved];
+  }
+  return matrixCache;
 }
 
 /**
@@ -24,7 +30,12 @@ export function loadMatrix(): MatrixEntry[] {
  * Only founder/editorial-approved exact content hashes in the separate release
  * manifest enter public catalogue and learner scoring. Full courses unchanged.
  */
-type ShortApproval = { slug: string; version: string; contentHash: string; approved: true; reviewedAt: string };
+type ShortApproval = MatrixEntry & {
+  version: string;
+  contentHash: string;
+  approved: true;
+  reviewedAt: string;
+};
 function approvedShortCourses(): Map<string, ShortApproval> {
   const path = join(root(), "content/courses/_matrix/short-v1-approved.json");
   if (!existsSync(path)) return new Map();
@@ -35,6 +46,9 @@ function approvedShortCourses(): Map<string, ShortApproval> {
     if (!item || typeof item !== "object") continue;
     const row = item as Partial<ShortApproval>;
     if (row.approved !== true || !row.slug || !row.version
+        || !Number.isInteger(row.n) || typeof row.title !== "string"
+        || typeof row.school !== "string" || typeof row.cluster !== "string"
+        || typeof row.schoolName !== "string"
         || !/^[a-f0-9]{64}$/.test(row.contentHash ?? "")
         || !/^\d{4}-\d{2}-\d{2}$/.test(row.reviewedAt ?? "")) continue;
     result.set(row.slug, row as ShortApproval);
