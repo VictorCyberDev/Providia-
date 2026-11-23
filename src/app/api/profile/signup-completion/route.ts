@@ -1,7 +1,7 @@
 import { getCountries } from "libphonenumber-js";
 import { adminDb } from "@/lib/collector/db";
 import { userFromRequest } from "@/lib/supabase/server";
-import { validateCountryConfirmation } from "@/lib/auth/country-policy";
+import { persistCountryConfirmation } from "@/lib/auth/country-policy";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,21 +19,23 @@ export async function POST(request: Request) {
   if (!who.user.email_confirmed_at && !who.user.confirmed_at)
     return Response.json({ reason: "email-not-verified" }, { status: 403 });
   const body = (await request.json().catch(() => null)) as { country?: unknown; countrySource?: unknown; terms?: unknown } | null;
-  const verdict = validateCountryConfirmation(body, getCountries());
-  if (!verdict.ok) return Response.json({ reason: verdict.reason }, { status: 422 });
   const when = new Date().toISOString();
   // Server authoritative timestamp: user metadata, IP and client-sent dates are never trusted.
-  const { data, error } = await adminDb().from("profiles")
-    .update({
-      country: verdict.country,
-      country_confirmed_at: when,
-      signup_terms_accepted_at: when,
-      signup_terms_version: "v1.0",
-      updated_at: when,
-    })
-    .eq("id", who.user.id)
-    .select("id").maybeSingle();
-  if (error) return Response.json({ reason: "unavailable" }, { status: 503 });
-  if (!data) return Response.json({ reason: "profile-not-ready" }, { status: 409 });
-  return Response.json({ completed: true, country: verdict.country }, { headers: { "Cache-Control": "no-store" } });
+  const result = await persistCountryConfirmation(body, getCountries(), async (country) => {
+    const { data, error } = await adminDb().from("profiles")
+      .update({
+        country,
+        country_confirmed_at: when,
+        signup_terms_accepted_at: when,
+        signup_terms_version: "v1.0",
+        updated_at: when,
+      })
+      .eq("id", who.user.id)
+      .select("id").maybeSingle();
+    return !error && !!data;
+  });
+  if (!result.ok) {
+    return Response.json({ reason: result.reason }, { status: result.reason === "unavailable" ? 503 : 422 });
+  }
+  return Response.json({ completed: true, country: result.country }, { headers: { "Cache-Control": "no-store" } });
 }
