@@ -23,3 +23,17 @@ export function needsGoogleCompletion(profile: { country?: unknown; country_conf
   return !profile || typeof profile.country !== "string" || !/^[A-Z]{2}$/.test(profile.country)
     || !profile.country_confirmed_at || !profile.signup_terms_accepted_at;
 }
+
+/** Transaction boundary that is testable without a database; never writes rejected input. */
+export async function persistCountryConfirmation(
+  input: CountryConfirmationInput | null,
+  supportedCountries: readonly string[],
+  write: (country: string) => Promise<boolean>,
+): Promise<{ ok: true; country: string } | { ok: false; reason: ConfirmationError | "unavailable" }> {
+  const valid = validateCountryConfirmation(input, supportedCountries);
+  if (!valid.ok) return valid;
+  try {
+    if (!(await write(valid.country))) return { ok: false, reason: "unavailable" };
+  } catch { return { ok: false, reason: "unavailable" }; }
+  return valid;
+}
