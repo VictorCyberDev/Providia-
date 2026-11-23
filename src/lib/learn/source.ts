@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { courseSchema, type Course } from "@/domain/learn/course";
+import { validateAnyCourse, type Course } from "@/domain/learn/course";
 import { loadCourses, summarize, type CourseSummary } from "./catalog";
 
 /**
@@ -20,7 +20,7 @@ function fixtureCourses(): Course[] {
   if (existsSync(abs)) {
     for (const f of readdirSync(abs).filter((x) => x.endsWith(".json"))) {
       try {
-        const r = courseSchema.safeParse(JSON.parse(readFileSync(join(abs, f), "utf8")));
+        const r = validateAnyCourse(JSON.parse(readFileSync(join(abs, f), "utf8")));
         if (r.success && f === `${r.data.slug}.json`) out.push(r.data);
       } catch {
         /* skip unreadable fixture */
