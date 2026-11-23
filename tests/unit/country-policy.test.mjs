@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateCountryConfirmation, needsGoogleCompletion } from '../../src/lib/auth/country-policy.ts';
+import { validateCountryConfirmation, needsGoogleCompletion, persistCountryConfirmation } from '../../src/lib/auth/country-policy.ts';
 const countries = ['NG', 'GB', 'US', 'CA', 'GH'];
 test('manual selected supported country and affirmative terms pass', () => {
   assert.deepEqual(validateCountryConfirmation({country:'NG',countrySource:'manual',terms:true},countries),{ok:true,country:'NG'});
@@ -24,4 +24,22 @@ test('new Google profile cannot be completed by auth account creation alone', ()
 });
 test('legacy-account restoration does not lock out existing accounts', () => {
   assert.equal(needsGoogleCompletion({country:''},true),false);
+});
+
+test('durable boundary never writes an IP guess or missing Terms', async () => {
+  const writes = [];
+  const write = async (country) => { writes.push(country); return true; };
+  assert.deepEqual(await persistCountryConfirmation({country:'NG',countrySource:'ip',terms:true}, countries, write), {ok:false,reason:'unconfirmed-country'});
+  assert.deepEqual(await persistCountryConfirmation({country:'NG',countrySource:'manual',terms:false}, countries, write), {ok:false,reason:'terms-required'});
+  assert.deepEqual(writes, []);
+});
+test('durable boundary writes exactly one supported country', async () => {
+  const writes = [];
+  const output = await persistCountryConfirmation({country:'GB',countrySource:'manual',terms:true}, countries, async code => {writes.push(code); return true;});
+  assert.deepEqual(output, {ok:true,country:'GB'});
+  assert.deepEqual(writes, ['GB']);
+});
+test('database failure never yields signup completion', async () => {
+  const out = await persistCountryConfirmation({country:'NG',countrySource:'manual',terms:true}, countries, async () => { throw new Error('down'); });
+  assert.deepEqual(out, {ok:false,reason:'unavailable'});
 });
