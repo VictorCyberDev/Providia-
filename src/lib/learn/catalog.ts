@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
 import { validateAnyCourse, type Course, type AnyCourse, type MatrixEntry } from "@/domain/learn/course";
 import { pathSchema, type LearningPath } from "@/domain/learn/path";
 
@@ -18,13 +19,44 @@ export function loadMatrix(): MatrixEntry[] {
   return (matrixCache ??= JSON.parse(readFileSync(join(root(), "content/courses/_matrix/matrix.json"), "utf8")) as MatrixEntry[]);
 }
 
+/**
+ * A valid short-course JSON file is not permission to publish it.
+ * Only founder/editorial-approved exact content hashes in the separate release
+ * manifest enter public catalogue and learner scoring. Full courses unchanged.
+ */
+type ShortApproval = { slug: string; version: string; contentHash: string; approved: true; reviewedAt: string };
+function approvedShortCourses(): Map<string, ShortApproval> {
+  const path = join(root(), "content/courses/_matrix/short-v1-approved.json");
+  if (!existsSync(path)) return new Map();
+  const rows: unknown = JSON.parse(readFileSync(path, "utf8"));
+  const result = new Map<string, ShortApproval>();
+  if (!Array.isArray(rows)) return result;
+  for (const item of rows) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Partial<ShortApproval>;
+    if (row.approved !== true || !row.slug || !row.version
+        || !/^[a-f0-9]{64}$/.test(row.contentHash ?? "")
+        || !/^\d{4}-\d{2}-\d{2}$/.test(row.reviewedAt ?? "")) continue;
+    result.set(row.slug, row as ShortApproval);
+  }
+  return result;
+}
+
 export function loadCourses(): AnyCourse[] {
   if (courseCache) return courseCache;
   const dir = join(root(), "content/courses");
   const out: AnyCourse[] = [];
+  const shortApprovals = approvedShortCourses();
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".json"))) {
-    const r = validateAnyCourse(JSON.parse(readFileSync(join(dir, f), "utf8")));
-    if (r.success && f === `${r.data.slug}.json`) out.push(r.data);
+    const raw = JSON.parse(readFileSync(join(dir, f), "utf8")) as unknown;
+    const r = validateAnyCourse(raw);
+    if (!r.success || f !== `${r.data.slug}.json`) continue;
+    if ("format" in r.data && r.data.format === "short-v1") {
+      const approval = shortApprovals.get(r.data.slug);
+      const hash = createHash("sha256").update(JSON.stringify(r.data)).digest("hex");
+      if (!approval || approval.version !== r.data.version || approval.contentHash !== hash) continue;
+    }
+    out.push(r.data);
   }
   return (courseCache = out.sort((a, b) => a.slug.localeCompare(b.slug)));
 }
