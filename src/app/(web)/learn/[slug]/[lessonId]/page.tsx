@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { checkpointForDisplay, flattenLessons, formatMinutes, lessonNeighbours } from "@/domain/learn/progress";
@@ -27,7 +28,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function LessonPage({ params, searchParams }: Props) {
   const { slug, lessonId } = await params; const f = find(slug, lessonId); if (!f) notFound();
-  const { course, lesson } = f; const sp = await searchParams; const nav = lessonNeighbours(course, lessonId)!; const all = flattenLessons(course); const viewer = await viewerFor(course); const status = viewer.kind === "in" ? viewer.status : null; const here = `/learn/${slug}/${lessonId}`;
+  const { course, lesson } = f;
+  const moduleVisual = "format" in course && course.format === "short-v1"
+    ? course.modules.find(m => m.lessons.some(l => l.id === lessonId))?.visual
+    : null;
+  const sp = await searchParams; const nav = lessonNeighbours(course, lessonId)!; const all = flattenLessons(course); const viewer = await viewerFor(course); const status = viewer.kind === "in" ? viewer.status : null; const here = `/learn/${slug}/${lessonId}`;
   if (viewer.kind === "in" && status?.enrolled) { const uid = viewer.learner.id; after(async () => { try { await learnDeps().store.touch(uid, slug, course.version, lessonId); } catch { /* resume position is non-critical */ } }); }
   const row = status?.rows.find((r) => r.lessonId === lessonId); const state = status?.progress.states[lessonId]; const mode = viewer.kind === "in" ? (status ? "in" : "unavailable") : viewer.kind; const views = row ? checkpointViews(course, lessonId, row.lastAnswers, row.passed) : []; const problemCode = typeof sp.problem === "string" ? sp.problem : undefined; const url = `${SITE_URL}${here}`;
 
@@ -51,6 +56,18 @@ export default async function LessonPage({ params, searchParams }: Props) {
 
         {lesson.watch && <section id="watch" aria-labelledby="watch-title" className="rounded-lg bg-surface p-5 shadow-1"><h2 id="watch-title" className={h2}>Watch</h2><p className="mt-2 text-[15px] leading-6 text-ink-3">{lesson.watch.title} · {formatMinutes(lesson.watch.durationMinutes)}. Video is optional; the complete lesson remains readable below.</p><p className="mt-4"><a href={lesson.watch.url} target="_blank" rel="noopener noreferrer" className={btn.primary}>Watch verified lesson video</a></p>{lesson.watch.transcript && <details className="mt-4"><summary className="cursor-pointer font-semibold text-ink">Transcript</summary><div className="mt-3"><Prose text={lesson.watch.transcript} /></div></details>}</section>}
 
+        {moduleVisual && (
+          <figure className="overflow-hidden rounded-lg bg-surface shadow-1">
+            <Image src={moduleVisual.src} alt={moduleVisual.alt} width={960} height={540}
+              loading="lazy" sizes="(max-width: 768px) 100vw, 720px" className="h-auto w-full" />
+            <figcaption className="space-y-2 px-4 py-3 text-[14px] leading-6 text-ink-2">
+              <details><summary className="min-h-11 cursor-pointer py-2 font-semibold text-ink">Full diagram description (text-only)</summary>
+                <p className="pb-2">{moduleVisual.textAlternative}</p>
+              </details>
+              <p className="text-[12px] text-ink-3">Image rights: {moduleVisual.rights}</p>
+            </figcaption>
+          </figure>
+        )}
         <section id="read" aria-labelledby="explain" className="flex flex-col gap-4"><h2 id="explain" className={h2}>Read: the idea</h2><Prose text={lesson.explanation} /></section>
         <section aria-labelledby="example" className="flex flex-col gap-4"><h2 id="example" className={h2}>Example: {lesson.example.title}</h2><Prose text={lesson.example.body} /></section>
         {lesson.workedExample && <section aria-labelledby="worked" className="flex flex-col gap-4"><h2 id="worked" className={h2}>Worked example: {lesson.workedExample.title}</h2><ol className="list-decimal space-y-3 pl-6 text-[17px] leading-[1.65] text-ink-2 marker:font-semibold marker:text-ink">{lesson.workedExample.steps.map((s, i) => <li key={i} className="pl-1"><Inline text={s} /></li>)}</ol></section>}
