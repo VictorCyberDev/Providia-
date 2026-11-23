@@ -42,7 +42,7 @@ export function SignupGoogle() {
       const { data, error } = await sb.auth.getUser();
       if (!alive) return;
       const u = data.user;
-      if (error || !u?.email || !(u.app_metadata?.providers ?? []).includes("google")) {
+      if (error || !u?.email || !(u.app_metadata?.provider === "google" || (u.app_metadata?.providers ?? []).includes("google"))) {
         router.replace("/login");
         return;
       }
