@@ -11,7 +11,7 @@ import { loadCourses, summarize, type CourseSummary } from "./catalog";
  */
 let fixtureCache: { dir: string; courses: AnyCourse[] } | null = null;
 
-function fixtureCourses(): Course[] {
+function fixtureCourses(): AnyCourse[] {
   const dir = process.env.LEARN_FIXTURE_DIR;
   if (!dir) return [];
   if (fixtureCache?.dir === dir) return fixtureCache.courses;
