@@ -69,7 +69,7 @@ export type Course = z.infer<typeof courseSchema>;
  */
 const legacyModule = courseSchema.shape.modules.element;
 const visual = z.object({
-  src: z.string().min(2).refine(v => (v.startsWith("/") && !v.startsWith("//")) || v.startsWith("https://"), "visual requires safe source"),
+  src: z.string().min(2).refine(v => v.startsWith("/course-assets/") && !v.startsWith("//"), "visual requires safe source"),
   alt: z.string().min(30),
   textAlternative: z.string().min(80),
   rights: z.string().min(20),
