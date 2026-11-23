@@ -47,6 +47,13 @@ export function SignupDetails() {
 
   async function submit() {
     setTried(true);
+    // An IP lookup is a suggestion, not the learner's confirmation of residence/study country.
+    // Keep their entered form values and open the accessible country picker before continuing.
+    if (!country.code || country.source !== "manual") {
+      haptic("error");
+      setSheet(true);
+      return;
+    }
     if (Object.values(errors).some(Boolean)) {
       haptic("error");
       const first = document.querySelector<HTMLElement>('[aria-invalid="true"]');
@@ -89,7 +96,15 @@ export function SignupDetails() {
           void submit();
         }}
       >
-        <CountryChip status={country.status} code={country.code} source={country.source} onChange={() => setSheet(true)} />
+        <div aria-describedby="signup-country-help" data-testid="signup-country-requirement">
+          <CountryChip status={country.status} code={country.code} source={country.source} onChange={() => setSheet(true)} />
+          <p id="signup-country-help" className="mt-2 text-[13px] leading-[18px] text-ink-3">
+            Required: choose your country of residence or study. A detected country is only a suggestion; you must confirm it yourself before continuing. This is not your nationality.
+          </p>
+          {tried && (!country.code || country.source !== "manual") && (
+            <p role="alert" className="mt-1 text-[13px] font-semibold text-danger">Select or confirm your country to continue.</p>
+          )}
+        </div>
         <TextField label="Full name" name="name" autoComplete="name" autoCapitalize="words" value={name} onChange={(e) => setName(e.target.value)} error={show("name")} />
         <EmailField
           value={email}

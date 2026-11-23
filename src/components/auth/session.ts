@@ -9,6 +9,9 @@ import type { AccountRecord } from "@/services/types";
 import type { SignupDraft } from "./signupDraft";
 import { track } from "@/lib/analytics";
 import { safeNextPath } from "@/lib/safe-next";
+import { validateCountryConfirmation } from "@/lib/auth/country-policy";
+import { allCountries } from "./countries";
+import { supabase, authHeader } from "@/lib/supabase/client";
 
 const OWNER = "pv:auth:owner";
 
@@ -68,6 +71,21 @@ export function signInAccount(rec: AccountRecord, opts: { staySignedIn?: boolean
  * Records the Terms acceptance and each optional choice in the consent log.
  */
 export async function completeSignup(d: SignupDraft) {
+  const verdict = validateCountryConfirmation(d, allCountries().map((c) => c.code));
+  if (!verdict.ok) throw new Error(`Signup cannot finish: ${verdict.reason}`);
+  if (d.method === "google" && !d.googleVerified) throw new Error("Google identity was not verified.");
+  if (supabase()) {
+    const headers = await authHeader();
+    if (!headers.Authorization) throw new Error("Your verified session expired. Sign in again to finish.");
+    const response = await fetch("/api/profile/signup-completion", {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ country: verdict.country, countrySource: d.countrySource, terms: d.terms }),
+    });
+    if (!response.ok) throw new Error("Could not save your confirmed country. Retry after reconnecting.");
+  }
+  // Count a signup only after the required durable completion has succeeded.
   track(d.method === "google" ? "signup_google" : "signup_email");
   const s = getState();
   const now = Date.now();
@@ -87,11 +105,11 @@ export async function completeSignup(d: SignupDraft) {
     user,
     profile: {
       ...defaultProfile,
-      country: d.country,
+      country: verdict.country,
       countrySource: d.countrySource,
       phone: d.phone,
       level: d.level,
-      isAdult: true,
+      isAdult: d.isAdult,
       guardian: null,
     },
   });
