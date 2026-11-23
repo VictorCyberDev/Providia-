@@ -37,3 +37,23 @@ export async function persistCountryConfirmation(
   } catch { return { ok: false, reason: "unavailable" }; }
   return valid;
 }
+
+/** Preserve original consent audit time on retry. Only a deliberate country
+ * change updates the country confirmation time; a transient network retry does
+ * not turn into another signup.
+ */
+export function confirmationTimestamps(
+  existing: {
+    country?: string | null;
+    country_confirmed_at?: string | null;
+    signup_terms_accepted_at?: string | null;
+  } | null,
+  country: string,
+  when: string,
+) {
+  return {
+    country_confirmed_at: existing?.country === country && existing.country_confirmed_at
+      ? existing.country_confirmed_at : when,
+    signup_terms_accepted_at: existing?.signup_terms_accepted_at || when,
+  };
+}
