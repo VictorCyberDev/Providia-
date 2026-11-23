@@ -11,13 +11,13 @@ import { courseSchema, type Course } from "./course";
  */
 const legacyModule = courseSchema.shape.modules.element;
 const visual = z.object({
-  src: z.string().min(2).refine(v => v.startsWith("/") || v.startsWith("https://"), "visual requires safe source"),
+  src: z.string().min(2).refine(v => (v.startsWith("/") && !v.startsWith("//")) || v.startsWith("https://"), "visual requires safe source"),
   alt: z.string().min(30),
   textAlternative: z.string().min(80),
   rights: z.string().min(20),
 });
 const shortModule = legacyModule.extend({
-  lessons: legacyModule.shape.lessons.min(1).max(7),
+  lessons: z.array(legacyModule.shape.lessons.element).min(1).max(7),
   visual,
 });
 const legacyAssessment = courseSchema.shape.assessment;
@@ -28,7 +28,7 @@ export const shortCourseSchema = courseSchema.extend({
   estimatedHours: z.number().min(0.5).max(1.5),
   modules: z.array(shortModule).min(1).max(3),
   assessment: legacyAssessment.extend({
-    items: legacyAssessment.shape.items.min(5).max(12),
+    items: z.array(legacyAssessment.shape.items.element).min(5).max(12),
   }),
   project: legacyProject.extend({
     estimatedHours: z.number().min(0.25).max(2),
