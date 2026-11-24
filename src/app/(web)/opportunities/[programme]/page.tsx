@@ -44,8 +44,25 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 /** Evergreen programme page. Runtime collector cycles publish here without a rebuild. */
 export default async function ProgrammePage({ params }: Params) {
   const { programme } = await params;
-  const opportunity = await resolveRuntimeProgramme(programme);
+  const runtimeOpportunities = await getRuntimeOpportunities();
+  const opportunity = resolveProgramme(programme, runtimeOpportunities);
   if (!opportunity || programmeSlugOf(opportunity) !== programme) notFound();
+
+  const today = new Date().toISOString().slice(0, 10);
+  const relevance = (candidate: Opportunity) =>
+    Number(candidate.country === opportunity.country) * 2 +
+    Number(candidate.fields.some((field) => opportunity.fields.includes(field))) * 3;
+  const related = runtimeOpportunities
+    .filter((candidate) =>
+      candidate.slug !== opportunity.slug &&
+      programmeSlugOf(candidate) !== programme &&
+      candidate.trust === "verified" &&
+      candidate.deadline >= today &&
+      candidate.type === "scholarship" &&
+      relevance(candidate) > 0,
+    )
+    .sort((a, b) => relevance(b) - relevance(a) || a.deadline.localeCompare(b.deadline))
+    .slice(0, 3);
 
   const editorial = resolveProgramme(programme, getOpportunities());
   const canonicalPath = programmeCanonicalPath(opportunity);
@@ -86,7 +103,7 @@ export default async function ProgrammePage({ params }: Params) {
           ],
         }}
       />
-      {editorial?.slug === opportunity.slug ? <ArticleView slug={opportunity.slug} mode="public" /> : <RuntimeOpportunityArticle opportunity={opportunity} />}
+      {editorial?.slug === opportunity.slug ? <ArticleView slug={opportunity.slug} mode="public" /> : <RuntimeOpportunityArticle opportunity={opportunity} related={related} />}
       <OpportunityProvenance opportunity={opportunity} />
     </>
   );
