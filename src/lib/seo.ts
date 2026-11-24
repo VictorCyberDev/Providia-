@@ -43,6 +43,24 @@ export function scholarshipMetadata(o: Opportunity, path: string): Metadata {
   };
 }
 
+export function scholarshipIntentMetadata(o: Opportunity, path: string): Metadata {
+  // One canonical per programme; fact-led snippets for live collector records rather than
+  // repetitive "fully funded in X for international students" boilerplate.
+  const name = o.shortTitle || o.title;
+  const day = formatDate(o.deadline, { day: "numeric", month: "short", year: "numeric" });
+  const title = clip(`${name} — ${day} Deadline & Eligibility`, 78);
+  const funded = o.amountText?.trim() ? `${o.amountText.trim()}. ` : "";
+  const eligibility = o.eligibility.note || o.summary;
+  const description = clip(`Apply by ${day}. ${funded}${eligibility} Read the official rules and get ready on Providia.`, 158);
+  return {
+    title,
+    description,
+    alternates: { canonical: path },
+    openGraph: { type: "article", title, description, url: path },
+    twitter: { card: "summary_large_image", title, description },
+  };
+}
+
 export function guideMetadata(g: Guide): Metadata {
   const description = clip(g.description, 158);
   return {
