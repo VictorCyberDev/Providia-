@@ -49,12 +49,12 @@ export function ScholarshipPageActions({
           onClick={() => track("scholarship_official_click", { programme: slug, placement })}
           className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-line bg-surface px-5 py-3 text-[15px] font-semibold text-ink hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
-          Visit official application
+          View official provider page
           <ExternalLink aria-hidden="true" className="size-4" />
         </a>
       </div>
       <p className="text-[12px] leading-5 text-ink-3">
-        The official application is free to access here without a Providia account. Scholarships are awarded by their providers, not Providia.
+        No Providia account is needed to open the official provider page. Any fees or scholarship awards are determined by that provider, not Providia.
       </p>
     </div>
   );
