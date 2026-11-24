@@ -7,7 +7,7 @@ import { JsonLd } from "@/components/web/JsonLd";
 import { getOpportunities, type Opportunity } from "@/data";
 import { getRuntimeOpportunities } from "@/data/runtime";
 import { SITE_URL } from "@/lib/config";
-import { scholarshipMetadata } from "@/lib/seo";
+import { scholarshipIntentMetadata, scholarshipMetadata } from "@/lib/seo";
 import {
   kindOfOpportunity,
   programmeCanonicalPath,
@@ -38,7 +38,10 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { programme } = await params;
   const opportunity = await resolveRuntimeProgramme(programme);
   if (!opportunity) return { title: "Opportunity not found", robots: { index: false, follow: true } };
-  return scholarshipMetadata(opportunity, programmeCanonicalPath(opportunity));
+  const canonical = programmeCanonicalPath(opportunity);
+  return opportunity.article?.authorship === "automated"
+    ? scholarshipIntentMetadata(opportunity, canonical)
+    : scholarshipMetadata(opportunity, canonical);
 }
 
 /** Evergreen programme page. Runtime collector cycles publish here without a rebuild. */
