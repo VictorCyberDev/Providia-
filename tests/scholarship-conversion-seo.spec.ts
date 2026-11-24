@@ -41,7 +41,7 @@ test.describe("scholarship search-to-signup journey", () => {
     await expect(article.getByRole("heading", { name: /Questions about/ })).toBeVisible();
     const signup = article.getByRole("link", { name: /Prepare with a free Providia account/ }).first();
     await expect(signup).toHaveAttribute("href", /\/signup\?programme=/);
-    const official = article.getByRole("link", { name: /Visit official application/ }).first();
+    const official = article.getByRole("link", { name: /View official provider page/ }).first();
     await expect(official).toHaveAttribute("href", /^https:\/\//);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       "href", /\/opportunities\/planthealth-erasmus-mundus-2027-2029$/,
@@ -52,7 +52,7 @@ test.describe("scholarship search-to-signup journey", () => {
     const article = readFileSync("src/components/article/RuntimeOpportunityArticle.tsx", "utf8");
     const actions = readFileSync("src/components/article/ScholarshipPageActions.tsx", "utf8");
     expect(article).toContain("ScholarshipPageActions");
-    expect(actions).toContain("The official application is free to access here without a Providia account");
+    expect(actions).toContain("No Providia account is needed to open the official provider page");
     expect(actions).toContain('track("scholarship_official_click"');
     expect(actions).toContain('track(signedIn ? "scholarship_workspace_intent" : "scholarship_signup_intent"');
   });
