@@ -9,9 +9,9 @@ export function optionalAnalyticsAllowed(cookieConsent: unknown): boolean {
 }
 
 const TOPIC_TERMS: readonly [string, readonly string[]][] = [
-  ["scholarships", ["scholarship", "scholarships", "funding", "bursary", "fellowship", "grant"]],
+  ["scholarships", ["scholarship", "scholarships", "funding", "bursary", "fellowship", "grant", "grants"]],
   ["university", ["university", "universities", "college", "degree", "admission"]],
-  ["career", ["career", "resume", "cv", "interview", "internship", "job", "employment"]],
+  ["career", ["career", "resume", "cv", "interview", "internship", "job", "jobs", "employment"]],
   ["ai", ["artificial intelligence", "ai", "machine learning", "automation", "prompt"]],
   ["data", ["excel", "spreadsheet", "sheets", "sql", "analytics", "data", "dashboard"]],
   ["web", ["website", "web development", "html", "css", "javascript", "react"]],
