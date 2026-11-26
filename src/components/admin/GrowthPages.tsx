@@ -108,6 +108,8 @@ export function ProspectDetail({ id }: { id: string }) {
     reload();
   };
   const p = data?.prospect;
+  const hasPublicEmail = typeof p?.contact_public === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.contact_public);
+  const canPrepareSend = Boolean(p && p.stage === "approved_to_contact" && !p.suppressed && hasPublicEmail && p.draft_subject && p.draft_body);
   return (
     <div className="flex flex-col gap-6">
       <Link href="/admin/growth/prospects" className="text-[14px] text-ink-3 hover:text-ink">← Prospects</Link>
@@ -125,12 +127,18 @@ export function ProspectDetail({ id }: { id: string }) {
               </dl>
             </Panel>
             <Panel title="Draft outreach" meta="Nothing is sent until you approve it here.">
+              {p.stage === "approved_to_contact" && !hasPublicEmail && (
+                <p role="alert" className="mb-3 rounded-md border border-line bg-surface-2 p-3 text-[13px] text-ink-2">Direct email is blocked: this approved prospect has no usable public email address. Select Research more to verify a legitimate contact route. Approval alone does not enable sending.</p>
+              )}
+              {p.stage === "approved_to_contact" && hasPublicEmail && !data.sendEnabled && (
+                <p role="status" className="mb-3 rounded-md border border-line bg-surface-2 p-3 text-[13px] text-ink-2">Live sending is disabled by production configuration. Preparing the email below will not send it or record it as sent.</p>
+              )}
               <TextField label="Subject" value={subject ?? p.draft_subject ?? ""} onChange={(e) => setSubject(e.target.value)} />
               <label className="mt-3 block text-[14px] font-medium">Message<textarea className="mt-1 min-h-40 w-full rounded-md border border-line bg-surface p-3 text-[14px]" value={body ?? p.draft_body ?? ""} onChange={(e) => setBody(e.target.value)} /></label>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button size="sm" variant="secondary" onClick={() => void post({ op: "edit_draft", subject: subject ?? p.draft_subject, body: body ?? p.draft_body }, "Draft saved.")}>Save edit</Button>
                 <Button size="sm" onClick={() => void post({ op: "approve" }, "Approved to contact.")} disabled={p.stage === "approved_to_contact"}>Approve</Button>
-                <Button size="sm" variant="secondary" onClick={() => void post({ op: "send" }, "Sent.")} disabled={p.stage !== "approved_to_contact"}>{data.sendEnabled ? "Send" : "Prepare to send by hand"}</Button>
+                <Button size="sm" variant="secondary" onClick={() => void post({ op: "send" }, "Sent.")} disabled={!canPrepareSend}>{data.sendEnabled ? "Send email" : "Prepare email for manual send"}</Button>
                 {p.stage === "approved_to_contact" && <Button size="sm" variant="quiet" onClick={() => void post({ op: "confirm_manual_send" }, "Marked as sent by hand.")}>I sent it by hand</Button>}
               </div>
               {exported && <pre className="mt-3 whitespace-pre-wrap rounded-md bg-surface-2 p-3 text-[13px]">{exported}</pre>}
