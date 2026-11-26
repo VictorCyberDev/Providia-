@@ -2,7 +2,7 @@ import { NG_LETTERHEADS } from "@/data/letterheads-ng";
 import { GLOBAL_LETTERHEADS } from "@/data/letterheads-global";
 import { planFromRequest } from "@/lib/plan-server";
 import { userClient, SUPABASE_ON } from "@/lib/supabase/server";
-import { all } from "@/lib/letterheads-server";
+import { all, publicLetterhead } from "@/lib/letterheads-server";
 
 /**
  * Use an official letterhead on a letter. Plus: always. Free: up to 3 different letters a month
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     const { data } = await userClient(who.token).rpc("claim_letterhead", { p_letter_id: b.letterId, p_letterhead_id: b.id, p_free_limit: 3 });
     const r = data as { ok?: boolean; reason?: string; used?: number; limit?: number } | null;
     if (!r?.ok) return json(402, { reason: r?.reason ?? "free-letterheads", used: r?.used ?? 3, limit: r?.limit ?? 3 });
-    return json(200, { letterhead: lh, used: r.used, limit: r.limit });
+    return json(200, { letterhead: publicLetterhead(lh), used: r.used, limit: r.limit });
   }
-  return json(200, { letterhead: lh });
+  return json(200, { letterhead: publicLetterhead(lh) });
 }

@@ -36,6 +36,12 @@ export interface Letterhead {
   /** Source URLs the details were checked against (regulator list + the institution's own site). */
   sources?: string[];
   kind?: "federal-university" | "state-university" | "federal-polytechnic" | "state-polytechnic" | "private-polytechnic" | "other";
+  /** International university official stationery can only be published after explicit review. */
+  stationeryAuthorization?: "approved" | "not-documented";
+  /** Secure location of permission granting Providia the right to reproduce this stationery. */
+  authorizationEvidenceUrl?: string;
+  authorizationReviewedBy?: string;
+  authorizationReviewedAt?: string;
   /** State or region, e.g. "Lagos". */
   region?: string;
   updatedAt: string; // ISO date

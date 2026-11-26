@@ -1,13 +1,24 @@
 import { NG_LETTERHEADS } from "@/data/letterheads-ng";
 import { GLOBAL_LETTERHEADS } from "@/data/letterheads-global";
 import type { Letterhead } from "@/data/letterheads";
+import { isInternationalStationeryAuthorized } from "@/lib/international-letterhead-authorization";
 import { adminDb } from "@/lib/collector/db";
+
+/** Audit URLs can point to confidential license grants. Never expose them to students. */
+export function publicLetterhead(record: Letterhead): Letterhead {
+  const safe: Letterhead = { ...record };
+  delete safe.stationeryAuthorization;
+  delete safe.authorizationEvidenceUrl;
+  delete safe.authorizationReviewedBy;
+  delete safe.authorizationReviewedAt;
+  return safe;
+}
 
 /** The full letterhead library on the server: team-added ones (Supabase) first, then the built-in set. Server only. */
 async function custom(): Promise<Letterhead[]> {
   if (!process.env.SUPABASE_SECRET_KEY) return [];
   const { data } = await adminDb().from("letterheads_custom").select("record").order("updated_at", { ascending: false });
-  return (data ?? []).map((r) => r.record as Letterhead);
+  return (data ?? []).map((r) => r.record as Letterhead).filter(isInternationalStationeryAuthorized);
 }
 
 export async function all(): Promise<Letterhead[]> {
