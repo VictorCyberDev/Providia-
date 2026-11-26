@@ -19,7 +19,7 @@ export function CourseTopicVisual({ slug }: { slug: string }) {
   const entry = media[slug];
   if (!entry) return null;
   return (
-    <figure className="overflow-hidden rounded-xl border border-line bg-surface shadow-1" data-testid="learn-topic-visual">
+    <figure className="mb-10 overflow-hidden rounded-xl border border-line bg-surface shadow-1" data-testid="learn-topic-visual">
       <Image src={entry.src} alt={entry.alt} width={1080} height={570}
         loading="lazy" sizes="(max-width: 768px) 100vw, 850px"
         className="h-auto w-full" />
