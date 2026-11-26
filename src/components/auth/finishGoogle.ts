@@ -2,8 +2,8 @@
 import type { User } from "@supabase/supabase-js";
 import { safeNext, signInAccount } from "@/components/auth/session";
 import { emptyDraft, getDraft, setDraft } from "@/components/auth/signupDraft";
-import { needsGoogleCompletion } from "@/lib/auth/country-policy";
-import { supabase } from "@/lib/supabase/client";
+
+import { supabase, authHeader } from "@/lib/supabase/client";
 import { services } from "@/services";
 import { rememberAccount } from "@/services/supabase/auth";
 
@@ -17,14 +17,17 @@ export async function finishGoogleSignIn(u: User, next: string | null): Promise<
   if (!sb || !u.email) return null;
   const email = u.email.trim().toLowerCase();
   const googleName = String(u.user_metadata?.full_name ?? u.user_metadata?.name ?? "");
-  // Legacy profiles are never forcibly gated because the new columns did not
-  // exist when they registered. The launch boundary is fixed, not current time.
-  const legacy = Date.parse(u.created_at) < Date.parse("2026-11-23T00:00:00Z");
-  const { data: profile, error } = await sb.from("profiles")
-    .select("country,country_confirmed_at,signup_terms_accepted_at")
-    .eq("id", u.id).maybeSingle();
-  if (error) return null; // fail closed on an unknown profile, don't guess success
-  if (needsGoogleCompletion(profile, legacy)) {
+  // Server authority is a protected migration-time legacy snapshot and
+  // service-only completion ledger, NOT a date or client-writeable profile bit.
+  const headers = await authHeader();
+  if (!headers.Authorization) return null;
+  const response = await fetch("/api/profile/signup-status", {
+    headers, credentials: "same-origin", cache: "no-store",
+  }).catch(() => null);
+  if (!response?.ok) return null; // never fail open when status service is down
+  const status = await response.json().catch(() => null) as { requiresCompletion?: boolean } | null;
+  if (!status || typeof status.requiresCompletion !== "boolean") return null;
+  if (status.requiresCompletion) {
     const existing = getDraft();
     setDraft({
       ...emptyDraft,
