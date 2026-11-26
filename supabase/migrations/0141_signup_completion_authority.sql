@@ -2,14 +2,22 @@
 -- WARNING: rehearse in isolated Supabase staging before applying to production.
 -- Migration-snapshot exemptions protect ALL auth.users existing before rollout,
 -- including users with missing profiles. No date cutoff or user-editable legacy bit.
-create table if not exists public.signup_legacy_exemptions (
-  user_id uuid primary key references auth.users(id) on delete cascade,
-  exempted_at timestamptz not null default now(),
-  reason text not null default 'preexisting-user-at-policy-rollout'
-);
-insert into public.signup_legacy_exemptions (user_id)
-select id from auth.users
-on conflict (user_id) do nothing;
+do $legacy_snapshot$
+begin
+  -- The snapshot must be created only ONCE. Re-running this migration cannot
+  -- silently exempt new users registered after policy enforcement started.
+  if to_regclass('public.signup_legacy_exemptions') is null then
+    create table public.signup_legacy_exemptions (
+      user_id uuid primary key references auth.users(id) on delete cascade,
+      exempted_at timestamptz not null default now(),
+      reason text not null default 'preexisting-user-at-policy-rollout'
+    );
+    insert into public.signup_legacy_exemptions (user_id)
+      select id from auth.users
+      on conflict (user_id) do nothing;
+  end if;
+end
+$legacy_snapshot$;
 
 create table if not exists public.signup_country_confirmations (
   user_id uuid primary key references auth.users(id) on delete cascade,
