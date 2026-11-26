@@ -1,3 +1,4 @@
+import { optionalAnalyticsAllowed, privacySafeSearchTopic } from "@/lib/analytics-privacy";
 /**
  * First-party, privacy-light analytics (client side). A random id is kept only in
  * sessionStorage so one browser tab/session can be measured accurately; it is not
@@ -13,7 +14,19 @@ let ctx = { si: false, pl: false };
 export const setTrackContext = (c: { si: boolean; pl: boolean }) => void (ctx = c);
 
 const SESSION_KEY = "pv:analytics-session:v1";
-const isOff = () => typeof window === "undefined" || /^\/admin(\/|$)/.test(location.pathname) || navigator.webdriver === true;
+const deviceAnalyticsConsent = (): boolean => {
+  if (typeof window === "undefined") return false;
+  try {
+    const raw = window.localStorage.getItem("pv:state:v2");
+    if (!raw) return false;
+    const state: unknown = JSON.parse(raw);
+    if (!state || typeof state !== "object") return false;
+    return optionalAnalyticsAllowed((state as { cookieConsent?: unknown }).cookieConsent);
+  } catch { return false; }
+};
+// Optional analytics is silent until the user explicitly opts in. Consent
+// withdrawal applies to the NEXT event; this code does not gate auth/security logs.
+const isOff = () => typeof window === "undefined" || /^\/admin(\/|$)/.test(location.pathname) || navigator.webdriver === true || !deviceAnalyticsConsent();
 
 function sessionId(): string | null {
   if (typeof window === "undefined") return null;
@@ -54,7 +67,14 @@ export function track(name: string, ...args: [properties?: Record<string, string
   send("event", { n: name, ...properties });
 }
 
-/** A submitted search: the term (max 80 chars) and how many listings it returned, so zero-result demand can be seen in aggregate. */
+/** A submitted search. No raw queries or personal text are transmitted.
+ * A small allowlisted topic bucket provides demand signals without PII.
+ */
 export function trackSearch(term: string, results: number) {
-  send("event", { n: "search", q: term.slice(0, 80), rc: Math.max(0, Math.floor(results)) });
+  const topic = privacySafeSearchTopic(term);
+  send("event", {
+    n: "search",
+    ...(topic ? { q: topic } : {}),
+    rc: Math.max(0, Math.floor(results)),
+  });
 }
