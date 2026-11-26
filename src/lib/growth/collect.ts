@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { browser, device, normalisePath } from "@/lib/analytics-server";
 import { RateLimiter } from "@/lib/widgets/ratelimit";
+import { privacySafeSearchTopic } from "@/lib/analytics-privacy";
 
 /**
  * Hardening for the public analytics collector (/api/t) and the search-term sink that feeds the growth tables (security review PUB-03, PUB-04).
@@ -147,7 +148,11 @@ export async function handleCollect(request: Request, deps: CollectDeps): Promis
   if (kind === "event" && name === "search") {
     const q = clip(b.q, 80);
     const rc = Number.isFinite(Number(b.rc)) ? Number(b.rc) : null;
-    if (q && rc !== null && !searchTermProblem(q)) await deps.recordSearchTerm({ term: q, zero: rc === 0, visitor, country: countryOk }).catch(() => undefined);
+    const bucket = privacySafeSearchTopic(q);
+    // Even a handcrafted request with private text cannot push that text
+    // into growth_search_terms; only fixed, reviewable theme labels survive.
+    if (bucket && rc !== null && !searchTermProblem(bucket))
+      await deps.recordSearchTerm({ term: bucket, zero: rc === 0, visitor, country: countryOk }).catch(() => undefined);
   }
   return done();
 }
