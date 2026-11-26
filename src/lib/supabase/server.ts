@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import type { NextRequest, NextResponse } from "next/server";
+import { signupAccessFor } from "@/lib/auth/signup-access";
 
 /**
  * Server-side Supabase helpers (route handlers and the proxy). The browser client keeps the session in
@@ -28,15 +29,20 @@ export async function userFromCookies(req: NextRequest, res?: NextResponse): Pro
 }
 
 /** The user behind an `Authorization: Bearer <access token>` header, or from cookies as a fallback. */
-export async function userFromRequest(req: Request): Promise<{ user: User; token: string | null } | null> {
+export async function userFromRequest(req: Request, options: { allowIncomplete?: boolean } = {}): Promise<{ user: User; token: string | null } | null> {
   if (!SUPABASE_ON) return null;
   const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") || null;
-  if (token) {
-    const { data } = await createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, { auth: { persistSession: false } }).auth.getUser(token);
-    return data.user ? { user: data.user, token } : null;
+  const user = token
+    ? (await createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
+        auth: { persistSession: false },
+      }).auth.getUser(token)).data.user
+    : await userFromCookies(req as unknown as NextRequest);
+  if (!user) return null;
+  if (!options.allowIncomplete) {
+    const status = await signupAccessFor(user.id);
+    if (status !== "legacy" && status !== "complete") return null;
   }
-  const user = await userFromCookies(req as unknown as NextRequest);
-  return user ? { user, token: null } : null;
+  return { user, token };
 }
 
 /** Supabase acting as the signed-in user (RLS applies). */
