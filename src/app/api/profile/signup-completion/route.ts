@@ -1,7 +1,7 @@
 import { getCountries } from "libphonenumber-js";
 import { adminDb } from "@/lib/collector/db";
 import { userFromRequest } from "@/lib/supabase/server";
-import { persistCountryConfirmation, confirmationTimestamps } from "@/lib/auth/country-policy";
+import { persistCountryConfirmation } from "@/lib/auth/country-policy";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -14,33 +14,34 @@ export const runtime = "nodejs";
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
   if (origin && origin !== new URL(request.url).origin) return Response.json({ reason: "cross-site" }, { status: 403 });
-  const who = await userFromRequest(request);
+  const who = await userFromRequest(request, { allowIncomplete: true });
   if (!who?.user) return Response.json({ reason: "signed-out" }, { status: 401 });
   if (!who.user.email_confirmed_at && !who.user.confirmed_at)
     return Response.json({ reason: "email-not-verified" }, { status: 403 });
-  const body = (await request.json().catch(() => null)) as { country?: unknown; countrySource?: unknown; terms?: unknown } | null;
-  const when = new Date().toISOString();
-  // Server authoritative timestamp: user metadata, IP and client-sent dates are never trusted.
+  // An authenticated browser can still send a large body: cap before parsing.
+  if (Number(request.headers.get("content-length") ?? "0") > 2048)
+    return Response.json({ reason: "too-large" }, { status: 413 });
+  const raw = await request.text().catch(() => "");
+  if (raw.length > 2048) return Response.json({ reason: "too-large" }, { status: 413 });
+  let body: { country?: unknown; countrySource?: unknown; terms?: unknown } | null = null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) body = parsed;
+  } catch { /* invalid payload handled as invalid country */ }
+
+  // A single database RPC transaction atomically saves the private authority
+  // record and its public profile projection. Never use a user-writable
+  // profiles.country/consent column for protected-route authorization.
   const result = await persistCountryConfirmation(body, getCountries(), async (country) => {
-    const db = adminDb();
-    const { data: existing, error: readError } = await db.from("profiles")
-      .select("country,country_confirmed_at,signup_terms_accepted_at")
-      .eq("id", who.user.id).maybeSingle();
-    if (readError || !existing) return false;
-    const dates = confirmationTimestamps(existing, country, when);
-    const { data, error } = await db.from("profiles")
-      .update({
-        country,
-        ...dates,
-        signup_terms_version: "v1.0",
-        updated_at: when,
-      })
-      .eq("id", who.user.id)
-      .select("id").maybeSingle();
-    return !error && !!data;
+    const { data, error } = await adminDb().rpc("record_signup_country_confirmation", {
+      p_user_id: who.user.id, p_country: country, p_terms_version: "v1.0",
+    });
+    return !error && data === true;
   });
   if (!result.ok) {
     return Response.json({ reason: result.reason }, { status: result.reason === "unavailable" ? 503 : 422 });
   }
-  return Response.json({ completed: true, country: result.country }, { headers: { "Cache-Control": "no-store" } });
+  return Response.json({ completed: true, country: result.country }, {
+    headers: { "Cache-Control": "private, no-store" },
+  });
 }
