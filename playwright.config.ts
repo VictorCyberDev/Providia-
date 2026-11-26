@@ -56,7 +56,7 @@ export default defineConfig({
   },
   projects: [
     // Pure unit tests (no browser, no server): scoring and readiness logic in src/lib/intel.
-    { name: "unit", testDir: "tests/unit", fullyParallel: true },
+    { name: "unit", testDir: "tests/unit", testMatch: "**/*.spec.ts", fullyParallel: true },
     {
       name: "mobile-chromium",
       testIgnore: /unit\//,
