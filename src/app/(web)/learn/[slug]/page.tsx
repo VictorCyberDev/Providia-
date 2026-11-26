@@ -121,7 +121,7 @@ export default async function CoursePage({ params, searchParams }: Props) {
         />
       </div>
 
-      <div className="mb-10"><CourseTopicVisual slug={course.slug} /></div>
+      <CourseTopicVisual slug={course.slug} />
 
       <div className="flex flex-col gap-12">
         <section aria-labelledby="outcomes" className="flex flex-col gap-4">
