@@ -9,7 +9,7 @@ import { CountryChip, CountrySheet, useSignupCountry } from "../Country";
 import { LockedField, PhoneField, WhyWeAskSheet } from "../Fields";
 import { LevelPicker, OptionalChoicesBox, RequiredChecks } from "../ProfileChecks";
 import { afterSignupHref, completeSignup } from "../session";
-import { clearDraft, getDraft, setDraft, useDraft } from "../signupDraft";
+import { clearDraft, emptyDraft, getDraft, setDraft, useDraft } from "../signupDraft";
 import { formatPhoneInput, nationalOf, phoneError, toE164 } from "../validation";
 
 /** Resumable OAuth completion: no user may skip the country/Terms gate. */
@@ -42,17 +42,26 @@ export function SignupGoogle() {
       const { data, error } = await sb.auth.getUser();
       if (!alive) return;
       const u = data.user;
-      if (error || !u?.email || !(u.app_metadata?.provider === "google" || (u.app_metadata?.providers ?? []).includes("google"))) {
+      if (error || !u?.email) {
         router.replace("/login");
         return;
       }
+      const providers = u.app_metadata?.providers ?? [];
+      const isGoogle = u.app_metadata?.provider === "google" || providers.includes("google");
       const previous = getDraft();
+      const sameUser = previous.email.trim().toLowerCase() === u.email.toLowerCase();
+      // OAuth, OTP and reload may all arrive without a local draft. Never
+      // inherit someone else's previously accepted Terms/marketing choices.
       setDraft({
-        method: "google",
+        method: isGoogle ? "google" : "email",
         email: u.email.toLowerCase(),
         fullName: String(u.user_metadata?.full_name ?? u.user_metadata?.name ?? previous.fullName),
-        googleVerified: true,
-        terms: previous.method === "google" ? previous.terms : false,
+        country: sameUser ? previous.country : "",
+        countrySource: sameUser ? previous.countrySource : "manual",
+        phone: sameUser ? previous.phone : "",
+        googleVerified: isGoogle,
+        terms: sameUser ? previous.terms : false,
+        optional: sameUser ? previous.optional : emptyDraft.optional,
         passwordHash: null,
       });
       setChecking(false);
@@ -70,7 +79,7 @@ export function SignupGoogle() {
       haptic("error");
       return;
     }
-    if (phoneErr || !terms || !d.googleVerified || checking) {
+    if (phoneErr || !terms || (d.method === "google" && !d.googleVerified) || checking) {
       haptic("error");
       return;
     }
@@ -94,8 +103,8 @@ export function SignupGoogle() {
     }
   }
 
-  if (checking || !d.googleVerified || !d.email) return (
-    <AuthPage title="Checking your Google account" back="/signup">
+  if (checking || !d.email || (d.method === "google" && !d.googleVerified)) return (
+    <AuthPage title="Checking your verified account" back="/signup">
       <p role="status" className="text-ink-3">Restoring your verified sign-in…</p>
     </AuthPage>
   );
@@ -104,11 +113,11 @@ export function SignupGoogle() {
     <AuthPage
       back="/signup"
       title="Finish your profile"
-      subtitle="Google verified your name and email. Confirm your country and choose your own privacy preferences."
+      subtitle="Your sign-in is verified. Confirm your residence or study country and choose your privacy preferences."
       footer={<Button block loading={busy} onClick={() => void submit()} data-testid="google-finish">Finish signup</Button>}
     >
       <LockedField label="Full name" value={d.fullName} />
-      <LockedField label="Email" value={d.email} note="Verified by Google. No code needed." />
+      <LockedField label="Email" value={d.email} note="Verified by your sign-in provider." />
       <PhoneField value={phone} onChange={(v) => setPhone(formatPhoneInput(v, country.code))} country={country.code} onPickCountry={() => setSheet(true)} error={tried ? phoneErr : null} onWhy={() => setWhy(true)} />
       <div className="flex flex-col gap-2" data-testid="google-country-confirmation">
         <span className="text-sm font-[560] text-ink-2">Country of residence or study (required)</span>
