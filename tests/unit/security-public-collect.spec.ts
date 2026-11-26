@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { analyticsSalt, cleanUtm, COLLECT_LIMIT_PER_MIN, collectorClientAddress, handleCollect, sanitizePath, searchTermProblem, visitorHash, type CollectDeps } from "../../src/lib/growth/collect";
 import { RateLimiter } from "../../src/lib/widgets/ratelimit";
+import { privacySafeSearchTopic } from "../../src/lib/analytics-privacy";
 import { handlePublicEvent, PUBLIC_EVENTS_PER_MINUTE } from "../../src/lib/experiments/public";
 import type { ExperimentsRpc } from "../../src/lib/experiments/db";
 import { renderAtomFeed, renderJsonFeed, FEEDS } from "../../src/lib/discovery/feeds";
@@ -131,14 +132,20 @@ test.describe("PUB-03/04: the analytics collector is a narrow, rate-limited, all
     expect(h.rows).toHaveLength(COLLECT_LIMIT_PER_MIN + 2);
   });
 
-  test("search events: only terms that pass the gate reach the growth sink, with the hash and never the address", async () => {
+  test("search events: only coarse topic labels reach growth; private text never survives", async () => {
     const h = harness();
     for (const t of [...REFUSED, ...ACCEPTED]) await h.post({ k: "event", n: "search", p: "/search", q: t, rc: 0 });
-    expect(h.searches.map((s) => s.term)).toEqual(ACCEPTED);
+    const expected = [...REFUSED, ...ACCEPTED].map(privacySafeSearchTopic).filter((v): v is string => !!v);
+    expect(h.searches.map((s) => s.term)).toEqual(expected);
     expect(h.searches.every((s) => s.zero && s.visitor.length === 22 && s.country === null)).toBe(true);
     expect(JSON.stringify(h.searches)).not.toContain("203.0.113.9");
+    const count = h.searches.length;
+    await h.post({ k: "event", n: "search", p: "/search", q: "my HIV test and scholarship abc123", rc: 0 });
+    expect(h.searches).toHaveLength(count + 1);
+    expect(h.searches[count]!.term).toBe("topic:scholarships");
+    expect(JSON.stringify(h.searches)).not.toContain("HIV");
     await h.post({ k: "event", n: "search", p: "/search", q: "chevening", rc: "many" });
-    expect(h.searches).toHaveLength(ACCEPTED.length); // a non-numeric result count is not recorded
+    expect(h.searches).toHaveLength(count + 1); // invalid result count not stored
   });
 
   test("a database failure is swallowed: the page never sees an error", async () => {
