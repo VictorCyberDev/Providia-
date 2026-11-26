@@ -7,6 +7,7 @@ import { CERTIFICATE_NOT_CLAIMED, MIN_ITEMS_PER_SKILL, MAX_ASSESSMENT_ATTEMPTS_P
 import { flattenLessons, formatMinutes } from "@/domain/learn/progress";
 import { Prose } from "@/components/learn/Prose";
 import { CourseJourney } from "@/components/learn/CourseJourney";
+import { CourseTopicVisual } from "@/components/learn/CourseTopicVisual";
 import { BackendOff, Chip, Notice, PROBLEM_COPY, ProgressBar, SignInPrompt, btn } from "@/components/learn/ui";
 import { JsonLd } from "@/components/web/JsonLd";
 import { SITE_URL } from "@/lib/config";
@@ -119,6 +120,8 @@ export default async function CoursePage({ params, searchParams }: Props) {
           projectAccepted={status?.projectAccepted === true}
         />
       </div>
+
+      <div className="mb-10"><CourseTopicVisual slug={course.slug} /></div>
 
       <div className="flex flex-col gap-12">
         <section aria-labelledby="outcomes" className="flex flex-col gap-4">
