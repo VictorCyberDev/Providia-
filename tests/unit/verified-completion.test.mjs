@@ -6,7 +6,7 @@ const previous = {
   method:"email", country:"NG", countrySource:"manual", fullName:"Example Student",
   email:"learner@example.invalid", phone:"+2348012345678",
   passwordHash:"local-test-hash", level:"undergraduate",
-  isAdult:false, terms:true,
+  isAdult:false, terms:true, termsVersion:"v1.0",
   optional:{personalise:true, aiProfile:false, anonImprove:false, reminders:true},
   googleVerified:false,
 };
@@ -51,4 +51,10 @@ test("third-party profile metadata cannot replace email identity or duplicate op
   assert.notEqual(d.optional,previous.optional);
   d.optional.reminders=false;
   assert.equal(previous.optional.reminders,true);
+});
+
+test("a previously accepted older Terms version cannot be silently accepted again", () => {
+  const d = verifiedCompletionDraft({...previous, termsVersion:"v0.9"}, {email:previous.email,name:"Student",isGoogle:false});
+  assert.equal(d.terms,false);
+  assert.equal(d.termsVersion,"v1.0");
 });
