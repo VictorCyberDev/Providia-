@@ -1,4 +1,4 @@
-import { SIGNUP_TERMS_VERSION } from "./signup-terms-version";
+import { SIGNUP_TERMS_VERSION } from "./signup-terms-version.ts";
 import type { SignupDraft } from "@/components/auth/signupDraft";
 
 /**
