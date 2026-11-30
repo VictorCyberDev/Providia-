@@ -1,4 +1,4 @@
-import { SIGNUP_TERMS_VERSION } from "./signup-terms-version";
+import { SIGNUP_TERMS_VERSION } from "./signup-terms-version.ts";
 /** Pure server policy. A user-editable profiles row cannot authorize signup. */
 export type SignupAccess = "legacy" | "complete" | "incomplete" | "unavailable";
 export type ConfirmedSignup = {
