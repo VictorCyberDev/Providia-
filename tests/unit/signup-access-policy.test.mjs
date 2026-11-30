@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { decideSignupAccess } from '../../src/lib/auth/signup-access-policy.ts';
-const verified = { country: 'NG', country_confirmed_at: '2026-11-26T12:00:00Z', signup_terms_accepted_at: '2026-11-26T12:00:00Z' };
+const verified = { country: 'NG', country_confirmed_at: '2026-11-26T12:00:00Z', signup_terms_accepted_at: '2026-11-26T12:00:00Z', signup_terms_version: 'v1.0' };
 test('migration-snapshot legacy user retains access even without country', () => {
   assert.equal(decideSignupAccess(true, null), 'legacy');
   assert.equal(decideSignupAccess(true, {country:''}), 'legacy');
@@ -24,4 +24,11 @@ test('invalid or missing server timestamps cannot pass', () => {
     assert.equal(decideSignupAccess(false, { ...verified, country_confirmed_at:date }), 'incomplete');
     assert.equal(decideSignupAccess(false, { ...verified, signup_terms_accepted_at:date }), 'incomplete');
   }
+});
+
+test('current Terms version is required for non-legacy authorization', () => {
+  assert.equal(decideSignupAccess(false, {...verified, signup_terms_version:'v0.9'}), 'incomplete');
+  assert.equal(decideSignupAccess(false, verified, 'v2.0'), 'incomplete');
+  assert.equal(decideSignupAccess(false, {...verified, signup_terms_version:'v2.0'}, 'v2.0'), 'complete');
+  assert.equal(decideSignupAccess(true, {...verified, signup_terms_version:'v0.9'}, 'v2.0'), 'legacy');
 });
