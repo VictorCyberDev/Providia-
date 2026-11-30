@@ -13,6 +13,7 @@ import type { OpportunityType } from "@/data/types";
 import { useCallback, useSyncExternalStore } from "react";
 import type { Letterhead } from "@/data/letterheads";
 import { track } from "@/lib/analytics";
+import { SIGNUP_TERMS_VERSION } from "@/lib/auth/signup-terms-version";
 
 export type ThemePref = "system" | "light" | "dark";
 export type MotionPref = "system" | "reduce";
@@ -20,7 +21,7 @@ export type Plan = "free" | "plus";
 export type EmailQuotaState = "ok" | "slow" | "capped" | "queued";
 export type Level = "secondary" | "undergraduate" | "postgraduate";
 
-export const POLICY = { terms: "v1.0", privacy: "v1.2", cookies: "v1.1", consentCard: "v1.0" } as const;
+export const POLICY = { terms: SIGNUP_TERMS_VERSION, privacy: "v1.2", cookies: "v1.1", consentCard: "v1.0" } as const;
 
 export interface User {
   id: string;
