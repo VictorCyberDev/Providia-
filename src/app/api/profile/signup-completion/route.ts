@@ -1,3 +1,4 @@
+import { SIGNUP_TERMS_VERSION } from "@/lib/auth/signup-terms-version";
 import { getCountries } from "libphonenumber-js";
 import { adminDb } from "@/lib/collector/db";
 import { userFromRequest } from "@/lib/supabase/server";
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
   // profiles.country/consent column for protected-route authorization.
   const result = await persistCountryConfirmation(body, getCountries(), async (country) => {
     const { data, error } = await adminDb().rpc("record_signup_country_confirmation", {
-      p_user_id: who.user.id, p_country: country, p_terms_version: "v1.0",
+      p_user_id: who.user.id, p_country: country, p_terms_version: SIGNUP_TERMS_VERSION,
     });
     return !error && data === true;
   });
