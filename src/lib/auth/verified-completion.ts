@@ -1,3 +1,4 @@
+import { SIGNUP_TERMS_VERSION } from "./signup-terms-version";
 import type { SignupDraft } from "@/components/auth/signupDraft";
 
 /**
@@ -22,7 +23,8 @@ export function verifiedCompletionDraft(
       ? previous.passwordHash : null,
     level: sameUser ? previous.level : "",
     isAdult: sameUser ? previous.isAdult : true,
-    terms: sameUser ? previous.terms === true : false,
+    terms: sameUser && previous.termsVersion === SIGNUP_TERMS_VERSION && previous.terms === true,
+    termsVersion: SIGNUP_TERMS_VERSION,
     optional: sameUser ? { ...previous.optional } : {
       personalise: false, aiProfile: false, anonImprove: false, reminders: false,
     },
