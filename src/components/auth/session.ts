@@ -10,6 +10,7 @@ import type { SignupDraft } from "./signupDraft";
 import { track } from "@/lib/analytics";
 import { safeNextPath } from "@/lib/safe-next";
 import { validateCountryConfirmation } from "@/lib/auth/country-policy";
+import { SIGNUP_TERMS_VERSION } from "@/lib/auth/signup-terms-version";
 import { allCountries } from "./countries";
 import { supabase, authHeader } from "@/lib/supabase/client";
 
@@ -71,6 +72,7 @@ export function signInAccount(rec: AccountRecord, opts: { staySignedIn?: boolean
  * Records the Terms acceptance and each optional choice in the consent log.
  */
 export async function completeSignup(d: SignupDraft) {
+  if (d.termsVersion !== SIGNUP_TERMS_VERSION) throw new Error("Terms revision changed. Review and accept the current Terms.");
   const verdict = validateCountryConfirmation(d, allCountries().map((c) => c.code));
   if (!verdict.ok) throw new Error(`Signup cannot finish: ${verdict.reason}`);
   if (d.method === "google" && !d.googleVerified) throw new Error("Google identity was not verified.");
