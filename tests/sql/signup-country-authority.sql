@@ -4,7 +4,8 @@
 do $check$
 begin
   if to_regclass('public.signup_legacy_exemptions') is null
-     or to_regclass('public.signup_country_confirmations') is null then
+     or to_regclass('public.signup_country_confirmations') is null
+     or to_regclass('public.signup_terms_acceptance_history') is null then
     raise exception 'M04 service-only completion tables not installed';
   end if;
   if has_table_privilege('authenticated','public.signup_country_confirmations','SELECT')
@@ -13,6 +14,8 @@ begin
      or has_table_privilege('authenticated','public.signup_legacy_exemptions','SELECT')
      or has_table_privilege('authenticated','public.signup_legacy_exemptions','INSERT')
      or has_table_privilege('anon','public.signup_country_confirmations','SELECT')
+     or has_table_privilege('authenticated','public.signup_terms_acceptance_history','SELECT')
+     or has_table_privilege('authenticated','public.signup_terms_acceptance_history','INSERT')
   then
     raise exception 'M04 private table permission regression';
   end if;
@@ -28,6 +31,7 @@ begin
   end if;
   if not exists (select 1 from pg_class where oid='public.signup_country_confirmations'::regclass and relrowsecurity)
      or not exists (select 1 from pg_class where oid='public.signup_legacy_exemptions'::regclass and relrowsecurity)
+     or not exists (select 1 from pg_class where oid='public.signup_terms_acceptance_history'::regclass and relrowsecurity)
   then
     raise exception 'M04 private ledger RLS disabled';
   end if;
