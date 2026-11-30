@@ -9,7 +9,8 @@ import { CountryChip, CountrySheet, useSignupCountry } from "../Country";
 import { LockedField, PhoneField, WhyWeAskSheet } from "../Fields";
 import { LevelPicker, OptionalChoicesBox, RequiredChecks } from "../ProfileChecks";
 import { afterSignupHref, completeSignup } from "../session";
-import { clearDraft, emptyDraft, getDraft, setDraft, useDraft } from "../signupDraft";
+import { clearDraft, getDraft, setDraft, useDraft } from "../signupDraft";
+import { verifiedCompletionDraft } from "@/lib/auth/verified-completion";
 import { formatPhoneInput, nationalOf, phoneError, toE164 } from "../validation";
 
 /** Resumable OAuth completion: no user may skip the country/Terms gate. */
@@ -48,22 +49,17 @@ export function SignupGoogle() {
       }
       const providers = u.app_metadata?.providers ?? [];
       const isGoogle = u.app_metadata?.provider === "google" || providers.includes("google");
-      const previous = getDraft();
-      const sameUser = previous.email.trim().toLowerCase() === u.email.toLowerCase();
-      // OAuth, OTP and reload may all arrive without a local draft. Never
-      // inherit someone else's previously accepted Terms/marketing choices.
-      setDraft({
-        method: isGoogle ? "google" : "email",
-        email: u.email.toLowerCase(),
-        fullName: String(u.user_metadata?.full_name ?? u.user_metadata?.name ?? previous.fullName),
-        country: sameUser ? previous.country : "",
-        countrySource: sameUser ? previous.countrySource : "manual",
-        phone: sameUser ? previous.phone : "",
-        googleVerified: isGoogle,
-        terms: sameUser ? previous.terms : false,
-        optional: sameUser ? previous.optional : emptyDraft.optional,
-        passwordHash: null,
+      const recovered = verifiedCompletionDraft(getDraft(), {
+        email: u.email,
+        name: String(u.user_metadata?.full_name ?? u.user_metadata?.name ?? ""),
+        isGoogle,
       });
+      setDraft(recovered);
+      setPhone(nationalOf(recovered.phone, recovered.country));
+      setLevel(recovered.level);
+      setAdult(recovered.isAdult);
+      setTerms(recovered.terms);
+      setOptional(recovered.optional);
       setChecking(false);
     })();
     return () => { alive = false; };
@@ -85,9 +81,9 @@ export function SignupGoogle() {
     }
     setBusy(true);
     const draft = {
-      ...getDraft(), method: "google" as const,
+      ...getDraft(),
       phone: toE164(phone, country.code) ?? "", level, isAdult,
-      terms, optional, passwordHash: null,
+      terms, optional,
     };
     setDraft(draft);
     try {
