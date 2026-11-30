@@ -22,7 +22,7 @@ export async function signupAccessFor(userId: string): Promise<SignupAccess> {
     const [legacy, confirmed] = await Promise.all([
       db.from("signup_legacy_exemptions").select("user_id").eq("user_id", userId).maybeSingle(),
       db.from("signup_country_confirmations")
-        .select("country,country_confirmed_at,signup_terms_accepted_at").eq("user_id", userId).maybeSingle(),
+        .select("country,country_confirmed_at,signup_terms_accepted_at,signup_terms_version").eq("user_id", userId).maybeSingle(),
     ]);
     if (legacy.error || confirmed.error) return "unavailable"; // no fail-open on storage outage
     return decideSignupAccess(!!legacy.data, confirmed.data);
