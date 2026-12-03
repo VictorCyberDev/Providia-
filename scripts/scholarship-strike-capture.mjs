@@ -31,12 +31,10 @@ for(const [id,sourceUrl] of Object.entries(sources)){
  }
  const receipt=buildReceipt(request,bytes);
  console.log(id,receipt.outcome,receipt.reason??'',bytes.length);
- if(receipt.outcome!=='needs_fact_review'){
-   if(replay) throw new Error('previous capture failed replay');
-   failures.push({id,sourceUrl,reason:receipt.reason??receipt.outcome});continue;
- }
+ assert.ok(receipt.outcome==='needs_fact_review'||receipt.reason==='insufficient extracted content; do not infer official approval');
  assert.match(receipt.artifactByteSha256,/^[0-9a-f]{64}$/);
- assert.match(receipt.collectorTextSha256,/^[0-9a-f]{64}$/);
+ if(receipt.outcome==='needs_fact_review') assert.match(receipt.collectorTextSha256,/^[0-9a-f]{64}$/);
+ else assert.equal(receipt.collectorTextSha256,null);
  if(replay) for(const key of ['artifactByteSha256','collectorTextSha256']) assert.equal(receipt[key],request[key]);
  observations.push({id,file,...receipt});
  pages[id]=decode(bytes.toString('utf8').replace(/<(script|style)\b[\s\S]*?<\/\1>/gi,' ').replace(/<[^>]+>/g,' ')).replace(/\s+/g,' ');
@@ -51,6 +49,6 @@ const packet={checkedDayUtc:observations[0].checkedAtUtc.slice(0,10),approved:fa
  officialUrl:sources.provider,applicationUrl:sources.application,routeOpen:true,deadlineMountain:'2026-12-31T23:59:00-07:00',
  opensLocalDate:'2026-10-01',feeEvidence:'not-stated',independentRawArchived:!!pages.independent,independentUrl:sources.independent,
  funding:'C$2,000 toward tuition',eligibility:'Women studying full time in relevant post-secondary or trades education in Western Canada; Western Canada residency and proof of enrolment required.',
- caveat:'No fee stated in checked provider material; do not promise free. No verification beyond anonymous blank page; no fields entered. Indexed UCN confirms cycle date and amount, not exact clock. Keep in review regardless of archive completeness; no approval.',
+ caveat:'Provider and blank form may be held by the production collector extractor: supplement with raw HTML only, without claiming collector hashes. No fee stated in checked provider material; do not promise free. No verification beyond anonymous blank page; no fields entered. Indexed UCN confirms cycle date and amount, not exact clock. Keep in review regardless of archive completeness; no approval.',
  observations,failures};
 if(replay) assert.deepEqual(packet,old); else writeFileSync(dir+'/review.json',JSON.stringify(packet,null,2)+'\n');
