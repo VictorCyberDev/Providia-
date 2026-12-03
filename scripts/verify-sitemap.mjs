@@ -8,10 +8,40 @@
  * Without VERIFY_CANONICAL_ORIGIN, compare by pathname for local test builds.
  * Supply VERIFY_CANONICAL_ORIGIN for a release: it catches misconfigured
  * NEXT_PUBLIC_SITE_URL on production or on a rehearsal host.
+ * VERIFY_COHORT=cohort.json adds EXACT URL membership checks to the sample.
+ * Format: [{"path":"/scholarships/example-award","sitemap":"excluded"}]
+ * Before: list held/unpublished paths as "excluded"; after release, change
+ * approved paths to "required" and add "visibleText" markers for the verified
+ * title, deadline and eligibility. Keep held paths "excluded". This tests
+ * public HTTP like an anonymous reader; it does not submit pages or prove indexing.
  */
+import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
 const CAP = 10_000;
+const normalizeText = (s) => s.replace(/\s+/g, " ").trim();
+const visibleText = (html) => normalizeText(html
+  .replace(/<!--[\s\S]*?-->/g, "")
+  .replace(/<(script|style|template|noscript|head)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
+  .replace(/<[^>]+>/g, " ")
+  .replace(/&(amp|nbsp|quot|apos|#39|lt|gt);/gi, (_, entity) => ({
+    amp: "&", nbsp: " ", quot: '"', apos: "'", "#39": "'", lt: "<", gt: ">",
+  })[entity.toLowerCase()]));
+
+function validateCohort(cohort) {
+  if (!Array.isArray(cohort) || cohort.length > 300) throw new Error("cohort must be an array of at most 300 entries");
+  const routes = new Map();
+  for (const row of cohort) {
+    const { path, sitemap, visibleText: markers = [] } = row ?? {};
+    if (typeof path !== "string" || !/^\/(?:scholarships|opportunities)\/[a-z0-9][a-z0-9/-]*[a-z0-9]$/.test(path) || path.includes("//")) throw new Error("invalid cohort path");
+    if (routes.has(path)) throw new Error("duplicate cohort path: " + path);
+    if (!["required", "excluded"].includes(sitemap)) throw new Error("invalid sitemap disposition: " + path);
+    if (!Array.isArray(markers) || markers.length > 12 || markers.some((marker) => typeof marker !== "string" || !normalizeText(marker) || marker.length > 240)) throw new Error("invalid visible text assertions: " + path);
+    if (sitemap === "excluded" && markers.length) throw new Error("excluded path must not define visible text assertions: " + path);
+    routes.set(path, { sitemap, markers: markers.map(normalizeText) });
+  }
+  return routes;
+}
 const suffix = (url) => url.pathname + url.search + url.hash;
 const locsOf = (xml) => [...xml.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/g)].map((entry) => entry[1].replace(/&amp;/g, "&"));
 const attributes = (tag) => Object.fromEntries([...tag.matchAll(/([a-z][a-z0-9:_-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>\x60]+))/gi)].map((a) => [a[1].toLowerCase(), a[2] ?? a[3] ?? a[4]]));
@@ -24,6 +54,7 @@ export async function verifySitemap({
   limit = 0,
   expectedCanonicalOrigin,
   fetchImpl = globalThis.fetch,
+  cohort = [],
 } = {}) {
   const base = new URL(baseUrl).origin;
   const expected = expectedCanonicalOrigin ? new URL(expectedCanonicalOrigin) : null;
@@ -31,6 +62,7 @@ export async function verifySitemap({
     throw new Error("VERIFY_CANONICAL_ORIGIN must be an HTTPS origin with no path, credentials, query or fragment");
   }
   if (!Number.isSafeInteger(limit) || limit < 0) throw new Error("VERIFY_LIMIT must be a non-negative integer");
+  const cohortRoutes = validateCohort(cohort);
   const errors = [];
   const warnings = [];
   const fail = (url, message) => errors.push(url + ": " + message);
@@ -103,7 +135,16 @@ export async function verifySitemap({
     const step = urls.length / limit;
     urls = Array.from({ length: limit }, (_, i) => urls[Math.floor(i * step)]);
   }
-  const queue = [...urls];
+  const sampled = new Map(urls.map((entry) => [entry.pathname, entry]));
+  for (const [path, row] of cohortRoutes) {
+    const listing = seen.get(path);
+    if (row.sitemap === "excluded") {
+      if (listing) fail(path, "excluded cohort URL appears in " + listing.file);
+      sampled.delete(path);
+    } else if (!listing) fail(path, "required cohort URL is not in the sitemap");
+    else sampled.set(path, listing.entry);
+  }
+  const queue = [...sampled.values()];
   let ok = 0;
   const check = async (entry) => {
     const path = entry.pathname;
@@ -124,6 +165,12 @@ export async function verifySitemap({
         if (!canonical) return;
         if (canonical.pathname !== path || (expected && canonical.origin !== expected.origin)) return fail(path, "canonical does not match the sitemap URL: " + canonical.href);
       }
+      const markers = cohortRoutes.get(path)?.markers ?? [];
+      if (markers.length) {
+        const visible = visibleText(html);
+        const absent = markers.filter((marker) => !visible.includes(marker));
+        if (absent.length) return fail(path, "missing server-rendered facts: " + JSON.stringify(absent));
+      }
       ok++;
     } catch (error) {
       fail(path, "could not fetch: " + (error instanceof Error ? error.message : String(error)));
@@ -139,7 +186,8 @@ export async function verifySitemap({
     sitemapFiles: filePaths.size,
     urlsPerFile: perFile,
     urlsListed: seen.size,
-    urlsChecked: urls.length,
+    urlsChecked: sampled.size,
+    cohortEntries: cohortRoutes.size,
     verified200Indexable: ok,
     errors,
     warnings,
@@ -152,6 +200,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       baseUrl: process.argv[2],
       limit: Number(process.env.VERIFY_LIMIT || 0),
       expectedCanonicalOrigin: process.env.VERIFY_CANONICAL_ORIGIN,
+      cohort: process.env.VERIFY_COHORT ? JSON.parse(await readFile(process.env.VERIFY_COHORT, "utf8")) : [],
     });
     console.log(JSON.stringify(report, null, 2));
     if (report.errors.length) process.exitCode = 1;
