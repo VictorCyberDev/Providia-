@@ -53,6 +53,9 @@ test("an explicit runtime-only scholarship save reaches private storage and rest
       },
     });
     expect(seeded.error?.code ?? "ok").toBe("ok");
+    const exposed = await publicDb.from("collected_opportunities").select("slug").eq("slug", slug).maybeSingle();
+    expect(exposed.error?.code ?? "ok", "anonymous runtime catalogue access").toBe("ok");
+    expect(exposed.data?.slug, "synthetic opportunity visible to runtime query").toBe(slug);
 
     const signed = await auth.auth.signInWithPassword({ email, password: passwordHash });
     const token = signed.data.session?.access_token;
@@ -87,9 +90,22 @@ test("an explicit runtime-only scholarship save reaches private storage and rest
       await page.getByRole("button", { name: /Find the right opportunities/ }).click();
       await page.getByRole("button", { name: "You can finish this later" }).click();
       await expect(page).toHaveURL(/\/app\/explore$/);
-      await page.goto(path);
+      const stateFlags = await page.evaluate(() => {
+        const s = JSON.parse(localStorage.getItem("pv:state:v2") ?? "{}");
+        return [Boolean(s.user), Boolean(s.profile?.onboarded)];
+      });
+      console.info("local flags after onboarding [authenticated, onboarded]:", stateFlags);
+      const response = await page.goto(path);
+      console.info("runtime article navigation:", response?.status() ?? 0);
     }
-    await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
+    const headline = page.getByRole("heading", { name: title, exact: true, level: 1 });
+    try {
+      await expect(headline).toBeVisible();
+    } catch (e) {
+      console.info("runtime article path:", new URL(page.url()).pathname.replace(slug, ":slug"));
+      console.info("runtime article headings:", await page.getByRole("heading", { level: 1 }).allTextContents());
+      throw e;
+    }
     await expect(page.getByRole("button", { name: /^Save(?: for later)?$/ }).first()).toBeVisible();
     expect(await savedInDatabase()).toBe(0);
     await page.getByRole("button", { name: /^Save(?: for later)?$/ }).first().click();
