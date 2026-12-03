@@ -1,0 +1,118 @@
+import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { expect, test, type BrowserContext } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
+import { SIGNUP_TERMS_VERSION } from "../src/lib/auth/signup-terms-version";
+
+test.skip(process.env.M06_REAL_BROWSER !== "1", "Requires a loopback-only disposable Supabase stack");
+test.use({ serviceWorkers: "block", screenshot: "off", trace: "off", video: "off" });
+
+test("real password form, authenticated enrollment, scored lesson, reload and cookie isolation", async ({ page, browser }) => {
+  const app = process.env.NEXT_PUBLIC_SITE_URL;
+  const db = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anon = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const secret = process.env.SUPABASE_SECRET_KEY;
+  if (process.env.CI !== "true" || process.env.SIGNUP_COMPLETION_GATE !== "1" ||
+      app !== "http://127.0.0.1:3137" || !/^http:\/\/(127\.0\.0\.1|localhost):54321$/.test(db ?? "") || !db ||
+      process.env.PW_BASE_URL !== app || !anon || !secret) {
+    throw new Error("Refusing to run outside the CI-only loopback fixture");
+  }
+  const addFence = async (context: BrowserContext) => {
+    await context.route("**/*", (route) => {
+      const origin = new URL(route.request().url()).origin;
+      return origin === app || origin === db ? route.continue() : route.abort();
+    });
+  };
+  await addFence(page.context());
+
+  const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
+  const admin = createClient(db, secret, options);
+  const auth = createClient(db, anon, options);
+  const email = "m06-browser-" + randomUUID() + "@example.test";
+  const password = "Learn!a9-" + randomUUID();
+  // LoginPassword hashes passwords before sending them to GoTrue; mirror only this fixture setup.
+  const hashed = createHash("sha256").update("providia-demo:" + password).digest("hex");
+  const created = await admin.auth.admin.createUser({ email, password: hashed, email_confirm: true });
+  if (!created.data.user || created.error) throw new Error("Synthetic fixture account creation failed");
+
+  const course = JSON.parse(readFileSync("content/courses/_drafts/verify-one-scholarship-deadline.json", "utf8")) as {
+    slug: string; modules: { lessons: { id: string; checkpoint: { answer: number; choices: string[] }[] }[] }[];
+  };
+  const lessons = course.modules.flatMap((module) => module.lessons);
+  const first = lessons[0];
+  const coursePath = "/learn/" + course.slug;
+  const progressPath = "/api/learn/progress?slug=" + course.slug;
+
+  try {
+    // Fixture-only data setup via real signup authority. Browser must independently sign in.
+    const signed = await auth.auth.signInWithPassword({ email, password: hashed });
+    const token = signed.data.session?.access_token;
+    if (!token || signed.error) throw new Error("Could not prepare synthetic signup completion");
+    const completion = await fetch(app + "/api/profile/signup-completion", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ country: "NG", countrySource: "manual", terms: true, termsVersion: SIGNUP_TERMS_VERSION }),
+      redirect: "error",
+    });
+    expect(completion.status).toBe(200);
+    expect((await page.request.get(progressPath)).status()).toBe(401);
+
+    // The second step of the real email/password UI, with a known synthetic email.
+    const login = "/login/password?email=" + encodeURIComponent(email) + "&next=" + encodeURIComponent(coursePath);
+    expect((await page.goto(login))?.ok()).toBe(true);
+    await expect(page.getByRole("heading", { name: "Enter your password" })).toBeVisible();
+    await page.getByLabel("Password", { exact: true }).fill(password);
+    const authRequest = page.waitForResponse((r) => r.url().startsWith(db + "/auth/v1/token") && r.request().method() === "POST");
+    await page.getByTestId("login-submit").click();
+    expect((await authRequest).status()).toBe(200);
+    // Test cookie recognition on an actual navigation, not a mocked client store.
+    await expect.poll(async () => (await page.request.get(progressPath)).status()).toBe(200);
+    await page.goto(coursePath);
+    const enrollment = page.waitForResponse((r) => r.url() === app + "/api/learn/progress" && r.request().method() === "POST");
+    await page.getByRole("button", { name: "Start the course", exact: true }).click();
+    expect((await enrollment).status()).toBe(303);
+    await expect(page).toHaveURL(new RegExp(coursePath + "/" + first.id + "$"));
+    await page.goto(coursePath);
+    await expect(page.getByRole("heading", { name: "Your progress" })).toBeVisible();
+    await expect(page.getByRole("progressbar", { name: "0 of " + lessons.length + " lessons passed" })).toBeVisible();
+
+    await page.goto(coursePath + "/" + first.id);
+    const checkpoint = page.locator("#checkpoint");
+    for (let i = 0; i < first.checkpoint.length; i++) {
+      const q = first.checkpoint[i];
+      await checkpoint.locator("input[name=q" + i + "][value='" + ((q.answer + 1) % q.choices.length) + "']").check();
+    }
+    let post = page.waitForResponse((r) => r.url() === app + "/api/learn/progress" && r.request().method() === "POST");
+    await checkpoint.getByRole("button", { name: "Check my answers", exact: true }).click();
+    expect((await post).status()).toBe(303);
+    await expect(checkpoint.getByText(/Not passed yet/)).toBeVisible();
+    for (let i = 0; i < first.checkpoint.length; i++) {
+      await checkpoint.locator("input[name=q" + i + "][value='" + first.checkpoint[i].answer + "']").check();
+    }
+    post = page.waitForResponse((r) => r.url() === app + "/api/learn/progress" && r.request().method() === "POST");
+    await checkpoint.getByRole("button", { name: "Check my answers again", exact: true }).click();
+    expect((await post).status()).toBe(303);
+    await expect(checkpoint.getByText(/Checkpoint passed/)).toBeVisible();
+    await page.reload();
+    await expect(checkpoint.getByText(/Checkpoint passed/)).toBeVisible();
+    const tracked = await page.request.get(progressPath);
+    expect(tracked.status()).toBe(200);
+    const body = await tracked.json();
+    expect(body.progress.lessonsPassed).toBe(1);
+    expect(body.completion.complete).toBe(false);
+
+    const stranger = await browser.newContext({ baseURL: app, serviceWorkers: "block" });
+    try {
+      await addFence(stranger);
+      expect((await stranger.request.get(progressPath)).status()).toBe(401);
+      const visitor = await stranger.newPage();
+      await visitor.goto(coursePath + "/" + first.id);
+      await expect(visitor.locator("#checkpoint form")).toHaveCount(0);
+      await expect(visitor.getByText(/Checkpoint passed/)).toHaveCount(0);
+    } finally {
+      await stranger.close();
+    }
+  } finally {
+    await admin.auth.admin.deleteUser(created.data.user.id);
+  }
+});
