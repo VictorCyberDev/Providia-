@@ -82,6 +82,8 @@ test("real password form, authenticated enrollment, scored lesson, reload and co
       const q = first.checkpoint[i];
       await checkpoint.locator("input[name=q" + i + "][value='" + ((q.answer + 1) % q.choices.length) + "']").check();
     }
+    const redirectedDoc = page.waitForResponse((r) => r.request().isNavigationRequest() && r.request().method() === "GET" &&
+      new URL(r.url()).pathname === coursePath + "/" + first.id && new URL(r.url()).searchParams.get("checked") === "1");
     let post = page.waitForResponse((r) => r.url() === app + "/api/learn/progress" && r.request().method() === "POST");
     await checkpoint.getByRole("button", { name: "Check my answers", exact: true }).click();
     const failedPost = await post;
@@ -110,6 +112,31 @@ test("real password form, authenticated enrollment, scored lesson, reload and co
     const failedStatus = await page.request.get(progressPath);
     expect(failedStatus.status()).toBe(200);
     expect((await failedStatus.json()).progress.states[first.id]).toBe("attempted");
+    const doc = await redirectedDoc;
+    expect(doc.status()).toBe(200);
+    const originalDoc = await doc.text();
+    const inServerVisibleText = (str: string, phrase: RegExp) => phrase.test(str
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+      .replace(/<!--[^]*?-->/g, "")
+      .replace(/<[^>]+>/g, " "));
+    const rendered = await checkpoint.innerText();
+    console.log("Native redirected document facts", {
+      originalDocumentHasFeedback: inServerVisibleText(originalDoc, /Not passed yet/),
+      explicitGetHasFeedback: inServerVisibleText(html, /Not passed yet/),
+      browserDomHasFeedback: rendered.includes("Not passed yet"),
+      browserDomShowsRetry: rendered.includes("Check my answers again"),
+      browserDomShowsFirstAttempt: /Check my answers(?! again)/.test(rendered),
+      browserDomShowsSignIn: rendered.includes("Sign in to track this"),
+    });
+    if (!rendered.includes("Not passed yet")) {
+      await page.reload();
+      const afterReload = await checkpoint.innerText();
+      console.log("Reload diagnostic only", {
+        reloadHasFeedback: afterReload.includes("Not passed yet"),
+        reloadHasRetry: afterReload.includes("Check my answers again"),
+      });
+    }
+    expect(rendered, "Native navigation must show the scored feedback without a manual refresh").toContain("Not passed yet");
     await expect(checkpoint.getByText(/Not passed yet/)).toBeVisible();
     for (let i = 0; i < first.checkpoint.length; i++) {
       await checkpoint.locator("input[name=q" + i + "][value='" + first.checkpoint[i].answer + "']").check();
