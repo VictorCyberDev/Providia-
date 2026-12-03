@@ -1,3 +1,4 @@
+import { safeNextPath } from "@/lib/safe-next";
 import { userFromRequest } from "@/lib/supabase/server";
 import { learnBackendReady } from "./auth";
 
@@ -56,9 +57,9 @@ export async function learnerFrom(request: Request): Promise<{ id: string; email
 export const asString = (v: unknown): string => (typeof v === "string" ? v : "");
 export const asBool = (v: unknown): boolean => v === true || v === "true" || v === "on" || v === "1";
 
-/** 303 to an in-site path built from validated ids (never from user-supplied URLs). */
-export function see(request: Request, path: string): Response {
-  return new Response(null, { status: 303, headers: { Location: new URL(path, request.url).toString(), "Cache-Control": "no-store" } });
+/** 303 to a validated root-relative path, so the browser keeps its public origin and auth cookie behind a reverse proxy. */
+export function see(path: string): Response {
+  return new Response(null, { status: 303, headers: { Location: safeNextPath(path, "/learn"), "Cache-Control": "no-store" } });
 }
 
 export const noStore = { "Cache-Control": "private, no-store" } as const;

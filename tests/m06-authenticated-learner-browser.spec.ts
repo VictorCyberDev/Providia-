@@ -92,59 +92,34 @@ test("real password form, authenticated enrollment, scored lesson, reload and co
     expect(submitted.get("action")).toBe("checkpoint");
     expect(submitted.get("lessonId")).toBe(first.id);
     expect(submitted.get("q0")).toBe(String((first.checkpoint[0].answer + 1) % first.checkpoint[0].choices.length));
-    const failedRedirect = new URL(await failedPost.headerValue("location") ?? "/", app);
+    const failedLocation = await failedPost.headerValue("location");
+    expect(failedLocation).toMatch(/^\/learn\//);
+    const failedRedirect = new URL(failedLocation ?? "/", app);
+    expect(failedRedirect.origin).toBe(app);
     expect(failedRedirect.pathname + failedRedirect.search + failedRedirect.hash).toBe(coursePath + "/" + first.id + "?checked=1#checkpoint");
     await expect(page).toHaveURL(failedRedirect.href);
-    const diag = await page.request.get(failedRedirect.pathname + failedRedirect.search);
-    const html = await diag.text();
-    const flags = {
-      status: diag.status(),
-      hasNotPassed: html.includes("Not passed yet"),
-      hasCheckpoint: html.includes('id="checkpoint"'),
-      hasSignedOut: html.includes("Sign in to track this"),
-      hasOff: html.includes("Progress tracking is not available here"),
-      hasError: html.includes("Application error") || html.includes("Internal Server Error"),
-      hasUnavailable: html.includes("Your progress is temporarily unavailable"),
-    };
-    console.log("Anonymous-free lesson response facts", flags);
-    expect(diag.status()).toBe(200);
+    const doc = await redirectedDoc;
+    expect(doc.status()).toBe(200);
+    expect(new URL(doc.url()).origin).toBe(app);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pin the applicant route and cycle");
     const failedStatus = await page.request.get(progressPath);
     expect(failedStatus.status()).toBe(200);
     expect((await failedStatus.json()).progress.states[first.id]).toBe("attempted");
-    const doc = await redirectedDoc;
-    expect(doc.status()).toBe(200);
-    const originalDoc = await doc.text();
-    const inServerVisibleText = (str: string, phrase: RegExp) => phrase.test(str
-      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
-      .replace(/<!--[^]*?-->/g, "")
-      .replace(/<[^>]+>/g, " "));
-    const rendered = await checkpoint.innerText();
-    console.log("Native redirected document facts", {
-      originalDocumentHasFeedback: inServerVisibleText(originalDoc, /Not passed yet/),
-      explicitGetHasFeedback: inServerVisibleText(html, /Not passed yet/),
-      browserDomHasFeedback: rendered.includes("Not passed yet"),
-      browserDomShowsRetry: rendered.includes("Check my answers again"),
-      browserDomShowsFirstAttempt: /Check my answers(?! again)/.test(rendered),
-      browserDomShowsSignIn: rendered.includes("Sign in to track this"),
-    });
-    if (!rendered.includes("Not passed yet")) {
-      await page.reload();
-      const afterReload = await checkpoint.innerText();
-      console.log("Reload diagnostic only", {
-        reloadHasFeedback: afterReload.includes("Not passed yet"),
-        reloadHasRetry: afterReload.includes("Check my answers again"),
-      });
-    }
-    expect(rendered, "Native navigation must show the scored feedback without a manual refresh").toContain("Not passed yet");
     await expect(checkpoint.getByText(/Not passed yet/)).toBeVisible();
+    await expect(checkpoint.getByText("Sign in to track this", { exact: true })).toHaveCount(0);
     for (let i = 0; i < first.checkpoint.length; i++) {
       await checkpoint.locator("input[name=q" + i + "][value='" + first.checkpoint[i].answer + "']").check();
     }
     post = page.waitForResponse((r) => r.url() === app + "/api/learn/progress" && r.request().method() === "POST");
     await checkpoint.getByRole("button", { name: "Check my answers again", exact: true }).click();
-    expect((await post).status()).toBe(303);
+    const passingPost = await post;
+    expect(passingPost.status()).toBe(303);
+    const passingLocation = await passingPost.headerValue("location");
+    expect(passingLocation).toMatch(/^\/learn\//);
+    expect(new URL(passingLocation ?? "/", app).origin).toBe(app);
     await expect(checkpoint.getByText(/Checkpoint passed/)).toBeVisible();
+    expect(new URL(page.url()).origin).toBe(app);
+    await expect(checkpoint.getByText("Sign in to track this", { exact: true })).toHaveCount(0);
     await page.reload();
     await expect(checkpoint.getByText(/Checkpoint passed/)).toBeVisible();
     const tracked = await page.request.get(progressPath);

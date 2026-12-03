@@ -35,7 +35,7 @@ export async function POST(request: Request) {
   const who = await learnerFrom(request);
   const action = asString(body.data.action);
   const course = courseBySlug(asString(body.data.slug));
-  if (who === "signed-out" && body.isForm && course) return see(request, `/login?next=${encodeURIComponent(`/app/learn/${course.slug}/certificate`)}`);
+  if (who === "signed-out" && body.isForm && course) return see(`/login?next=${encodeURIComponent(`/app/learn/${course.slug}/certificate`)}`);
   const blocked = gate(who);
   if (blocked || typeof who === "string") return blocked!;
   const deps = learnDeps();
@@ -46,9 +46,9 @@ export async function POST(request: Request) {
       const name = body.data.name ?? who.name;
       try {
         const out = await issueCertificate(deps, { userId: who.id, course, name, namePublic: asBool(body.data.namePublic) });
-        return body.isForm ? see(request, `/app/learn/${course.slug}/certificate`) : json(out, out.created ? 201 : 200);
+        return body.isForm ? see(`/app/learn/${course.slug}/certificate`) : json(out, out.created ? 201 : 200);
       } catch (e) {
-        if (body.isForm && e instanceof LearnError) return see(request, `/app/learn/${course.slug}/certificate?problem=${e.code}`);
+        if (body.isForm && e instanceof LearnError) return see(`/app/learn/${course.slug}/certificate?problem=${e.code}`);
         throw e;
       }
     }
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
       if (!ok) return json({ error: "not-found", message: "Certificate not found." }, 404);
       if (body.isForm) {
         const back = asString(body.data.slug);
-        return see(request, courseBySlug(back) ? `/app/learn/${back}/certificate` : "/app/learn");
+        return see(courseBySlug(back) ? `/app/learn/${back}/certificate` : "/app/learn");
       }
       return json({ certificateId: id, namePublic: asBool(body.data.namePublic) });
     }

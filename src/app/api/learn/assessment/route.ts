@@ -36,7 +36,7 @@ export async function POST(request: Request) {
   const body = await readBody(request);
   const course = courseBySlug(asString(body.data.slug));
   const who = await learnerFrom(request);
-  if (who === "signed-out" && body.isForm && course) return see(request, `/login?next=${encodeURIComponent(`/app/learn/${course.slug}/assessment`)}`);
+  if (who === "signed-out" && body.isForm && course) return see(`/login?next=${encodeURIComponent(`/app/learn/${course.slug}/assessment`)}`);
   const blocked = gate(who);
   if (blocked || typeof who === "string") return blocked!;
   if (!course) return json({ error: "unknown-course", message: "That course does not exist." }, 404);
@@ -47,7 +47,7 @@ export async function POST(request: Request) {
   try {
     if (action === "start") {
       const started = await startAssessment(deps, { userId: who.id, course });
-      return body.isForm ? see(request, page) : json({ attemptId: started.attemptId, reused: started.reused, items: started.items });
+      return body.isForm ? see(page) : json({ attemptId: started.attemptId, reused: started.reused, items: started.items });
     }
     if (action === "submit") {
       const attemptId = asString(body.data.attemptId);
@@ -62,11 +62,11 @@ export async function POST(request: Request) {
         answers = o;
       }
       const out = await submitAssessment(deps, { userId: who.id, course, attemptId, answers });
-      return body.isForm ? see(request, `${page}?attempt=${attemptId}`) : json(out);
+      return body.isForm ? see(`${page}?attempt=${attemptId}`) : json(out);
     }
     return json({ error: "unknown-action", message: "Unknown action." }, 400);
   } catch (e) {
-    if (body.isForm && e instanceof LearnError) return see(request, `${page}?problem=${e.code}`);
+    if (body.isForm && e instanceof LearnError) return see(`${page}?problem=${e.code}`);
     return errorResponse(e);
   }
 }
