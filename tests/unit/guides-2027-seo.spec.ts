@@ -38,7 +38,8 @@ test.describe("2027 research-led SEO campaign", () => {
       expect(guide.faqs.length, guide.slug).toBeGreaterThanOrEqual(3);
       expect(guide.sources?.length ?? 0, guide.slug).toBeGreaterThanOrEqual(2);
       expect(guide.primaryAction?.length ?? 0, guide.slug).toBeGreaterThan(15);
-      expect(guide.updated, guide.slug).toBe("2026-11-19");
+      expect(guide.updated, guide.slug).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(guide.updated >= "2026-11-19", `${guide.slug}: review date predates the first source review`).toBe(true);
       const words = guide.sections.flatMap((s) => [...(s.paras || []), ...(s.list || []), ...(s.steps || [])]).join(" ").split(/\s+/).length;
       expect(words, guide.slug).toBeGreaterThan(350);
       for (const source of guide.sources || []) {
