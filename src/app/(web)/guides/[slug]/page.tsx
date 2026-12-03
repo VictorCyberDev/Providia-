@@ -7,8 +7,8 @@ import { GUIDES, guideBySlug } from "@/content/guides";
 import { topicBySlug } from "@/components/web/topics";
 import { JsonLd } from "@/components/web/JsonLd";
 import { PublicCard } from "@/components/web/HubList";
-import { DEMO_TODAY, getOpportunities, toCardOpportunity } from "@/data";
-import { daysLeft } from "@/components/opportunity/DeadlineChip";
+import { getOpportunities, toCardOpportunity } from "@/data";
+import { currentUtcDay, isOpenCatalogueCycle } from "@/lib/search/open-inventory";
 import { SITE_URL } from "@/lib/config";
 import { guideMetadata } from "@/lib/seo";
 
@@ -30,11 +30,12 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
   const topics = g.topics.map(topicBySlug).filter((t): t is NonNullable<typeof t> => Boolean(t));
   // A few live listings from the guide's first topic, so readers can act straight away.
   const first = topics[0];
-  const current = getOpportunities().filter((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0);
+  const asOf = currentUtcDay();
+  const current = getOpportunities().filter((o) => isOpenCatalogueCycle(o, asOf));
   // Intent-specific 2027 guides must never attach a random programme simply because it shares a broad topic.
   const live = g.featuredOpportunitySlugs
-    ? current.filter((o) => g.featuredOpportunitySlugs?.includes(o.slug) && Date.parse(`${DEMO_TODAY}T00:00:00Z`) - Date.parse(`${o.lastVerified}T00:00:00Z`) <= 21 * 86400000).slice(0, 4)
-    : first ? current.filter(first.filter).sort((a, b) => a.deadline.localeCompare(b.deadline)).slice(0, 4) : [];
+    ? current.filter((o) => g.featuredOpportunitySlugs?.includes(o.slug) && Date.parse(`${asOf}T00:00:00Z`) - Date.parse(`${o.lastVerified}T00:00:00Z`) <= 21 * 86400000).slice(0, 4)
+    : first ? current.filter((opportunity) => first.filter(opportunity, asOf)).sort((a, b) => a.deadline.localeCompare(b.deadline)).slice(0, 4) : [];
   const url = `${SITE_URL}/guides/${g.slug}`;
 
   return (
