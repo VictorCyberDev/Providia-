@@ -1,0 +1,11 @@
+# Femi Bewaji Undergraduate Scholarship, Cohort 1
+
+Review only. Not live or approved for publication. Checked 3 December 2026.
+
+- [Foundation status](https://femibewajifoundation.org/programs): undergraduate cohort marked open; Osun Pathway marked opening soon and excluded. [Official programme](https://www.femibewajifoundation.org/programs/undergraduate) states 8 January 2027 and does not provide an exact opening day, closing hour or zone in the reviewed copy. Direct current apex and www responses agree; stale search snippet dated 7 August 2026 is not current confirmation.
+- [Public first application section](https://www.femibewajifoundation.org/apply) loads without login, 0% progress, with blank controls and a Continue button. No form data was entered, no calendar or local draft changed, no later sections or submission tested. Provider's FAQ explicitly says no fee at application, interview or award.
+- Nigerian citizen residing in Nigeria, age 15–24, already at a Nigerian public university, with at least one completed session and CGPA on record. Minimum 3.0/4.0 or institutional equivalent; do not convert it into a nationwide cutoff. Documented household income below ₦3 million or qualifying hardship confirmation, and no duplicate funding for the same expenses. Collect no financial records in the Providia listing; official application only.
+- Twelve tuition/compulsory fee awards, up to ₦350,000 per year for two sessions, subject to renewal criteria and paid to the institution. Accommodation, books and living expenses are excluded. Don't call it a full ride or cash transfer.
+- [Independent Nigerian coverage](https://scholarsworld.ng/femi-bewaji-undergraduate-scholarship/) corroborates the January date and scope; authoritative applicant facts above were taken from the Foundation.
+- Exact/alias terms absent from all 24 previously counted shortlist files and matching zero rows in production collector, programmes, cycles and sources (327/328/328/291 examined; legacy empty). Repeat dedup including ingestion before any import. TotalEnergies is already present and not a second addition. No new production data, candidate import or editorial approval.
+- Proposed page angle: make the first-year exclusion and tuition-versus-living-cost distinction visible above the application link. Do not create a separate thin URL for each school or level.
