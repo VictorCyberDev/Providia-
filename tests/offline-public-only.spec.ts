@@ -18,7 +18,9 @@ test("the production worker keeps the offline shell and no app pages or RSC reco
   })).toEqual([]);
 
   await context.setOffline(true);
-  await page.goto("/app/explore?view=saved");
+  const fallback = await page.goto("/app/explore?view=saved");
+  const observed = await page.evaluate(() => ({ heading: document.querySelector("h1")?.textContent, online: navigator.onLine }));
+  expect({ path: new URL(page.url()).pathname, status: fallback?.status(), ...observed }).toEqual({ path: "/offline", status: 200, heading: "You’re offline", online: false });
   await expect(page.getByRole("heading", { name: "You’re offline", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Saved summaries on this device", exact: true })).toBeVisible();
   await expect(page.getByText("These copies may be out of date.")).toBeVisible();

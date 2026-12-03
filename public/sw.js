@@ -74,7 +74,10 @@ async function onlineOrFallback(request) {
     return await fetch(request);
   } catch {
     const shell = await caches.open(SHELL);
-    return (await shell.match(new URL("/offline", ORIGIN).href)) || new Response("You are offline. Reconnect to load Providia.", {
+    const fallback = new URL("/offline", ORIGIN);
+    const saved = await shell.match(fallback.href);
+    if (saved && new URL(request.url).pathname !== fallback.pathname) return Response.redirect(fallback, 302);
+    return saved || new Response("You are offline. Reconnect to load Providia.", {
       status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
     });
   }

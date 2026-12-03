@@ -17,7 +17,7 @@ export function OfflineView() {
   const saved = useMemo(
     () => savedIds.flatMap((id) => {
       const opportunity = getOpportunity(id);
-      return opportunity?.trust === "verified" ? [opportunity] : [];
+      return opportunity && opportunity.trust !== "warning" && opportunity.verification?.officialSource?.status === "confirmed" ? [opportunity] : [];
     }),
     [savedIds],
   );
