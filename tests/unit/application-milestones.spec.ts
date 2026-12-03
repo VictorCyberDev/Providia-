@@ -1,0 +1,19 @@
+import { expect, test } from "@playwright/test";
+import { upcomingApplicationMilestones } from "../../src/lib/search/application-milestones";
+
+test("January initial application disappears at its exact official instant; February completion is not a new window", () => {
+  const get = (instant: string) => upcomingApplicationMilestones(new Date(instant)).filter((d) => d.name.startsWith("Radboud"));
+  const before = get("2027-01-31T22:58:59.999Z");
+  expect(before).toHaveLength(2);
+  expect(before[0]).toMatchObject({ display: "31 Jan 2027", time: "23:59 CET", checked: "3 Dec 2026" });
+  expect(before[0].source).toBe("https://www.ru.nl/en/education/scholarships/radboud-scholarship-programme");
+  const at = get("2027-01-31T22:59:00Z");
+  expect(at).toHaveLength(1);
+  expect(at[0].detail).toContain("not a new application window");
+  expect(get("2027-02-14T22:59:00Z")).toHaveLength(0);
+});
+
+test("exactly timed existing milestones stop at the provider cutoff, not end of UTC day", () => {
+  expect(upcomingApplicationMilestones(new Date("2026-12-08T15:59:59Z")).some((d) => d.name.startsWith("Commonwealth"))).toBe(true);
+  expect(upcomingApplicationMilestones(new Date("2026-12-08T16:00:00Z")).some((d) => d.name.startsWith("Commonwealth"))).toBe(false);
+});
