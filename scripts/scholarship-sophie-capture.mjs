@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {decode,htmlToText,buildReceipt} from './scholarship-capture-manifest.mjs';
@@ -22,7 +23,14 @@ for(const [id,sourceUrl] of Object.entries(sources)){
  const file=id+'.html';
  const checkedAtUtc=new Date().toISOString();
  const receipt=buildReceipt({sourceUrl,finalUrl:response.url,checkedAtUtc,httpStatus:response.status,captureKind:'response-html',contentType:response.headers.get('content-type')},bytes);
- assert.equal(receipt.outcome,'needs_fact_review');
+ console.log(id,receipt.outcome,receipt.reason??'',bytes.length,receipt.readableCharacters??null);
+ const formOnlyTransport = id==='form' && receipt.reason?.startsWith('insufficient extracted content');
+ assert.ok(receipt.outcome==='needs_fact_review'||formOnlyTransport, id+': '+JSON.stringify(receipt));
+ if(formOnlyTransport) {
+   receipt.artifactByteSha256=createHash('sha256').update(bytes).digest('hex');
+   receipt.outcome='review_only';
+   receipt.hashScope='archived decoded response HTML for exact form; collector strips form HTML, no collector content seal';
+ }
  writeFileSync(dir+'/'+file,bytes);
  observations.push({id,file,...receipt});
  pages[id]=htmlToText(bytes.toString('utf8'),20000).replace(/\s+/g,' ');
