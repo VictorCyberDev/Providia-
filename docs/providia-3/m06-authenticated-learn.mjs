@@ -23,11 +23,12 @@ const certificate = "/api/learn/certificate";
 const query = `?slug=${slug}`;
 
 async function call(path, status, { token, data } = {}) {
-  const headers = { Origin: app, ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  // Server-side bearer clients do not send a browser Origin. This rehearsal uses that supported mode only for the signup step; Learn calls retain the app Origin.
+  const headers = { ...(path === "/api/profile/signup-completion" ? {} : { Origin: app }), ...(token ? { Authorization: `Bearer ${token}` } : {}) };
   if (data !== undefined) headers["Content-Type"] = "application/json";
   const r = await fetch(app + path, { method: data === undefined ? "GET" : "POST", headers, ...(data !== undefined ? { body: JSON.stringify(data) } : {}), redirect: "error" });
   const parsed = await r.json().catch(() => null);
-  assert.equal(r.status, status, `${path} (${data?.action ?? "GET"}): got ${r.status}, reason ${parsed?.reason ?? parsed?.error ?? "unknown"}`);
+  assert.equal(r.status, status, `${path} (${data?.action ?? (data === undefined ? "GET" : "POST")}): got ${r.status}, reason ${parsed?.reason ?? parsed?.error ?? "unknown"}`);
   return parsed;
 }
 
