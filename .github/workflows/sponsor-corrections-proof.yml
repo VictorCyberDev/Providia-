@@ -1,0 +1,44 @@
+name: Synthetic sponsor source corrections proof
+on:
+  push:
+    branches: [qa/sponsor-corrections-20261203]
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_SITE_URL: http://127.0.0.1:39332
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:39331
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: fake-local-preview-key
+      NEXT_PUBLIC_DEMO_MODE: "1"
+      PW_BASE_URL: http://127.0.0.1:39332
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Verify sponsor corrections on rendered pages in real browsers
+        run: |
+          set -euo pipefail
+          node tests/fixtures/sponsor-corrections-collector.mjs >/tmp/runtime-share-mock.log 2>&1 & api=$!
+          mkdir -p node_modules/server-only
+          printf '%s\n' '{"name":"server-only","version":"0.0.0","main":"index.js"}' > node_modules/server-only/package.json
+          touch node_modules/server-only/index.js
+          npx playwright test tests/unit/collector-source-corrections.spec.ts --project=unit
+          npm run start -- --hostname 127.0.0.1 -p 39332 >/tmp/runtime-share-app.log 2>&1 & app=$!
+          trap 'kill "$api" "$app" 2>/dev/null || true' EXIT
+          for i in {1..60}; do
+            if curl -fsS "$PW_BASE_URL/robots.txt" >/dev/null; then break; fi
+            sleep 1
+          done
+          npx playwright test tests/sponsor-corrections.spec.ts --project=desktop --project=mobile-chromium --workers=2
