@@ -11,7 +11,7 @@ const sources={
  terms:base+stem,
  form:base+'/fr/forms/sophie-germain-master-scholarships-v1/',
  notice:'https://fondation-hadamard.fr/fr/articles/category/appels-a-projet-et-a-candidature/?page=1',
- mirror:'https://fmjh.imo.universite-paris-saclay.fr'+stem+'apply-for-a-sophie-germain-scholarship/',
+ french:base+'/fr/programmes/les-programmes-transverses/le-programme-gradue/candidater-a-une-bourse-sophie-germain/',
 };
 const observations=[];
 const pages={};
@@ -40,13 +40,14 @@ for(const [id,sourceUrl] of Object.entries(sources)){
   pages[id]=decode(raw.replace(/<(script|style|option)\b[\s\S]*?<\/\1>/gi,' ').replace(/<[^>]+>/g,' ')).replace(/\s+/g,' ');
  }
 }
-for(const id of ['call','mirror']){
+for(const id of ['call']){
  assert.match(pages[id],/January\s*24,\s*2027 at 11:59pm \(Paris time\)/i);
  assert.match(pages[id],/referees must submit their letter on January\s*31,\s*2027/i);
  assert.match(pages[id],/opening:\s*October\s*21,\s*2026/i);
  assert.match(pages[id],/outside\s+the Paris-Saclay perimeter/i);
  assert.match(pages[id],/M1 or M2/i);
 }
+assert.match(pages.french,/24 janvier 2027/i);
 assert.match(pages.notice,/Sophie Germain 2027 V1.{0,370}Date limite de candidature\s*:\s*24 janvier 2027/i);
 assert.match(pages.terms,/11,000 net per year/i);
 assert.match(pages.terms,/allowance of up to €2,000/i);
@@ -59,7 +60,7 @@ const packet={
  applicationUrl:sources.form, officialUrl:sources.call, deadlineParis:'2027-01-24T23:59:00+01:00',
  refereeDeadlineLocalDate:'2027-01-31', opensLocalDate:'2026-10-21',
  deadlineQualification:'confirmed direct scholarship deadline', distinctOfficialNotice:true,
- independentPublisherDeadline:false, proofCaveat:'Host university subdomain reproduces the funder call verbatim for these facts; not independent editorial confirmation.',
+ independentPublisherDeadline:false, proofCaveat:'Funder separately published a French call and a dated notice. Host mirror displayed by search has the same funder authorship and direct HTTPS failed ERR_TLS_CERT_ALTNAME_INVALID; no TLS downgrade, mirror archive or independent publisher claim.',
  fee:'No separate scholarship fee stated on reviewed sources; do not claim admission is free.',
  funding:'€11,000 net per year, a registration contribution, and up to €2,000 country-dependent travel/visa contribution for eligible first-time international students. Housing offer restricted to Orsay and Evry; other excellence scholarships cannot be combined.',
  eligibility:'Wave 1 applicants from outside the Paris-Saclay perimeter entering an eligible Mathematics and Applications M1 or M2 research track at Université Paris-Saclay or Institut Polytechnique de Paris; parallel master admission application required.',
