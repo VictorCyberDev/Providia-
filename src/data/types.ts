@@ -125,6 +125,8 @@ export interface Opportunity {
   statementPrompt?: { prompt: string; words?: number };
   officialUrl: string; // the official apply/info page
   lastVerified: string; // ISO date
+  /** Date of a material public editorial change; never a source verification timestamp. */
+  editorialContentUpdatedAt?: string;
   sponsored?: boolean;
   scamSignals: ScamSignalId[]; // non-empty only when trust === "warning"
   /** Pages the details were checked against (official page first). */
