@@ -25,6 +25,8 @@ test("renders the evidence on the existing canonical hub at narrow and wide widt
   await expect(page).toHaveURL(new RegExp(fragment + "$"));
   expect((await page.goto("/scholarships/canada"))?.status()).toBe(200);
   await expect(page.getByRole("heading", { name: heading })).toHaveCount(0);
+  expect((await page.goto("/scholarships"))?.status()).toBe(200);
+  expect((await page.goto("/scholarships/for/undergraduate"))?.status()).toBe(200);
 });
 test.describe("without scripts", () => {
   test.use({ javaScriptEnabled: false });
