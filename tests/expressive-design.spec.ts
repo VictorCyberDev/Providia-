@@ -14,3 +14,17 @@ test("expressive landing gives public paths to funding, lessons and careers with
   await expect(page.getByTestId("expressive-learn").getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByRole("search", { name: "Find a course" })).toBeVisible();
 });
+
+test("public Opportunities, Career and Pricing remain open and mobile-friendly", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const [path, id] of [
+    ["/opportunities", "expressive-opportunities"],
+    ["/careers", "expressive-career-route"],
+    ["/pricing", "expressive-pricing"],
+  ]) {
+    const response = await page.goto(path);
+    expect(response?.ok(), path).toBe(true);
+    await expect(page.getByTestId(id), path).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), path).toBe(true);
+  }
+});

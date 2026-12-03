@@ -69,7 +69,7 @@ export function HomeView({ server }: { server: TwinServerPayload }) {
 
       <div className="mt-5 flex flex-col gap-8 lg:mt-6">
         <HomeBanner />
-        <section aria-labelledby="next-step-title" className="space-y-3">
+        <section aria-labelledby="next-step-title" data-testid="expressive-home-next" className="space-y-3 rounded-xl border border-line bg-accent-soft p-3 sm:p-4">
           <h2 id="next-step-title" className="pv-eyebrow px-1">Your next step</h2>
           <div className="pv-enter">
             <NextActionCard next={twin.next} />

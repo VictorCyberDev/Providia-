@@ -47,7 +47,16 @@ export default async function CareersIndex({ searchParams }: { searchParams: Sea
         eyebrow="Career roles"
         title="Career roles and the skills each one asks for"
         lede="Every role lists the skills it uses, how much each matters, the evidence level that counts as meeting it and the courses that teach it. The framework is written by Providia from professional practice. It is not built from employer postings or salary data."
-      />
+      >
+        <ol aria-label="How to use the career guide" className="mt-2 grid gap-2 sm:grid-cols-3" data-testid="expressive-career-route">
+          {[["Choose a role", "Start with work you want to explore."], ["Check the evidence", "See which skills matter and what counts as proof."], ["Practise a skill", "Find a course or project you can use to build evidence."]].map(([title, description], i) => (
+            <li key={title} className="flex min-w-0 gap-3 rounded-md border border-line bg-surface p-3">
+              <span className="inline-grid size-8 shrink-0 place-items-center rounded-full bg-gold-soft text-sm font-bold text-gold" aria-hidden="true">{i + 1}</span>
+              <span><strong className="block text-sm text-ink">{title}</strong><span className="mt-1 block text-sm leading-5 text-ink-2">{description}</span></span>
+            </li>
+          ))}
+        </ol>
+      </PageHeader>
       <p className="mb-4 text-[14px] text-ink-3" role="status">Showing {page.from} to {page.to} of {page.total} roles</p>
       <div className="flex flex-col gap-10">
         {[...groups.entries()].map(([school, roles]) => (

@@ -62,19 +62,19 @@ export default async function OpportunitiesPage() {
           })),
         },
       }} />
-      <header className="max-w-[850px]">
+      <header data-testid="expressive-opportunities" className="rounded-xl border border-line bg-accent-soft px-5 py-6 sm:px-8 sm:py-8">
         <p className="text-[12px] font-bold uppercase tracking-[0.12em] text-accent-soft-ink">Discover · check · prepare</p>
         <h1 className="mt-3 text-[34px] font-[760] leading-[1.08] tracking-[-0.04em] lg:text-[51px]">
           Find an opportunity worth preparing for
         </h1>
-        <p className="mt-4 text-[17px] leading-7 text-ink-2">
+        <p className="mt-4 max-w-[68ch] text-[17px] leading-7 text-ink-2">
           Explore real scholarship, fellowship and funding deadlines. Each programme links to the provider&apos;s official source, so you can check whether you qualify before investing time in an application.
         </p>
         <p className="mt-3 text-[14px] text-ink-3">
           {open.length} open opportunities · {scholarships.length} scholarships and education awards in the current catalogue
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
-          <Link href="/scholarships" className="inline-flex min-h-12 items-center rounded-md bg-accent px-6 text-[15px] font-semibold text-white hover:opacity-95">
+          <Link href="/scholarships" className="inline-flex min-h-12 items-center rounded-md bg-accent px-6 text-[15px] font-semibold text-accent-ink hover:bg-accent-hover">
             Browse every scholarship
           </Link>
           <Link href="/signup?utm_source=organic&utm_medium=opportunities&utm_campaign=readiness" className="inline-flex min-h-12 items-center rounded-md border border-line bg-surface px-6 text-[15px] font-semibold text-ink hover:bg-surface-2">

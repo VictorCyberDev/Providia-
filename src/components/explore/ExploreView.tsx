@@ -149,7 +149,7 @@ export function ExploreView({ opportunities }: { opportunities: Opportunity[] })
 
   return (
     <div>
-      <LargeTitle title="Explore" />
+      <LargeTitle title="Explore" subtitle="Find opportunities by subject, destination or study level." />
 
       <div className="flex flex-col gap-3.5">
         <form role="search" onSubmit={commitSearch} className="relative">
