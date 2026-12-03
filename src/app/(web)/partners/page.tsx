@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Block, SimplePage } from "@/components/web/SimplePage";
 import { JsonLd } from "@/components/web/JsonLd";
 import { webPageLd } from "@/lib/jsonld";
+import { institutionPilotEnabled } from "@/lib/growth/institution-pilot";
 
 const TITLE = "Partners: free, checked opportunity tools for your site";
 const DESCRIPTION = "Universities, scholarship providers, NGOs, communities and creators can embed Providia's checked opportunity feed, funding summary, readiness checklist and learning roadmaps for free. What they do, what they do not do, and how campus ambassadors work.";
@@ -55,6 +56,12 @@ export default function Partners() {
         <Block title="How we reach out to providers">
           <P>We write only to providers already in our source network, only to a contact the provider published or gave us, at an address under a domain we have verified as theirs. We never guess addresses. A person approves each message before it is sent, we do not send to the same provider twice in a short period, and a provider that asks us to stop is never contacted again. Each message leads with something usable, not with a request.</P>
         </Block>
+
+        {institutionPilotEnabled(process.env.INSTITUTION_PILOT_INTAKE_ENABLED) ? (
+          <Block title="Sponsored scholarship readiness cohorts">
+            <P>For organisations that want to help a group of learners prepare for funding. <Link href="/partners/cohort-pilot">Discuss a small cohort pilot</Link>.</P>
+          </Block>
+        ) : null}
 
         <Block title="Campus ambassadors">
           <P>Students can apply to share Providia on campus. Ambassadors are approved by a person, get approved messaging and their own tracked links, and see only aggregate results for their own links: how many people joined and became active, with every number under five hidden so no individual can be identified. An ambassador never sees who joined. Rewards, where there are any, follow real use, never sign-ups alone.</P>
