@@ -29,9 +29,11 @@ function dateLabel(iso: string) {
 export function RuntimeOpportunityArticle({
   opportunity,
   related = [],
+  contentUpdated,
 }: {
   opportunity: Opportunity;
   related?: Opportunity[];
+  contentUpdated?: string;
 }) {
   const article = opportunity.article;
   const label = opportunity.shortTitle || opportunity.title;
@@ -52,6 +54,11 @@ export function RuntimeOpportunityArticle({
           <span className="rounded-full bg-accent-soft px-3 py-1 text-[12px] font-semibold text-accent-soft-ink">
             Official sources checked {dateLabel(opportunity.lastVerified)}
           </span>
+          {contentUpdated ? (
+            <span className="rounded-full border border-line px-3 py-1 text-[12px] font-semibold text-ink-2">
+              Content updated <time dateTime={contentUpdated}>{dateLabel(contentUpdated)}</time>
+            </span>
+          ) : null}
           {opportunity.deadline ? <DeadlineChip deadline={opportunity.deadline} /> : null}
         </div>
         <h1 className="max-w-[920px] text-[34px] font-[760] leading-[1.08] tracking-[-0.035em] lg:text-[50px]">
