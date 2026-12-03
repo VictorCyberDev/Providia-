@@ -298,7 +298,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
           </Section>
 
           {c.tips && (
-            <Section id="tips" title="Tips from past applicants">
+            <Section id="tips" title="Application tips">
               <p>{c.tips}</p>
             </Section>
           )}
@@ -306,7 +306,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
           <p className="flex items-start gap-2.5 rounded-[14px] bg-surface-2 px-3.5 py-3 text-[14px] leading-5 text-ink-2">
             <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
             <span>
-              Providia is not affiliated with this scholarship unless stated. We never charge to apply, and neither should they.{" "}
+              Providia is not affiliated with this scholarship unless stated. Providia does not charge you to apply. Check the provider’s official instructions for any admissions fee.{" "}
               <Link href="/disclaimer" className="font-semibold text-accent-soft-ink underline underline-offset-2">
                 Disclaimer
               </Link>{" "}

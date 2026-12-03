@@ -80,3 +80,43 @@ test("local mode warns on a missing canonical", async () => {
 test("strict mode rejects a non-HTTPS canonical origin", async () => {
   await assert.rejects(verifySitemap({expectedCanonicalOrigin:"http://providia.app"}), /HTTPS origin/);
 });
+
+async function cohortFixture(cohort, {extra = true, extraMarkup = ""} = {}) {
+  const cohortPath = "/scholarships/verified-test-award";
+  const map = make();
+  if (extra) map["/sitemaps/core.xml"][1] = map["/sitemaps/core.xml"][1].replace("</urlset>", "<url><loc>" + SITE + cohortPath + "</loc></url></urlset>");
+  map[cohortPath] = [200, '<head><link rel="canonical" href="' + SITE + cohortPath + '"></head>' + extraMarkup];
+  const fetched = [];
+  const result = await verifySitemap({baseUrl: PROBE, expectedCanonicalOrigin: SITE, limit: 1, cohort, fetchImpl: async (url) => {
+    const path = new URL(url).pathname;
+    fetched.push(path);
+    const [status, body] = map[path] ?? [404, ""];
+    return new Response(body, {status});
+  }});
+  return {result, fetched};
+}
+const award = "/scholarships/verified-test-award";
+test("required cohort URL overrides a global sample and checks server-rendered facts", async () => {
+  const {result, fetched} = await cohortFixture([{path: award, sitemap: "required", visibleText: ["Eligible: international students", "Deadline: 3 January", "Arts & Sciences"]}], {extraMarkup: "<p>Eligible: <strong>international students</strong></p><p>Deadline: 3 January</p><p>Arts &amp; Sciences</p>"});
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.urlsChecked, 2);
+  assert.ok(fetched.includes(award));
+});
+test("embedded JSON and comments do not satisfy required facts", async () => {
+  const {result} = await cohortFixture([{path: award, sitemap: "required", visibleText: ["Deadline: 3 January", "International"]}], {extraMarkup: '<script>{"body":"Deadline: 3 January"}</script><!-- International -->'});
+  assert.match(result.errors.join("\n"), /missing server-rendered facts.*Deadline.*International/);
+});
+test("required unpublished cohort URL fails", async () => {
+  const {result} = await cohortFixture([{path: award, sitemap: "required"}], {extra:false});
+  assert.match(result.errors.join("\n"), /required cohort URL is not in the sitemap/);
+});
+test("excluded cohort URL cannot appear in any sitemap while held", async () => {
+  const {result, fetched} = await cohortFixture([{path: award, sitemap: "excluded"}]);
+  assert.match(result.errors.join("\n"), /excluded cohort URL appears/);
+  assert.ok(!fetched.includes(award));
+  assert.deepEqual((await cohortFixture([{path: award, sitemap: "excluded"}], {extra:false})).result.errors, []);
+});
+test("rejects a duplicate or parameterized cohort URL before network access", async () => {
+  await assert.rejects(verifySitemap({cohort:[{path: award, sitemap:"required"},{path: award, sitemap:"excluded"}]}), /duplicate cohort path/);
+  await assert.rejects(verifySitemap({cohort:[{path: award + "?foo=1", sitemap:"required"}]}), /invalid cohort path/);
+});
