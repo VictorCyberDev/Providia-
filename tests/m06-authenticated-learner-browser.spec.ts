@@ -35,7 +35,7 @@ test("real password form, authenticated enrollment, scored lesson, reload and co
   const created = await admin.auth.admin.createUser({ email, password: hashed, email_confirm: true });
   if (!created.data.user || created.error) throw new Error("Synthetic fixture account creation failed");
 
-  const course = JSON.parse(readFileSync("content/courses/_drafts/verify-one-scholarship-deadline.json", "utf8")) as {
+  const course = JSON.parse(readFileSync("tests/fixtures/learn/nojs-verify-one-scholarship-deadline.json", "utf8")) as {
     slug: string; modules: { lessons: { id: string; checkpoint: { answer: number; choices: string[] }[] }[] }[];
   };
   const lessons = course.modules.flatMap((module) => module.lessons);
