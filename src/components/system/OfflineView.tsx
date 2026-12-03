@@ -15,7 +15,10 @@ export function OfflineView() {
   const online = useOnline();
   const savedIds = useStore(selSaved);
   const saved = useMemo(
-    () => savedIds.map((id) => getOpportunity(id)).filter((o) => o?.trust === "verified"),
+    () => savedIds.flatMap((id) => {
+      const opportunity = getOpportunity(id);
+      return opportunity?.trust === "verified" ? [opportunity] : [];
+    }),
     [savedIds],
   );
   const back = hydrated && online;
