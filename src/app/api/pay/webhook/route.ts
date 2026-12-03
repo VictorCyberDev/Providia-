@@ -1,23 +1,21 @@
 import { confirmPayment, refundPayment, validSignature } from "@/lib/paystack";
+import { settleSignedEvent } from "@/lib/payments/paystack-webhook-policy";
 
-/**
- * Paystack webhook (set in Paystack → Settings → API Keys & Webhooks: https://providia.app/api/pay/webhook).
- * Only signed events are accepted, and each payment is re-verified with Paystack before Plus is extended.
- */
+// Successful delivery is acknowledged only after a handled or terminal result.
+// A temporary verification or database failure must leave Paystack free to retry.
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   const raw = await request.text();
   if (!validSignature(raw, request.headers.get("x-paystack-signature"))) return new Response("invalid", { status: 401 });
-  let e: { event?: string; data?: { reference?: string; transaction_reference?: string; transaction?: { reference?: string } } };
+  let payload: unknown;
   try {
-    e = JSON.parse(raw);
+    payload = JSON.parse(raw);
   } catch {
     return new Response("bad body", { status: 400 });
   }
-  if (e.event === "charge.success" && e.data?.reference) await confirmPayment(e.data.reference);
-  // Refunds carry the original transaction's reference.
-  const refundRef = e.data?.transaction_reference ?? e.data?.transaction?.reference;
-  if (e.event === "refund.processed" && refundRef) await refundPayment(refundRef);
+  const result = await settleSignedEvent(payload, { confirm: confirmPayment, refund: refundPayment });
+  if (result === "retry") return new Response("temporarily unavailable", { status: 503, headers: { "Cache-Control": "no-store" } });
+  if (result === "bad-event") return new Response("bad event", { status: 400 });
   return new Response("ok");
 }
