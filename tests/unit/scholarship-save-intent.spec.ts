@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "@playwright/test";
-import { consumeSaveIntent, readSaveIntent, SCHOLARSHIP_SAVE_INTENT_KEY, SCHOLARSHIP_SAVE_INTENT_MS, scholarshipAppPath, storeSaveIntent } from "../../src/lib/scholarship-save-intent";
+import { beginScholarshipSave, finishScholarshipSave, consumeSaveIntent, readSaveIntent, SCHOLARSHIP_SAVE_INTENT_KEY, SCHOLARSHIP_SAVE_INTENT_MS, scholarshipAppPath, storeSaveIntent } from "../../src/lib/scholarship-save-intent";
 
 const slug = "example-scholarship-2027";
 const now = 1_800_000_000_000;
@@ -44,4 +44,36 @@ test("blocked browser storage never blocks a visit or throws", () => {
   assert.equal(storeSaveIntent(storage, slug, true, now), false);
   assert.equal(readSaveIntent(storage, now), null);
   assert.equal(consumeSaveIntent(storage, slug, now), null);
+});
+
+test("consent at the explicit start and save is required; opt-in at completion is not a start", () => {
+  const stored = memory();
+  assert.deepEqual(beginScholarshipSave(stored, slug, true, false, now), { changed: true, trackStart: false });
+  assert.deepEqual(finishScholarshipSave(stored, slug, true, now), { consumed: true, trackComplete: false });
+  assert.equal(beginScholarshipSave(stored, slug, true, true, now).trackStart, true);
+  assert.deepEqual(finishScholarshipSave(stored, slug, false, now), { consumed: true, trackComplete: false });
+  assert.equal(beginScholarshipSave(stored, slug, false, true, now).trackStart, false);
+  assert.equal(finishScholarshipSave(stored, slug, true, now).trackComplete, false);
+});
+
+test("repeat CTA cannot double count or extend TTL; a different listing replaces it", () => {
+  const stored = memory();
+  assert.equal(beginScholarshipSave(stored, slug, true, true, now).trackStart, true);
+  assert.deepEqual(beginScholarshipSave(stored, slug, true, true, now + 2000), { changed: false, trackStart: false });
+  assert.equal(readSaveIntent(stored, now + 2000)?.expiresAt, now + SCHOLARSHIP_SAVE_INTENT_MS);
+  assert.deepEqual(finishScholarshipSave(stored, "wrong-award", true, now), { consumed: false, trackComplete: false });
+  assert.deepEqual(finishScholarshipSave(stored, slug, true, now + SCHOLARSHIP_SAVE_INTENT_MS), { consumed: false, trackComplete: false });
+  assert.equal(beginScholarshipSave(stored, "new-award", true, true, now + SCHOLARSHIP_SAVE_INTENT_MS).trackStart, true);
+  assert.deepEqual(finishScholarshipSave(stored, "new-award", true, now + SCHOLARSHIP_SAVE_INTENT_MS), { consumed: true, trackComplete: true });
+  assert.deepEqual(finishScholarshipSave(stored, "new-award", true, now + SCHOLARSHIP_SAVE_INTENT_MS), { consumed: false, trackComplete: false });
+});
+
+test("legacy markers still resume without claiming a previously measured start", () => {
+  const stored = memory();
+  storeSaveIntent(stored, slug, true, now);
+  assert.equal(readSaveIntent(stored, now)?.slug, slug);
+  assert.deepEqual(finishScholarshipSave(stored, slug, true, now), { consumed: true, trackComplete: false });
+  beginScholarshipSave(stored, slug, true, true, now);
+  assert.equal(beginScholarshipSave(stored, slug, true, false, now + 1000).trackStart, false);
+  assert.equal(finishScholarshipSave(stored, slug, true, now + 2000).trackComplete, false);
 });
