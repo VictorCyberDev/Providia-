@@ -42,14 +42,14 @@ const SHARED = { layout: { type: "spring" as const, stiffness: 380, damping: 32 
  *  - in-app `/app/s/[slug]`: NO ads, Insight mapped to the Vault, "Why 94%".
  * Warning listings render the Scam Shield page instead (no Apply, no ads).
  */
-export function ArticleView({ slug, mode, opportunity }: { slug: string; mode: ArticleMode; opportunity?: Opportunity }) {
+export function ArticleView({ slug, mode, opportunity, contentUpdated }: { slug: string; mode: ArticleMode; opportunity?: Opportunity; contentUpdated?: string }) {
   const o = opportunity ?? getOpportunity(slug);
   if (!o) return null; // pages call notFound() before rendering
   if (o.trust === "warning") return <WarningListing o={o} mode={mode} />;
-  return <Article o={o} mode={mode} />;
+  return <Article o={o} mode={mode} contentUpdated={contentUpdated} />;
 }
 
-function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
+function Article({ o, mode, contentUpdated }: { o: Opportunity; mode: ArticleMode; contentUpdated?: string }) {
   const router = useRouter();
   const hydrated = useHydrated();
   const user = useStore(selUser);
@@ -123,13 +123,17 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
             <Badge tone="outline" className="lg:h-8 lg:px-3 lg:text-[13px]">
               {c.kicker}
             </Badge>
-            {(c.reviewedOn || o.badges.includes("updated")) && (
+            {contentUpdated ? (
+              <Badge tone="accent" className="lg:h-8 lg:px-3 lg:text-[13px]">
+                Content updated <time dateTime={contentUpdated}>{dayMonth(contentUpdated, true)}</time>
+              </Badge>
+            ) : mode === "app" && (c.reviewedOn || o.badges.includes("updated")) ? (
               <span className="hidden lg:inline-flex">
                 <Badge tone="accent" className="lg:h-8 lg:px-3 lg:text-[13px]">
                   Updated {dayMonth(c.reviewedOn ?? o.lastVerified)}
                 </Badge>
               </span>
-            )}
+            ) : null}
           </div>
 
           {closed && (

@@ -7,6 +7,7 @@ import { JsonLd } from "@/components/web/JsonLd";
 import { getOpportunities, type Opportunity } from "@/data";
 import { getRuntimeOpportunities } from "@/data/runtime";
 import { SITE_URL } from "@/lib/config";
+import { programmeContentDate } from "@/lib/search/programme-content-date";
 import { scholarshipIntentMetadata, scholarshipMetadata } from "@/lib/seo";
 import {
   kindOfOpportunity,
@@ -52,6 +53,7 @@ export default async function ProgrammePage({ params }: Params) {
   if (!opportunity || programmeSlugOf(opportunity) !== programme) notFound();
 
   const today = new Date().toISOString().slice(0, 10);
+  const contentUpdated = programmeContentDate(opportunity.editorialContentUpdatedAt, today);
   const relevance = (candidate: Opportunity) =>
     Number(candidate.country === opportunity.country) * 2 +
     Number(candidate.fields.some((field) => opportunity.fields.includes(field))) * 3;
@@ -83,7 +85,7 @@ export default async function ProgrammePage({ params }: Params) {
               "@type": "Article",
               headline: opportunity.title,
               description: opportunity.summary,
-              dateModified: opportunity.lastVerified,
+              ...(contentUpdated ? { dateModified: contentUpdated } : {}),
               mainEntityOfPage: url,
               about: {
                 "@type": "MonetaryGrant",
@@ -106,7 +108,7 @@ export default async function ProgrammePage({ params }: Params) {
           ],
         }}
       />
-      {editorial?.slug === opportunity.slug ? <ArticleView slug={opportunity.slug} mode="public" /> : <RuntimeOpportunityArticle opportunity={opportunity} related={related} />}
+      {editorial?.slug === opportunity.slug ? <ArticleView slug={opportunity.slug} mode="public" contentUpdated={contentUpdated} /> : <RuntimeOpportunityArticle opportunity={opportunity} related={related} contentUpdated={contentUpdated} />}
       <OpportunityProvenance opportunity={opportunity} />
     </>
   );

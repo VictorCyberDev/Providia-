@@ -1,0 +1,74 @@
+name: Programme structured freshness proof
+on:
+  push:
+    branches: [verify/providia-programme-content-date-20261203]
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_DEMO_MODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx playwright test tests/unit/programme-content-date.spec.ts --project=unit --workers=1
+      - run: npm run build
+      - name: Verify canonicals, crawlable guide bridge, and truthful dates from built app
+        run: |
+          npm run start -- --hostname 127.0.0.1 -p 3053 >/tmp/providia-content-date.log 2>&1 &
+          for i in {1..60}; do
+            if curl -fsS http://127.0.0.1:3053/ >/dev/null; then break; fi
+            sleep 1
+          done
+          python3 - <<'PY'
+          import json
+          from html.parser import HTMLParser
+          from urllib.request import urlopen
+          class Page(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.links = set()
+                  self.canonicals = set()
+                  self.times = set()
+                  self.ld = []
+                  self.in_ld = False
+              def handle_starttag(self, tag, pairs):
+                  a = dict(pairs)
+                  if tag == 'a': self.links.add(a.get('href'))
+                  if tag == 'link' and a.get('rel') == 'canonical': self.canonicals.add(a.get('href'))
+                  if tag == 'time': self.times.add(a.get('datetime'))
+                  if tag == 'script' and a.get('type') == 'application/ld+json': self.in_ld = True
+              def handle_data(self, data):
+                  if self.in_ld: self.ld.append(json.loads(data))
+              def handle_endtag(self, tag):
+                  if tag == 'script': self.in_ld = False
+          def read(path):
+              with urlopen('http://127.0.0.1:3053' + path) as r:
+                  assert r.status == 200
+                  s = r.read().decode()
+              page = Page()
+              page.feed(s)
+              assert len(page.canonicals) == 1 and next(iter(page.canonicals)).endswith(path), page.canonicals
+              return s, page
+          awards = {'/opportunities/' + x for x in ['radboud-scholarship-programme','kaust-fellowship-fall','epfl-excellence-fellowships']}
+          g, guide = read('/guides/fully-funded-scholarships-abroad-for-nigerian-students')
+          assert awards <= guide.links and 'not which awards are open' in g
+          for route in sorted(awards):
+              html, page = read(route)
+              article = next((x for doc in page.ld for x in doc.get('@graph', []) if x.get('@type') == 'Article'), {})
+              assert article.get('dateModified') == '2026-12-03', route
+              assert '2026-12-03' in page.times and 'Content updated' in html and ('Official sources checked' in html or 'Last checked' in html), route
+          _, unchanged = read('/opportunities/brunel-university-london-commonwealth-shared-scholarship')
+          article = next((x for doc in unchanged.ld for x in doc.get('@graph', []) if x.get('@type') == 'Article'), {})
+          assert article and 'dateModified' not in article, article
+          PY
