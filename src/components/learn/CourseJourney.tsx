@@ -35,7 +35,7 @@ export function CourseJourney({
             <div className="flex items-center justify-between gap-2">
               <span aria-hidden="true" className="grid size-9 place-items-center rounded-full bg-accent-soft text-[15px] font-bold text-accent-soft-ink">{i + 1}</span>
               <span className={step.done ? "text-[12px] font-semibold text-accent-soft-ink" : "text-[12px] text-ink-3"}>
-                {step.done ? "Verified" : "Not yet verified"}
+                {step.done ? "Recorded" : "Not yet recorded"}
               </span>
             </div>
             <h3 className="mt-3 text-[16px] font-semibold text-ink">{step.title}</h3>

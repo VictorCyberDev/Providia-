@@ -21,6 +21,9 @@ test("ten featured universities are indexable; non-featured profiles have noinde
 test("free referee tool has functional request and evidence modes with no official impersonation",async({page})=>{
  await page.goto("/tools/scholarship-recommendation-letter?school=University%20of%20Ghana");
  await expect(page.getByRole("heading",{name:/Scholarship recommendation request & referee brief generator/i})).toBeVisible();
+ const cookies=page.getByRole("region",{name:"Cookie choices"});
+ const reject=cookies.getByRole("button",{name:"Reject all"});
+ if (await reject.isVisible()) await reject.click();
  const school=page.getByLabel("University or organisation");await expect(school).toHaveValue("University of Ghana");
  await page.getByLabel("Your name").fill("Ama Boateng");
  await page.getByLabel("Scholarship or programme").fill("Chevening");
@@ -35,9 +38,12 @@ test("free referee tool has functional request and evidence modes with no offici
 test("indexed recommendations are discoverable in canonical sitemap without noindex duplicates",async({request})=>{
  const core=await request.get("/sitemaps/core.xml");expect(core.ok()).toBeTruthy();
  const xml=await core.text();
- expect(xml).toContain("https://providia.app/recommendation-letters");
- expect(xml).toContain("/universities/gh/university-of-ghana/recommendation-letter");
- expect(xml).not.toContain("/universities/gh/kwame-nkrumah-university-of-science-and-technology/recommendation-letter");
+ const locations = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => new URL(match[1]!));
+ const canonicalRoot = locations.find((loc) => loc.pathname === "/");
+ expect(canonicalRoot, "sitemap should include an absolute homepage URL").toBeDefined();
+ expect(locations.map((loc) => loc.href)).toContain(new URL("/recommendation-letters", canonicalRoot).href);
+ expect(locations.map((loc) => loc.pathname)).toContain("/universities/gh/university-of-ghana/recommendation-letter");
+ expect(locations.map((loc) => loc.pathname)).not.toContain("/universities/gh/kwame-nkrumah-university-of-science-and-technology/recommendation-letter");
 });
 test("print-to-PDF keeps unofficial referee note, desktop only",async({page,isMobile})=>{
  test.skip(isMobile,"Chromium mobile screenshot path separately validated; PDF is desktop browser print");

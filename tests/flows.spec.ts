@@ -117,7 +117,7 @@ test.describe("letters", () => {
     await seed(page, "chidera-plus");
     await page.goto("/app/letters/new?app=app_delta");
     await page.getByRole("button", { name: "Continue" }).click();
-    await expect(page.getByRole("heading", { name: "Put it on official letterhead" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Prepare your recommendation letter" })).toBeVisible();
   }
 
   test("referee link: the referee edits, approves and can download the letter", async ({ page }) => {

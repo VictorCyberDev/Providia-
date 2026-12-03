@@ -49,7 +49,7 @@ export function DeadlineCalendar2027() {
     <section aria-labelledby="deadline-calendar" className="mb-9 space-y-5">
       <header>
         <p className="text-[12px] font-semibold uppercase tracking-wide text-accent-soft-ink">Decision calendar · checked 19 November 2026</p>
-        <h2 id="deadline-calendar" className="mt-2 text-[26px] font-[740] tracking-tight text-ink sm:text-[30px]">Verified 2027-entry application milestones</h2>
+        <h2 id="deadline-calendar" className="mt-2 text-[26px] font-[740] tracking-tight text-ink sm:text-[30px]">2027-entry application milestones from official sources</h2>
         <p className="mt-2 max-w-[800px] text-[16px] leading-[25px] text-ink-2">
           These are selected deadlines checked against universities or scholarship providers, not every award on Providia. A fee-waiver deadline is not a scholarship deadline. All times use the time zone stated by the provider. Follow the official link before submitting.
         </p>

@@ -34,7 +34,7 @@ test.describe("M04 country signup UX", () => {
     await page.goto("/signup/email");
     await expect(page.getByTestId("signup-country-requirement")).toContainText("Required:");
     await page.getByTestId("details-continue").click();
-    await expect(page.getByRole("alert")).toContainText("Select or confirm your country");
+    await expect(page.getByTestId("signup-country-requirement").getByRole("alert")).toContainText("Select or confirm your country");
     await expect(page).toHaveURL(/\/signup\/email/);
   });
 

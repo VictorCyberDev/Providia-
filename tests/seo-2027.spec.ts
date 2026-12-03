@@ -54,7 +54,7 @@ test.describe("SEO 2027 browser release acceptance", () => {
     const res = await page.goto("/scholarships/for/closing-soon", { waitUntil: "domcontentloaded" });
     expect(res?.status()).toBe(200);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Scholarship deadlines");
-    await expect(page.getByRole("heading", { name: "Verified 2027-entry application milestones" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "2027-entry application milestones from official sources" })).toBeVisible();
     await expect(page.getByRole("table").first()).toBeVisible();
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/scholarships\/for\/closing-soon$/);
     const robots = page.locator('meta[name="robots"]');

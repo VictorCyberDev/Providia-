@@ -117,7 +117,7 @@ test.describe("MCP tools", () => {
     expect(parse(tool("check_eligibility", { id: "a", nationality: "US" }))).toMatchObject({ verdict: "not_eligible_on_listed_rules" });
     const r = parse(tool("check_eligibility", { id: "a", nationality: "GH" }));
     expect(r.verdict).toBe("unclear");
-    expect(r.caveat).toMatch(/not a decision/);
+    expect(r.caveat).toMatch(/not an admission decision/i);
   });
   test("unknown tools and malformed arguments fail safely and analytics records only the tool name, outcome and platform", () => {
     const seen: unknown[] = [];
