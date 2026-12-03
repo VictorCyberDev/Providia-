@@ -35,3 +35,16 @@ select count(*) as starting_sessions, count(c.session_id) as completed_sessions,
        round(100.0 * count(c.session_id) / nullif(count(*), 0), 2) as completion_pct
 from starts s left join completed c using (session_id);
 ```
+
+## Hosted QA matrix (before publishing)
+
+Use a consented disposable test account and a currently open programme whose public URL renders the pilot CTA. Begin each case in a new browser profile/tab, with a known save-list state; do not use a real scholarship application or trigger third-party outreach.
+
+| Case | Actions | Required evidence |
+| --- | --- | --- |
+| Email (adult) | Open programme → choose the pilot CTA → continue with email → verify controlled inbox code → finish required signup checks → proceed to onboarding | Before onboarding, no saved item or completion event. After onboarding or its optional skip, exact programme is recoverable; only pressing Save creates the save. Hard reload and confirm persisted state. |
+| Google (adult) | Start from a fresh pilot click in the same tab, choose authorised test Google account, complete provider exchange and Providia required checks, then onboarding | The authentication provider path returns to the original tab; the same programme and explicit save work without storing provider credentials in the pilot. Closing or cancelling Google's chooser produces no completion; retry before 30 minutes is allowed. |
+| Consent reject vs accept | With analytics rejected, complete the flow. Repeat with analytics accepted. Inspect same-origin `/api/t` requests from a normal browser (the existing collector does not emit under Playwright webdriver). | Functionality is identical. Rejected or unset consent emits neither pilot event. Accepted consent produces start on CTA, then complete only on explicit save for the same listed scholarship, and does not modify marketing or reminder preferences. |
+| Browse and edge cases | Open official provider without an account, disable JS, try another listing after starting intent, dismiss marker, switch/close tab, expire marker (30 minutes) | Official URL stays ungated. Another listing cannot consume this intent. No automatic saves, no “you will receive a reminder” claim, and no requirement to finish or buy Plus. Records lost across tabs or expirations are reported as coverage limits rather than inferred abandonments. |
+
+The demo integration test seeds an eligible post-authenticated session and checks the onboarding handoff. It does **not** test Google’s actual provider or email delivery. Do not describe this verification as live OAuth, account activation rate, successful scholarship application, paid conversion, or incremental growth without matching evidence.
