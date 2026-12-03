@@ -5,8 +5,10 @@ test("copies only the canonical public award URL and preserves account and provi
   const calls: string[] = [];
   await page.exposeFunction("recordSyntheticClipboard", (value: string) => { calls.push(value); });
   await page.addInitScript(() => {
-    const fn = (window as Window & { recordSyntheticClipboard?: (value: string) => Promise<void> }).recordSyntheticClipboard;
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: fn } });
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: (value: string) => (window as Window & { recordSyntheticClipboard: (link: string) => Promise<void> }).recordSyntheticClipboard(value) },
+    });
   });
   const expected = new URL(path, baseURL).href;
   expect((await page.goto(path + "?utm_source=fixture&session=synthetic#documents"))?.status()).toBe(200);
@@ -14,7 +16,7 @@ test("copies only the canonical public award URL and preserves account and provi
   await page.getByText("Share this scholarship", { exact: true }).click();
   await expect(page.getByLabel("Public scholarship link")).toHaveValue(expected);
   await page.getByRole("button", { name: "Copy link" }).click();
-  await expect(page.getByRole("status")).toContainText("Link copied.");
+  await expect(page.locator("details").filter({ hasText: "Share this scholarship" }).getByRole("status")).toContainText("Link copied.");
   expect(calls).toEqual([expected]);
   await expect(page.getByRole("link", { name: "View official provider page" }).first()).toHaveAttribute("href", "https://provider.invalid/official-scholarship");
   await expect(page.getByRole("link", { name: "Create a free account to save this scholarship" }).first()).toHaveAttribute("href", "/signup");
