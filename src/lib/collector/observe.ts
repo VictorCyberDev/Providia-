@@ -3,6 +3,7 @@ import { contentHash, deadlineAppearsInText } from "../../domain/sources/deadlin
 import { normalizeSourceUrl } from "../../domain/sources/url";
 import { RECHECK_EXTRACTOR_VERSION, recheckSource, type RecheckOutcome } from "../sources/recheck";
 import { validatePublicUrl } from "../sources/safe-fetch";
+import { legacyVerifiedDateUpdate } from "../sources/managed-scholarship-freshness.mjs";
 
 /**
  * Real re-verification. A listing's "last verified" date moves only here, after Providia actually fetched its official
@@ -103,12 +104,13 @@ export async function recheckBatch(max = 8, budgetMs = 120_000): Promise<{ check
   return out;
 }
 
-/** The only writer of a collected listing's lastVerified. Called after a real fetch that found the stored deadline. */
+/** Legacy listings can update lastVerified. Managed facts remain sealed; their source rechecks are projected read-only. */
 async function advanceLastVerified(slug: string, today: string): Promise<boolean> {
   const db = adminDb();
   const { data } = await db.from("collected_opportunities").select("record").eq("slug", slug).eq("status", "live").maybeSingle();
   const record = data?.record as Record<string, unknown> | undefined;
-  if (!record || record.lastVerified === today) return false;
-  const { error } = await db.from("collected_opportunities").update({ record: { ...record, lastVerified: today }, updated_at: new Date().toISOString() }).eq("slug", slug);
+  const nextRecord = legacyVerifiedDateUpdate(record, today);
+  if (!nextRecord) return false;
+  const { error } = await db.from("collected_opportunities").update({ record: nextRecord, updated_at: new Date().toISOString() }).eq("slug", slug);
   return !error;
 }

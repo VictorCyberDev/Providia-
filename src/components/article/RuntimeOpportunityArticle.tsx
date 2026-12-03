@@ -29,9 +29,11 @@ function dateLabel(iso: string) {
 export function RuntimeOpportunityArticle({
   opportunity,
   related = [],
+  sourceRecheckDate = null,
 }: {
   opportunity: Opportunity;
   related?: Opportunity[];
+  sourceRecheckDate?: string | null;
 }) {
   const article = opportunity.article;
   const label = opportunity.shortTitle || opportunity.title;
@@ -53,6 +55,12 @@ export function RuntimeOpportunityArticle({
             Official sources checked {dateLabel(opportunity.lastVerified)}
           </span>
           {opportunity.deadline ? <DeadlineChip deadline={opportunity.deadline} /> : null}
+          {sourceRecheckDate ? (
+            <span className="rounded-full border border-line px-3 py-1 text-[12px] text-ink-2" data-testid="application-source-recheck">
+              Application status, deadline and link rechecked{" "}
+              <time dateTime={sourceRecheckDate}>{dateLabel(sourceRecheckDate)}</time>
+            </span>
+          ) : null}
         </div>
         <h1 className="max-w-[920px] text-[34px] font-[760] leading-[1.08] tracking-[-0.035em] lg:text-[50px]">
           {opportunity.title}

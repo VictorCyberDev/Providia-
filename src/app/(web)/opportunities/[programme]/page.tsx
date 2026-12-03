@@ -7,6 +7,7 @@ import { JsonLd } from "@/components/web/JsonLd";
 import { getOpportunities, type Opportunity } from "@/data";
 import { getRuntimeOpportunities } from "@/data/runtime";
 import { SITE_URL } from "@/lib/config";
+import { applicationSourceRecheckDate } from "@/lib/sources/managed-scholarship-freshness.server";
 import { scholarshipIntentMetadata, scholarshipMetadata } from "@/lib/seo";
 import {
   kindOfOpportunity,
@@ -68,6 +69,8 @@ export default async function ProgrammePage({ params }: Params) {
     .slice(0, 3);
 
   const editorial = resolveProgramme(programme, getOpportunities());
+  const isEditorial = editorial?.slug === opportunity.slug;
+  const sourceRecheckDate = isEditorial ? null : await applicationSourceRecheckDate(opportunity);
   const canonicalPath = programmeCanonicalPath(opportunity);
   const url = `${SITE_URL}${canonicalPath}`;
   const taxonomySlug = taxonomyForKind(kindOfOpportunity(opportunity));
@@ -106,7 +109,7 @@ export default async function ProgrammePage({ params }: Params) {
           ],
         }}
       />
-      {editorial?.slug === opportunity.slug ? <ArticleView slug={opportunity.slug} mode="public" /> : <RuntimeOpportunityArticle opportunity={opportunity} related={related} />}
+      {isEditorial ? <ArticleView slug={opportunity.slug} mode="public" /> : <RuntimeOpportunityArticle opportunity={opportunity} related={related} sourceRecheckDate={sourceRecheckDate} />}
       <OpportunityProvenance opportunity={opportunity} />
     </>
   );
