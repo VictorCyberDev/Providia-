@@ -68,19 +68,21 @@ self.addEventListener("activate", (event) => {
 });
 
 async function onlineOrFallback(request) {
-  try {
-    // Forward the original navigation to the server, including its credentials.
-    // Do not store it, even if the response is public.
-    return await fetch(request);
-  } catch {
-    const shell = await caches.open(SHELL);
-    const fallback = new URL("/offline", ORIGIN);
-    const saved = await shell.match(fallback.href);
-    if (saved && new URL(request.url).pathname !== fallback.pathname) return Response.redirect(fallback, 302);
-    return saved || new Response("You are offline. Reconnect to load Providia.", {
-      status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
-    });
+  if (self.navigator.onLine !== false) {
+    try {
+      // Preserve navigation credentials while bypassing the HTTP cache as well.
+      return await fetch(request, { cache: "no-store" });
+    } catch {
+      // A browser can report online even when the connection has failed.
+    }
   }
+  const shell = await caches.open(SHELL);
+  const fallback = new URL("/offline", ORIGIN);
+  const saved = await shell.match(fallback.href);
+  if (saved && new URL(request.url).pathname !== fallback.pathname) return Response.redirect(fallback, 302);
+  return saved || new Response("You are offline. Reconnect to load Providia.", {
+    status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+  });
 }
 
 async function cachedAsset(url) {

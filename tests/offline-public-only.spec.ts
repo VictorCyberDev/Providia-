@@ -11,6 +11,7 @@ test("the production worker keeps the offline shell and no app pages or RSC reco
 
   const normal = await page.goto("/app/explore?view=saved");
   expect(normal?.ok()).toBe(true);
+  expect(normal?.fromServiceWorker()).toBe(true);
   await expect.poll(() => page.evaluate(async () => {
     const keys = (await caches.keys()).filter((key) => key.startsWith("pv-"));
     return (await Promise.all(keys.map(async (key) => (await (await caches.open(key)).keys()).map((r) => new URL(r.url).pathname)))).flat()
@@ -18,9 +19,9 @@ test("the production worker keeps the offline shell and no app pages or RSC reco
   })).toEqual([]);
 
   await context.setOffline(true);
-  const fallback = await page.goto("/app/explore?view=saved");
+  const fallback = await page.goto("/app/explore?view=saved&offline-check=cold");
   const observed = await page.evaluate(() => ({ heading: document.querySelector("h1")?.textContent, online: navigator.onLine }));
-  expect({ path: new URL(page.url()).pathname, status: fallback?.status(), ...observed }).toEqual({ path: "/offline", status: 200, heading: "You’re offline", online: false });
+  expect({ path: new URL(page.url()).pathname, status: fallback?.status(), worker: fallback?.fromServiceWorker(), ...observed }).toEqual({ path: "/offline", status: 200, worker: true, heading: "You’re offline", online: false });
   await expect(page.getByRole("heading", { name: "You’re offline", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Saved summaries on this device", exact: true })).toBeVisible();
   await expect(page.getByText("These copies may be out of date.")).toBeVisible();
