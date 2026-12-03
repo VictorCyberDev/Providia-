@@ -69,3 +69,14 @@ test.describe("2027 research-led SEO campaign", () => {
     expect(GUIDES_2027.every((g) => g.featuredOpportunitySlugs !== undefined)).toBe(true);
   });
 });
+
+
+test("the Nigerian funding guide compares distinct models without promising current availability", () => {
+  const guide = guideBySlug("fully-funded-scholarships-abroad-for-nigerian-students")!;
+  const comparison = guide.sections.find((section) => section.heading === "Compare three graduate funding models")!;
+  expect(comparison.paras?.join(" ")).toContain("not which awards are open");
+  expect(comparison.programmeExamples?.map((p) => p.slug)).toEqual(["kaust-fellowship-fall", "epfl-excellence-fellowships", "radboud-scholarship-programme"]);
+  expect(comparison.programmeExamples?.[1]?.decision).toContain("responsible for tuition and rent");
+  expect(comparison.programmeExamples?.[2]?.decision).toContain("does not cover living expenses");
+  expect(guide.sources?.map((source) => new URL(source.url).hostname)).toEqual(["admissions.kaust.edu.sa", "www.epfl.ch", "www.ru.nl"]);
+});

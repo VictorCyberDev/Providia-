@@ -20,7 +20,7 @@ export interface Guide {
   featuredOpportunitySlugs?: string[];
   facts?: Array<{ label: string; value: string }>;
   sources?: Array<{ label: string; url: string }>;
-  sections: Array<{ heading: string; paras?: string[]; list?: string[]; steps?: string[]; table?: { headers: string[]; rows: string[][] } }>;
+  sections: Array<{ heading: string; paras?: string[]; list?: string[]; steps?: string[]; table?: { headers: string[]; rows: string[][] }; programmeExamples?: Array<{ slug: string; label: string; decision: string }> }>;
   faqs: Array<{ q: string; a: string }>;
 }
 
@@ -314,7 +314,12 @@ export const GUIDES: Guide[] = [
     slug: "fully-funded-scholarships-abroad-for-nigerian-students",
     title: "Fully funded scholarships abroad for Nigerian students: how to find and win one",
     description: "The main kinds of fully funded scholarships open to Nigerians, what “fully funded” really covers, how to plan a year ahead and what makes an application stand out.",
-    updated: "2026-10-05",
+    updated: "2026-12-03",
+    sources: [
+      { label: "KAUST: what the graduate fellowship covers", url: "https://admissions.kaust.edu.sa/fees-funding" },
+      { label: "EPFL: fellowship coverage and application rules", url: "https://www.epfl.ch/education/master/master-excellence-fellowships/how-to-apply/" },
+      { label: "Radboud University: coverage and costs not included", url: "https://www.ru.nl/en/education/scholarships/radboud-scholarship-programme" },
+    ],
     readMinutes: 8,
     topics: ["fully-funded", "study-abroad", "masters-and-phd", "nigerian-students"],
     sections: [
@@ -322,7 +327,16 @@ export const GUIDES: Guide[] = [
         heading: "What “fully funded” usually means",
         paras: [
           "A fully funded scholarship pays your tuition and gives you money to live on (a stipend) for the length of the course. Many also pay a return flight, visa fees and health insurance, but not all do, so read the “what you get” section of each award carefully.",
-          "Partial awards (tuition only, or a fixed amount) are far more common. They can still work if you combine two awards or have support from family or an employer, but plan the numbers before you accept an offer: living costs abroad are high and most visas require proof that you can cover them.",
+          "A partial award may reduce tuition or offer a fixed contribution. Estimate rent and basic living costs separately and check whether the provider lets you combine awards. A reserved room does not necessarily mean free housing.",
+        ],
+      },
+      {
+        heading: "Compare three graduate funding models",
+        paras: ["These examples show what to budget for, not which awards are open. Confirm the current cycle, your eligibility and any conditions with the provider before you apply."],
+        programmeExamples: [
+          { slug: "kaust-fellowship-fall", label: "KAUST Fellowship (Saudi Arabia)", decision: "Full funding model: the fellowship includes tuition and a stipend. Check the terms for housing and any existing sponsorship before comparing costs." },
+          { slug: "epfl-excellence-fellowships", label: "EPFL Master Excellence Fellowships (Switzerland)", decision: "Fixed award model: the fellowship pays a semester allowance; students are still responsible for tuition and rent, even if a room is reserved." },
+          { slug: "radboud-scholarship-programme", label: "Radboud Scholarship Programme (Netherlands)", decision: "Partial tuition model: the scholarship reduces tuition and covers some immigration and insurance costs, but does not cover living expenses." },
         ],
       },
       {

@@ -8,6 +8,7 @@ import { topicBySlug } from "@/components/web/topics";
 import { JsonLd } from "@/components/web/JsonLd";
 import { PublicCard } from "@/components/web/HubList";
 import { getOpportunities, toCardOpportunity } from "@/data";
+import { programmeCanonicalPath, programmeSlugOf } from "@/lib/search/taxonomy";
 import { currentUtcDay, isOpenCatalogueCycle } from "@/lib/search/open-inventory";
 import { SITE_URL } from "@/lib/config";
 import { guideMetadata } from "@/lib/seo";
@@ -31,7 +32,9 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
   // A few live listings from the guide's first topic, so readers can act straight away.
   const first = topics[0];
   const asOf = currentUtcDay();
-  const current = getOpportunities().filter((o) => isOpenCatalogueCycle(o, asOf));
+  const opportunities = getOpportunities();
+  const current = opportunities.filter((o) => isOpenCatalogueCycle(o, asOf));
+  const programmeLinks = new Map(opportunities.filter((o) => o.trust !== "warning").map((o) => [programmeSlugOf(o), programmeCanonicalPath(o)]));
   // Intent-specific 2027 guides must never attach a random programme simply because it shares a broad topic.
   const live = g.featuredOpportunitySlugs
     ? current.filter((o) => g.featuredOpportunitySlugs?.includes(o.slug) && Date.parse(`${asOf}T00:00:00Z`) - Date.parse(`${o.lastVerified}T00:00:00Z`) <= 21 * 86400000).slice(0, 4)
@@ -106,6 +109,19 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
                   <li key={x}>{x}</li>
                 ))}
               </ol>
+            )}
+            {s.programmeExamples && (
+              <ul className="space-y-3">
+                {s.programmeExamples.map((example) => {
+                  const href = programmeLinks.get(example.slug);
+                  return (
+                    <li key={example.slug} className="rounded-lg border border-line bg-surface p-4">
+                      {href ? <Link href={href} className="font-semibold text-accent-soft-ink underline underline-offset-4">{example.label}</Link> : <span className="font-semibold text-ink">{example.label}</span>}
+                      <p className="mt-1">{example.decision}</p>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
             {s.table && (
               <div className="overflow-x-auto rounded-lg border border-line bg-surface">
