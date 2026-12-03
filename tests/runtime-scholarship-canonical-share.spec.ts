@@ -7,7 +7,7 @@ test("copies only the canonical public award URL and preserves account and provi
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
-      value: { writeText: (value: string) => (window as Window & { recordSyntheticClipboard: (link: string) => Promise<void> }).recordSyntheticClipboard(value) },
+      value: { writeText: (value: string) => (window as Window & { recordSyntheticClipboard?: (link: string) => Promise<void> }).recordSyntheticClipboard!(value) },
     });
   });
   const expected = new URL(path, baseURL).href;
