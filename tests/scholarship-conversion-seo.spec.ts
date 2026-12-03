@@ -39,8 +39,8 @@ test.describe("scholarship search-to-signup journey", () => {
     await expect(article.getByRole("heading", { name: /Who can apply for/ })).toBeVisible();
     await expect(article.getByRole("heading", { name: /How to apply for/ })).toBeVisible();
     await expect(article.getByRole("heading", { name: /Questions about/ })).toBeVisible();
-    const signup = article.getByRole("link", { name: /Prepare with a free Providia account/ }).first();
-    await expect(signup).toHaveAttribute("href", /\/signup\?programme=/);
+    const signup = article.getByRole("link", { name: /Create a free account to save this scholarship/ }).first();
+    await expect(signup).toHaveAttribute("href", "/signup");
     const official = article.getByRole("link", { name: /View official provider page/ }).first();
     await expect(official).toHaveAttribute("href", /^https:\/\//);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
@@ -55,5 +55,7 @@ test.describe("scholarship search-to-signup journey", () => {
     expect(actions).toContain("No Providia account is needed to open the official provider page");
     expect(actions).toContain('track("scholarship_official_click"');
     expect(actions).toContain('track(signedIn ? "scholarship_workspace_intent" : "scholarship_signup_intent"');
+    expect(actions).not.toContain("utm_source=");
+    expect(actions).toContain("cookieConsent?.analytics === true");
   });
 });
