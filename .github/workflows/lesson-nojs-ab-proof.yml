@@ -1,0 +1,80 @@
+name: Controlled public lesson loading boundary A-B
+on:
+  push:
+    branches: [qa/lesson-nojs-performance-20261203]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    env:
+      NEXT_PUBLIC_DEMO_MODE: '1'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Compare identical base with and without only the public loading boundary
+        shell: bash
+        run: |
+          set -eu
+          boundary='src/app/(web)/learn/[slug]/[lessonId]/loading.tsx'
+          lesson='/learn/personal-statements/specific-claims'
+          base='http://127.0.0.1:3082'
+          for variant in before after; do
+            if [[ "$variant" == after ]]; then rm -- "$boundary"; fi
+            rm -rf .next
+            npm run build
+            ./node_modules/.bin/next start --hostname 127.0.0.1 -p 3082 >"/tmp/lesson-$variant.log" 2>&1 &
+            pid=$!
+            trap 'kill "$pid" || true' EXIT
+            for attempt in {1..40}; do
+              if curl -fsS "$base$lesson" >/dev/null; then break; fi
+              sleep 1
+            done
+            for sample in {1..8}; do curl -fsS -o /dev/null -w "$variant warm ${sample} HTTP %{http_code} TTFB_s %{time_starttransfer} html_B %{size_download}\n" "$base$lesson"; done
+            VARIANT="$variant" node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { chromium, devices } from 'playwright';
+          const root='http://127.0.0.1:3082';
+          const lesson='/learn/personal-statements/specific-claims';
+          const missing='/learn/personal-statements/not-an-actual-lesson';
+          const expected=process.env.VARIANT==='after';
+          const browser=await chromium.launch();
+          try {
+            for(const [name,device] of [['desktop',devices['Desktop Chrome']],['mobile',devices['Pixel 7']]]) {
+              for(const javaScriptEnabled of [false,true]) {
+                const context=await browser.newContext({...device,javaScriptEnabled});
+                const page=await context.newPage();
+                const valid=await page.goto(root+lesson,{waitUntil:'load'});
+                assert.equal(valid.status(),200);
+                const check=page.locator('#checkpoint');
+                assert.equal(await check.count(),1);
+                if(javaScriptEnabled||expected) await check.waitFor({state:'visible'});
+                else assert.equal(await check.isVisible(),false);
+                assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href').then(x=>new URL(x).pathname),lesson);
+                assert.equal(await page.locator('#claim-audit-map').count(),0);
+                if(javaScriptEnabled) {
+                  const first=page.locator('a[href^="/learn/personal-statements/"]').filter({hasNotText:'specific-claims'});
+                  const hrefs=await first.evaluateAll(links=>links.map(a=>({href:a.getAttribute('href'), text:a.textContent?.trim()})));
+                  assert.ok(hrefs.some(x=>x.href!==lesson));
+                }
+                const invalid=await page.goto(root+missing);
+                assert.equal(invalid.status(),404);
+                console.log(process.env.VARIANT,name,'scripts',javaScriptEnabled,'200 + canonical + checkpoint',javaScriptEnabled||expected?'visible':'hidden (reproduced)','404 preserved');
+                await context.close();
+              }
+            }
+          } finally { await browser.close(); }
+          JS
+            kill "$pid"
+            wait "$pid" || true
+            trap - EXIT
+          done
