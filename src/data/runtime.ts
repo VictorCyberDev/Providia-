@@ -90,7 +90,7 @@ function conflictsWithProviderCampaignCycle(record: Record<string, any>, url: st
 const deadlineSafeFromRecord = (record: Record<string, any>) => typeof record.deadline === "string" ? record.deadline : "";
 
 function normalize(raw: Record<string, any>): Opportunity | null {
-  const record = reviewKnownCollectorSnapshot(raw);
+  const record: Record<string, any> | null = reviewKnownCollectorSnapshot(raw);
   if (!record) return null;
   const now = today();
   if (record.status === "expired" || record.status === "rejected" || record.status === "quarantined") return null;
