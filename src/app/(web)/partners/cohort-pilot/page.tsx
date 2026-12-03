@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { COMPANY } from "@/lib/company";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Block, SimplePage } from "@/components/web/SimplePage";
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default function CohortPilotPage() {
-  if (!institutionPilotEnabled(process.env.INSTITUTION_PILOT_INTAKE_ENABLED)) notFound();
+  if (!institutionPilotEnabled(process.env.INSTITUTION_PILOT_INTAKE_ENABLED, COMPANY.domain)) notFound();
 
   return (
     <SimplePage eyebrow="For institutions" title="Help a cohort get ready to apply for funding" lede="For university student-support teams, foundations and NGOs. Discuss a small, sponsored pilot that helps learners find funding and prepare earlier, without charging them to access an official application.">

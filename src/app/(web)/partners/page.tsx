@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { COMPANY } from "@/lib/company";
 import Link from "next/link";
 import { Block, SimplePage } from "@/components/web/SimplePage";
 import { JsonLd } from "@/components/web/JsonLd";
@@ -57,7 +58,7 @@ export default function Partners() {
           <P>We write only to providers already in our source network, only to a contact the provider published or gave us, at an address under a domain we have verified as theirs. We never guess addresses. A person approves each message before it is sent, we do not send to the same provider twice in a short period, and a provider that asks us to stop is never contacted again. Each message leads with something usable, not with a request.</P>
         </Block>
 
-        {institutionPilotEnabled(process.env.INSTITUTION_PILOT_INTAKE_ENABLED) ? (
+        {institutionPilotEnabled(process.env.INSTITUTION_PILOT_INTAKE_ENABLED, COMPANY.domain) ? (
           <Block title="Sponsored scholarship readiness cohorts">
             <P>For organisations that want to help a group of learners prepare for funding. <Link href="/partners/cohort-pilot">Discuss a small cohort pilot</Link>.</P>
           </Block>

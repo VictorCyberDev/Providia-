@@ -2,8 +2,11 @@ export const MIN_COHORT_REPORT_SESSIONS = 5;
 export const MAX_PILOT_SEATS = 50;
 export const PILOT_LENGTH_WEEKS = 4;
 
-export function institutionPilotEnabled(value: string | undefined): boolean {
-  return value === "1";
+export function institutionPilotEnabled(value: string | undefined, contactDomain: string | undefined): boolean {
+  return value === "1"
+    && typeof contactDomain === "string"
+    && contactDomain.length <= 253
+    && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(contactDomain);
 }
 
 /** This is a disclosure rule only; an organization never receives a person's activity. */
