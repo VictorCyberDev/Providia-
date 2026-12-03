@@ -2,7 +2,7 @@ import { SIGNUP_TERMS_VERSION } from "@/lib/auth/signup-terms-version";
 import { getCountries } from "libphonenumber-js";
 import { adminDb } from "@/lib/collector/db";
 import { userFromRequest } from "@/lib/supabase/server";
-import { persistCountryConfirmation } from "@/lib/auth/country-policy";
+import { persistCountryConfirmation, type CountryConfirmationInput } from "@/lib/auth/country-policy";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     return Response.json({ reason: "too-large" }, { status: 413 });
   const raw = await request.text().catch(() => "");
   if (raw.length > 2048) return Response.json({ reason: "too-large" }, { status: 413 });
-  let body: { country?: unknown; countrySource?: unknown; terms?: unknown } | null = null;
+  let body: CountryConfirmationInput | null = null;
   try {
     const parsed: unknown = JSON.parse(raw);
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) body = parsed;
@@ -38,9 +38,10 @@ export async function POST(request: Request) {
       p_user_id: who.user.id, p_country: country, p_terms_version: SIGNUP_TERMS_VERSION,
     });
     return !error && data === true;
-  });
+  }, SIGNUP_TERMS_VERSION);
   if (!result.ok) {
-    return Response.json({ reason: result.reason }, { status: result.reason === "unavailable" ? 503 : 422 });
+    const status = result.reason === "unavailable" ? 503 : result.reason === "terms-version-changed" ? 409 : 422;
+    return Response.json({ reason: result.reason }, { status, headers: { "Cache-Control": "private, no-store" } });
   }
   return Response.json({ completed: true, country: result.country }, {
     headers: { "Cache-Control": "private, no-store" },

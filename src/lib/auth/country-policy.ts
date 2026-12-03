@@ -3,6 +3,7 @@ export interface CountryConfirmationInput {
   country?: unknown;
   countrySource?: unknown;
   terms?: unknown;
+  termsVersion?: unknown;
 }
 
 export type ConfirmationError = "invalid-country" | "unconfirmed-country" | "terms-required";
@@ -29,9 +30,13 @@ export async function persistCountryConfirmation(
   input: CountryConfirmationInput | null,
   supportedCountries: readonly string[],
   write: (country: string) => Promise<boolean>,
-): Promise<{ ok: true; country: string } | { ok: false; reason: ConfirmationError | "unavailable" }> {
+  requiredTermsVersion?: string,
+): Promise<{ ok: true; country: string } | { ok: false; reason: ConfirmationError | "terms-version-changed" | "unavailable" }> {
   const valid = validateCountryConfirmation(input, supportedCountries);
   if (!valid.ok) return valid;
+  if (requiredTermsVersion !== undefined && input?.termsVersion !== requiredTermsVersion) {
+    return { ok: false, reason: "terms-version-changed" };
+  }
   try {
     if (!(await write(valid.country))) return { ok: false, reason: "unavailable" };
   } catch { return { ok: false, reason: "unavailable" }; }

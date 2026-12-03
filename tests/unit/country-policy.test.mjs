@@ -61,3 +61,16 @@ test('first verified signup writes fresh server timestamps', () => {
     country_confirmed_at: '2026-11-23T10:00:00Z', signup_terms_accepted_at: '2026-11-23T10:00:00Z'
   });
 });
+
+test('verified completion does not record a missing or stale Terms revision', async () => {
+  const writes = [];
+  const write = async (country) => { writes.push(country); return true; };
+  for (const termsVersion of [undefined, 'v0.9']) {
+    const result = await persistCountryConfirmation({ country: 'NG', countrySource: 'manual', terms: true, termsVersion }, countries, write, 'v1.0');
+    assert.deepEqual(result, { ok: false, reason: 'terms-version-changed' });
+  }
+  assert.deepEqual(writes, []);
+  const accepted = await persistCountryConfirmation({ country: 'NG', countrySource: 'manual', terms: true, termsVersion: 'v1.0' }, countries, write, 'v1.0');
+  assert.deepEqual(accepted, { ok: true, country: 'NG' });
+  assert.deepEqual(writes, ['NG']);
+});

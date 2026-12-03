@@ -8,7 +8,7 @@ import { AuthPage } from "../AuthPage";
 import { CountryChip, CountrySheet, useSignupCountry } from "../Country";
 import { LockedField, PhoneField, WhyWeAskSheet } from "../Fields";
 import { LevelPicker, OptionalChoicesBox, RequiredChecks } from "../ProfileChecks";
-import { afterSignupHref, completeSignup } from "../session";
+import { afterSignupHref, completeSignup, SignupTermsChangedError } from "../session";
 import { clearDraft, getDraft, setDraft, useDraft } from "../signupDraft";
 import { verifiedCompletionDraft } from "@/lib/auth/verified-completion";
 import { formatPhoneInput, nationalOf, phoneError, toE164 } from "../validation";
@@ -27,6 +27,7 @@ export function SignupGoogle() {
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [termsChanged, setTermsChanged] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [why, setWhy] = useState(false);
 
@@ -91,8 +92,13 @@ export function SignupGoogle() {
       clearDraft();
       haptic("success");
       router.push(afterSignupHref(isAdult));
-    } catch {
-      setProblem("Your account is verified, but signup could not be saved. Your choices are preserved. Retry when connected.");
+    } catch (e) {
+      if (e instanceof SignupTermsChangedError) {
+        setTermsChanged(true);
+        setProblem(e.message);
+      } else {
+        setProblem("Your account is verified, but signup could not be saved. Your choices are preserved. Retry when connected.");
+      }
       haptic("error");
     } finally {
       setBusy(false);
@@ -110,7 +116,9 @@ export function SignupGoogle() {
       back="/signup"
       title="Finish your profile"
       subtitle="Your sign-in is verified. Confirm your residence or study country and choose your privacy preferences."
-      footer={<Button block loading={busy} onClick={() => void submit()} data-testid="google-finish">Finish signup</Button>}
+      footer={termsChanged
+        ? <Button block onClick={() => window.location.reload()}>Reload to review the Terms</Button>
+        : <Button block loading={busy} onClick={() => void submit()} data-testid="google-finish">Finish signup</Button>}
     >
       <LockedField label="Full name" value={d.fullName} />
       <LockedField label="Email" value={d.email} note="Verified by your sign-in provider." />

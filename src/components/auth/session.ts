@@ -67,12 +67,18 @@ export function signInAccount(rec: AccountRecord, opts: { staySignedIn?: boolean
   void services.auth.saveAccount({ ...rec, staySignedIn: user.staySignedIn });
 }
 
+export class SignupTermsChangedError extends Error {
+  constructor() {
+    super("The Terms changed. Review and accept the current version to finish signup.");
+  }
+}
+
 /**
  * Create the account once the email is verified (or Google verified it).
  * Records the Terms acceptance and each optional choice in the consent log.
  */
 export async function completeSignup(d: SignupDraft) {
-  if (d.termsVersion !== SIGNUP_TERMS_VERSION) throw new Error("Terms revision changed. Review and accept the current Terms.");
+  if (d.termsVersion !== SIGNUP_TERMS_VERSION) throw new SignupTermsChangedError();
   const verdict = validateCountryConfirmation(d, allCountries().map((c) => c.code));
   if (!verdict.ok) throw new Error(`Signup cannot finish: ${verdict.reason}`);
   if (d.method === "google" && !d.googleVerified) throw new Error("Google identity was not verified.");
@@ -83,8 +89,9 @@ export async function completeSignup(d: SignupDraft) {
       method: "POST",
       headers: { ...headers, "Content-Type": "application/json" },
       credentials: "same-origin",
-      body: JSON.stringify({ country: verdict.country, countrySource: d.countrySource, terms: d.terms }),
+      body: JSON.stringify({ country: verdict.country, countrySource: d.countrySource, terms: d.terms, termsVersion: d.termsVersion }),
     });
+    if (response.status === 409) throw new SignupTermsChangedError();
     if (!response.ok) throw new Error("Could not save your confirmed country. Retry after reconnecting.");
   }
   // Count a signup only after the required durable completion has succeeded.
