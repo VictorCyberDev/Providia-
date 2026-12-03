@@ -24,20 +24,20 @@ for(const [id,sourceUrl] of Object.entries(sources)){
  const checkedAtUtc=new Date().toISOString();
  const receipt=buildReceipt({sourceUrl,finalUrl:response.url,checkedAtUtc,httpStatus:response.status,captureKind:'response-html',contentType:response.headers.get('content-type')},bytes);
  console.log(id,receipt.outcome,receipt.reason??'',bytes.length,receipt.readableCharacters??null);
- const formOnlyTransport = id==='form' && receipt.reason?.startsWith('insufficient extracted content');
- assert.ok(receipt.outcome==='needs_fact_review'||formOnlyTransport, id+': '+JSON.stringify(receipt));
- if(formOnlyTransport) {
+ const supplementalTransport = ['form','notice'].includes(id) && receipt.reason?.startsWith('insufficient extracted content');
+ assert.ok(receipt.outcome==='needs_fact_review'||supplementalTransport, id+': '+JSON.stringify(receipt));
+ if(supplementalTransport) {
    receipt.artifactByteSha256=createHash('sha256').update(bytes).digest('hex');
    receipt.outcome='review_only';
-   receipt.hashScope='archived decoded response HTML for exact form; collector strips form HTML, no collector content seal';
+   receipt.hashScope='archived decoded response HTML for exact supplemental source; collector normalization omits pertinent source segment, no collector content seal';
  }
  writeFileSync(dir+'/'+file,bytes);
  observations.push({id,file,...receipt});
  pages[id]=htmlToText(bytes.toString('utf8'),20000).replace(/\s+/g,' ');
- if(id==='form'){
+ if(id==='form'||id==='notice'){
   const raw=bytes.toString('utf8');
-  assert.match(raw,/<form\b/i);
-  pages.form=decode(raw.replace(/<(script|style|option)\b[\s\S]*?<\/\1>/gi,' ').replace(/<[^>]+>/g,' ')).replace(/\s+/g,' ');
+  if(id==='form') assert.match(raw,/<form\b/i);
+  pages[id]=decode(raw.replace(/<(script|style|option)\b[\s\S]*?<\/\1>/gi,' ').replace(/<[^>]+>/g,' ')).replace(/\s+/g,' ');
  }
 }
 for(const id of ['call','mirror']){

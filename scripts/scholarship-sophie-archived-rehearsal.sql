@@ -58,7 +58,7 @@ BEGIN
  RAISE NOTICE 'PASS unapproved Sophie candidate suppressed; clean rollback';
 END; $$;
 
-   OR (x.item->>'id'='form' AND x.item->>'outcome'='review_only'
+   OR (x.item->>'id' IN ('form','notice') AND x.item->>'outcome'='review_only'
        AND x.item->'collectorTextSha256'='null'::jsonb))
  AND left(x.item->>'checkedAtUtc',10)=CURRENT_DATE::text;
  IF valid_source_count<>5
