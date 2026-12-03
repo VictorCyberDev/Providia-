@@ -1,0 +1,25 @@
+import assert from "node:assert/strict";
+import { assessPilot } from "./institution-reconciliation.mjs";
+const scope = { id: "SYNTHETIC_A", currency: "NGN", signedAmount: 15000000, depositTarget: 7500000 };
+const row = (entryId, amount, status = "settled", kind = "receipt", receiptId) =>
+  ({ scopeId: scope.id, currency: scope.currency, entryId, amount, status, kind, receiptId });
+const first = row("TEST_A", 7500000);
+const second = row("TEST_B", 7500000);
+const ready = { consentValidated: true, windowMature: true, cohortMatched: true, safeToRelease: true, eligibleSessions: 24, verifiedSaveSessions: 8 };
+const assess = (ledger, activation = ready, delivery) => assessPilot({ scope, ledger, activation, delivery });
+assert.equal(assess([row("TEST_PENDING", 15000000, "pending")]).paymentStage, "unpaid");
+assert.equal(assess([first, row("TEST_PENDING", 7500000, "pending")]).paymentStage, "deposit-collected");
+assert.equal(assess([second, first]).paymentStage, "fully-paid");
+const refunded = assess([row("REF_A", 1000000, "settled", "refund", "TEST_B"), second, first]);
+assert.deepEqual([refunded.paymentStage, refunded.netCash], ["deposit-collected", 14000000]);
+assert.throws(() => assess([first, first]), /Duplicate/);
+assert.throws(() => assess([first, row("REF_A", 8000000, "settled", "refund", "TEST_A")]), /Refund exceeds/);
+assert.throws(() => assess([{ ...first, currency: "USD" }]), /currency/);
+assert.deepEqual(assess([first], { ...ready, verifiedSaveSessions: 4 }).report, { status: "suppressed" });
+assert.deepEqual(assess([], { ...ready, verifiedSaveSessions: 20 }).report, { status: "suppressed" });
+assert.deepEqual(assess([first], { ...ready, safeToRelease: false }).report, { status: "suppressed" });
+assert.deepEqual(assess([first], { ...ready, cohortMatched: false }).report, { status: "unavailable" });
+assert.deepEqual(assess([], ready).report, { status: "reportable", eligibleSessions: 24, verifiedSaveSessions: 8 });
+assert.equal(assess([first, second], ready, { minutes: 1440, hourValue: 500000, outlays: 1500000, reserve: 1500000 }).economics, "below-model-floor");
+assert.equal(assess([], ready, { minutes: 720, hourValue: 500000, outlays: 1000000, reserve: 1500000 }).economics, "at-or-above-model-floor");
+console.log("14 synthetic institution reconciliation assertions passed");
