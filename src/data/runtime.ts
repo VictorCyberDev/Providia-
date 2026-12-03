@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Legacy dynamic catalogue shape; tracked for typed schema migration. */
 import "server-only";
+import { reviewKnownCollectorSnapshot } from "./collector-source-corrections";
 import { OPPORTUNITIES } from "./opportunities";
 import type { Field, Funding, Level, Opportunity, OpportunityType, Requirement, Verification } from "./types";
 
@@ -88,7 +89,9 @@ function conflictsWithProviderCampaignCycle(record: Record<string, any>, url: st
 
 const deadlineSafeFromRecord = (record: Record<string, any>) => typeof record.deadline === "string" ? record.deadline : "";
 
-function normalize(record: Record<string, any>): Opportunity | null {
+function normalize(raw: Record<string, any>): Opportunity | null {
+  const record: Record<string, any> | null = reviewKnownCollectorSnapshot(raw);
+  if (!record) return null;
   const now = today();
   if (record.status === "expired" || record.status === "rejected" || record.status === "quarantined") return null;
   const slug = typeof record.slug === "string" ? record.slug : "";

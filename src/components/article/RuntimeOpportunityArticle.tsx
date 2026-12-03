@@ -81,7 +81,7 @@ export function RuntimeOpportunityArticle({
           </div>
           <div className="rounded-lg border border-line bg-surface p-4">
             <dt className="text-[12px] font-semibold uppercase tracking-wide text-ink-3">Funding opportunity</dt>
-            <dd className="mt-1 text-[16px] font-semibold text-ink">{fundingLabel[opportunity.funding]}</dd>
+            <dd className="mt-1 text-[16px] font-semibold text-ink">{!opportunity.amountText && (funding === "unconfirmed" || funding === "unchecked") ? "Funding details not confirmed" : fundingLabel[opportunity.funding]}</dd>
             {funding === "unconfirmed" || funding === "unchecked" ? (
               <dd className="mt-1 text-[12px] text-ink-3">Verify exact benefits with the provider</dd>
             ) : null}
