@@ -1,0 +1,34 @@
+name: Providia growth aggregate readout proof
+on:
+  push:
+    branches: [qa/providia-growth-readout-integration-20261203]
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate with disposable PostgreSQL synthetic sessions
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --detach --name readout-proof -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16
+          trap 'docker stop readout-proof >/dev/null || true' EXIT
+          for x in {1..30}; do
+            if docker exec readout-proof pg_isready -U postgres; then break; fi
+            sleep 1
+          done
+          pg() { docker exec -i readout-proof psql -X -qAt -v ON_ERROR_STOP=1 -U postgres; }
+          pg < tests/fixtures/growth/save-readout-synthetic.sql
+          src="docs/growth/scholarship-save-pilot-readout.sql"
+          test "$(pg < "$src")" = '0|0|0||f'
+          proof() {
+            sed -e "s/null::timestamptz/'2026-12-03 00:00:00+00'::timestamptz/" -e "s/now()/'$1'::timestamptz/g" "$src" | pg
+          }
+          test "$(proof '2026-12-03 03:00:00+00')" = '3|2|1|50.00|f'
+          test "$(proof '2026-12-17 00:45:00+00')" = '5|4|2|50.00|f'
+          echo 'PASS: launch default, mature distinct sessions, expiry, orphan/prelaunch and next-window replacement'
