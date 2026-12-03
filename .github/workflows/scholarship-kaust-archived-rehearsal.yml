@@ -1,0 +1,113 @@
+name: KAUST archived evidence no-publish rehearsal
+on:
+  push:
+    branches:
+      - evidence/providia-source-archives-20261203
+    paths:
+      - 'scripts/scholarship-kaust-archived-hold-rehearsal.sql'
+      - '.github/workflows/scholarship-kaust-archived-rehearsal.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  archive-evidence-hold:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fixture -d fixture"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: fixture
+      PGPASSWORD: fixture
+      PGDATABASE: fixture
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download same-day private source archive
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47107128127
+          name: providia-broad-scholarship-source-archive
+          path: ${{ runner.temp }}/kaust-archive
+      - name: Verify 5 exact response byte hashes, collector hashes, and source observations
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { createHash } from "node:crypto";
+          import { readFileSync } from "node:fs";
+          import { join } from "node:path";
+          import { buildReceipt, htmlToText } from "./scripts/scholarship-capture-manifest.mjs";
+          const dir=join(process.env.RUNNER_TEMP,"kaust-archive");
+          const packet=JSON.parse(readFileSync("scripts/scholarship-broad-archive-review-packet-20261203.json","utf8"));
+          const archive=JSON.parse(readFileSync(join(dir,"review-packet.json"),"utf8"));
+          assert.deepEqual(archive.observations,packet.observations);
+          assert.deepEqual(archive.candidates,packet.candidates);
+          assert.equal(packet.archiveRun.runId,47107128127);
+          assert.equal(packet.artifact.id,15721181669);
+          assert.equal(packet.artifact.sha256,"5d47cea7bbd4b03c8436f917506de9710c2202e9f52113f89528d643680c34c7");
+          assert.equal(archive.recordedOnUtc,new Date().toISOString().slice(0,10));
+          assert.equal(archive.productionApproval,false);
+          assert.equal(archive.published,false);
+          const contents={};
+          for (const [id, match] of Object.entries({
+            kaustTimeline:[/fall 2027/i,/round 2 application deadline/i,/3 january 2027/i,/28 september 2026/i,/dates are tentative/i],
+            kaustFunding:[/bench fee/i,/20,?000/,/25,?000/,/30,?000/],
+            kaustFAQ:[/no cost to submit an application/i,/no separate application for the kaust fellowship/i,/externally sponsored/i],
+            kaustEligibility:[/bachelor/i,/3\.0/,/18 years/i,/english language/i],
+            kaustApply:[/fall 2027.{0,155}now open/i],
+          })) {
+            const o=archive.observations.find(x=>x.id===id);
+            assert.equal(o.archiveFile,id+".html");
+            assert.equal(o.httpStatus,200);
+            assert.equal(o.finalUrl,o.sourceUrl);
+            assert.equal(o.checkedAtUtc.slice(0,10),archive.recordedOnUtc);
+            const bytes=readFileSync(join(dir,o.archiveFile));
+            assert.equal(createHash("sha256").update(bytes).digest("hex"),o.artifactByteSha256);
+            assert.equal(buildReceipt(o,bytes).collectorTextSha256,o.collectorTextSha256);
+            const content=(id==="kaustApply" ? bytes.toString("utf8").replace(/<[^>]*>/g," ") :
+              htmlToText(bytes.toString("utf8"),20000)).replace(/\s+/g," ");
+            for (const re of match) assert.match(content,re);
+            contents[id]=content;
+          }
+          const award=archive.candidates.find(x=>x.key==="kaust/graduate-fellowship/fall-2027-r2");
+          assert.equal(award.providerCutoffHour,null);
+          assert.equal(award.closesOn,"2027-01-03");
+          assert.equal(award.applicationUrl,"https://apply.kaust.edu.sa/apply/");
+          console.log("PASS five official captured responses and collector hashes match; schedule expressly tentative and provider supplies no cutoff hour");
+          NODE
+      - name: Load exact local collector and M3 schema replica
+        run: |
+          test "$PGHOST" = 127.0.0.1 && test "$PGDATABASE" = fixture
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/m3_base_mirror.sql
+          for n in $(seq -w 0024 0035); do
+            files=(supabase/migrations/"$n"_m3_*.sql)
+            test "${#files[@]}" = 1 && test -f "${files[0]}"
+            psql -X -v ON_ERROR_STOP=1 -f "${files[0]}"
+          done
+          psql -X -v ON_ERROR_STOP=1 -f scripts/scholarship-sealed-intake-parity-metadata.sql
+      - name: Rehearse authorized synthetic seal, arbitrary raw-write rejection and rollback
+        run: |
+          test "$(tail -n 1 scripts/scholarship-sealed-intake-production-draft.sql)" = 'ROLLBACK;'
+          (sed '$d' scripts/scholarship-sealed-intake-production-draft.sql; cat scripts/scholarship-sealed-intake-parity-assertions.sql) | psql -X -v ON_ERROR_STOP=1
+      - name: Rehearse exact KAUST archive, strict hold, anonymous suppression and rollback
+        run: |
+          test "$PGHOST" = 127.0.0.1 && test "$PGDATABASE" = fixture
+          test "$(tail -n 1 scripts/scholarship-sealed-intake-production-draft.sql)" = 'ROLLBACK;'
+          proof="$(cat scripts/scholarship-broad-archive-review-packet-20261203.json)"
+          (sed '$d' scripts/scholarship-sealed-intake-production-draft.sql; cat scripts/scholarship-kaust-archived-hold-rehearsal.sql) | psql -X -v ON_ERROR_STOP=1 --set=review_packet="$proof"
