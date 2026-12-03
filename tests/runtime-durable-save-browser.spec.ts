@@ -86,7 +86,10 @@ test("an explicit runtime-only scholarship save reaches private storage and rest
     }
 
     await login(page);
-    if (new URL(page.url()).pathname === "/onboarding") {
+    const headline = page.getByRole("heading", { name: title, exact: true, level: 1 });
+    const firstTime = page.getByRole("heading", { name: /What do you want Providia to help you do first/ });
+    await expect(firstTime.or(headline)).toBeVisible();
+    if (await firstTime.isVisible()) {
       await page.getByRole("button", { name: /Find the right opportunities/ }).click();
       await page.getByRole("button", { name: "You can finish this later" }).click();
       await expect(page).toHaveURL(/\/app\/explore$/);
@@ -98,7 +101,6 @@ test("an explicit runtime-only scholarship save reaches private storage and rest
       const response = await page.goto(path);
       console.info("runtime article navigation:", response?.status() ?? 0);
     }
-    const headline = page.getByRole("heading", { name: title, exact: true, level: 1 });
     try {
       await expect(headline).toBeVisible();
     } catch (e) {
@@ -118,8 +120,14 @@ test("an explicit runtime-only scholarship save reaches private storage and rest
       await fence(second);
       const restored = await second.newPage();
       await login(restored);
-      await expect(restored).toHaveURL(app + path);
-      await expect(restored.getByRole("button", { name: /^Saved(?: — tap to remove)?$/ }).first()).toBeVisible();
+      try {
+        await expect(restored.getByRole("button", { name: /^Saved(?: — tap to remove)?$/ }).first()).toBeVisible();
+        await expect(restored).toHaveURL(app + path);
+      } catch (e) {
+        console.info("clean-browser path:", new URL(restored.url()).pathname.replace(slug, ":slug"));
+        console.info("clean-browser headings:", await restored.getByRole("heading", { level: 1 }).allTextContents());
+        throw e;
+      }
       expect(await savedInDatabase()).toBe(1);
     } finally {
       await second.close();
