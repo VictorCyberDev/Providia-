@@ -2,8 +2,11 @@ import { expect, test } from "@playwright/test";
 import { cohortSummary, institutionPilotEnabled } from "../../src/lib/growth/institution-pilot";
 
 test("cohort acquisition is unpublished unless explicitly enabled", () => {
-  for (const flag of [undefined, "", "true", "0", " 1"]) expect(institutionPilotEnabled(flag)).toBe(false);
-  expect(institutionPilotEnabled("1")).toBe(true);
+  for (const flag of [undefined, "", "true", "0", " 1"]) expect(institutionPilotEnabled(flag, "example.test")).toBe(false);
+  expect(institutionPilotEnabled("1", "example.test")).toBe(true);
+  for (const domain of [undefined, "", "localhost", "user@example.test", "-pilot.test", "example.test:25", "example..test"]) {
+    expect(institutionPilotEnabled("1", domain)).toBe(false);
+  }
 });
 test("reporting suppresses small cells and their complements", () => {
   for (const example of [[0, 0], [4, 1], [25, 4], [8, 5], [9, 9], [15, 16], [20, -1], [5.5, 5]]) {

@@ -1,28 +1,31 @@
-name: CI
-
+# Acceptance-only workflow. This branch is an isolated test harness, not a release branch.
+name: Institutional cohort pilot focused acceptance
 on:
-  # PRs run once; branch pushes to an open PR no longer duplicate expensive checks.
-  # All existing release checks are preserved.
   push:
-    branches: ["claude/modest-pascal-y5o1bu"]
+    branches: ["qa/institution-cohort-pilot-20261203"]
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-
+    branches: ["growth/institution-cohort-pilot-20261203"]
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  check:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { intake: "0", contact: "example.test" }
+          - { intake: "1", contact: "" }
+          - { intake: "1", contact: "example.test" }
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 20
     env:
       NEXT_PUBLIC_DEMO_MODE: "1"
       NEXT_TELEMETRY_DISABLED: "1"
-      LEARN_FIXTURE_DIR: "tests/fixtures/courses"
+      INSTITUTION_PILOT_INTAKE_ENABLED: ${{ matrix.intake }}
+      NEXT_PUBLIC_CONTACT_DOMAIN: ${{ matrix.contact }}
+      PW_BASE_URL: http://127.0.0.1:3000
+      PW_PROD: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,49 +33,18 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Global identity directory generation integrity
-        run: |
-          node scripts/build-global-institutions.mjs
-          git diff --exit-code -- src/data/institutions-global.ts
-      - name: Global university letterhead integrity and authorization gate
-        run: node --test tests/global-letterheads.test.mjs
-      - name: Policy unit tests (Node 22, no browser)
-        run: npm run test:policy
-      - name: Typecheck
+      - name: Typecheck acceptance-only snapshot
         run: npm run typecheck
-      - name: Lint
-        run: npm run lint
-      - name: Build
-        run: npm run build
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
-      - name: Start production build
+      - name: Run flag and privacy-unit tests
+        run: npx playwright test --project=unit tests/unit/institution-pilot.spec.ts
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Start and check focused mobile and desktop acceptance without real accounts
         run: |
-          npm run start > /tmp/providia-next.log 2>&1 &
-          echo $! > /tmp/providia-next.pid
-          for i in {1..60}; do
-            if curl --fail --silent --show-error http://127.0.0.1:3000/privacy > /dev/null; then
-              exit 0
-            fi
+          npm run start > /tmp/providia-institution-focused.log 2>&1 &
+          for attempt in {1..60}; do
+            if curl --fail --silent http://127.0.0.1:3000/partners > /dev/null; then break; fi
             sleep 1
           done
-          cat /tmp/providia-next.log
-          exit 1
-      - name: Shim Next.js server-only marker for direct Node unit imports
-        run: |
-          mkdir -p node_modules/server-only
-          echo '{"name":"server-only","version":"0.0.0","main":"index.js"}' > node_modules/server-only/package.json
-          echo '// Test-only no-op' > node_modules/server-only/index.js
-      - name: Playwright validation
-        env:
-          PW_BASE_URL: http://127.0.0.1:3000
-          PW_PROD: "1"
-        run: npx playwright test --project=unit --project=desktop --project=mobile-chromium --workers=4
-      - name: Upload Playwright report on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-report
-          path: playwright-report/
-          if-no-files-found: ignore
-          retention-days: 7
+          curl --fail --silent --show-error http://127.0.0.1:3000/partners > /dev/null || { cat /tmp/providia-institution-focused.log; exit 1; }
+          npx playwright test --project=desktop --project=mobile-chromium tests/institution-pilot-intake.spec.ts
