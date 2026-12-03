@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/disposable-signup-acceptance.yml"
       - "scripts/qa/disposable-signup-acceptance.mjs"
+      - "scripts/qa/signup-release-preflight.sql"
 
 permissions:
   contents: read
@@ -68,6 +69,29 @@ jobs:
           process.stdout.write('::add-mask::' + anon + '\n::add-mask::' + service + '\n');
           appendFileSync(process.env.GITHUB_ENV, 'NEXT_PUBLIC_SUPABASE_URL=' + endpoint + '\nNEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=' + anon + '\nSUPABASE_SECRET_KEY=' + service + '\n');
           JS
+      - name: Verify exact metadata probes on the disposable stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y postgresql-client
+          fi
+          db="$(node --input-type=module - "$RUNNER_TEMP/providia-local-status.json" <<'JS'
+          import { readFileSync } from 'node:fs';
+          const db = JSON.parse(readFileSync(process.argv[2], 'utf8')).DB_URL;
+          const url = new URL(db);
+          if (url.protocol !== 'postgresql:' || !['127.0.0.1','localhost'].includes(url.hostname) || url.port !== '54322')
+            throw new Error('Unexpected database endpoint; only the disposable CI database is allowed');
+          process.stdout.write(db);
+          JS
+          )"
+          verdict="$(psql "$db" -XAt --set=ON_ERROR_STOP=1 -f scripts/qa/signup-release-preflight.sql)"
+          if [[ "$verdict" != 't|6|6|{}' ]]; then
+            printf 'Disposable metadata probes failed: %s\n' "$verdict";
+            exit 1;
+          fi
+          printf 'PASS all six read-only signup schema probes inside disposable Supabase\n'
       - run: npm ci
       - run: npm run build
       - name: Start real app and verify email completion
