@@ -83,12 +83,20 @@ test.describe("platform", () => {
     await page.goto("/scholarships");
     const money = page.locator("[data-money]").first();
     await expect(money).toContainText("$");
-    const switcher = page.getByTestId("currency-switch").first();
+    const headerSwitcher = page.locator("header").getByTestId("currency-switch").first();
+    const inMobileMenu = !(await headerSwitcher.isVisible());
+    const menu = page.getByRole("dialog", { name: "Menu" });
+    if (inMobileMenu) await page.getByRole("button", { name: "Menu", exact: true }).click();
+    const switcher = inMobileMenu ? menu.getByRole("combobox", { name: "Show amounts in" }) : headerSwitcher;
     // Wait until client hydration attaches the listener; otherwise a native change can be lost.
     await expect(switcher).toHaveAttribute("data-hydrated", "true");
     await expect(switcher).toBeEnabled();
     await switcher.selectOption("NGN");
     await expect(switcher).toHaveValue("NGN");
+    if (inMobileMenu) {
+      await page.keyboard.press("Escape");
+      await expect(menu).toBeHidden();
+    }
     await expect(money).toContainText("₦");
   });
 
