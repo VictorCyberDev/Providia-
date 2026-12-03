@@ -60,6 +60,15 @@ BEGIN
   IF observed IS DISTINCT FROM transaction_timestamp() OR
      before_record IS DISTINCT FROM (SELECT record FROM public.collected_opportunities WHERE slug=slug_key) OR
      NOT EXISTS(SELECT 1 FROM public.opportunity_cycle_editorial_state WHERE cycle_id=cycle_key AND strict_verified AND editorial_state='published') THEN
+     RAISE NOTICE 'fixture diagnostics: stamp %, sealed %, cycle %, observations %', observed,
+       before_record IS NOT DISTINCT FROM (SELECT record FROM public.collected_opportunities WHERE slug=slug_key),
+       (SELECT jsonb_build_object('cycle',to_jsonb(c),'editorial',to_jsonb(e),'promotion',to_jsonb(p))
+          FROM public.opportunity_cycles c JOIN public.opportunity_cycle_editorial_state e ON e.cycle_id=c.id
+          JOIN private.scholarship_batch_publication_v1 p ON p.cycle_id=c.id WHERE c.id=cycle_key),
+       (SELECT jsonb_agg(jsonb_build_object('source',to_jsonb(s),'health',to_jsonb(h),'snapshot',to_jsonb(o),'facts',
+               (SELECT jsonb_agg(to_jsonb(f)) FROM public.source_snapshot_facts f WHERE f.snapshot_id=o.id)))
+        FROM public.opportunity_sources s LEFT JOIN public.source_health h ON h.source_id=s.id
+        LEFT JOIN public.opportunity_source_snapshots o ON o.id=h.last_known_good_snapshot_id WHERE s.cycle_id=cycle_key);
      RAISE EXCEPTION 'valid recheck did not update separate projection or changed sealed facts';
   END IF;
   RAISE NOTICE 'PASS exact current authorised provider recheck projects freshness without writing any sealed applicant fact';
