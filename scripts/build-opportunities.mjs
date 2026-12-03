@@ -165,6 +165,8 @@ for (const [f, r] of inputs) {
     ...(r.statementPrompt?.prompt ? { statementPrompt: { prompt: r.statementPrompt.prompt, ...(Number(r.statementPrompt.words) > 0 ? { words: Number(r.statementPrompt.words) } : {}) } } : {}),
     officialUrl: r.officialUrl,
     lastVerified,
+    // Explicit editorial field only; generic operational updatedAt may not reflect public changes.
+    ...(!r.collected && typeof r.editorialContentUpdatedAt === "string" ? { editorialContentUpdatedAt: r.editorialContentUpdatedAt } : {}),
     ...typeOf(r),
     verification: verificationOf(r, lastVerified),
     ...(r.career && typeof r.career === "object" ? { career: r.career } : {}),

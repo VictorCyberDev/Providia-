@@ -5,7 +5,7 @@ import { GET as legacySegment } from "../../src/app/sitemaps/[segment]/route";
 import { GET as entitySegment } from "../../src/app/sitemaps/entities/[segment]/route";
 import { currentSitemapFiles } from "../../src/lib/discovery/sitemap-set";
 import { SITEMAP_CHUNK } from "../../src/lib/discovery/sitemaps";
-import { buildSitemapSegments } from "../../src/lib/search/sitemaps";
+import { buildSitemapSegments, programmeSitemapLastmod } from "../../src/lib/search/sitemaps";
 
 const p = <T,>(v: T) => ({ params: Promise.resolve(v) });
 const req = (path: string) => new Request(`http://localhost:3000${path}`);
@@ -63,4 +63,16 @@ test.describe("R0 sitemap architecture (sitemap index)", () => {
     expect(names).toHaveLength(1);
     expect(names[0]).toMatch(/\/sitemap\.xml$/);
   });
+});
+
+test("programme sitemap dates use material editorial changes without changing verification", () => {
+  const today = "2026-12-03";
+  const facts = { lastVerified: "2026-09-27", editorialContentUpdatedAt: today };
+  expect(programmeSitemapLastmod(facts, today)).toBe(today);
+  expect(facts.lastVerified).toBe("2026-09-27");
+  expect(programmeSitemapLastmod({lastVerified: today, editorialContentUpdatedAt: "2026-11-21"}, today)).toBe(today);
+  for (const date of ["2026-12-04", "2026-11-31", "2026-00-03", "2026-11-22T00:00:00Z", ""]) {
+    expect(programmeSitemapLastmod({...facts, editorialContentUpdatedAt: date}, today)).toBe("2026-09-27");
+  }
+  expect(programmeSitemapLastmod({lastVerified: "not a date"}, today)).toBeUndefined();
 });

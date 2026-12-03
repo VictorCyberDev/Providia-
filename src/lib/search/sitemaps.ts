@@ -46,6 +46,18 @@ function discoveryExtras(opportunities: Opportunity[], asOf: string): SearchSurf
   return [...topics, ...countries];
 }
 
+export function programmeSitemapLastmod(
+  opportunity: { lastVerified: string; editorialContentUpdatedAt?: string },
+  today: string,
+): string | undefined {
+  const dates = [opportunity.lastVerified, opportunity.editorialContentUpdatedAt].filter((value): value is string => {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value > today) return false;
+    const parsed = new Date(`${value}T00:00:00Z`);
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  });
+  return dates.sort().at(-1);
+}
+
 export function buildSitemapSegments(today = new Date().toISOString().slice(0, 10), opportunities: Opportunity[] = getOpportunities()): SitemapSegment[] {
   const compiled = compileSearchSurfaces(opportunities, discoveryExtras(opportunities, today), [], today);
   if (compiled.conflicts.length) {
@@ -74,7 +86,7 @@ export function buildSitemapSegments(today = new Date().toISOString().slice(0, 1
     .sort((a, b) => programmeCanonicalPath(a).localeCompare(programmeCanonicalPath(b)))
     .map((opportunity) => ({
       url: url(programmeCanonicalPath(opportunity)),
-      lastModified: opportunity.lastVerified,
+      lastModified: programmeSitemapLastmod(opportunity, today),
       priority: 0.7,
     }));
 

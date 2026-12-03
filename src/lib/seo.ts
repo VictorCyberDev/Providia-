@@ -21,10 +21,12 @@ export function scholarshipTitle(o: Opportunity): string {
 
 export function scholarshipDescription(o: Opportunity): string {
   const who = audienceOf(o).replace(/ Students$/, " students");
+  const deadlineUnconfirmed = o.verification?.deadline?.status === "unconfirmed";
   const parts = [
+    deadlineUnconfirmed && "Deadline not confirmed. Check the provider’s current dates.",
     o.amountText && `${o.amountText}.`,
     `Open to ${who}`,
-    o.deadline && `· deadline ${formatDate(o.deadline, { day: "numeric", month: "long", year: "numeric" })}.`,
+    !deadlineUnconfirmed && o.deadline && `· deadline ${formatDate(o.deadline, { day: "numeric", month: "long", year: "numeric" })}.`,
     `Eligibility, documents and how to apply, checked against the official ${o.provider} page.`,
   ].filter(Boolean);
   return clip(parts.join(" ").replace(/\s+·/g, " ·"), 158);

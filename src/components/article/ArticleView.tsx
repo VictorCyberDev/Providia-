@@ -62,7 +62,8 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
   const { saved, toggle } = useSave(o.slug);
   const c = useMemo(() => articleContent(o), [o]);
   const days = daysLeft(o.deadline);
-  const closed = days < 0;
+  const deadlineUnconfirmed = o.verification?.deadline?.status === "unconfirmed";
+  const closed = !deadlineUnconfirmed && days < 0;
   const related = useMemo(() => similarOpen(o, closed ? 3 : 2), [o, closed]);
   const existing = apps.find((a) => a.oppId === o.id);
   const [leave, setLeave] = useState(false);
@@ -78,7 +79,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
     } else router.push(`/signup?next=${encodeURIComponent(`/app/s/${o.slug}`)}`);
   };
 
-  const closesLine = closed ? `Closed ${dayMonth(o.deadline)}` : `Closes ${dayMonth(o.deadline)} · ${days === 0 ? "today" : days === 1 ? "1 day left" : `${days} days left`}`;
+  const closesLine = deadlineUnconfirmed ? "Check provider for deadline" : closed ? `Closed ${dayMonth(o.deadline)}` : `Closes ${dayMonth(o.deadline)} · ${days === 0 ? "today" : days === 1 ? "1 day left" : `${days} days left`}`;
 
   return (
     <div className={cn(mode === "public" ? "mx-auto w-full max-w-[1200px] px-5 pb-36 sm:px-6 lg:px-10 lg:pb-20" : "pb-40 lg:pb-10")}>
@@ -389,7 +390,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
       >
         <div className="flex shrink-0 flex-col items-start gap-1">
           <motion.span layoutId={!calm && phone ? `opp-deadline-${o.slug}` : undefined} transition={SHARED}>
-            <DeadlineChip deadline={o.deadline} />
+            {deadlineUnconfirmed ? <span className="text-[13px] font-semibold text-ink-2">Check deadline</span> : <DeadlineChip deadline={o.deadline} />}
           </motion.span>
           {signedIn && !closed && (
             <a href="#why" className="tabular text-[13px] font-[650] text-accent-soft-ink" aria-label={`${fitLabel(match)}. Why?`}>
