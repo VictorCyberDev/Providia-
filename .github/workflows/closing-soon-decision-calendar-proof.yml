@@ -8,6 +8,9 @@ jobs:
   proof:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_DEMO_MODE: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,3 +20,39 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npx playwright test tests/unit/application-milestones.spec.ts --config=playwright.config.ts --project=unit
+      - run: npm run build
+      - name: Verify application steps in the actual public page
+        run: |
+          npm run start -- --hostname 127.0.0.1 -p 3052 >/tmp/providia-calendar.log 2>&1 &
+          for i in {1..60}; do
+            if curl -fsS http://127.0.0.1:3052/scholarships/for/closing-soon > /tmp/providia-calendar.html; then break; fi
+            sleep 1
+          done
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          class Calendar(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.rows = []
+                  self.row = None
+              def handle_starttag(self, tag, attrs):
+                  if tag == 'tr':
+                      self.row = {'text': [], 'links': []}
+                  elif tag == 'a' and self.row is not None:
+                      self.row['links'].append(dict(attrs).get('href'))
+              def handle_endtag(self, tag):
+                  if tag == 'tr' and self.row is not None:
+                      self.rows.append((' '.join(self.row['text']), self.row['links']))
+                      self.row = None
+              def handle_data(self, data):
+                  if self.row is not None:
+                      self.row['text'].append(data)
+          html = Calendar()
+          html.feed(open('/tmp/providia-calendar.html').read())
+          initial = [x for x in html.rows if 'Radboud Scholarship' in x[0] and 'initial application' in x[0]]
+          later = [x for x in html.rows if 'Radboud Scholarship' in x[0] and 'complete an existing file' in x[0]]
+          expected = 'https://www.ru.nl/en/education/scholarships/radboud-scholarship-programme'
+          assert len(initial) == 1 and '31 Jan 2027' in initial[0][0] and expected in initial[0][1]
+          assert len(later) == 1 and '14 Feb 2027' in later[0][0] and 'not a new application window' in later[0][0] and expected in later[0][1]
+          print('PASS public calendar distinguishes initial application and later file completion')
+          PY
