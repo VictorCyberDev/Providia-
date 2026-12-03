@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 const REASONS = [
   "source_cycle_mismatch", "deadline_mismatch", "source_unavailable",
@@ -9,6 +9,13 @@ const REASONS = [
 type Case = { slug: string; state: string; reason_code: string; opened_by: string; opened_at: string; opened_evidence_url: string; opened_note: string; cleared_by?: string | null };
 type Event = { slug: string; action: string; actor_ref: string; at: string; note: string; evidence_url: string };
 type ReadModel = { cases: Case[]; events: Event[] };
+
+async function fetchEditorialRecords(signal?: AbortSignal): Promise<ReadModel> {
+  const response = await fetch("/api/admin/collector-quarantine", { cache: "no-store", signal });
+  if (!response.ok) throw new Error(response.status === 503 ? "The quarantine migration has not been commissioned or the database is unavailable." : "Could not load editorial records.");
+  const next = await response.json() as ReadModel;
+  return { cases: next.cases ?? [], events: next.events ?? [] };
+}
 
 export function CollectorQuarantineAdmin() {
   const [data, setData] = useState<ReadModel>({ cases: [], events: [] });
@@ -21,18 +28,18 @@ export function CollectorQuarantineAdmin() {
   const [note, setNote] = useState("");
   const [message, setMessage] = useState("");
 
-  const load = useCallback(async () => {
-    try {
-      const response = await fetch("/api/admin/collector-quarantine", { cache: "no-store" });
-      if (!response.ok) throw new Error(response.status === 503 ? "The quarantine migration has not been commissioned or the database is unavailable." : "Could not load editorial records.");
-      const next = await response.json() as ReadModel;
-      setData({ cases: next.cases ?? [], events: next.events ?? [] });
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchEditorialRecords(controller.signal).then((next) => {
+      if (controller.signal.aborted) return;
+      setData(next);
       setError("");
-    } catch (e) {
+    }).catch((e: unknown) => {
+      if (controller.signal.aborted) return;
       setError(e instanceof Error ? e.message : "Could not load editorial records.");
-    }
+    });
+    return () => controller.abort();
   }, []);
-  useEffect(() => { void load(); }, [load]);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -51,7 +58,11 @@ export function CollectorQuarantineAdmin() {
         ? "Quarantine decision recorded. The listing is withheld from live discovery."
         : "Independent clearance recorded. Confirm public routing before publication.");
       setNote("");
-      await load();
+      try {
+        setData(await fetchEditorialRecords());
+      } catch {
+        setError("The decision was recorded, but the list could not refresh. Reload to see the latest records.");
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Editorial decision failed.");
     } finally {

@@ -71,7 +71,7 @@ export default async function CoursePage({ params, searchParams }: Props) {
       />
       <nav aria-label="Breadcrumb" className="mb-3 text-[14px] text-ink-3"><Link href="/learn" className="hover:text-ink">Learn</Link></nav>
 
-      <header className="mb-8 flex flex-col gap-4">
+      <header className="mb-8 flex flex-col gap-4 rounded-xl border border-line bg-accent-soft px-5 py-6 sm:px-8 sm:py-8">
         <div className="flex flex-wrap items-center gap-2">
           <Chip tone="accent">{schoolLabel(course.school)}</Chip>
           <Chip>{levelLabelOf(course.level)}</Chip>

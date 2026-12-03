@@ -20,11 +20,14 @@ export function SignupStart() {
   const [sheet, setSheet] = useState(false);
   const [google, setGoogle] = useState(false);
 
-  // ?chooser=1 is an old deep link, NEVER consent to launch OAuth automatically.
-  // It may prompt selection; the learner still has to press the Google button.
-  useEffect(() => {
-    if (params.get("chooser") === "1" && (!country.code || country.source !== "manual")) setSheet(true);
-  }, [params, country.code, country.source]);
+  // An old chooser deep link can prompt for country, but never starts OAuth.
+  const [dismissedSuggestion, setDismissedSuggestion] = useState(false);
+  const countryConfirmed = Boolean(country.code) && country.source === "manual";
+  const promptForCountry = params.get("chooser") === "1" && !countryConfirmed && !dismissedSuggestion;
+  const closeSheet = () => {
+    setSheet(false);
+    setDismissedSuggestion(true);
+  };
 
   // Already signed in? Nothing to create. Otherwise remember who invited you (referral programme).
   useEffect(() => {
@@ -78,13 +81,13 @@ export function SignupStart() {
         </>
       }
     >
-      <div data-testid="signup-country-first">
+      <div data-testid="signup-country-first" className="rounded-lg border border-line bg-accent-soft p-4 sm:p-5">
         <CountryChip status={country.status} code={country.code} source={country.source} onChange={() => setSheet(true)} />
         <p className="mt-2 text-[13px] leading-[18px] text-ink-3">
           Required for signup: confirm your country of residence or study, even if we suggested one. You can choose another country. Nationality is separate.
         </p>
       </div>
-      <CountrySheet open={sheet} onClose={() => setSheet(false)} value={country.code} failed={country.status === "failed"} onPick={(c) => country.set(c.code)} />
+      <CountrySheet open={sheet || promptForCountry} onClose={closeSheet} value={country.code} failed={country.status === "failed"} onPick={(c) => country.set(c.code)} />
       <GoogleChooser open={google && country.source === "manual" && !!country.code} onClose={() => setGoogle(false)} />
     </AuthPage>
   );

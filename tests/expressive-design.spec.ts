@@ -1,0 +1,16 @@
+import { expect, test } from "@playwright/test";
+
+test("expressive landing gives public paths to funding, lessons and careers without a gate", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const hero = page.getByTestId("expressive-hero");
+  await expect(hero.getByRole("heading", { level: 1 })).toContainText("Build skills");
+  await expect(hero.getByRole("link", { name: "Browse scholarships" })).toHaveAttribute("href", "/scholarships");
+  await expect(hero.getByRole("link", { name: /Explore a career/ })).toHaveAttribute("href", "/careers");
+  const fits = await hero.evaluate(el => el.scrollWidth <= el.clientWidth + 1);
+  expect(fits).toBe(true);
+  await hero.getByRole("link", { name: /Build a skill/ }).click();
+  await expect(page).toHaveURL(/\/learn$/);
+  await expect(page.getByTestId("expressive-learn").getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("search", { name: "Find a course" })).toBeVisible();
+});

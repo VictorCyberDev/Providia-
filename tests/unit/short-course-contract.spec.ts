@@ -10,7 +10,7 @@ const full = courseSchema.parse(JSON.parse(readFileSync("tests/fixtures/courses/
 
 function shortFixture() {
   const lessonSet = full.modules.flatMap(m => m.lessons).slice(0, 3).map(l => ({ ...l, minutes: 10 }));
-  const module = {
+  const lessonModule = {
     ...full.modules[0]!,
     lessons: lessonSet,
     visual: {
@@ -25,8 +25,8 @@ function shortFixture() {
     format: "short-v1" as const,
     version: "1.0.0",
     estimatedHours: 0.5,
-    modules: [module],
-    assessment: { ...full.assessment, items: full.assessment.items.slice(0, 5).map(i => ({...i, module: module.id})) },
+    modules: [lessonModule],
+    assessment: { ...full.assessment, items: full.assessment.items.slice(0, 5).map(i => ({...i, module: lessonModule.id})) },
     project: { ...full.project, estimatedHours: 0.25 },
     completion: { ...full.completion, projectRequired: true },
   };

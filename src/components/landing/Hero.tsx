@@ -1,59 +1,45 @@
-"use client";
-import { motion, useScroll, useTransform } from "framer-motion";
-import { ArrowRight, Sparkles } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { useCalmMotion } from "@/lib/motion";
-import { useMedia } from "@/lib/useMedia";
-import { ArticleScreen, HomeScreen } from "./Phones";
+import Link from "next/link";
+import { ArrowRight, BookOpen, Briefcase, Search } from "lucide-react";
 
-/**
- * Hero: one primary action + Log in, no invented stats. Phone mockups are HTML/CSS
- * with parallax; reduced motion and mobile keep the composition calm.
- */
+const stages = [
+  { n: "01", Icon: Search, title: "Find funding", copy: "Check eligibility and deadlines at the source.", href: "/scholarships", tone: "bg-accent-soft text-accent-soft-ink" },
+  { n: "02", Icon: BookOpen, title: "Build a skill", copy: "Read a lesson and put it to work in a project.", href: "/learn", tone: "bg-info-soft text-info" },
+  { n: "03", Icon: Briefcase, title: "Explore a career", copy: "See the skills that matter for a role.", href: "/careers", tone: "bg-gold-soft text-gold" },
+] as const;
+
 export function Hero() {
-  const reduced = useCalmMotion();
-  const desktop = useMedia("(min-width: 1024px)");
-  const calm = reduced || !desktop;
-  const { scrollY } = useScroll();
-  const backY = useTransform(scrollY, [0, 800], [0, 800 * 0.15]);
-  const frontY = useTransform(scrollY, [0, 800], [0, -800 * 0.1]);
-
   return (
-    <section className="mx-auto grid overflow-x-clip max-w-[1440px] items-center gap-10 px-5 pb-8 pt-6 sm:pt-10 lg:grid-cols-[1.1fr_1fr] lg:px-[120px] lg:pb-[60px] lg:pt-[90px]">
-      <div className="flex flex-col items-start gap-5 lg:gap-7">
-        <span className="inline-flex h-8 items-center gap-[5px] whitespace-nowrap rounded-full bg-accent-soft px-3 text-[13px] font-semibold text-accent-soft-ink">
-          <Sparkles aria-hidden strokeWidth={1.8} className="size-3.5" />
-          Free to start · for students and early-career people worldwide
-        </span>
-        <h1 className="text-[44px] font-[760] leading-[46px] tracking-[-0.05em] sm:text-[64px] sm:leading-[64px] lg:text-[84px] lg:leading-[84px] lg:tracking-[-0.055em]">
-          Find the right opportunity. Get ready for it. Move forward.
-        </h1>
-        <p className="max-w-[560px] text-[17px] leading-[26px] text-ink-2 lg:text-[22px] lg:leading-8">
-          Providia matches you with verified scholarships, fellowships, internships and career paths, then shows what is missing and what to do next.
-        </p>
-        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
-          <Button href="/signup" iconRight={<ArrowRight aria-hidden />} className="h-[58px] w-full sm:w-auto">
-            Get started
-          </Button>
-          <Button href="/login" variant="secondary" className="h-[58px] max-sm:hidden">
-            Log in
-          </Button>
+    <section aria-labelledby="expressive-hero" data-testid="expressive-hero" className="mx-auto grid max-w-[1280px] items-center gap-9 px-5 pb-10 pt-9 sm:px-8 sm:pt-14 lg:grid-cols-[1.06fr_0.94fr] lg:gap-16 lg:px-12 lg:pb-16 lg:pt-20">
+      <div className="min-w-0">
+        <p className="mb-4 text-sm font-bold tracking-wide text-accent-soft-ink">For students and early-career people</p>
+        <h1 id="expressive-hero" className="max-w-[12ch] text-[clamp(2.55rem,6vw,4.9rem)] font-[770] leading-[1.03] tracking-[-0.055em]">Find funding. <span className="text-accent-soft-ink">Build skills.</span> Make your next move.</h1>
+        <p className="mt-5 max-w-[46ch] text-base leading-relaxed text-ink-2 sm:text-lg">Explore scholarships and fellowships, practise skills in free lessons, and see what it takes to move into a role you want.</p>
+        <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2">
+          <Link href="/scholarships" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md bg-accent px-5 py-3 font-semibold text-accent-ink hover:bg-accent-hover">Browse scholarships <ArrowRight aria-hidden className="size-4 shrink-0" /></Link>
+          <Link href="/signup" className="inline-flex min-h-12 items-center rounded-sm px-2 font-semibold text-accent-soft-ink underline-offset-4 hover:underline">Create a free account</Link>
         </div>
-        <span className="text-[14px] text-ink-3">No card needed · We never ask for application fees</span>
+        <p className="mt-3 text-sm text-ink-3">No account needed to browse or read a lesson.</p>
       </div>
-
-      <div className="relative mx-auto h-[400px] w-full max-w-[560px] lg:h-[640px]">
-        <div aria-hidden className="pv-glow absolute left-1/2 top-[20px] size-[420px] -translate-x-1/2 rounded-full lg:left-[40px] lg:top-[40px] lg:size-[520px] lg:translate-x-0" />
-        <motion.div style={calm ? undefined : { y: backY }} className="absolute left-[calc(50%-176px)] top-[40px] scale-[0.7] origin-top-left lg:left-[60px] lg:top-[70px] lg:scale-100">
-          <div className="-rotate-[4deg]">
-            <HomeScreen />
-          </div>
-        </motion.div>
-        <motion.div style={calm ? undefined : { y: frontY }} className="absolute left-[calc(50%+2px)] top-[10px] scale-[0.7] origin-top-left lg:left-[290px] lg:top-[20px] lg:scale-100">
-          <div className="rotate-[3deg]">
-            <ArticleScreen />
-          </div>
-        </motion.div>
+      <div className="relative isolate overflow-hidden rounded-xl border border-line bg-surface px-4 py-5 shadow-1 sm:px-6 sm:py-7">
+        <svg aria-hidden="true" viewBox="0 0 380 310" preserveAspectRatio="xMidYMid slice" className="pointer-events-none absolute inset-0 -z-10 h-full w-full text-accent-soft-ink opacity-20">
+          <path d="M-65 307C12 216 34 235 89 151S225 120 269 52 361 18 431-37" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 6"/>
+          <path d="M300 45h22m-11-11v22M339 209h28m-14-14v28M38 83h22M49 72v22" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+          <circle cx="324" cy="60" r="42" fill="none" stroke="currentColor" strokeWidth="1"/>
+          <circle cx="52" cy="253" r="44" fill="none" stroke="currentColor" strokeWidth="1"/>
+        </svg>
+        <h2 className="px-2 text-lg font-bold text-ink">Three ways to start</h2>
+        <ol className="mt-4 grid gap-2">
+          {stages.map(({ n, Icon, title, copy, href, tone }) => (
+            <li key={n}>
+              <Link href={href} className="group flex min-h-[72px] min-w-0 items-center gap-3 rounded-md border border-line bg-bg p-3 hover:border-line-strong hover:bg-surface-2 motion-safe:transition-colors">
+                <span className={"grid size-11 shrink-0 place-items-center rounded-sm " + tone}><Icon aria-hidden className="size-5" /></span>
+                <span className="min-w-0 flex-1"><span className="block font-bold text-ink">{title}</span><span className="block text-sm leading-snug text-ink-2">{copy}</span></span>
+                <span aria-hidden="true" className="hidden text-sm font-semibold tabular-nums text-ink-3 sm:block">{n}</span>
+                <ArrowRight aria-hidden className="size-4 shrink-0 text-accent-soft-ink" />
+              </Link>
+            </li>
+          ))}
+        </ol>
       </div>
     </section>
   );
