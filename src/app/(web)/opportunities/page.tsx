@@ -47,7 +47,7 @@ export default async function OpportunitiesPage() {
   const scholarships = open.filter((item) => ["scholarship", "bursary", "award"].includes(kindOfOpportunity(item)));
 
   return (
-    <div className="mx-auto max-w-[1200px] px-5 pb-16 pt-8 lg:px-10 lg:pt-12">
+    <div className="mx-auto w-full min-w-0 max-w-[1200px] [overflow-wrap:anywhere] px-5 pb-16 pt-8 lg:px-10 lg:pt-12">
       <JsonLd data={{
         "@context": "https://schema.org",
         "@type": "CollectionPage",
@@ -74,10 +74,10 @@ export default async function OpportunitiesPage() {
           {open.length} open opportunities · {scholarships.length} scholarships and education awards in the current catalogue
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
-          <Link href="/scholarships" className="inline-flex min-h-12 items-center rounded-md bg-accent px-6 text-[15px] font-semibold text-accent-ink hover:bg-accent-hover">
+          <Link href="/scholarships" className="inline-flex min-h-12 max-w-full items-center rounded-md bg-accent px-6 text-[15px] font-semibold text-accent-ink hover:bg-accent-hover">
             Browse every scholarship
           </Link>
-          <Link href="/signup?utm_source=organic&utm_medium=opportunities&utm_campaign=readiness" className="inline-flex min-h-12 items-center rounded-md border border-line bg-surface px-6 text-[15px] font-semibold text-ink hover:bg-surface-2">
+          <Link href="/signup?utm_source=organic&utm_medium=opportunities&utm_campaign=readiness" className="inline-flex min-h-12 max-w-full items-center rounded-md border border-line bg-surface px-6 text-[15px] font-semibold text-ink hover:bg-surface-2">
             Create a free readiness workspace
           </Link>
         </div>
@@ -85,7 +85,7 @@ export default async function OpportunitiesPage() {
 
       <section aria-labelledby="browse-topic" className="mt-12">
         <h2 id="browse-topic" className="text-[24px] font-bold tracking-[-0.02em]">Start with what matters to you</h2>
-        <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {topics.map((topic) => (
             <li key={topic.href}>
               <Link href={topic.href} className="block h-full rounded-xl border border-line bg-surface p-5 transition-colors hover:bg-surface-2">
@@ -110,10 +110,10 @@ export default async function OpportunitiesPage() {
           </Link>
         </div>
         {featured.length ? (
-          <ul className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {featured.map((item) => (
               <li key={item.id}>
-                <Link href={programmeCanonicalPath(item)} className="flex h-full flex-col rounded-xl border border-line bg-surface p-5 transition-colors hover:bg-surface-2">
+                <Link href={programmeCanonicalPath(item)} className="flex h-full min-w-0 flex-col rounded-xl border border-line bg-surface p-5 transition-colors hover:bg-surface-2">
                   <span className="text-[12px] font-semibold text-accent-soft-ink">{kindOfOpportunity(item).replaceAll("_", " ")}</span>
                   <h3 className="mt-2 text-[16px] font-semibold leading-[23px] text-ink">{item.shortTitle || item.title}</h3>
                   <p className="mt-2 line-clamp-2 text-[14px] leading-5 text-ink-2">{item.summary}</p>
@@ -126,7 +126,7 @@ export default async function OpportunitiesPage() {
           <p className="mt-5 text-[15px] text-ink-2">No open programmes are available in the catalogue right now. Check the full scholarship directory for updates.</p>
         )}
         <div className="mt-8 text-center">
-          <Link href="/scholarships" className="inline-flex min-h-12 items-center rounded-md border border-line bg-surface px-6 text-[15px] font-semibold text-ink hover:bg-surface-2">
+          <Link href="/scholarships" className="inline-flex min-h-12 max-w-full items-center rounded-md border border-line bg-surface px-6 text-[15px] font-semibold text-ink hover:bg-surface-2">
             Explore the entire live scholarship catalogue
           </Link>
         </div>

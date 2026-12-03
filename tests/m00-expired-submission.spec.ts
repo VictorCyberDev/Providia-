@@ -3,10 +3,13 @@ import { OPPORTUNITIES } from "../src/data/opportunities";
 import { seed } from "./helpers";
 import type { State } from "../src/lib/store";
 
-/** Real bundled editorial listing with a historical deadline; no customer data. */
+/** Advance the browser past an editorial listing’s deadline, independent of the runner clock. */
 test("expired saved opportunity never offers portal, final-review or submit progression", async ({ page }) => {
-  const expired = OPPORTUNITIES.find((o) => o.deadline && o.deadline < new Date().toISOString().slice(0, 10));
-  expect(expired, "the editorial fixture needs a historical deadline").toBeDefined();
+  const expired = OPPORTUNITIES.find((o) => /^\d{4}-\d{2}-\d{2}$/.test(o.deadline));
+  expect(expired, "the bundled catalogue needs a dated listing").toBeDefined();
+  const deadline = new Date(`${expired!.deadline}T12:00:00Z`);
+  const afterDeadline = new Date(deadline.getTime() + 7 * 86_400_000);
+  await page.clock.setFixedTime(afterDeadline);
   await seed(page, "chidera");
   const applicationId = "m00-expired-cycle-review";
   await page.evaluate(({ id, oppId }) => {

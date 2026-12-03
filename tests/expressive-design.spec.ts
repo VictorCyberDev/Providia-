@@ -25,6 +25,14 @@ test("public Opportunities, Career and Pricing remain open and mobile-friendly",
     const response = await page.goto(path);
     expect(response?.ok(), path).toBe(true);
     await expect(page.getByTestId(id), path).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), path).toBe(true);
+    const layout = await page.evaluate(() => {
+      const { clientWidth, scrollWidth } = document.documentElement;
+      const candidates = scrollWidth <= clientWidth + 1 ? [] : Array.from(document.querySelectorAll("body *"))
+        .filter((element) => element.getBoundingClientRect().right > clientWidth + 1)
+        .slice(0, 12)
+        .map((element) => ({ tag: element.tagName, class: element.getAttribute("class"), right: Math.round(element.getBoundingClientRect().right) }));
+      return { clientWidth, scrollWidth, candidates };
+    });
+    expect(layout.scrollWidth, `${path} overflows: ${JSON.stringify(layout)}`).toBeLessThanOrEqual(layout.clientWidth + 1);
   }
 });

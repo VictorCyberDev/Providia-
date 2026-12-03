@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { seed } from "./helpers";
 test("recommendation hub, country guides and official-source scholarship pages serve useful HTML",async({page})=>{
  await page.goto("/recommendation-letters");
  await expect(page.getByRole("heading",{name:/Get your scholarship recommendation ready/i})).toBeVisible();
@@ -19,11 +20,9 @@ test("ten featured universities are indexable; non-featured profiles have noinde
  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content",/noindex/);
 });
 test("free referee tool has functional request and evidence modes with no official impersonation",async({page})=>{
+ await seed(page, "signedout");
  await page.goto("/tools/scholarship-recommendation-letter?school=University%20of%20Ghana");
  await expect(page.getByRole("heading",{name:/Scholarship recommendation request & referee brief generator/i})).toBeVisible();
- const cookies=page.getByRole("region",{name:"Cookie choices"});
- const reject=cookies.getByRole("button",{name:"Reject all"});
- if (await reject.isVisible()) await reject.click();
  const school=page.getByLabel("University or organisation");await expect(school).toHaveValue("University of Ghana");
  await page.getByLabel("Your name").fill("Ama Boateng");
  await page.getByLabel("Scholarship or programme").fill("Chevening");
