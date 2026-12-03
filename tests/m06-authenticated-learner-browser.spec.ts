@@ -93,6 +93,20 @@ test("real password form, authenticated enrollment, scored lesson, reload and co
     const failedRedirect = new URL(await failedPost.headerValue("location") ?? "/", app);
     expect(failedRedirect.pathname + failedRedirect.search + failedRedirect.hash).toBe(coursePath + "/" + first.id + "?checked=1#checkpoint");
     await expect(page).toHaveURL(failedRedirect.href);
+    const diag = await page.request.get(failedRedirect.pathname + failedRedirect.search);
+    const html = await diag.text();
+    const flags = {
+      status: diag.status(),
+      hasNotPassed: html.includes("Not passed yet"),
+      hasCheckpoint: html.includes('id="checkpoint"'),
+      hasSignedOut: html.includes("Sign in to track this"),
+      hasOff: html.includes("Progress tracking is not available here"),
+      hasError: html.includes("Application error") || html.includes("Internal Server Error"),
+      hasUnavailable: html.includes("Your progress is temporarily unavailable"),
+    };
+    console.log("Anonymous-free lesson response facts", flags);
+    expect(diag.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pin the applicant route and cycle");
     const failedStatus = await page.request.get(progressPath);
     expect(failedStatus.status()).toBe(200);
     expect((await failedStatus.json()).progress.states[first.id]).toBe("attempted");
