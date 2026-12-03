@@ -121,12 +121,18 @@ BEGIN
   RAISE NOTICE 'PASS deployed-shape guard rejects raw promotion and leaves no approved hash or canonical cycle';
 END; $$;
 
+DO $$
+BEGIN
+ IF has_table_privilege('anon','private.scholarship_batch_revision_v1','SELECT') THEN
+   RAISE EXCEPTION 'anonymous role gained private approval data';
+ END IF;
+END; $$;
+
 SET LOCAL ROLE anon;
 DO $$
 BEGIN
   IF EXISTS(SELECT 1 FROM public.collected_opportunities WHERE slug='kaust-graduate-fellowship-fall-2027-round-2')
     OR NOT EXISTS(SELECT 1 FROM public.collected_opportunities WHERE slug='parity-existing-unmanaged')
-    OR has_table_privilege('anon','private.scholarship_batch_revision_v1','SELECT')
   THEN RAISE EXCEPTION 'anonymous catalogue did not suppress held KAUST or altered legacy browser access'; END IF;
   RAISE NOTICE 'PASS anonymous catalogue suppresses tentative KAUST and preserves original live row';
 END; $$;
