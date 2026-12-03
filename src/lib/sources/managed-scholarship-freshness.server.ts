@@ -9,7 +9,9 @@ export async function applicationSourceRecheckDate({
     slug, deadline, approvedCheckDate: lastVerified, env: process.env,
     // The default-off gate runs before constructing a privileged client or calling the RPC.
     lookup: async (cycleSlug) => {
-      const { data, error } = await adminDb().rpc("managed_scholarship_freshness_v1", { p_slug: cycleSlug });
+      const { data, error } = await adminDb()
+        .rpc("managed_scholarship_freshness_v1", { p_slug: cycleSlug })
+        .abortSignal(AbortSignal.timeout(1_500));
       return error ? null : data;
     },
   });
