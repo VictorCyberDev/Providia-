@@ -79,6 +79,11 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
           ))}
         </dl>
       )}
+      {g.publicAction && (
+        <Link href={g.publicAction.href} className="mb-8 inline-flex min-h-11 items-center rounded-lg border border-line bg-surface px-4 text-sm font-semibold text-accent-soft-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2">
+          {g.publicAction.label}
+        </Link>
+      )}
       {g.primaryAction && <div className="mb-8"><GuideConversion slug={g.slug} placement="intro" label={g.primaryAction} /></div>}
 
       <div className="flex flex-col gap-8 text-[17px] leading-[27px] text-ink-2">
@@ -149,7 +154,7 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
         {g.sources && (
           <section className="flex flex-col gap-3 border-t border-line pt-6">
             <h2 className="text-[23px] font-[700] leading-[30px] text-ink">Official sources and verification</h2>
-            <p className="text-[15px] leading-[23px]">Reviewed {fmt(g.updated)} against the primary provider and university pages below. Scholarship terms and admissions deadlines can change; always confirm the current rules before submission.</p>
+            <p className="text-[15px] leading-[23px]">Reviewed {fmt(g.updated)} using the primary sources below. Confirm current requirements with the relevant university or scholarship provider before submission.</p>
             <ul className="list-disc space-y-2 pl-5 text-[15px]">
               {g.sources.map((s) => (
                 <li key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent-soft-ink underline underline-offset-[3px]">{s.label}</a></li>

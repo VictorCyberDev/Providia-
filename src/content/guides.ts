@@ -15,6 +15,8 @@ export interface Guide {
   status?: "open" | "preparing" | "varies" | "informational";
   statusText?: string;
   primaryAction?: string;
+  /** Free next action that is available without an account. */
+  publicAction?: { href: "/check" | "/tools/scholarship-recommendation-letter"; label: string };
   featuredOpportunitySlugs?: string[];
   facts?: Array<{ label: string; value: string }>;
   sources?: Array<{ label: string; url: string }>;
@@ -175,9 +177,10 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: "how-to-spot-scholarship-scams",
-    title: "How to spot a scholarship scam in Nigeria",
+    title: "How to check if a scholarship is legit in Nigeria",
     description: "The warning signs of fake scholarships: fees, urgency, guarantees, free email addresses and requests for bank details, and how to check an offer.",
-    updated: "2026-09-29",
+    updated: "2026-12-03",
+    publicAction: { href: "/check", label: "Check a scholarship with Scam Shield" },
     readMinutes: 4,
     topics: ["nigerian-students"],
     sections: [
@@ -198,7 +201,7 @@ export const GUIDES: Guide[] = [
           "Find the organisation's official website yourself (don't use links in the message)",
           "Look for the scholarship on that website, with the same dates and details",
           "Contact the organisation using details from its own website",
-          "Paste the message into Providia's free scam checker to see which warning signs it has",
+          "Use Providia's free checker to review warning signs. Remove account or identity details before pasting a message; a checker cannot confirm an award by itself.",
         ],
       },
     ],
@@ -208,21 +211,32 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: "nigerian-cgpa-grading-system",
-    title: "Nigerian CGPA and degree classes explained (5-point and 4-point scales)",
-    description: "How the Nigerian 5-point CGPA scale maps to degree classes, and what to know when a scholarship asks for a GPA on a 4-point scale.",
-    updated: "2026-09-29",
-    readMinutes: 4,
+    title: "Nigerian CGPA, degree classes and master's grading explained",
+    description: "Understand Nigerian undergraduate CGPA, how master's grading differs by university programme, and what to report when a scholarship asks for GPA.",
+    updated: "2026-12-03",
+    readMinutes: 5,
     topics: ["masters-and-phd", "study-abroad"],
+    sources: [
+      { label: "University of Lagos: Master of Information Technology graduation requirements", url: "https://spgs.unilag.edu.ng/?programmes=master-of-information-technology-mit" },
+      { label: "FUTO: 2026/27 postgraduate admissions and PhD entry thresholds", url: "https://futo.edu.ng/news/postgraduate-admissions-for-2026-2027-academic-session" },
+    ],
     sections: [
       {
+        heading: "How master's degrees are graded in Nigeria",
+        paras: [
+          "For a master's degree, check the rules for your exact programme. Undergraduate degree classes, master's award classifications and thresholds for entry to a PhD are not the same thing.",
+          "For example, the University of Lagos Master of Information Technology publishes a Distinction threshold of 4.50 or higher, with other graduation requirements. FUTO's 2026/27 postgraduate admissions notice gives a master's threshold of 3.50/5.00 or 3.00/4.00 for its PhD applicants. That is an admissions rule, not a national conversion formula or a classification table.",
+        ],
+      },
+      {
         heading: "Degree classes on the 5-point scale",
-        paras: ["Most Nigerian universities use a 5-point CGPA scale. The usual degree classes are:"],
+        paras: ["The five-point scale used by many Nigerian undergraduate programmes commonly has the following bands. Use the scale and class on your own transcript if your university differs:"],
         list: ["First Class: 4.50 to 5.00", "Second Class Upper (2:1): 3.50 to 4.49", "Second Class Lower (2:2): 2.40 to 3.49", "Third Class: 1.50 to 2.39", "Pass: 1.00 to 1.49"],
       },
       {
         heading: "Converting to a 4-point GPA",
         paras: [
-          "There's no single official conversion. Many applicants multiply their CGPA by 4 and divide by 5 as a rough guide, but universities abroad and credential evaluators (such as WES) use their own methods, often grade by grade. Always state your CGPA and the scale it's on (for example 3.85/5.00), and follow the scholarship's instructions if it asks for a conversion.",
+          "There is no universal conversion from a Nigerian five-point CGPA to a four-point GPA. Report your grade and scale as shown on your transcript (for example, 3.85/5.00). If the funder specifies a conversion method or credential evaluator, follow that instruction. Do not use a linear conversion as an official grade.",
           "Polytechnic HND results use class names (Distinction, Upper Credit, Lower Credit, Pass) rather than the university scale.",
         ],
       },
@@ -275,7 +289,8 @@ export const GUIDES: Guide[] = [
     slug: "documents-for-scholarship-applications",
     title: "Documents you need for scholarship applications in Nigeria (checklist)",
     description: "A checklist of the documents Nigerian scholarships usually ask for, from WAEC and JAMB results to transcripts, ID, passports and references.",
-    updated: "2026-09-29",
+    updated: "2026-12-03",
+    publicAction: { href: "/tools/scholarship-recommendation-letter", label: "Prepare a free referee request" },
     readMinutes: 4,
     topics: ["nigerian-students", "undergraduate", "study-abroad"],
     sections: [
@@ -288,7 +303,8 @@ export const GUIDES: Guide[] = [
         list: ["Degree certificate or statement of result", "Official transcript (order early: some universities take weeks)", "International passport", "English test result or a letter confirming English was your medium of instruction", "CV", "Personal statement or statement of purpose", "Two or three recommendation letters", "Research proposal (for research degrees)", "NYSC certificate or exemption letter, where asked"],
       },
       {
-        heading: "Tips",
+        heading: "Before you upload anything",
+        paras: ["Treat these lists as preparation, not a universal application requirement. Check the official portal for your current cycle. Submit identity documents only through a verified provider portal when the programme requires them."],
         list: ["Scan documents as clear PDFs and name them sensibly", "Keep certified copies ready: some schemes ask for them at interview", "Check expiry dates on your passport early"],
       },
     ],
