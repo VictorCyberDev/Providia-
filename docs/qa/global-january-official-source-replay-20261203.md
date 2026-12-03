@@ -1,0 +1,11 @@
+# Independent official public-source replay — 3 December 2026, 22:08 UTC
+
+Raw HTTPS GET, no signing in, sponsor submissions, personal data or third-party contacts. Public publisher pages only, not application endpoints. All final URLs stayed on the stated institutional host. SHA-256 is a point-in-time change fingerprint, not ongoing verification. Do not publish or set editorial approval from this replay. Not included in the production catalogue.
+
+| Public sponsor page | HTTP / bytes | Raw response SHA-256 | Visible-text SHA-256 | Individually verified in the captured page |
+|---|---:|---|---|---|
+| [Salford supporter-funded awards](https://www.salford.ac.uk/giving/supporter-funded-scholarships-and-bursaries) | 200 / 115938 | `1b724ef509d2b5e49b4d79fc05028bb50410ab42e3b8a6b50e1bca5476584fb4` | `7c9889ad14839b576fbf479071109dc9b5b2a778809114459a5b5f6c19858625` | Current-student section and specific Frank Mitchell award agree Jan 29, 2027. UK resident/current Level 4 full-time engineering; one scholarship; award value and Microsoft link are in page. |
+| [THD funding and scholarships](https://www.th-deg.de/de/studieninteressierte/finanzierung-und-stipendien) | 200 / 4980850 | `091f8edd9e898853834bc343f345a53c03c165a1b3a1cb7e192edfac28f387e3` | `190d2763e7e242ab5ac29139896be126a26ab040bd74d2e5b8a1561160e95629` | Explicit 2027/28 grant window Nov 1–Dec 15, 2026 and Primuss. Same program block publishes €3,600 for one year. Later-semester prior results criterion uses 2.7 and 20 ECTS per semester; do not convert grades arithmetically. |
+| [Bauhaus University Weimar](https://www.uni-weimar.de/de/studium/studienstart/finanzierungsmoeglichkeiten/bauhaus-stipendien-fuer-studierende/) | 200 / 116982 | `d2337d69a2b8064b2623b917297acc5e1f30e8ad5211ab802ec2d25c3a535d67` | `92d91f015e12c0f4bd38c575a7a74d5a8f5bef23a3f06f3bd013c61ebd3a67a4` | Jan 15, 2027 for applicant and separately submitted faculty reference, €300 monthly for 12 months, two awards. Application and reference both required. |
+
+Visible-text normalization: Python HTMLParser (UTF-8 with replacement), omit script/style text, join all text fragments and collapse whitespace. Provider pages do not give an hour for these deadlines. No application completion or acceptance, source archive in database, user attribution, discovery volume or new live country page claimed.
