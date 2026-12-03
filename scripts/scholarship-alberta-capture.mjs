@@ -5,8 +5,6 @@ const dir=process.argv[2], replay=process.argv.includes('--replay');
 mkdirSync(dir,{recursive:true});
 const base='https://www.ualberta.ca/en/admissions';
 const sources={
- award:base+'/tuition-and-scholarships/international-entrance-scholarships/index.html',
- calendar:base+'/how-to-apply/dates-deadlines/index.html',
  hub:'https://alberta.academicworks.ca/',
  os:'https://alberta.academicworks.ca/opportunities/27268',
  ml:'https://alberta.academicworks.ca/opportunities/27281',
@@ -37,11 +35,6 @@ for(const [id,sourceUrl] of Object.entries(sources)){
  observations.push({id,file,...receipt});
  pages[id]=htmlToText(bytes.toString('utf8'),40000).replace(/\s+/g,' ');
 }
-assert.match(pages.award,/President.s International Distinction Scholarship/i);
-assert.match(pages.award,/120,000/i);
-assert.match(pages.calendar,/11:59\s*p\.m\.\s*MT/i);
-assert.match(pages.calendar,/October 1, 2026\s+Opening application date for admission, awards and residence/i);
-assert.match(pages.calendar,/January 10, 2027\s+Entrance Award Application Deadline/i);
 assert.match(pages.hub,/General Application and the Entrance Scholarship Application/i);
 assert.match(pages.hub,/CCID and password/i);
 for(const id of ['os','ml']) {
@@ -51,7 +44,7 @@ for(const id of ['os','ml']) {
  assert.match(pages[id],/01\/10\/2027/i);
 }
 const packet={checkedDayUtc:observations[0].checkedAtUtc.slice(0,10),approved:false,published:false,
- officialUrl:sources.award,applicationUrl:sources.hub, routeOpen:true,
+ officialUrl:'https://www.ualberta.ca/en/admissions/tuition-and-scholarships/international-entrance-scholarships/index.html', rawArchiveScope:'Three official Awards Hub HTML bodies only. University admissions pages separately read through indexed source; direct HTTP from this runner returned 403. No hash claim for the admissions pages.',applicationUrl:sources.hub, routeOpen:true,
  deadlineEdmonton:'2027-01-10T23:59:00-07:00',
  opensLocalDate:'2026-10-01',sameProviderCorroboration:true,independentPublisherDeadline:false,
  funding:'Up to CAD 120,000 payable over four years; renewal depends on maintaining a study permit, 2.0 GPA and 18 credits per autumn-to-spring academic period per current Awards Hub.',

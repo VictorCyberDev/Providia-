@@ -15,7 +15,7 @@ BEGIN
  AND x.item->>'artifactByteSha256' ~ '^[0-9a-f]{64}$'
  AND x.item->>'collectorTextSha256' ~ '^[0-9a-f]{64}$'
  AND left(x.item->>'checkedAtUtc',10)=CURRENT_DATE::text;
- IF valid_source_count<>5
+ IF valid_source_count<>3
   OR v->>'deadlineEdmonton' IS DISTINCT FROM '2027-01-10T23:59:00-07:00'
   OR (v->>'deadlineEdmonton')::timestamptz IS DISTINCT FROM '2027-01-11T06:59:00Z'::timestamptz
   OR (v->>'routeOpen') IS DISTINCT FROM 'true'
@@ -26,7 +26,7 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v->'observations') o
    WHERE o->>'id'='hub' AND o->>'finalUrl'=v->>'applicationUrl') THEN
    RAISE EXCEPTION 'expected receipt for the exact official international admissions procedure'; END IF;
- RAISE NOTICE 'PASS five receipts, January cutoff, shared programme route and no independent publisher';
+ RAISE NOTICE 'PASS three official Awards Hub receipts, January cutoff, shared programme route and no independent publisher';
  BEGIN
    INSERT INTO public.collected_opportunities(slug,status,record,official_key,title_key,deadline)
    VALUES('alberta-presidents-international-distinction-2027','live',jsonb_build_object('slug','alberta-presidents-international-distinction-2027','status','live','officialUrl',v->>'officialUrl','deadline','2027-01-10','intakeBatch','scholarship-v1:fixture-alberta','intakeRow','1'),
