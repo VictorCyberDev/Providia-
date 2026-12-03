@@ -49,10 +49,12 @@ const captures=await Promise.all(urls.map(capture));
 const awardHTML=captures[0].bytes.toString("utf8");
 const awardText=htmlToText(awardHTML,20_000).replace(/\s+/g," ").replace(/(?<=\d),(?=\d{3}\b)/g,"").toLowerCase();
 const indexText=htmlToText(captures[1].bytes.toString("utf8"),20_000).replace(/\s+/g," ").toLowerCase();
-const requiredAward=["globally engaged research doctoral scholarship","2 november 2026","29 january 2027","1250","1500","2000",
+const awardTitle=awardHTML.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.toLowerCase() ?? "";
+const requiredAward=["2 november 2026","29 january 2027","1250","1500","2000",
   "doctoral researchers","phd co-ordinator","graduate school"];
 const requiredIndex=["globally engaged research doctoral scholarship","doctoral researchers"];
-if (requiredAward.some(s=>!awardText.includes(s.replace(/\s+/g," "))) ||
+if (!awardTitle.includes("globally engaged research doctoral scholarship") ||
+    requiredAward.some(s=>!awardText.includes(s.replace(/\s+/g," "))) ||
     requiredIndex.some(s=>!indexText.includes(s)) ||
     !awardHTML.includes(new URL(applyURL).pathname)) {
   throw new Error("provider content did not corroborate the expected current call or form route");
