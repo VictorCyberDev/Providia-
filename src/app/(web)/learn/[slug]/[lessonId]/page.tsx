@@ -14,6 +14,7 @@ import { learnDeps } from "@/lib/learn/runtime";
 import { checkpointViews } from "@/lib/learn/service";
 import { viewerFor } from "@/lib/learn/page-data";
 import { courseBySlug } from "@/lib/learn/source";
+import { getDraftEditorialPractice } from "@/lib/learn/draft-editorial-practice";
 
 type Props = { params: Promise<{ slug: string; lessonId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 const plain = (s: string) => s.replace(/[`*_#>|]/g, "").replace(/\s+/g, " ").trim();
@@ -29,6 +30,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function LessonPage({ params, searchParams }: Props) {
   const { slug, lessonId } = await params; const f = find(slug, lessonId); if (!f) notFound();
   const { course, lesson } = f;
+  const editorialPractice = getDraftEditorialPractice(course.slug, course.version, lesson.id, {
+    demo: process.env.NEXT_PUBLIC_DEMO_MODE === "1",
+    explicitlyEnabled: process.env.LEARN_DRAFT_EDITORIAL_PREVIEW === "1",
+  });
   const moduleVisual = "format" in course && course.format === "short-v1"
     ? course.modules.find(m => m.lessons.some(l => l.id === lessonId))?.visual
     : null;
@@ -73,6 +78,21 @@ export default async function LessonPage({ params, searchParams }: Props) {
         {lesson.workedExample && <section aria-labelledby="worked" className="flex flex-col gap-4"><h2 id="worked" className={h2}>Worked example: {lesson.workedExample.title}</h2><ol className="list-decimal space-y-3 pl-6 text-[17px] leading-[1.65] text-ink-2 marker:font-semibold marker:text-ink">{lesson.workedExample.steps.map((s, i) => <li key={i} className="pl-1"><Inline text={s} /></li>)}</ol></section>}
         <section aria-labelledby="misconception" className="rounded-lg bg-warning-soft p-5"><h2 id="misconception" className="text-[17px] font-[680] text-ink">A common misconception</h2><p className="mt-2 text-[17px] leading-[26px] text-ink"><span className="font-semibold">The belief: </span><Inline text={lesson.misconception.belief} /></p><p className="mt-2 text-[17px] leading-[26px] text-ink"><span className="font-semibold">What is actually true: </span><Inline text={lesson.misconception.correction} /></p></section>
         <section id="practice" aria-labelledby="exercise" className="flex flex-col gap-4"><h2 id="exercise" className={h2}>Practice: try it yourself</h2><Prose text={lesson.exercise.prompt} /><details className="rounded-md bg-surface px-4 py-3 shadow-1"><summary className="min-h-11 cursor-pointer py-2 text-[16px] font-semibold text-ink">Guidance if you are stuck</summary><div className="pb-2 pt-1"><Prose text={lesson.exercise.guidance} /></div></details><details className="rounded-md bg-surface px-4 py-3 shadow-1"><summary className="min-h-11 cursor-pointer py-2 text-[16px] font-semibold text-ink">Check your own work</summary><div className="pb-2 pt-1"><Prose text={lesson.exercise.selfCheck} /></div></details><p className="text-[14px] text-ink-3">This exercise is a self-check. It is not scored and does not count towards your progress or your skill record.</p></section>
+        {editorialPractice && (
+          <section id="draft-editorial-practice" aria-labelledby="draft-editorial-title" className="flex flex-col gap-4 rounded-lg bg-surface p-5">
+            <h2 id="draft-editorial-title" className={h2}>{editorialPractice.title}</h2>
+            <p className="text-[14px] text-ink-3">Unreviewed editorial preview. This exercise does not affect course progress, grades, or certificates.</p>
+            <Prose text={editorialPractice.prompt} />
+            <details className="rounded-md bg-surface-2 px-4 py-3">
+              <summary className="min-h-11 cursor-pointer py-2 font-semibold text-ink">Guidance</summary>
+              <Prose text={editorialPractice.guidance} />
+            </details>
+            <details className="rounded-md bg-surface-2 px-4 py-3">
+              <summary className="min-h-11 cursor-pointer py-2 font-semibold text-ink">Check your own work</summary>
+              <Prose text={editorialPractice.selfCheck} />
+            </details>
+          </section>
+        )}
         {mode === "in" && row?.passed !== true && (
           <p role="note" className="rounded-lg bg-accent-soft px-4 py-3 text-[15px] leading-6 text-ink">
             Finish this lesson by completing the scored checkpoint below. Reading or skipping to the next lesson does not mark this lesson passed. You can retry after feedback.

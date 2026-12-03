@@ -1,0 +1,73 @@
+name: Isolated non-graded editorial overlay proof
+on:
+  push:
+    branches: [qa/claim-audit-editorial-overlay-20261203]
+permissions:
+  contents: read
+jobs:
+  prove:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      NEXT_PUBLIC_DEMO_MODE: '1'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Confirm the curriculum and version mechanisms are byte-identical
+        run: |
+          git diff --exit-code 0319c149a875b1ebb7eb8d0d384db78df8fb3dfd -- content/courses src/lib/learn/service.ts src/lib/learn/source.ts src/lib/learn/page-data.ts src/domain/learn supabase
+          COURSE_SLUG=personal-statements npm run audit:courses
+          node scripts/qa/learn-editorial-evidence.mjs 0319c149a875b1ebb7eb8d0d384db78df8fb3dfd
+      - run: npx playwright test tests/unit/draft-editorial-practice.spec.ts --project=unit --workers=1
+      - run: npm run build
+      - name: Render held and explicitly opted-in lesson states at loopback
+        run: |
+          LEARN_DRAFT_EDITORIAL_PREVIEW=0 npm run start -- --hostname 127.0.0.1 -p 3061 >/tmp/claim-review-held.log 2>&1 &
+          LEARN_DRAFT_EDITORIAL_PREVIEW=1 npm run start -- --hostname 127.0.0.1 -p 3062 >/tmp/claim-review-demo.log 2>&1 &
+          for port in 3061 3062; do
+            fetched=0
+            for i in {1..40}; do
+              if curl -fsS "http://127.0.0.1:$port/learn/personal-statements/specific-claims" > "/tmp/claim-review-$port.html"; then fetched=1; break; fi
+              sleep 2
+            done
+            test "$fetched" = 1
+          done
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          class Page(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.ids = set()
+                  self.text = []
+                  self.in_script = False
+                  self.canonical = []
+              def handle_starttag(self, tag, attrs):
+                  d = dict(attrs)
+                  if 'id' in d: self.ids.add(d['id'])
+                  if tag == 'script': self.in_script = True
+                  if tag == 'link' and d.get('rel') == 'canonical': self.canonical.append(d['href'])
+              def handle_endtag(self, tag):
+                  if tag == 'script': self.in_script = False
+              def handle_data(self, data):
+                  if not self.in_script: self.text.append(data)
+          pages = [Page(),Page()]
+          for page,port in zip(pages,[3061,3062]):
+              page.feed(open(f'/tmp/claim-review-{port}.html').read())
+              assert 'practice' in page.ids and 'checkpoint' in page.ids
+          held,demo = pages
+          assert 'draft-editorial-practice' not in held.ids
+          assert 'draft-editorial-practice' in demo.ids
+          assert any('Unreviewed editorial preview' in t for t in demo.text)
+          assert any('cannot isolate' in t for t in demo.text)
+          assert held.canonical == demo.canonical
+          print('PASS held by default and visible only in explicitly opted-in demo; route and checkpoint unchanged')
+          PY
