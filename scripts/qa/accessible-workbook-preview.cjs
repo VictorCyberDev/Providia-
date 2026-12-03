@@ -23,8 +23,17 @@ const path = require("node:path");
       const overflow=await region.evaluate(e=>e.scrollWidth>e.clientWidth);
       assert.equal(overflow,width<400);
       if (overflow) {
+        const before = await region.evaluate(e=>e.scrollLeft);
         await page.keyboard.press("ArrowRight");
-        await page.waitForFunction(()=>document.activeElement.scrollLeft>0,{},{timeout:2500});
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("ArrowRight");
+        let after = before;
+        for (let n = 0; n < 10 && after <= before; n++) {
+          await new Promise(resolve=>setTimeout(resolve,100));
+          after = await region.evaluate(e=>e.scrollLeft);
+        }
+        console.log(JSON.stringify({width,scrollBefore:before,scrollAfterThreeKeys:after}));
+        assert.ok(after > before, "Horizontal keyboard navigation did not move this focused region.");
       }
       await page.screenshot({path:path.join("/tmp/providia-workbook-evidence", width + ".png"),fullPage:true});
       await page.keyboard.press("Shift+Tab");
