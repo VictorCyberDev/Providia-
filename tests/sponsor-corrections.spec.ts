@@ -10,10 +10,12 @@ test("ANFI retains its self-canonical article and official route with corrected 
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", new URL(anfi, baseURL).href);
   await expect(page.getByRole("main").getByText("Funding details not confirmed")).toBeVisible();
   await expect(page.getByRole("main").getByText(/select Apply NOW/)).toBeVisible();
+  await expect(page.getByRole("main").getByText(/describes help with school fees/)).toBeVisible();
+  await expect(page.getByRole("main").getByText(/referees get a form by email/)).toBeVisible();
   await expect(page.getByRole("main").getByText(/listed email is for questions/)).toBeVisible();
   await expect(page.getByRole("main").getByText(/15 January 2027/).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "View official provider page" }).first()).toHaveAttribute("href", "https://www.allnationsfi.com/scholarship/");
-  await expect(page.getByRole("main")).not.toContainText(/living stipend|living expenses|@gmail\.com|across Africa|full ride/i);
+  await expect(page.getByRole("main")).not.toContainText(/living expenses|@gmail\.com|across Africa|full ride/i);
 });
 
 test("the sponsor-closed TKA cycle is neither available as an open listing nor present in the sitemap", async ({ page, request }) => {

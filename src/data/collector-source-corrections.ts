@@ -50,12 +50,12 @@ export function reviewKnownCollectorSnapshot(record: Record<string, unknown>): R
     lastVerified: checked,
     updatedAt: checked,
     verification: {
-      funding: { status: "unconfirmed", source: ANFI, checkedAt: checked, method: "editorial", evidence: "The 2027 guidelines do not specify an amount or coverage." },
+      funding: { status: "unconfirmed", source: ANFI, checkedAt: checked, method: "editorial", evidence: "The public application describes help with school fees but does not specify an amount or a living stipend." },
       eligibility: { status: "unconfirmed", source: ANFI, checkedAt: checked, method: "editorial", evidence: "The eligible-country list and CGPA scale are not stated." },
     },
     requirements: [
-      { doc: "statement", label: "One-page letter to the scholarship committee", status: "confirmed" },
-      { doc: "recommendation", label: "Pastor and lecturer recommendations (returning applicants: pastor only)", status: "confirmed" },
+      { doc: "statement", label: "Check whether your application requires a one-page letter to the scholarship committee", status: "verify" },
+      { doc: "recommendation", label: "Referee contact details requested by the current application form", status: "confirmed" },
       { doc: "transcript", label: "Transcript or provider-accepted alternative showing CGPA", status: "confirmed" },
       { doc: "student-id", label: "Proof of enrollment: school letter or student ID", status: "confirmed" },
     ],
@@ -66,15 +66,15 @@ export function reviewKnownCollectorSnapshot(record: Record<string, unknown>): R
         "Students who meet the provider’s requirements for church attendance, service and academic progress.",
         "Applicants must have a CGPA of at least 3.0. The provider does not state the scale on its guidelines page.",
       ],
-      whatYouGet: "The sponsor’s 2027 guidelines do not specify the amount or what the scholarship covers.",
+      whatYouGet: "The current form describes help with school fees. The sponsor does not publish an award amount or confirm a living stipend.",
       howToApply: [
         "Open the sponsor’s scholarship page and select Apply NOW.",
-        "Prepare a one-page letter explaining your qualifications and education and career goals.",
-        "Gather a transcript or accepted alternative, proof of enrollment, and the required recommendations.",
+        "Gather this year’s school fee schedule or invoice, a transcript or accepted alternative, and proof of enrollment.",
+        "Follow the current form for references. It says referees get a form by email; do not send written recommendations separately unless the application asks for them.",
         "Use the form linked by the sponsor to submit by 15 January 2027 at 5:00 p.m. MST. The listed email is for questions, not document submissions.",
       ],
       commonMistake: "Assuming the enquiry email is the application route.",
-      tips: "Check any unclear requirements with the provider before preparing your application.",
+      tips: "The guidelines and the application describe references differently. Follow the current form and check unclear requirements with the sponsor.",
     },
   };
 }
