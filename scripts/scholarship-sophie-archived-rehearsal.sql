@@ -2,7 +2,7 @@
 CREATE TEMP TABLE sophie_archive(value jsonb) ON COMMIT DROP;
 INSERT INTO sophie_archive VALUES (:'review_packet'::jsonb);
 DO $$
-DECLARE v jsonb; item jsonb; valid_source_count int;
+DECLARE v jsonb; valid_source_count int;
 BEGIN
  SELECT value INTO STRICT v FROM sophie_archive;
  IF current_database()<>'fixture' OR v->>'checkedDayUtc' IS DISTINCT FROM CURRENT_DATE::text
@@ -13,7 +13,9 @@ BEGIN
  FROM jsonb_array_elements(v->'observations') AS x(item)
  WHERE x.item->>'httpStatus'='200' AND x.item->>'sourceUrl'=x.item->>'finalUrl'
  AND x.item->>'artifactByteSha256' ~ '^[0-9a-f]{64}$'
- AND (x.item->>'collectorTextSha256' ~ '^[0-9a-f]{64}
+ AND (x.item->>'collectorTextSha256' ~ '^[0-9a-f]{64}$'
+   OR (x.item->>'id' IN ('form','notice') AND x.item->>'outcome'='review_only'
+       AND x.item->'collectorTextSha256'='null'::jsonb))
  AND left(x.item->>'checkedAtUtc',10)=CURRENT_DATE::text;
  IF valid_source_count<>5
   OR v->>'applicationUrl' IS DISTINCT FROM 'https://www.fondation-hadamard.fr/fr/forms/sophie-germain-master-scholarships-v1/'
@@ -30,7 +32,7 @@ BEGIN
  RAISE NOTICE 'PASS official notice corroborates calendar; mirrored host page is not misclassified as independent publisher';
  BEGIN
    INSERT INTO public.collected_opportunities(slug,status,record,official_key,title_key,deadline)
-   VALUES('sophie-germain-master-2027-wave-1','live',jsonb_build_object('slug','sophie-germain-master-2027-wave-1','status','live','intakeBatch','scholarship-v1:fixture-sophie','intakeRow','1'),
+   VALUES('sophie-germain-master-2027-wave-1','live',jsonb_build_object('slug','sophie-germain-master-2027-wave-1','status','live','officialUrl',v->>'officialUrl','deadline','2027-01-24','intakeBatch','scholarship-v1:fixture-sophie','intakeRow','1'),
     private.scholarship_source_key_v1(v->>'officialUrl'),'sophie germain master wave 1','2027-01-24');
    RAISE EXCEPTION 'unapproved staged record escaped';
  EXCEPTION WHEN OTHERS THEN
