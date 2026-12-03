@@ -30,7 +30,7 @@ test("new email signup from a public scholarship preserves explicit first save a
   const publicDb = createClient(db, anon, options);
   const nonce = randomUUID();
   const email = "durable-save-" + nonce + "@example.test";
-  const password = "Wren.Trail9!Brass." + nonce;
+  const password = "Wren.Trail9!Brass." + randomUUID();
   const slug = "qa-durable-save-" + nonce;
   const title = "QA runtime-only scholarship";
   const path = "/app/s/" + slug;
@@ -97,7 +97,13 @@ test("new email signup from a public scholarship preserves explicit first save a
     await page.getByLabel("Phone number", { exact: true }).fill("4165550123");
     await page.getByLabel("Password", { exact: true }).fill(password);
     await page.getByTestId("details-continue").click();
-    await expect(page).toHaveURL(/\/signup\/checks$/);
+    try {
+      await expect(page).toHaveURL(/\/signup\/checks$/);
+    } catch (error) {
+      console.info("Details validation categories [name,email,phone,password]:", await page.locator("input[name=name], input[name=email], input[type=tel], input[autocomplete=new-password]").evaluateAll((fields) => fields.map((field) => field.getAttribute("aria-invalid") === "true")));
+      console.info("Manual country confirmation requested:", await page.getByText("Select or confirm your country to continue.").isVisible());
+      throw error;
+    }
     await page.getByRole("radio", { name: "Undergraduate", exact: true }).click();
     await page.getByRole("checkbox", { name: /I agree to the Terms and Privacy Policy/ }).check();
     await page.getByTestId("create-account").click();
