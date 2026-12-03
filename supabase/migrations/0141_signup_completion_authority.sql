@@ -64,7 +64,8 @@ declare
   v_now timestamptz := clock_timestamp();
 begin
   if p_user_id is null or p_country is null or p_country !~ '^[A-Z]{2}$'
-     or p_terms_version is null or p_terms_version !~ '^v[0-9]+\\.[0-9]+(\\.[0-9]+)?
+     or p_terms_version is null or length(p_terms_version) > 40
+     or p_terms_version !~ '^v[0-9]+[.][0-9]+([.][0-9]+)?$'
   then raise exception 'invalid-signup-confirmation'; end if;
 
   if not exists (select 1 from auth.users where id = p_user_id and email_confirmed_at is not null) then
@@ -95,50 +96,6 @@ begin
   insert into public.signup_terms_acceptance_history (user_id, terms_version, accepted_at)
     values (p_user_id, p_terms_version, v_now)
     on conflict(user_id, terms_version) do nothing;
-
-  -- Public profile fields are UI projections only. The private ledger above is
-  -- the sole authorization authority; a user-editable projection cannot bypass it.
-  update public.profiles
-    set country = p_country,
-        country_confirmed_at = (select country_confirmed_at from public.signup_country_confirmations where user_id=p_user_id),
-        signup_terms_accepted_at = (select signup_terms_accepted_at from public.signup_country_confirmations where user_id=p_user_id),
-        signup_terms_version = (select signup_terms_version from public.signup_country_confirmations where user_id=p_user_id),
-        updated_at = v_now
-    where id = p_user_id;
-  return true;
-end;
-$$;
-revoke all on function public.record_signup_country_confirmation(uuid,text,text) from public, anon, authenticated;
-grant execute on function public.record_signup_country_confirmation(uuid,text,text) to service_role;
-
--- Do NOT re-run exemption seeding after public launch. On rollback, switch
--- SIGNUP_COMPLETION_GATE=0 before reversing this migration. Drop only new
--- ledger objects after retaining a verified backup; never delete profiles.
-
-     or length(p_terms_version) > 40
-  then raise exception 'invalid-signup-confirmation'; end if;
-
-  if not exists (select 1 from auth.users where id = p_user_id and email_confirmed_at is not null) then
-    raise exception 'unverified-or-missing-user';
-  end if;
-
-  -- Ensure profile exists. Do not change referral, consent, or legacy data.
-  if not exists (select 1 from public.profiles where id = p_user_id) then
-    raise exception 'profile-not-ready';
-  end if;
-
-  insert into public.signup_country_confirmations
-    (user_id, country, country_confirmed_at, signup_terms_accepted_at, signup_terms_version, updated_at)
-  values (p_user_id, p_country, v_now, v_now, p_terms_version, v_now)
-  on conflict (user_id) do update
-    set country = excluded.country,
-        country_confirmed_at = case
-          when public.signup_country_confirmations.country = excluded.country
-          then public.signup_country_confirmations.country_confirmed_at
-          else v_now end,
-        signup_terms_accepted_at = public.signup_country_confirmations.signup_terms_accepted_at,
-        signup_terms_version = public.signup_country_confirmations.signup_terms_version,
-        updated_at = v_now;
 
   -- Public profile fields are UI projections only. The private ledger above is
   -- the sole authorization authority; a user-editable projection cannot bypass it.
