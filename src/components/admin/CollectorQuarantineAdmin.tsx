@@ -27,6 +27,7 @@ export function CollectorQuarantineAdmin() {
   const [evidenceUrl, setEvidenceUrl] = useState("");
   const [note, setNote] = useState("");
   const [message, setMessage] = useState("");
+  const [refreshCount, setRefreshCount] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -39,7 +40,7 @@ export function CollectorQuarantineAdmin() {
       setError(e instanceof Error ? e.message : "Could not load editorial records.");
     });
     return () => controller.abort();
-  }, []);
+  }, [refreshCount]);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -116,7 +117,7 @@ export function CollectorQuarantineAdmin() {
       </section>
 
       <section aria-labelledby="open-cases">
-        <div className="mb-3 flex items-center justify-between gap-3"><h2 id="open-cases" className="text-[20px] font-semibold">Cases</h2><button onClick={() => void load()} className="text-[14px] font-semibold text-accent-soft-ink underline">Refresh</button></div>
+        <div className="mb-3 flex items-center justify-between gap-3"><h2 id="open-cases" className="text-[20px] font-semibold">Cases</h2><button type="button" disabled={busy} onClick={() => setRefreshCount((value) => value + 1)} className="text-[14px] font-semibold text-accent-soft-ink underline">Refresh</button></div>
         {data.cases.length === 0 ? <p className="text-[14px] text-ink-3">No cases returned; this does not prove that listings have been independently verified.</p> :
           <ul className="grid gap-3">
             {data.cases.map((c) => (
