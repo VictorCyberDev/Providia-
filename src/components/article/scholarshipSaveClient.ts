@@ -2,7 +2,7 @@
 
 import { track } from "@/lib/analytics";
 import { getState } from "@/lib/store";
-import { consumeSaveIntent, readSaveIntent, SCHOLARSHIP_SAVE_PILOT, storeSaveIntent } from "@/lib/scholarship-save-intent";
+import { beginScholarshipSave, consumeSaveIntent, finishScholarshipSave, readSaveIntent, SCHOLARSHIP_SAVE_PILOT } from "@/lib/scholarship-save-intent";
 
 const CHANGE = "pv:scholarship-save-intent:change";
 export const subscribeSaveIntent = (listener: () => void) => {
@@ -18,11 +18,10 @@ export function getPendingScholarshipSlug(): string | null {
 
 export function rememberScholarshipIntent(slug: string, fromSignup: boolean) {
   try {
-    if (!SCHOLARSHIP_SAVE_PILOT || !storeSaveIntent(window.sessionStorage, slug, fromSignup)) return;
-    changed();
-    if (getState().cookieConsent?.analytics === true && fromSignup) {
-      track("scholarship_save_signup_start");
-    }
+    if (!SCHOLARSHIP_SAVE_PILOT) return;
+    const result = beginScholarshipSave(window.sessionStorage, slug, fromSignup, getState().cookieConsent?.analytics === true);
+    if (result.changed) changed();
+    if (result.trackStart) track("scholarship_save_signup_start");
   } catch { /* Blocked storage must not block the CTA. */ }
 }
 
@@ -36,8 +35,9 @@ export function clearScholarshipIntent(slug?: string) {
 
 export function completeScholarshipIntent(slug: string) {
   if (!SCHOLARSHIP_SAVE_PILOT) return;
-  const intent = clearScholarshipIntent(slug);
-  if (intent?.fromSignup && getState().cookieConsent?.analytics === true) {
-    track("scholarship_save_signup_complete");
-  }
+  try {
+    const result = finishScholarshipSave(window.sessionStorage, slug, getState().cookieConsent?.analytics === true);
+    if (result.consumed) changed();
+    if (result.trackComplete) track("scholarship_save_signup_complete");
+  } catch { /* Blocked storage must not block the save. */ }
 }
