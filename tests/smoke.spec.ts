@@ -23,14 +23,15 @@ test.describe("system pages", () => {
     // Static HTML already carries the message (works with no JS / from the SW cache).
     const res = await page.request.get("/offline");
     expect(res.status()).toBe(200);
-    expect(await res.text()).toContain("saved scholarships and drafts are still here");
+    expect(await res.text()).toContain("Reconnect to open full listings, verify deadlines, or sync changes.");
 
     await seed(page, "chidera");
     await page.goto("/offline");
     await context.setOffline(true);
     await expect(page.getByRole("heading", { level: 1, name: "You’re offline" })).toBeVisible();
-    await expect(page.getByText(/Your \d+ saved scholarships? and drafts are still here/)).toBeVisible();
-    await expect(page.getByRole("link", { name: "Open saved scholarships" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Saved summaries on this device" })).toBeVisible();
+    await expect(page.getByText("These copies may be out of date.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open saved opportunities" })).toHaveCount(0);
     await context.setOffline(false);
   });
 

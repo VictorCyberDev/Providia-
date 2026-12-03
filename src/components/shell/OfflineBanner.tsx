@@ -20,7 +20,7 @@ export function OfflineBanner() {
           className="overflow-hidden bg-ink text-ink-inverse"
         >
           <p className="mx-auto flex max-w-[var(--pv-content-max)] items-center gap-2 px-4 py-2 text-[13px] font-medium sm:px-6 lg:px-10">
-            <WifiOff aria-hidden className="size-4" /> You’re offline. Saved opportunities and your drafts still work.
+            <WifiOff aria-hidden className="size-4" /> You’re offline. Reconnect to open full listings or sync changes.
           </p>
         </motion.div>
       )}
