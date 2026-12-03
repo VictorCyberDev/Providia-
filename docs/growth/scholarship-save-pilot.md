@@ -1,0 +1,37 @@
+# Scholarship-to-first-save pilot
+
+**Hypothesis.** An applicant will finish signup more often when they can return to the exact scholarship they intended to save. We change one optional account action, not search ranking, the official application path, email preferences or plan prices.
+
+- Signed-out applicants can choose “Create a free account to save this scholarship.” No account is created or save attempted before their normal consent and signup steps. The chosen public slug is saved for 30 minutes in the same tab, without PII or cross-tab tracking. The signed-in app presents a dismissible way back to the article, where the applicant chooses Save. Direct signed-in visitors open the actual listing instead of landing on the generic app homepage.
+- Official links remain public, work without JavaScript or account, and are presented alongside the CTA. No email reminder or award is promised. No new outgoing message runs.
+- The feature does not tag an internal transition as organic. Existing acquisition is preserved. New measurement emits only with current cookie analytics consent through the existing first-party collector. The event payload includes no new personal attributes; standard collection uses the existing session ID and public route path. An actual explicit save, not an intent click, consumes the marker.
+- Cross-device signup, new-tab or blocked-storage visits and late finishes may not be joined to the initial CTA; absence is not abandonment. Existing accounts who choose signup are not counted as verified new accounts. This is a funnel pilot, not an A/B test or proof of incrementality.
+
+## QA and release
+Run `node --test tests/scholarship-save-intent.test.mjs` and
+`npx playwright test --project=mobile-chromium --project=desktop tests/scholarship-save-continuation.spec.ts tests/scholarship-conversion-seo.spec.ts`
+against the relevant production-style preview. In hosted staging additionally verify email and Google signup in the same tab, existing log-in, analytics accept and reject, and actual account save after hard reload. Check that the provider link remains accessible without cookies/JS and that no marketing permissions change. Rollback via `NEXT_PUBLIC_SCHOLARSHIP_SAVE_PILOT=0` and rebuild or revert the pilot commit; this leaves app saves and official links intact.
+
+## Readout, using existing private analytics
+Use a fixed 14-day window plus 30 minutes of completion grace. Primary KPI: unique analytics-consenting CTA-start sessions that explicitly save within 30 minutes. Compare descriptively with past article-to-signup and overall saves; the old generic CTA cannot supply a directly comparable attributed completion baseline. Secondary guardrail: ratio of distinct consented sessions clicking the official provider link to consenting article visit sessions where measurable, with a manual check of placement because narrower consent gating changes the counting baseline. Track absolute counts alongside all rates. Fewer than 50 start sessions: treat as directional, not evidence to scale. External share or channel comparisons should be based on observed entry source, never the internal CTA. Early success means iterate on the next useful event (document checklist or active reminder opt-in), not a paywall.
+
+```sql
+-- Change this start timestamp after production smoke passes. Run read-only.
+with settings as (
+  select '2026-12-03 00:00:00+00'::timestamptz as begins
+), starts as (
+  select e.session_id, min(e.at) as first_start
+  from analytics_events e cross join settings s
+  where e.name = 'scholarship_save_signup_start' and e.session_id is not null
+    and e.at >= s.begins and e.at < s.begins + interval '14 days'
+  group by e.session_id
+), completed as (
+  select distinct s.session_id
+  from starts s join analytics_events e on e.session_id = s.session_id
+  where e.name = 'scholarship_save_signup_complete'
+    and e.at >= s.first_start and e.at <= s.first_start + interval '30 minutes'
+)
+select count(*) as starting_sessions, count(c.session_id) as completed_sessions,
+       round(100.0 * count(c.session_id) / nullif(count(*), 0), 2) as completion_pct
+from starts s left join completed c using (session_id);
+```
