@@ -8,10 +8,12 @@ on:
       - 'scripts/scholarship-preflight-real-m3-acceptance.sql'
       - 'scripts/scholarship-sealed-intake-production-draft.sql'
       - 'scripts/scholarship-sealed-intake-parity-*.sql'
+      - 'scripts/scholarship-westminster-archived-replay.sql'
       - '.github/workflows/scholarship-preflight-postgres.yml'
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   synthetic-scholarship-acceptance:
@@ -66,3 +68,43 @@ jobs:
           test "$PGHOST" = 127.0.0.1 && test "$PGDATABASE" = fixture
           test "$(tail -n 1 scripts/scholarship-sealed-intake-production-draft.sql)" = 'ROLLBACK;'
           (sed '$d' scripts/scholarship-sealed-intake-production-draft.sql; cat scripts/scholarship-sealed-intake-parity-assertions.sql) | psql -X -v ON_ERROR_STOP=1
+      - name: Read retained Westminster source archive (no public submission)
+        if: github.event.head_commit.timestamp >= '2026-12-03' && github.event.head_commit.timestamp < '2026-12-04'
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47098782359
+          name: westminster-ger-source-archive
+          path: ${{ runner.temp }}/westminster-replay
+      - name: Reconcile archived source bytes with committed duplicate and receipt packet
+        if: github.event.head_commit.timestamp >= '2026-12-03' && github.event.head_commit.timestamp < '2026-12-04'
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { readFileSync } from "node:fs";
+          import { createHash } from "node:crypto";
+          import { join } from "node:path";
+          import { buildReceipt } from "./scripts/scholarship-capture-manifest.mjs";
+          const proof=JSON.parse(readFileSync("scripts/scholarship-westminster-archived-review-packet-20261203.json","utf8"));
+          const dir=join(process.env.RUNNER_TEMP,"westminster-replay");
+          const manifest=JSON.parse(readFileSync(join(dir,"evidence-manifest.json"),"utf8"));
+          assert.deepEqual(manifest,proof.capture);
+          assert.equal(manifest.candidate.approved,false);
+          assert.equal(manifest.candidate.published,false);
+          for (const obs of manifest.observations) {
+            assert.match(obs.archiveFile,/^0[1-5]-[a-z-]+\.(html|pdf|docx)$/);
+            const bytes=readFileSync(join(dir,obs.archiveFile));
+            assert.equal(createHash("sha256").update(bytes).digest("hex"),obs.artifactByteSha256);
+            if (obs.captureKind==="response-html") {
+              assert.equal(buildReceipt(obs,bytes).collectorTextSha256,obs.collectorTextSha256);
+            }
+          }
+          console.log("PASS exact 5 archived bytes and 2 collector digests matched committed packet, without giving approval");
+          NODE
+      - name: Rehearse archived intake and anonymous preview then roll back
+        if: github.event.head_commit.timestamp >= '2026-12-03' && github.event.head_commit.timestamp < '2026-12-04'
+        run: |
+          test "$PGHOST" = 127.0.0.1 && test "$PGDATABASE" = fixture
+          test "$(tail -n 1 scripts/scholarship-sealed-intake-production-draft.sql)" = 'ROLLBACK;'
+          proof="$(cat scripts/scholarship-westminster-archived-review-packet-20261203.json)"
+          (sed '$d' scripts/scholarship-sealed-intake-production-draft.sql; cat scripts/scholarship-westminster-archived-replay.sql) | psql -X -v ON_ERROR_STOP=1 --set=review_packet="$proof"
