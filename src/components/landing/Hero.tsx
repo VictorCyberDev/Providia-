@@ -12,7 +12,11 @@ export function Hero() {
     <section aria-labelledby="expressive-hero" data-testid="expressive-hero" className="mx-auto grid max-w-[1280px] items-center gap-9 px-5 pb-10 pt-9 sm:px-8 sm:pt-14 lg:grid-cols-[1.06fr_0.94fr] lg:gap-16 lg:px-12 lg:pb-16 lg:pt-20">
       <div className="min-w-0">
         <p className="mb-4 text-sm font-bold tracking-wide text-accent-soft-ink">For students and early-career people</p>
-        <h1 id="expressive-hero" className="max-w-[12ch] text-[clamp(2.55rem,6vw,4.9rem)] font-[770] leading-[1.03] tracking-[-0.055em]">Find funding. <span className="text-accent-soft-ink">Build skills.</span> Make your next move.</h1>
+        <h1 id="expressive-hero" className="max-w-[12ch] text-[clamp(2.55rem,6vw,4.9rem)] font-[770] leading-[1.04] tracking-[-0.045em] lg:leading-[1.03] lg:tracking-[-0.055em]">
+          <span className="block">Find funding.</span>{" "}
+          <span className="block text-accent-soft-ink">Build skills.</span>{" "}
+          <span className="block">Make your next move.</span>
+        </h1>
         <p className="mt-5 max-w-[46ch] text-base leading-relaxed text-ink-2 sm:text-lg">Explore scholarships and fellowships, practise skills in free lessons, and see what it takes to move into a role you want.</p>
         <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2">
           <Link href="/scholarships" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md bg-accent px-5 py-3 font-semibold text-accent-ink hover:bg-accent-hover">Browse scholarships <ArrowRight aria-hidden className="size-4 shrink-0" /></Link>

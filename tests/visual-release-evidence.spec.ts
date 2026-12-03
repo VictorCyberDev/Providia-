@@ -16,6 +16,15 @@ for (const route of routes) {
     expect(response?.ok(), route.path).toBe(true);
     await expect(page.getByTestId(route.section)).toBeVisible();
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+    if (route.key === "home") {
+      const headline = page.getByRole("heading", { name: "Find funding. Build skills. Make your next move.", exact: true });
+      await expect(headline).toBeVisible();
+      const beats = await headline.locator(":scope > span").evaluateAll((parts) =>
+        parts.map((part) => part.getBoundingClientRect().top));
+      expect(beats.length).toBe(3);
+      expect(beats[1]!).toBeGreaterThan(beats[0]!);
+      expect(beats[2]!).toBeGreaterThan(beats[1]!);
+    }
     await page.evaluate(async () => { await document.fonts.ready; });
     const fits = await page.evaluate(() =>
       document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
