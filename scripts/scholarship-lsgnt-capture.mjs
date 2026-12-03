@@ -3,10 +3,8 @@ import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
 import {decode,htmlToText,buildReceipt} from './scholarship-capture-manifest.mjs';
 const dir=process.argv[2], replay=process.argv.includes('--replay');
 mkdirSync(dir,{recursive:true});
-const sources={
- programme:'https://lsgnt-cdt.ac.uk/apply/',
- ucl:'https://www.ucl.ac.uk/mathematical-physical-sciences/news/2026/nov/london-school-geometry-and-number-theory-lsgnt-admissions-2026',
-};
+const sources={ programme:'https://lsgnt-cdt.ac.uk/apply/' };
+const partnerIndexedUrl='https://www.ucl.ac.uk/mathematical-physical-sciences/news/2026/nov/london-school-geometry-and-number-theory-lsgnt-admissions-2026';
 const observations=[], pages={}, supplementaryBody={};
 const old=replay?JSON.parse(readFileSync(dir+'/review.json','utf8')):null;
 for(const [id,sourceUrl] of Object.entries(sources)){
@@ -37,7 +35,7 @@ for(const [id,sourceUrl] of Object.entries(sources)){
  pages[id]=htmlToText(bytes.toString('utf8'),40000).replace(/\s+/g,' ');
 }
 
-const p=supplementaryBody.programme, u=supplementaryBody.ucl;
+const p=supplementaryBody.programme;
 for(const marker of [
  /(?:01|1)\s+November\s+2026:\s+Admissions portal opens/i,
  /31\s+December\s+2026:\s+Deadline for application submissions\s+23:59\s+London time/i,
@@ -46,16 +44,14 @@ for(const marker of [
  /Full fees/i, /four-year degree/i, /Confirm email address/i, /Begin application/i,
  /does not provide funding for visa fees and NHS surcharges/i,
  ]) assert.match(p,marker);
-for(const marker of [/9 fully funded studentships/i,/Home and Oversea students/i,
- /September 2027 intake/i,/midnight at the end of 31 December 2026/i]) assert.match(u,marker);
 const packet={checkedDayUtc:observations[0].checkedAtUtc.slice(0,10),approved:false,published:false,
  officialUrl:sources.programme,applicationUrl:sources.programme, routeOpen:true,
  deadlineLondon:'2026-12-31T23:59:00+00:00',opensLocalDate:'2026-11-01',
  refereeDeadlineLocalDate:'2027-01-03',
- partnerInstitutionDeadline:true, partnerWording:'UCL describes the deadline as midnight at the end of Dec 31. Use the earlier, explicitly minute-precise official application portal cutoff at 23:59 London. UCL is a consortium partner, not an external independent institution.',
+ partnerInstitutionDeadline:true, partnerIndexedUrl, partnerRawArchived:false, partnerWording:'UCL describes the deadline as midnight at the end of Dec 31. Use the earlier, explicitly minute-precise official application portal cutoff at 23:59 London. UCL is a consortium partner, not an external independent institution.',
  funding:'Nine funded places per UCL; four years of tuition and stipend. Year one £24,522; later values are estimates. Visa and NHS fees are excluded.',
  fee:'No programme application fee.',
  eligibility:'Home and overseas, including EU. At least four years of mathematics or closely related study by September 2027; consult English conditions.',
- caveat:'Archive contains only blank application landing page and dated UCL admissions news. EDI form is mandatory; no applicant email, application or reference sent. No publication approval.',
+ caveat:'Archive contains only the blank official application landing page. UCL indexed news independently corroborates the date and number of places, but direct raw CI access returned HTTP 403; no UCL hash claimed. EDI form is mandatory; no applicant email, application or reference sent. No publication approval.',
  observations};
 if(replay) assert.deepEqual(packet,old); else writeFileSync(dir+'/review.json',JSON.stringify(packet,null,2)+'\n');
