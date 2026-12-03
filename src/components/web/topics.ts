@@ -1,5 +1,6 @@
 import type { Opportunity } from "@/data";
-import { daysLeft } from "@/components/opportunity/DeadlineChip";
+import { currentUtcDay, acceptsApplicantCountry } from "@/lib/search/open-inventory";
+import { kindOfOpportunity, taxonomyForKind } from "@/lib/search/taxonomy";
 
 /**
  * Topic hubs (/scholarships/for/<slug>): the searches students actually make ("scholarships for Nigerian
@@ -12,21 +13,22 @@ export interface Topic {
   title: string;
   description: string;
   intro: string[];
-  filter: (o: Opportunity) => boolean;
+  filter: (o: Opportunity, asOf?: string) => boolean;
   faqs: Array<{ q: string; a: string }>;
   related: string[];
 }
 
-const openToNigerians = (o: Opportunity) => o.eligibility.countries === "any" || o.eligibility.countries.includes("NG") || o.country === "NG";
+const openToNigerians = (o: Opportunity) => acceptsApplicantCountry(o, "NG");
+const scholarshipKind = (o: Opportunity) => taxonomyForKind(kindOfOpportunity(o)) === "scholarships";
 const field = (f: string) => (o: Opportunity) => o.fields.includes(f as Opportunity["fields"][number]);
 
 const FEES = {
   q: "Do I have to pay to apply?",
-  a: "No. Genuine scholarships don't charge application, processing or 'release' fees. Every listing on Providia is checked for this, and anything asking for money is left out. If someone asks you to pay, check the offer with our free scam checker first.",
+  a: "Providia does not charge to open an official application link. Treat requests for award ‘release’ or processing payments as warning signs. Some universities charge a separate admission application fee. Confirm any fee on the institution’s official site before paying.",
 };
 const CHECKED = {
   q: "How do you know these scholarships are real?",
-  a: "Each listing links to the provider's own page, and we check the deadline, eligibility and what winners get there before publishing. Listings whose deadline has passed are left out of these lists. Always read the official page before you apply, because providers can change details.",
+  a: "Use the official source link on each listing to confirm the deadline, eligibility and funding. If a detail is unconfirmed or the provider changes the rules, go by the current official page.",
 };
 
 export const TOPICS: Topic[] = [
@@ -36,7 +38,7 @@ export const TOPICS: Topic[] = [
     description: "Open scholarships Nigerians can apply for right now, at home and abroad: undergraduate, masters, PhD and secondary school, each with the date we last checked it against the official page.",
     intro: [
       "Every opportunity on this page accepts applicants from Nigeria: awards run by Nigerian companies, foundations and state governments, and international scholarships open to Nigerian citizens.",
-      "Listings are sorted by deadline, so the ones closing soonest come first. Each links to the official page, where you apply directly and for free.",
+      "Listings are sorted by deadline, so the ones closing soonest come first. Apply directly on the official site and verify any separate university admission fees there.",
     ],
     filter: openToNigerians,
     faqs: [
@@ -55,7 +57,7 @@ export const TOPICS: Topic[] = [
       "Scholarships for students starting or already studying a first degree, including awards for 100 level entrants and for students in 200 level and above.",
       "Requirements differ by country and provider. Some Nigerian schemes, for example, ask for a JAMB score, an admission letter and a current CGPA, and some include an aptitude test. Check each listing's requirements before you start.",
     ],
-    filter: (o) => o.levels.includes("undergraduate"),
+    filter: (o) => o.levels.includes("undergraduate") && scholarshipKind(o),
     faqs: [
       FEES,
       { q: "Can 100 level students apply?", a: "Some schemes accept students in their first year, while many Nigerian company scholarships start from 200 level because they ask for a first-year CGPA. The eligibility section of each listing says which levels can apply." },
@@ -72,7 +74,7 @@ export const TOPICS: Topic[] = [
       "Funding for postgraduate study: masters degrees, PhDs and research fellowships, in many countries.",
       "Postgraduate awards often need a research proposal or statement of purpose, academic references and sometimes an admission offer first. Start early: the strongest applications take weeks.",
     ],
-    filter: (o) => o.levels.includes("postgraduate"),
+    filter: (o) => o.levels.includes("postgraduate") && (scholarshipKind(o) || ["fellowship", "research_opportunity"].includes(kindOfOpportunity(o))),
     faqs: [
       FEES,
       { q: "Do I need an admission offer before applying?", a: "Some scholarships (Chevening, for example) ask you to apply to universities alongside the scholarship, while university scholarships often need an offer or an application number first. Each listing explains the order." },
@@ -122,8 +124,11 @@ export const TOPICS: Topic[] = [
     slug: "closing-soon",
     title: "Scholarships closing soon",
     description: "Scholarships and opportunities with deadlines in the next two weeks. Apply before they close.",
-    intro: ["Everything here closes within 14 days. If one fits, open the official page today: many portals slow down on the last day."],
-    filter: (o) => daysLeft(o.deadline) <= 14,
+    intro: ["The live list below covers open applications closing within 14 days. The separate editorial calendar can include dates farther ahead. Check the provider’s deadline and time zone before applying."],
+    filter: (o, asOf = currentUtcDay()) => {
+      const days = (Date.parse(o.deadline) - Date.parse(asOf)) / 86_400_000;
+      return days >= 0 && days <= 14;
+    },
     faqs: [FEES, { q: "Can I still apply on the deadline day?", a: "Usually, but deadlines often have a time and time zone (for example 11:59 pm GMT), which can be earlier in Nigeria. Aim to submit at least 48 hours early." }, CHECKED],
     related: ["new", "nigerian-students", "undergraduate"],
   },

@@ -40,6 +40,7 @@ test.describe("SEO 2027 browser release acceptance", () => {
 
   test("ETH deadline is explicitly before noon, with no contradictory midnight claim", async ({ page }) => {
     await page.goto("/guides/eth-zurich-esop-scholarship-2027");
+    await expect(page.getByText(/autumn 2027 applications closed/i)).toBeVisible();
     const body = await page.locator("article").innerText();
     expect(body).toMatch(/30 November 2026[^.]*11:59 a\.m\. CET/);
     expect(body).not.toMatch(/30 November 2026[^\n]*23:59/);
@@ -47,7 +48,7 @@ test.describe("SEO 2027 browser release acceptance", () => {
 
   test("Hungary guide is an honest preparation guide and not an open-application claim", async ({ page }) => {
     await page.goto("/guides/stipendium-hungaricum-2027-2028");
-    await expect(page.getByText(/2027\/28 call not yet published/i)).toBeVisible();
+    await expect(page.getByText(/2027\/28 announced as opening soon/i)).toBeVisible();
   });
 
   test("canonical closing-soon page retains sitemap eligibility and a real deadline calendar", async ({ page }) => {
