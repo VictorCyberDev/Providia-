@@ -19,7 +19,7 @@ $$;
 DO $$
 DECLARE
  slug_key constant text := 'parity-sealed-award-1';
- cycle_key constant text := 'cycle:parity-sealed-award-1';
+ fixture_cycle_id constant text := 'cycle:parity-sealed-award-1';
  canonical constant text := 'https://official.example.invalid/award/1';
  apply_url constant text := 'https://forms.example.invalid/apply/1';
  dt constant date := CURRENT_DATE+25;
@@ -34,49 +34,49 @@ BEGIN
   END IF;
   RAISE NOTICE 'PASS legacy path unchanged and intake observations are not treated as rechecks';
 
-  PERFORM pg_temp.observe_freshness_case(cycle_key,'https://another.example.invalid/award/1',dt,apply_url,'open');
+  PERFORM pg_temp.observe_freshness_case(fixture_cycle_id,'https://another.example.invalid/award/1',dt,apply_url,'open');
   IF EXISTS(SELECT 1 FROM public.managed_scholarship_freshness_v1(slug_key) WHERE freshest_verified_at IS NOT NULL)
     THEN RAISE EXCEPTION 'an alternate source changed managed freshness'; END IF;
   RAISE NOTICE 'PASS cross-source observation denied even with matching fact values';
 
-  PERFORM pg_temp.observe_freshness_case(cycle_key,canonical,dt+1,apply_url,'open');
+  PERFORM pg_temp.observe_freshness_case(fixture_cycle_id,canonical,dt+1,apply_url,'open');
   IF EXISTS(SELECT 1 FROM public.managed_scholarship_freshness_v1(slug_key) WHERE freshest_verified_at IS NOT NULL)
     THEN RAISE EXCEPTION 'a changed deadline changed managed freshness'; END IF;
-  PERFORM pg_temp.observe_freshness_case(cycle_key,canonical,dt,'https://forms.example.invalid/wrong','open');
+  PERFORM pg_temp.observe_freshness_case(fixture_cycle_id,canonical,dt,'https://forms.example.invalid/wrong','open');
   IF EXISTS(SELECT 1 FROM public.managed_scholarship_freshness_v1(slug_key) WHERE freshest_verified_at IS NOT NULL)
     THEN RAISE EXCEPTION 'a changed official application link changed managed freshness'; END IF;
-  PERFORM pg_temp.observe_freshness_case(cycle_key,canonical,dt,apply_url,'closed');
+  PERFORM pg_temp.observe_freshness_case(fixture_cycle_id,canonical,dt,apply_url,'closed');
   IF EXISTS(SELECT 1 FROM public.managed_scholarship_freshness_v1(slug_key) WHERE freshest_verified_at IS NOT NULL)
     THEN RAISE EXCEPTION 'a closed observation changed managed freshness'; END IF;
   RAISE NOTICE 'PASS exact deadline, official applicant link and current open state required';
 
-  PERFORM pg_temp.observe_freshness_case(cycle_key,canonical,dt,apply_url,'open','["deadline"]'::jsonb);
+  PERFORM pg_temp.observe_freshness_case(fixture_cycle_id,canonical,dt,apply_url,'open','["deadline"]'::jsonb);
   IF EXISTS(SELECT 1 FROM public.managed_scholarship_freshness_v1(slug_key) WHERE freshest_verified_at IS NOT NULL)
     THEN RAISE EXCEPTION 'ambiguous multi-call evidence changed managed freshness'; END IF;
   RAISE NOTICE 'PASS ambiguous multi-call observation held instead of guessing a deadline';
 
-  PERFORM pg_temp.observe_freshness_case(cycle_key,canonical,dt,apply_url,'open');
+  PERFORM pg_temp.observe_freshness_case(fixture_cycle_id,canonical,dt,apply_url,'open');
   SELECT freshest_verified_at INTO observed FROM public.managed_scholarship_freshness_v1(slug_key);
   IF observed IS DISTINCT FROM transaction_timestamp() OR
      before_record IS DISTINCT FROM (SELECT record FROM public.collected_opportunities WHERE slug=slug_key) OR
-     NOT EXISTS(SELECT 1 FROM public.opportunity_cycle_editorial_state WHERE cycle_id=cycle_key AND strict_verified AND editorial_state='published') THEN
+     NOT EXISTS(SELECT 1 FROM public.opportunity_cycle_editorial_state WHERE cycle_id=fixture_cycle_id AND strict_verified AND editorial_state='published') THEN
      RAISE NOTICE 'fixture diagnostics: stamp %, sealed %, cycle %, observations %', observed,
        before_record IS NOT DISTINCT FROM (SELECT record FROM public.collected_opportunities WHERE slug=slug_key),
        (SELECT jsonb_build_object('cycle',to_jsonb(c),'editorial',to_jsonb(e),'promotion',to_jsonb(p))
           FROM public.opportunity_cycles c JOIN public.opportunity_cycle_editorial_state e ON e.cycle_id=c.id
-          JOIN private.scholarship_batch_publication_v1 p ON p.cycle_id=c.id WHERE c.id=cycle_key),
+          JOIN private.scholarship_batch_publication_v1 p ON p.cycle_id=c.id WHERE c.id=fixture_cycle_id),
        (SELECT jsonb_agg(jsonb_build_object('source',to_jsonb(s),'health',to_jsonb(h),'snapshot',to_jsonb(o),'facts',
                (SELECT jsonb_agg(to_jsonb(f)) FROM public.source_snapshot_facts f WHERE f.snapshot_id=o.id)))
         FROM public.opportunity_sources s LEFT JOIN public.source_health h ON h.source_id=s.id
-        LEFT JOIN public.opportunity_source_snapshots o ON o.id=h.last_known_good_snapshot_id WHERE s.cycle_id=cycle_key);
+        LEFT JOIN public.opportunity_source_snapshots o ON o.id=h.last_known_good_snapshot_id WHERE s.cycle_id=fixture_cycle_id);
      RAISE EXCEPTION 'valid recheck did not update separate projection or changed sealed facts';
   END IF;
   RAISE NOTICE 'PASS exact current authorised provider recheck projects freshness without writing any sealed applicant fact';
 
-  PERFORM pg_temp.observe_freshness_case(cycle_key,canonical,dt,apply_url,'open','[]',503,'degraded');
+  PERFORM pg_temp.observe_freshness_case(fixture_cycle_id,canonical,dt,apply_url,'open','[]',503,'degraded');
   IF EXISTS(SELECT 1 FROM public.managed_scholarship_freshness_v1(slug_key) WHERE freshest_verified_at IS NOT NULL)
     THEN RAISE EXCEPTION 'degraded latest observation falsely showed fresh'; END IF;
-  PERFORM pg_temp.observe_freshness_case(cycle_key,canonical,dt,apply_url,'open');
+  PERFORM pg_temp.observe_freshness_case(fixture_cycle_id,canonical,dt,apply_url,'open');
   IF NOT EXISTS(SELECT 1 FROM public.managed_scholarship_freshness_v1(slug_key) WHERE freshest_verified_at IS NOT NULL)
     THEN RAISE EXCEPTION 'restored current verification not accepted'; END IF;
   RAISE NOTICE 'PASS unavailable latest official observation removes projected freshness and valid recovery restores it';
