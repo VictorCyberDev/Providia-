@@ -9,3 +9,7 @@ Review only. Not live or approved for publication. Checked 3 December 2026.
 - [Independent Nigerian coverage](https://scholarsworld.ng/femi-bewaji-undergraduate-scholarship/) corroborates the January date and scope; authoritative applicant facts above were taken from the Foundation.
 - Exact/alias terms absent from all 24 previously counted shortlist files and matching zero rows in production collector, programmes, cycles and sources (327/328/328/291 examined; legacy empty). Repeat dedup including ingestion before any import. TotalEnergies is already present and not a second addition. No new production data, candidate import or editorial approval.
 - Proposed page angle: make the first-year exclusion and tuition-versus-living-cost distinction visible above the application link. Do not create a separate thin URL for each school or level.
+
+## Archive and release guard
+
+[Exact isolated capture and replay](https://github.com/VictorCyberDev/Providia-/actions/runs/47181359199/job/144521216131) passed at `d0f32a70a8dddc1e6970bcc6e96478ced82b9bf6`: three genuine official HTTP 200 HTML bodies with saved byte and extractor hashes, repeated offline; date-only cutoff/no fee verified; sealed collector write refused an unapproved listing on disposable PostgreSQL; anonymous users could not see it, and rollback was clean. Independently authored corroboration was read by normal web search above but returned HTTP 403 from the archive runner and was not retried or stored. No editorial approval or production database change.
