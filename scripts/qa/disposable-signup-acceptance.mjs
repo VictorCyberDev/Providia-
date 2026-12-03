@@ -45,16 +45,25 @@ assert.ok(!signedIn.error && signedIn.data.session?.access_token, "confirmed ema
 const headers = { authorization: "Bearer " + signedIn.data.session.access_token, origin: app, "content-type": "application/json" };
 const status = () => fetch(app + "/api/profile/signup-status", { headers });
 const complete = (data) => fetch(app + "/api/profile/signup-completion", { method: "POST", headers, body: JSON.stringify(data) });
+const errorReason = async (response) => {
+  const body = await response.clone().json().catch(() => null);
+  return typeof body?.reason === "string" ? body.reason : "no safe reason";
+};
+const crossOrigin = await fetch(app + "/api/profile/signup-completion", {
+  method: "POST", headers: { ...headers, origin: "https://untrusted.example" }, body: "{}",
+});
+assert.equal(crossOrigin.status, 403);
+assert.equal(await errorReason(crossOrigin), "cross-site");
 const initial = await status();
 assert.equal(initial.status, 200);
 assert.equal((await initial.json()).requiresCompletion, true);
 const good = { country: "NG", countrySource: "manual", terms: true, termsVersion: SIGNUP_TERMS_VERSION };
 const suggested = await complete({ ...good, countrySource: "ip" });
-assert.equal(suggested.status, 422);
+assert.equal(suggested.status, 422, await errorReason(suggested));
 const stale = await complete({ ...good, termsVersion: "v999.0" });
-assert.equal(stale.status, 409);
+assert.equal(stale.status, 409, await errorReason(stale));
 const saved = await complete(good);
-assert.equal(saved.status, 200);
+assert.equal(saved.status, 200, await errorReason(saved));
 assert.deepEqual(await saved.json(), { completed: true, country: "NG" });
 const final = await status();
 assert.equal(final.status, 200);
