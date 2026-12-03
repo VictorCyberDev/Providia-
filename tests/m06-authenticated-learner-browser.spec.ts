@@ -84,7 +84,18 @@ test("real password form, authenticated enrollment, scored lesson, reload and co
     }
     let post = page.waitForResponse((r) => r.url() === app + "/api/learn/progress" && r.request().method() === "POST");
     await checkpoint.getByRole("button", { name: "Check my answers", exact: true }).click();
-    expect((await post).status()).toBe(303);
+    const failedPost = await post;
+    expect(failedPost.status()).toBe(303);
+    const submitted = new URLSearchParams(failedPost.request().postData() ?? "");
+    expect(submitted.get("action")).toBe("checkpoint");
+    expect(submitted.get("lessonId")).toBe(first.id);
+    expect(submitted.get("q0")).toBe(String((first.checkpoint[0].answer + 1) % first.checkpoint[0].choices.length));
+    const failedRedirect = new URL(await failedPost.headerValue("location") ?? "/", app);
+    expect(failedRedirect.pathname + failedRedirect.search + failedRedirect.hash).toBe(coursePath + "/" + first.id + "?checked=1#checkpoint");
+    await expect(page).toHaveURL(failedRedirect.href);
+    const failedStatus = await page.request.get(progressPath);
+    expect(failedStatus.status()).toBe(200);
+    expect((await failedStatus.json()).progress.states[first.id]).toBe("attempted");
     await expect(checkpoint.getByText(/Not passed yet/)).toBeVisible();
     for (let i = 0; i < first.checkpoint.length; i++) {
       await checkpoint.locator("input[name=q" + i + "][value='" + first.checkpoint[i].answer + "']").check();
