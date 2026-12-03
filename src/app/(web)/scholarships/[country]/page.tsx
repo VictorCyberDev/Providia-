@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ClipboardList } from "lucide-react";
+import { NigeriaScholarshipStageComparison } from "@/components/web/NigeriaScholarshipStageComparison";
 import { RuntimeHubList } from "@/components/web/RuntimeHubList";
 import { countryInName, countrySlug, demonym, hubCountries, isHostedOnlyHub } from "@/components/web/countries";
 import { countryName } from "@/data";
@@ -81,6 +82,7 @@ export default async function CountryHub({ params }: { params: Promise<{ country
           <a href="#usually-need" className="font-medium text-accent-soft-ink underline underline-offset-[3px]">
             what {demonym(code)} applicants usually need
           </a>
+          {code === "NG" ? (<> · <a href="#compare-local-undergraduate-awards" className="font-medium text-accent-soft-ink underline underline-offset-[3px]">compare admission and enrolment</a></>) : null}
         </p>
         {hostedOnly ? (
           <>
@@ -108,6 +110,8 @@ export default async function CountryHub({ params }: { params: Promise<{ country
       </header>
 
       <RuntimeHubList opportunities={listings} countryLabel={countryInName(code)} />
+
+      {code === "NG" ? <NigeriaScholarshipStageComparison /> : null}
 
       <section id="usually-need" aria-labelledby="need-h" className="mt-10 scroll-mt-24 rounded-lg bg-surface p-5 shadow-1 sm:p-6">
         <div className="flex items-start gap-3.5">
