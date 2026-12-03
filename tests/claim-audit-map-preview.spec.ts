@@ -1,0 +1,20 @@
+import { expect, test } from "@playwright/test";
+
+test.use({ javaScriptEnabled: false });
+
+test("expressive practice map stays legible and matches reading order without JavaScript", async ({ page }) => {
+  await page.goto("/learn/personal-statements/specific-claims");
+  const map = page.locator("#claim-audit-map");
+  await expect(map).toBeVisible();
+  const steps = map.getByRole("listitem");
+  await expect(steps).toHaveCount(4);
+  for (const [i,label] of ["Find the record","Pick the right unit","Check the leap","Write a smaller claim"].entries()) {
+    await expect(steps.nth(i)).toContainText(label);
+    const box = await steps.nth(i).boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  }
+  await expect(map.getByRole("list", { name: "Claim audit steps" })).toBeVisible();
+  await map.screenshot({ path: `artifacts/claim-audit-map-${test.info().project.name}.png`, animations: "disabled" });
+});

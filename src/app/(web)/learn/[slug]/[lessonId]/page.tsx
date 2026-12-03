@@ -1,3 +1,4 @@
+import { ClaimAuditMap } from "@/components/learn/ClaimAuditMap";
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
@@ -82,6 +83,7 @@ export default async function LessonPage({ params, searchParams }: Props) {
           <section id="draft-editorial-practice" aria-labelledby="draft-editorial-title" className="flex flex-col gap-4 rounded-lg bg-surface p-5">
             <h2 id="draft-editorial-title" className={h2}>{editorialPractice.title}</h2>
             <p className="text-[14px] text-ink-3">Unreviewed editorial preview. This exercise does not affect course progress, grades, or certificates.</p>
+            <ClaimAuditMap />
             <Prose text={editorialPractice.prompt} />
             <details className="rounded-md bg-surface-2 px-4 py-3">
               <summary className="min-h-11 cursor-pointer py-2 font-semibold text-ink">Guidance</summary>
