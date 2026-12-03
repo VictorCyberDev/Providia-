@@ -48,7 +48,7 @@ CREATE FUNCTION private.intake_ci_no_rewrite() RETURNS trigger
 LANGUAGE plpgsql SET search_path=pg_catalog AS $$
 BEGIN
   RAISE EXCEPTION USING ERRCODE='P7101',MESSAGE='new-batch review and audit history is immutable';
-END; $;
+END; $$;
 CREATE TRIGGER no_rewrite_revision BEFORE UPDATE OR DELETE ON private.intake_ci_revision FOR EACH ROW EXECUTE FUNCTION private.intake_ci_no_rewrite();
 CREATE TRIGGER no_rewrite_promotion BEFORE UPDATE OR DELETE ON private.intake_ci_promotion FOR EACH ROW EXECUTE FUNCTION private.intake_ci_no_rewrite();
 
@@ -84,7 +84,7 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE='P7103',MESSAGE='missing matching immutable approval or M3 strict publication';
   END IF;
   RETURN NEW;
-END; $;
+END; $$;
 CREATE TRIGGER additive_ci_guard BEFORE INSERT OR UPDATE ON public.collected_opportunities FOR EACH ROW EXECUTE FUNCTION private.intake_ci_guard();
 
 CREATE FUNCTION private.intake_ci_promote(p_batch text,p_n int,p_supplied jsonb)
@@ -185,7 +185,7 @@ BEGIN
   UPDATE public.opportunity_cycles SET status='live' WHERE id=v_cycle;
   UPDATE public.collected_opportunities SET status='live' WHERE slug=v_slug;
   RETURN v_cycle;
-END; $;
+END; $$;
 REVOKE ALL ON FUNCTION private.intake_ci_promote(text,integer,jsonb) FROM public,anon,authenticated,service_role;
 
 -- Fictional records mirror the two evidence patterns, never use real applicants or live URLs:
@@ -247,17 +247,24 @@ BEGIN
     OR EXISTS (SELECT 1 FROM public.collected_opportunities WHERE slug='fixture-shaped-award-2')
     OR EXISTS (SELECT 1 FROM private.intake_ci_promotion WHERE n=2)
   THEN RAISE EXCEPTION 'held record produced side effects'; END IF;
-END; $;
+END; $$;
+
+DO $$
+BEGIN
+  IF has_table_privilege('anon','private.intake_ci_revision','SELECT') OR
+    has_function_privilege('anon','private.intake_ci_promote(text,integer,jsonb)','EXECUTE') OR
+    has_function_privilege('service_role','private.intake_ci_promote(text,integer,jsonb)','EXECUTE')
+  THEN RAISE EXCEPTION 'private sealed-batch read/write boundary failed'; END IF;
+END; $$;
 
 SET ROLE anon;
 DO $$
 BEGIN
-  IF (SELECT count(*) FROM public.collected_opportunities)<>1 OR
-    has_table_privilege(current_user,'private.intake_ci_revision','SELECT') OR
-    has_function_privilege(current_user,'private.intake_ci_promote(text,integer,jsonb)','EXECUTE')
-  THEN RAISE EXCEPTION 'anonymous read/write boundary failed'; END IF;
+  IF (SELECT count(*) FROM public.collected_opportunities)<>1 THEN
+    RAISE EXCEPTION 'anonymous catalogue must show exactly one strictly published synthetic award';
+  END IF;
   RAISE NOTICE 'PASS anonymous catalogue sees one published row, not intake data or write access';
-END; $;
+END; $$;
 RESET ROLE;
 
 ROLLBACK;
@@ -268,4 +275,4 @@ BEGIN
     EXISTS (SELECT 1 FROM public.opportunity_cycles WHERE id LIKE 'cycle:fixture-shaped-award%')
   THEN RAISE EXCEPTION 'production-shaped fixture left changes after rollback'; END IF;
   RAISE NOTICE 'PASS rollback left the exact M3 mirror and original seed cycles unchanged';
-END; $;
+END; $$;
