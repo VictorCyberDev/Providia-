@@ -16,7 +16,7 @@ const selUser = (s: State) => s.user;
 /**
  * Public site header (the server wrapper in web/SiteHeader.tsx decides which links are live). (LandingDesktop / LegalPage boards): transparent at the top,
  * glass once content scrolls under it. Desktop: nav + search + Log in / Get started.
- * Mobile: wordmark + Log in + a menu sheet.
+ * Mobile: wordmark + Log in + a menu sheet with currency controls.
  */
 export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLinks: PublicLink[] }) {
   const path = usePathname();
@@ -42,7 +42,7 @@ export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLi
         scrolled ? "glass hairline-b" : "bg-transparent",
       )}
     >
-      <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-3 px-5 sm:gap-6 lg:h-[76px] lg:gap-10 lg:px-16">
+      <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-2 px-4 sm:gap-6 sm:px-5 lg:h-[76px] lg:gap-10 lg:px-16">
         <Link href="/" aria-label="Providia home" className="-ml-1 flex h-11 items-center rounded-md px-1">
           <Wordmark size={23} markClassName="size-[30px]" />
         </Link>
@@ -61,7 +61,7 @@ export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLi
         </nav>
         <span className="flex-1 lg:hidden" />
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
           <form action="/scholarships" role="search" className="relative hidden xl:block">
             <label htmlFor="site-search" className="sr-only">
               Search scholarships
@@ -76,7 +76,7 @@ export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLi
               style={{ fontSize: 14 }}
             />
           </form>
-          <CurrencySwitch className="max-[380px]:hidden" />
+          <CurrencySwitch className="hidden sm:inline-flex" />
           {signedIn ? (
             <Button href="/app" size="sm" iconRight={<ArrowRight aria-hidden />} className="max-sm:hidden">
               Open app
@@ -91,7 +91,7 @@ export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLi
               </Button>
             </>
           )}
-          <IconButton label="Menu" onClick={() => setMenu(true)} className="-mr-2 lg:hidden">
+          <IconButton label="Menu" onClick={() => setMenu(true)} className="lg:hidden">
             <Menu aria-hidden strokeWidth={1.8} className="size-6" />
           </IconButton>
         </div>
@@ -126,6 +126,10 @@ export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLi
             Check a scholarship
           </Link>
         </nav>
+        <div className="mt-5 flex items-center justify-between gap-3 rounded-md bg-surface-2 px-3 py-2 sm:hidden">
+          <span aria-hidden className="text-[14px] font-semibold text-ink-2">Currency</span>
+          <CurrencySwitch />
+        </div>
         <div className="mt-5 grid gap-2.5">
           {signedIn ? (
             <Button href="/app" block>

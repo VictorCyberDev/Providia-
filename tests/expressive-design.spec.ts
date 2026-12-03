@@ -36,3 +36,15 @@ test("public Opportunities, Career and Pricing remain open and mobile-friendly",
     expect(layout.scrollWidth, `${path} overflows: ${JSON.stringify(layout)}`).toBeLessThanOrEqual(layout.clientWidth + 1);
   }
 });
+
+test("mobile navigation keeps the menu and its currency control inside the viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.goto("/opportunities");
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  await expect(menu).toBeVisible();
+  expect(await menu.evaluate((element) => element.getBoundingClientRect().right))
+    .toBeLessThanOrEqual(320);
+  await menu.click();
+  const dialog = page.getByRole("dialog", { name: "Menu" });
+  await expect(dialog.getByRole("combobox", { name: "Show amounts in" })).toBeVisible();
+});
