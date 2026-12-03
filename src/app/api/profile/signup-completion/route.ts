@@ -14,7 +14,20 @@ export const runtime = "nodejs";
  */
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) return Response.json({ reason: "cross-site" }, { status: 403 });
+  // Next behind a reverse proxy can expose an internal request origin. The
+  // build-time public origin is explicit and trusted; never accept arbitrary
+  // forwarded-host headers as permission to submit a cross-site request.
+  const requestOrigin = new URL(request.url).origin;
+  let publicOrigin: string | undefined;
+  try {
+    const configured = process.env.NEXT_PUBLIC_SITE_URL;
+    if (configured) {
+      const url = new URL(configured);
+      if (url.protocol === "https:" || url.protocol === "http:") publicOrigin = url.origin;
+    }
+  } catch { /* Missing/invalid configuration must not broaden access. */ }
+  if (origin && origin !== requestOrigin && origin !== publicOrigin)
+    return Response.json({ reason: "cross-site" }, { status: 403 });
   const who = await userFromRequest(request, { allowIncomplete: true });
   if (!who?.user) return Response.json({ reason: "signed-out" }, { status: 401 });
   if (!who.user.email_confirmed_at && !who.user.confirmed_at)
