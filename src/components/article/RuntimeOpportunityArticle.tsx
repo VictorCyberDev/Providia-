@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { DeadlineChip } from "@/components/opportunity/DeadlineChip";
+import { SITE_URL } from "@/lib/config";
+import { CanonicalScholarshipShare } from "./CanonicalScholarshipShare";
 import { ScholarshipPageActions } from "@/components/article/ScholarshipPageActions";
 import { countryName, type Opportunity } from "@/data";
 import { programmeCanonicalPath } from "@/lib/search";
@@ -92,6 +94,7 @@ export function RuntimeOpportunityArticle({
             Check your eligibility, collect your documents and plan around the deadline. Providia helps you get organised; the provider decides who receives funding.
           </p>
           <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="hero" />
+          <CanonicalScholarshipShare url={new URL(programmeCanonicalPath(opportunity), SITE_URL).href} />
         </div>
       </header>
 
