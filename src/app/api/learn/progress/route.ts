@@ -45,7 +45,7 @@ export async function POST(request: Request) {
   const slug = asString(body.data.slug);
   const course = courseBySlug(slug);
   const who = await learnerFrom(request);
-  if (who === "signed-out" && body.isForm && course) return see(`/login?next=${encodeURIComponent(`/learn/${course.slug}`)}`);
+  if (who === "signed-out" && body.isForm && course) return see(request, `/login?next=${encodeURIComponent(`/learn/${course.slug}`)}`);
   const blocked = gate(who);
   if (blocked || typeof who === "string") return blocked!;
   if (!course) return json({ error: "unknown-course", message: "That course does not exist." }, 404);
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
       if (body.isForm) {
         const s = await courseStatus(deps, who.id, course);
         const target = s.resume ?? flattenLessons(course)[0]!;
-        return see(`/learn/${course.slug}/${target.id}`);
+        return see(request, `/learn/${course.slug}/${target.id}`);
       }
       return json({ enrolled: true, course: { slug: course.slug, version: course.version } });
     }
@@ -72,17 +72,17 @@ export async function POST(request: Request) {
       if (body.isForm) answers = lesson.checkpoint.map((_, i) => { const raw = body.data[`q${i}`]; return typeof raw === "string" && /^[0-3]$/.test(raw) ? Number(raw) : null; });
       try {
         const out = await submitCheckpoint(deps, { userId: who.id, course, lessonId, answers });
-        if (body.isForm) return see(`/learn/${course.slug}/${lessonId}?checked=1#checkpoint`);
+        if (body.isForm) return see(request, `/learn/${course.slug}/${lessonId}?checked=1#checkpoint`);
         return json(out);
       } catch (e) {
-        if (body.isForm && e instanceof LearnError) return see(`/learn/${course.slug}/${lessonId}?problem=${e.code}#checkpoint`);
+        if (body.isForm && e instanceof LearnError) return see(request, `/learn/${course.slug}/${lessonId}?problem=${e.code}#checkpoint`);
         throw e;
       }
     }
 
     return json({ error: "unknown-action", message: "Unknown action." }, 400);
   } catch (e) {
-    if (e instanceof LearnError && body.isForm) return see(`/learn/${course.slug}?problem=${e.code}`);
+    if (e instanceof LearnError && body.isForm) return see(request, `/learn/${course.slug}?problem=${e.code}`);
     return errorResponse(e);
   }
 }

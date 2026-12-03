@@ -58,7 +58,7 @@ export const asString = (v: unknown): string => (typeof v === "string" ? v : "")
 export const asBool = (v: unknown): boolean => v === true || v === "true" || v === "on" || v === "1";
 
 /** 303 to a validated root-relative path, so the browser keeps its public origin and auth cookie behind a reverse proxy. */
-export function see(path: string): Response {
+export function see(_request: Request, path: string): Response {
   return new Response(null, { status: 303, headers: { Location: safeNextPath(path, "/learn"), "Cache-Control": "no-store" } });
 }
 
