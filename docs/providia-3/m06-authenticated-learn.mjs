@@ -33,7 +33,7 @@ async function call(path, status, { token, data } = {}) {
 }
 
 async function fixtureUser(role, country) {
-  const email = `learn-${role}-${randomUUID()}@example.test`;
+  const email = role === "reviewer" ? "m06-reviewer@example.test" : `learn-${role}-${randomUUID()}@example.test`;
   const password = `Learn!a9-${randomUUID()}`;
   const created = await admin.auth.admin.createUser({ email, password, email_confirm: true });
   assert.ok(created.data.user?.id && !created.error, "local administrative fixture creation failed");
@@ -55,6 +55,7 @@ try {
   assert.equal((await call(progress + query, 401)).error, "signed-out");
   const primary = await fixtureUser("owner", "NG");
   const other = await fixtureUser("peer", "CA");
+  const reviewer = await fixtureUser("reviewer", "GB");
   const owner = (path, status, data) => call(path, status, { token: primary.token, data });
   const peer = (path, status, data) => call(path, status, { token: other.token, data });
   assert.equal((await owner(progress + query, 200)).progress.lessonsPassed, 0);
@@ -113,7 +114,61 @@ try {
     assert.deepEqual(otherView.data, [], `non-owner RLS read exposed ${table}`);
   }
   assert.equal((await admin.from("learn_accepted_projects").select("user_id").eq("user_id", primary.id)).data?.length, 0);
-  console.log("PASS: two local synthetic identities, signup gate, enrollment, durable checkpoints, shuffled assessment, project/certificate gate and 3 owner-only RLS reads");
+
+  // Fictional coursework, authored for this fixture. Neither applicant records nor third-party AI are used.
+  const work = {
+    taskKind: "course_project", courseSlug: slug,
+    deliverables: [
+      "The old Riverland headline treats the invited form as an ordinary opening. Replace it with a correction that names the current cycle, identifies applicants who first qualified, and separately records the prerequisite deadline. Record the original language and evidence retrieval date beside each source. Preserve the former version in the history. Do not direct an uninvited candidate to the late form; send them to the provider's earlier eligibility instructions, and ask about any unresolved route before sharing.",
+      "Northbank row E specifies local midnight plus thirty minutes with a positive two hour offset on January twelve. Subtracting two hours yields January eleven at twenty two thirty UTC. That day rollover belongs only to row E. Row C supplies a date, but the page does not establish a clock time, cutoff zone, or accepted form window. Keep it date only and request exact closing details from the named provider before promising a normalized instant."
+    ]
+  };
+  const submissions = "/api/mastery/submissions";
+  const pending = await owner(submissions, 201, work);
+  assert.equal(pending.submission.status, "pending_review");
+  assert.equal(pending.submission.authority, null);
+  assert.equal(pending.submission.checks.filter((x) => x.required).every((x) => x.passed), true);
+  const queue = "/api/mastery/review";
+  const review = queue + "/" + pending.submissionId;
+  await peer(queue, 403);
+  await peer(review, 403, { decision: "approve" });
+  assert.equal((await owner(certificate, 409, { action: "issue", slug, name: "Synthetic Learner", namePublic: false })).error, "not-complete");
+
+  const reviewerCall = (path, status, data) => call(path, status, { token: reviewer.token, data });
+  const queued = (await reviewerCall(queue, 200)).items.find((x) => x.submission.id === pending.submissionId);
+  assert.equal(queued.learnerId, primary.id);
+  assert.equal(queued.criteria.length, course.project.rubric.length);
+  const scores = Object.fromEntries(queued.criteria.map((x) => [x.id, 1]));
+  const approved = await reviewerCall(review, 200, { decision: "approve", scores, note: "Synthetic exercise; matches the dated correction and UTC conversion rubric." });
+  assert.equal(approved.submission.status, "accepted");
+  assert.equal(approved.submission.authority, "reviewer");
+  assert.equal((await owner(progress + query, 200)).completion.complete, true);
+  assert.equal((await peer(progress + query, 200)).completion.complete, false);
+  const seam = await admin.from("learn_accepted_projects").select("user_id,course_slug,course_version,authority").eq("submission_id", pending.submissionId).single();
+  assert.ifError(seam.error);
+  assert.deepEqual(seam.data, { user_id: primary.id, course_slug: slug, course_version: course.version, authority: "reviewer" });
+  const issue = { action: "issue", slug, name: "Synthetic Learner", namePublic: false };
+  const issued = await owner(certificate, 201, issue);
+  assert.equal(issued.status, "valid");
+  assert.equal(issued.created, true);
+  assert.equal((await owner(certificate, 200, issue)).certificateId, issued.certificateId);
+  assert.equal((await peer(certificate + query, 200)).certificate, null);
+  const verify = async (nameVisible) => {
+    const verified = await fetch(app + "/verify/" + issued.certificateId);
+    assert.equal(verified.status, 200);
+    const html = await verified.text();
+    assert.match(html, /This certificate is valid/);
+    assert.equal(html.includes("Synthetic Learner"), nameVisible);
+  };
+  await verify(false);
+  const consent = { action: "consent", certificateId: issued.certificateId, namePublic: true };
+  await peer(certificate, 404, consent);
+  await owner(certificate, 200, consent);
+  await verify(true);
+  await owner(certificate, 200, { ...consent, namePublic: false });
+  await verify(false);
+  console.log("PASS: actual reviewer queue and approval, exact-version completion, certificate issuance and idempotence, owner-only consent, and public name hidden/shown/hidden");
+  console.log("PASS: three local synthetic identities, signup gate, enrollment, durable checkpoints, shuffled assessment, project/certificate gate and 3 owner-only RLS reads");
 } catch (error) {
   // Do not serialize Supabase sessions, headers, passwords or response objects into CI output.
   console.error(error instanceof Error ? error.message : "isolated rehearsal failed");
