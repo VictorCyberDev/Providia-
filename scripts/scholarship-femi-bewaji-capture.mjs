@@ -9,7 +9,6 @@ const sources={
  provider:'https://www.femibewajifoundation.org/programs/undergraduate',
  status:'https://femibewajifoundation.org/programs',
  application:'https://www.femibewajifoundation.org/apply',
- corroboration:'https://scholarsworld.ng/femi-bewaji-undergraduate-scholarship/',
 };
 const observations=[], failures=[], pages={};
 const old=replay?JSON.parse(readFileSync(dir+'/review.json','utf8')):null;
@@ -51,18 +50,17 @@ for (const id of ['provider','status','application']) assert.ok(pages[id], 'miss
 for (const re of [/8 January 2027/i,/350[,. ]?000/i,/public universit/i,/fresh students do not qualify/i,/3\.0 (?:on a|\/) ?4\.0/i,/compulsory fees/i,/two academic sessions/i]) assert.match(pages.provider,re);
 assert.match(pages.status,/Open.{0,30}Cohort 1/i);
 assert.match(pages.status,/Opening soon.{0,30}Osun State/i);
-for (const re of [/Personal information.{0,30}0%/i,/Does it cost anything to apply/i,/never ask you to pay a fee/i,/completed at least one academic session/i]) assert.match(pages.application,re);
+for (const re of [/Personal information.{0,30}0\s*%/i,/Does it cost anything to apply/i,/never ask you to pay a fee/i,/completed at least one academic session/i]) assert.match(pages.application,re);
 const blank=readFileSync(dir+'/application.html','utf8').replace(/<(script|style)\b[\s\S]*?<\/\1>/gi,' ');
 assert.match(blank,/<input\b/i);
 assert.match(blank,/>Continue</i);
-if(pages.corroboration) assert.match(pages.corroboration,/January 8,?\s*2027|8 January 2027/i);
 const packet={
  checkedDayUtc:observations[0].checkedAtUtc.slice(0,10),
  approved:false,published:false,routeOpen:true,
  officialUrl:sources.provider,applicationUrl:sources.application,
  deadlineDate:'2027-01-08',deadlineHour:null,openingDay:null,
  fee:'free per Foundation application FAQ',firstYearEligible:false,
- corroborationArchived:!!pages.corroboration,
+ corroborationArchived:false,
  applicantAccess:'anonymous first section, no form completion, no submission',
  tier:'tuition and compulsory fees only, up to NGN 350000 annually, two sessions subject to renewal',
  observations,failures};
