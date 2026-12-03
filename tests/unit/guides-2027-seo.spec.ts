@@ -57,8 +57,9 @@ test.describe("2027 research-led SEO campaign", () => {
   test("time-sensitive facts are not turned into misleading universal deadlines", () => {
     const hungary = guideBySlug("stipendium-hungaricum-2027-2028")!;
     expect(hungary.status).toBe("preparing");
-    expect(hungary.statusText).toMatch(/not yet published/i);
+    expect(hungary.statusText).toMatch(/opening soon.*no open call confirmed/i);
     const eth = guideBySlug("eth-zurich-esop-scholarship-2027")!;
+    expect(eth.status).toBe("closed");
     expect(JSON.stringify(eth)).toMatch(/11:59 a\.m\. CET/);
     expect(JSON.stringify(eth)).not.toMatch(/30 November 2026[^"]*23:59/);
     const mastercard = guideBySlug("mastercard-foundation-scholarships-2027")!;

@@ -12,7 +12,7 @@ export interface Guide {
   /** Topic hubs to link to inside and under the guide. */
   topics: string[];
   /** Research status and decision facts; never inferred from a year in a URL. */
-  status?: "open" | "preparing" | "varies" | "informational";
+  status?: "open" | "closed" | "preparing" | "varies" | "informational";
   statusText?: string;
   primaryAction?: string;
   /** Free next action that is available without an account. */
