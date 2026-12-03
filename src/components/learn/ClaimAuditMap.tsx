@@ -8,7 +8,7 @@ const steps = [
 
 export function ClaimAuditMap() {
   return (
-    <figure id="claim-audit-map" aria-labelledby="claim-audit-map-title" className="max-w-full rounded-2xl border border-line bg-surface-2 px-4 py-5 sm:px-5">
+    <figure id="claim-audit-map" aria-labelledby="claim-audit-map-title" className="max-w-full scroll-mt-24 rounded-2xl border border-line bg-surface-2 px-4 py-5 sm:px-5">
       <figcaption id="claim-audit-map-title" className="mb-4 space-y-1">
         <p className="text-[12px] font-bold uppercase tracking-wide text-accent-soft-ink">Worked practice map</p>
         <p className="text-[19px] font-bold leading-tight text-ink">From a big claim to a defensible one</p>

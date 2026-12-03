@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test.use({ javaScriptEnabled: false });
 
 test("expressive practice map stays legible and matches reading order without JavaScript", async ({ page }) => {
-  const response = await page.goto("/learn/personal-statements/specific-claims");
+  const response = await page.goto("/learn/personal-statements/specific-claims#claim-audit-map");
   expect(response?.status()).toBe(200);
   await expect(page.locator("#checkpoint")).toBeVisible();
   const map = page.locator("#claim-audit-map");
@@ -18,7 +18,11 @@ test("expressive practice map stays legible and matches reading order without Ja
     expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   }
   await expect(map.getByRole("list", { name: "Claim audit steps" })).toBeVisible();
-  await map.screenshot({ path: `artifacts/claim-audit-map-${test.info().project.name}.png`, animations: "disabled" });
+  // A browser fragment followed without JavaScript must land below the sticky site header.
+  const position = await map.boundingBox();
+  expect(position?.y).toBeGreaterThanOrEqual(64);
+  expect(position?.y).toBeLessThan(page.viewportSize()!.height);
+  await page.screenshot({ path: `artifacts/claim-audit-map-${test.info().project.name}.png`, animations: "disabled" });
 });
 
  test("invalid lesson stays a real HTTP 404 without scripts", async ({ page }) => {
