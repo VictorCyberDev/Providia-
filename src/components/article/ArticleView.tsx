@@ -214,7 +214,17 @@ function Article({ o, mode, contentUpdated }: { o: Opportunity; mode: ArticleMod
             <Badge tone="accent" icon={<CalendarCheck aria-hidden />} className="lg:h-8 lg:px-3 lg:text-[13px]">
               {CHECK_LABEL.lastChecked} {dayMonth(o.lastVerified, true)}
             </Badge>
-            {o.officialUrl && (
+            {o.officialUrl && (mode === "public" ? (
+              <a
+                href={o.officialUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="-my-2 inline-flex min-h-11 items-center gap-1.5 rounded-sm text-[14px] font-semibold text-accent-soft-ink underline decoration-from-font underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent lg:text-[15px]"
+              >
+                Official source
+                <ExternalLink aria-hidden className="size-4" />
+              </a>
+            ) : (
               <button
                 type="button"
                 onClick={() => setLeave(true)}
@@ -223,7 +233,7 @@ function Article({ o, mode, contentUpdated }: { o: Opportunity; mode: ArticleMod
                 Official source
                 <ExternalLink aria-hidden className="size-4" />
               </button>
-            )}
+            ))}
           </div>
 
           <Insight o={o} c={c} signedIn={signedIn} />
@@ -413,7 +423,7 @@ function Article({ o, mode, contentUpdated }: { o: Opportunity; mode: ArticleMod
         )}
       </div>
 
-      {o.officialUrl && <LeaveSheet open={leave} onClose={() => setLeave(false)} url={o.officialUrl} provider={o.provider} />}
+      {mode === "app" && o.officialUrl && <LeaveSheet open={leave} onClose={() => setLeave(false)} url={o.officialUrl} provider={o.provider} />}
       <ReportSheet key={report.n} open={report.open} onClose={() => setReport((r) => ({ ...r, open: false }))} kind={report.kind} context={{ subject: o.id }} />
     </div>
   );
