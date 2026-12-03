@@ -31,3 +31,15 @@ export function verifiedCompletionDraft(
     googleVerified: verified.isGoogle,
   };
 }
+
+/** Account switch starts clean. An explicit pre-OAuth country selection may
+ * survive only when it was made before any email was associated with the draft. */
+export function googleContinuationDraft(
+  previous: SignupDraft,
+  verified: { email: string; name: string },
+): SignupDraft {
+  const next = verifiedCompletionDraft(previous, { ...verified, isGoogle: true });
+  if (!previous.email.trim() && previous.countrySource === "manual" && /^[A-Z]{2}$/.test(previous.country))
+    return { ...next, country: previous.country, countrySource: "manual" };
+  return next;
+}

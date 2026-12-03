@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { verifiedCompletionDraft } from "../../src/lib/auth/verified-completion.ts";
+import { googleContinuationDraft, verifiedCompletionDraft } from "../../src/lib/auth/verified-completion.ts";
 
 const previous = {
   method:"email", country:"NG", countrySource:"manual", fullName:"Example Student",
@@ -57,4 +57,23 @@ test("a previously accepted older Terms version cannot be silently accepted agai
   const d = verifiedCompletionDraft({...previous, termsVersion:"v0.9"}, {email:previous.email,name:"Student",isGoogle:false});
   assert.equal(d.terms,false);
   assert.equal(d.termsVersion,"v1.0");
+});
+
+test("a Google account switch starts without another learner’s country or choices", () => {
+  const old = { ...previous, method: "google" };
+  const d = googleContinuationDraft(old, { email: "other@example.invalid", name: "Other Learner" });
+  assert.equal(d.country, "");
+  assert.equal(d.terms, false);
+  assert.equal(d.phone, "");
+  assert.deepEqual(d.optional, { personalise: false, aiProfile: false, anonImprove: false, reminders: false });
+});
+
+test("Google can use a manually picked country from a draft with no account yet", () => {
+  const unbound = { ...previous, email: "", countrySource: "manual" };
+  const d = googleContinuationDraft(unbound, { email: "new@example.invalid", name: "New Learner" });
+  assert.equal(d.country, "NG");
+  assert.equal(d.terms, false);
+  assert.equal(d.phone, "");
+  const inferred = googleContinuationDraft({ ...unbound, countrySource: "ip" }, { email: "new@example.invalid", name: "" });
+  assert.equal(inferred.country, "");
 });

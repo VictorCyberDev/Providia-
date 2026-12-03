@@ -1,7 +1,8 @@
 "use client";
 import type { User } from "@supabase/supabase-js";
 import { safeNext, signInAccount } from "@/components/auth/session";
-import { emptyDraft, getDraft, setDraft } from "@/components/auth/signupDraft";
+import { getDraft, setDraft } from "@/components/auth/signupDraft";
+import { googleContinuationDraft } from "@/lib/auth/verified-completion";
 
 import { supabase, authHeader } from "@/lib/supabase/client";
 import { services } from "@/services";
@@ -28,19 +29,7 @@ export async function finishGoogleSignIn(u: User, next: string | null): Promise<
   const status = await response.json().catch(() => null) as { requiresCompletion?: boolean } | null;
   if (!status || typeof status.requiresCompletion !== "boolean") return null;
   if (status.requiresCompletion) {
-    const existing = getDraft();
-    setDraft({
-      ...emptyDraft,
-      ...(existing.method === "google" ? existing : {}),
-      method: "google",
-      country: existing.country,
-      countrySource: existing.countrySource,
-      fullName: googleName,
-      email,
-      googleVerified: true,
-      terms: existing.method === "google" ? existing.terms : false,
-      passwordHash: null,
-    });
+    setDraft(googleContinuationDraft(getDraft(), { email, name: googleName }));
     return "/signup/google";
   }
   const rec = await services.auth.account(email);
