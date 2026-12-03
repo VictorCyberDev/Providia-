@@ -1,0 +1,85 @@
+name: M06 authenticated Learn rehearsal
+
+on:
+  push:
+    branches: [m06/scholarship-deadline-pilot-20261203]
+    paths:
+      - ".github/workflows/m06-authenticated-learn.yml"
+      - "docs/providia-3/m06-authenticated-learn.mjs"
+
+permissions:
+  contents: read
+
+jobs:
+  authenticated-progression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    env:
+      NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3137
+      NEXT_PUBLIC_DEMO_MODE: "0"
+      NEXT_TELEMETRY_DISABLED: "1"
+      SIGNUP_COMPLETION_GATE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: supabase/setup-cli@v1
+        with:
+          version: '3.4.0'
+      - name: Start isolated Auth, Postgres and Mailpit
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/providia-learn-auth-lab"
+          mkdir -p "$work"
+          cd "$work"
+          supabase init
+          mkdir -p supabase/migrations
+          cp "$GITHUB_WORKSPACE"/supabase/migrations/0001_init.sql supabase/migrations/
+          for n in 0045 0046 0047 0050 0051 0052 0053 0054 0055 0056 0059; do
+            cp "$GITHUB_WORKSPACE"/supabase/migrations/"${n}"_*.sql supabase/migrations/
+          done
+          cp "$GITHUB_WORKSPACE"/supabase/migrations/0140_* supabase/migrations/
+          cp "$GITHUB_WORKSPACE"/supabase/migrations/0141_* supabase/migrations/
+          supabase start -x realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/providia-learn-local-stack.log" 2>&1
+          chmod 600 "$RUNNER_TEMP/providia-learn-local-stack.log"
+          supabase status --output json > "$RUNNER_TEMP/providia-learn-local-status.json"
+          chmod 600 "$RUNNER_TEMP/providia-learn-local-status.json"
+          node --input-type=module - "$RUNNER_TEMP/providia-learn-local-status.json" <<'JS'
+          import { appendFileSync, readFileSync } from 'node:fs';
+          const status = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+          const endpoint = status.API_URL;
+          const anon = status.PUBLISHABLE_KEY || status.ANON_KEY;
+          const service = status.SECRET_KEY || status.SERVICE_ROLE_KEY;
+          if (!endpoint || !/^http:\/\/(127\.0\.0\.1|localhost):54321$/.test(endpoint) || !anon || !service
+              || /[\r\n]/.test(anon + service)) throw new Error('isolated stack credentials not found');
+          process.stdout.write('::add-mask::' + anon + '\n::add-mask::' + service + '\n');
+          appendFileSync(process.env.GITHUB_ENV, 'NEXT_PUBLIC_SUPABASE_URL=' + endpoint + '\nNEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=' + anon + '\nSUPABASE_SECRET_KEY=' + service + '\n');
+          JS
+      - run: npm ci
+      - run: npm run build
+      - name: Start loopback-only application and verify real Learn routes
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture="$RUNNER_TEMP/providia-single-learn-fixture"
+          mkdir -p "$fixture"
+          cp content/courses/_drafts/verify-one-scholarship-deadline.json "$fixture/"
+          LEARN_FIXTURE_DIR="$fixture" node node_modules/next/dist/bin/next start --hostname 127.0.0.1 -p 3137 > "$RUNNER_TEMP/providia-learn-app.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in {1..60}; do
+            if curl -fsS http://127.0.0.1:3137/privacy >/dev/null; then break; fi
+            sleep 1
+          done
+          node --experimental-strip-types docs/providia-3/m06-authenticated-learn.mjs
+      - name: Tear down disposable stack
+        if: always()
+        shell: bash
+        run: |
+          work="$RUNNER_TEMP/providia-learn-auth-lab"
+          if test -d "$work"; then cd "$work" && supabase stop --no-backup >/dev/null 2>&1 || true; fi
