@@ -8,7 +8,7 @@
 - Cross-device signup, new-tab or blocked-storage visits and late finishes may not be joined to the initial CTA; absence is not abandonment. Existing accounts who choose signup are not counted as verified new accounts. This is a funnel pilot, not an A/B test or proof of incrementality.
 
 ## QA and release
-Run `node --test tests/scholarship-save-intent.test.mjs` and
+Run `npx playwright test --project=unit tests/unit/scholarship-save-intent.spec.ts` and
 `npx playwright test --project=mobile-chromium --project=desktop tests/scholarship-save-continuation.spec.ts tests/scholarship-conversion-seo.spec.ts`
 against the relevant production-style preview. In hosted staging additionally verify email and Google signup in the same tab, existing log-in, analytics accept and reject, and actual account save after hard reload. Check that the provider link remains accessible without cookies/JS and that no marketing permissions change. Rollback via `NEXT_PUBLIC_SCHOLARSHIP_SAVE_PILOT=0` and rebuild or revert the pilot commit; this leaves app saves and official links intact.
 

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { consumeSaveIntent, readSaveIntent, SCHOLARSHIP_SAVE_INTENT_KEY, SCHOLARSHIP_SAVE_INTENT_MS, scholarshipAppPath, storeSaveIntent } from "../src/lib/scholarship-save-intent.ts";
+import { test } from "@playwright/test";
+import { consumeSaveIntent, readSaveIntent, SCHOLARSHIP_SAVE_INTENT_KEY, SCHOLARSHIP_SAVE_INTENT_MS, scholarshipAppPath, storeSaveIntent } from "../../src/lib/scholarship-save-intent";
 
 const slug = "example-scholarship-2027";
 const now = 1_800_000_000_000;
 const memory = () => {
   const values = new Map();
-  return { getItem: (k) => values.get(k) ?? null, setItem: (k, v) => values.set(k, v), removeItem: (k) => values.delete(k) };
+  return { getItem: (k: string) => values.get(k) ?? null, setItem: (k: string, v: string) => values.set(k, v), removeItem: (k: string) => values.delete(k) };
 };
 
 test("an explicit save intent is bound to a valid same-origin scholarship path", () => {
