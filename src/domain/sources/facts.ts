@@ -8,7 +8,7 @@ import { normalizeSourceUrl } from "./url";
  * deadlines on one page, or both "open" and "closed" wording yield NO value (listed in `ambiguous`), never a guess.
  */
 
-export const FACT_EXTRACTOR_VERSION = "facts-1";
+export const FACT_EXTRACTOR_VERSION = "facts-2";
 
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const MONTH_ALT = [...MONTHS, ...MONTHS.map((m) => m.slice(0, 3)), "sept"].sort((a, b) => b.length - a.length).join("|");
@@ -81,6 +81,9 @@ function datesAfter(text: string, kw: RegExp, skip?: RegExp): Array<{ iso: strin
 }
 
 const CLOSED_RE = [
+  // A standalone provider suspension means not accepting applications now, not an expired deadline.
+  // Require the whole present-tense notice rather than matching historical or conditional prose.
+  /^[ \t]*applications[ \t]+(?:are[ \t]+(?:temporarily[ \t]+)?|have[ \t]+been[ \t]+)suspended[ \t]+until[ \t]+further[ \t]+notice[.!]?[ \t]*$/im,
   /\bapplications?\s+(?:are\s+|is\s+|have\s+been\s+|has\s+been\s+)?(?:now\s+)?closed\b/i,
   /\b(?:this|the)\s+(?:call|programme|program|scholarship|fellowship|grant|competition|opportunity|round|cycle)\s+(?:is\s+|has\s+)?(?:now\s+)?closed\b/i,
   /\bno\s+longer\s+(?:accepting|taking|receiving)\s+applications?\b/i,

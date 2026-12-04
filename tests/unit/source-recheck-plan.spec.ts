@@ -62,6 +62,15 @@ test.describe("planRecheck", () => {
     expect(p.summary.changes[0]!.verificationImpact).toEqual(["deadline"]);
   });
 
+  test("a standalone official suspension raises a status-only mismatch despite an unchanged deadline", () => {
+    const p = rec(planRecheck(target, ctx({ strictVerified: true, verifiedFactKeys: ["status", "deadline"] }), ok(
+      "<p>Application deadline: 1 December 2026.</p><p><span>Applications are suspended until further notice.</span></p>",
+    )));
+    expect(p.summary).toMatchObject({ available: true, deadlineFound: true, closedSeen: true });
+    expect(p.args.p_facts.find((fact) => fact.key === "status")).toMatchObject({ value: "closed", method: "phrase" });
+    expect(p.args.p_changes).toEqual([expect.objectContaining({ kind: "status_mismatch", affected_fact_keys: ["status"] })]);
+    expect(p.summary.changes[0]?.verificationImpact).toEqual(["status"]);
+  });
   test("closed wording is detected, and is a status change against an open listing", () => {
     const p = rec(planRecheck(target, ctx(), ok("<p>Application deadline: 1 December 2026. Applications are now closed.</p>")));
     expect(p.summary.closedSeen).toBe(true);
