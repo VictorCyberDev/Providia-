@@ -27,6 +27,12 @@ for (const javaScriptEnabled of [false, true]) {
       const main = page.getByRole("main");
       await expect(main.getByRole("heading", { name: /^Scholarship deadlines 2026–2027:/, level: 1 })).toBeVisible();
       await expect(main.getByText("ProofBridge Nearest Scholarship", { exact: true })).toBeVisible();
+      if (javaScriptEnabled) {
+        await main.getByRole("button", { name: "Postgraduate", exact: true }).click();
+        await expect(main.getByText("ProofBridge Nearest Scholarship", { exact: true })).toHaveCount(0);
+        await main.getByRole("button", { name: "Postgraduate", exact: true }).click();
+        await expect(main.getByText("ProofBridge Nearest Scholarship", { exact: true })).toBeVisible();
+      }
       const question = main.locator("details > summary").first();
       await question.click();
       await expect(main.locator("details[open]").first()).toBeVisible();
