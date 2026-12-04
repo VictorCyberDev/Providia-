@@ -420,6 +420,28 @@ test.describe("target size on a phone (375px)", () => {
   }
 });
 
+test.describe("career opportunity card action semantics", () => {
+  test.use({ viewport: { width: 375, height: 800 } });
+  test("card controls are not submits and stay large enough to tap", async ({ page }) => {
+    await seed(page, "chidera");
+    await page.goto("/app/launch");
+    await ready(page);
+    const card = page.getByTestId("launch-opportunity");
+    for (const label of [/^save(d)?$/i, /^(start|open) application$/i]) {
+      const button = card.getByRole("button", { name: label }).first();
+      await expect(button).toHaveAttribute("type", "button");
+      await expect.poll(async () => (await button.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
+    const saved = card.getByRole("button", { name: /^save(d)?$/i }).first();
+    const original = await saved.getAttribute("aria-pressed");
+    await saved.focus();
+    await page.keyboard.press("Space");
+    await expect(saved).toHaveAttribute("aria-pressed", original === "true" ? "false" : "true");
+    await expect(saved).toBeFocused();
+    await expect(page).toHaveURL(/\/app\/launch$/);
+  });
+});
+
 test.describe("prefers-reduced-motion", () => {
   test.use({ contextOptions: { reducedMotion: "reduce" } });
   for (const path of [...PUBLIC.slice(0, 8), "/partners/widgets"]) {
