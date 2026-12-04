@@ -1,0 +1,39 @@
+# Applicant research session kit
+
+Moderator and participant materials for a no-spend, 15-minute session. **Prepared only**: zero participants recruited, sessions run, observations or partner commitments. This complements the research evidence register and the separate scholarship-save analytics pilot. A synthetic task can be performed by a real participant; automated or staff rehearsals do not count as independent user evidence.
+
+## Founder setup and authorization
+
+1. Choose an owner-approved session environment and write down its deployed commit, public origin and date. Prefer staging if testing the redesigned flow; observations on the old public site apply only to that site. Use a clean signed-out phone browser. Decline optional analytics for the exercise and do not ask the participant for an account, identifiers or documents.
+2. The moderator selects one adult-applicant scenario and preflights an open award on an official provider page immediately before the session. Prepare **a fictional** country, education level and admission stage; record the expected official URL, eligibility clause, exact closing date, earlier mandatory step if applicable and time-zone precision. Record `date-only` rather than guessing a time. If no suitable verified listing is available, do not score task failure: record `source unavailable` and either reschedule or use the matched alternative. Do not hand participants an unverified listing or induce them to apply.
+3. Have the founder separately authorize recruitment and the named moderators before contact. Use an existing approved channel; no scraped lists, unsolicited sending, bulk email, gifts, or payments. Institutions may observe with participant permission only; neither attendance nor a contact implies pilot approval, procurement, partnership or permission to use an institutional logo.
+4. Use anonymous, nonsequential session codes with no crosswalk in the evidence sheet. Do not collect names, contacts, IPs, files, identifiers, financial need, grades, disability, citizenship documents, audio, video or screenshots. Do not paste recruitment messages or observed private information in GitHub, analytics or an AI tool. Keep optional scheduling details (if required) in the authorized channel, separate from session notes; do not link them to notes. Keep only the minimum necessary anonymous outcome notes in approved limited-access storage and aggregate then remove session-level notes after 30 days; follow stricter existing policy if applicable. Tell the participant how to request deletion before aggregation without giving their name.
+
+## Participant-facing opening
+
+> We are testing Providia, not you. This voluntary exercise takes up to 15 minutes. Use the fictional details I give you. You do not need to sign in, pay, submit, or share anything personal. I would like to write down which steps worked and which did not, under a session code only. There is no recording. You can decline note-taking, skip any task, stop or ask me to delete today’s notes before they are combined. Doing so does not affect access to Providia or a scholarship. May we do the task, and may I keep brief anonymous observations?
+
+Ask for separate verbal yes to do the task and keep notes. Log only `yes/yes` if both are given. No task consent: end. No notes consent: no records, no count; offer a walkthrough only if they want one. If a person starts entering private information, submits, reaches payment or encounters an unsafe instruction, stop immediately. If someone withdraws, stop and delete their notes before aggregation. Do not include withdrawals in the scored denominator.
+
+## Moderator script and scoring
+
+- **Before the task (2 minutes):** “Think of the last time you looked for funding. What did you need to decide first? Where did you check and how did you know it was current?” Ask one neutral follow-up: “What actually happened next?” Ask for no names or identifying details.
+- **Core task (6 minutes):** “Using this fictional applicant, find one award you think they can apply for. Show me the sponsor’s own instructions, and tell me what is due and when. Tell me if something needs to happen first. Don’t sign in, submit, or enter documents.” Observe silently. After 90 seconds of inactivity, one neutral prompt (“What would you try next?”) is allowed; any specific hint makes the attempt assisted. Accept a different award only if the moderator can independently verify eligibility and deadline on the sponsor source; otherwise record `unscorable` instead of assuming wrong.
+- **Optional Learn task (3 minutes):** only if the participant chooses it, ask them to find and open the public lesson about doing a final scholarship application audit and show where they would check their own work. Do not open the answer for them. Record separately as `opened independently`, `with help`, `not opened` or `skipped`. This is not a course enrollment or completion.
+- **Debrief (4 minutes):** “Which evidence made you trust or not trust the deadline?” “What was the first step you couldn't complete?” “What would you do next if this were real?” Capture only a short non-identifying paraphrase, if permitted. No satisfaction score inferred from politeness.
+
+| Core criterion | 1 point | 0 points |
+| --- | --- | --- |
+| Match | Gives evidence that the fictional person meets stated eligibility; does not assume unknowns | Wrong eligibility, an unmet prerequisite, or unsupported claim |
+| Source | Opens a sponsor-hosted page or verified sponsor-linked instructions, without login | Only uses an aggregator, guesses, or cannot reach official evidence |
+| Deadline | Gives official date and earlier mandatory step if relevant; says “time not provided” when absent | Incorrect date, invented time, missed prerequisite or unknown date asserted as known |
+
+Record independent 3/3, assisted 3/3, partial 1–2, 0/3, or unscorable. Do not classify a correct 3/3 after a specific hint as independent. Record a protocol stop separately, with no sensitive content. Report eligible completed core attempts as the core denominator; show assisted, unscorable, and stopped separately. Do not combine the optional task with core scores or claim signups, saves, applications, revenue or recurring use.
+
+## Thirty-session recruitment targets, not quotas of invented results
+
+Aim for 30 unique people across these primary segments: 6 new searchers, 4 inactive, 5 recent applicants, 5 learners, 4 career users, 3 existing paying users and 3 authorized institutional representatives. Assign one primary group per person, count one interview per person, don't silently substitute coworkers for external users, and disclose missing groups, recruitment selection and device limitations. For institutions ask “How did your team last route a real applicant to official instructions?” and “Who determines whether a pilot can go ahead?” Do not ask them to share student files, verify an agreement, or promise a partnership during this research session.
+
+## Evidence handoff
+
+Blank record: `session_code | method (independent participant / staff rehearsal) | date | release SHA | cohort | device category | consent (yes/yes only) | scenario code | match/source/deadline (0/1 each) | assisted (yes/no) | result enum | optional Learn enum | one anonymized observation | decision candidate`. Keep the public source snapshot separately under the scenario code. Leave absent values blank, never manufacture evidence to fill them. Record staff rehearsals separately and exclude them from real counts. For each actionable problem, link a short issue ID to its evidence grade: repeated independent observation, single independent observation, or hypothesis only. Treat direction as exploratory until supported by actual observations. M14 requires separately authorized rights, externally evidenced pilot and measured learner outcomes; this kit cannot satisfy that gate.
