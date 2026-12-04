@@ -1,6 +1,6 @@
 type ApplicationMilestone = {
   date: string; display: string; time: string; cutoff?: string; checked?: string;
-  name: string; detail: string; guide: string; source: string;
+  name: string; detail: string; guide?: string; source: string;
   providerResource?: { label: string; url: string };
 };
 
@@ -44,6 +44,22 @@ export const APPLICATION_MILESTONES = [
       label: "Check approved Master’s courses",
       url: "https://cscuk.fcdo.gov.uk/commonwealth-shared-scholarships-eligible-courses/"
     }
+  },
+  {
+    date: "2026-12-31", display: "31 Dec 2026", time: "11:59 p.m. New York time (EST)",
+    cutoff: "2027-01-01T04:59:00Z", checked: "4 Dec 2026",
+    name: "Camp Rising Sun — December and unlisted regions",
+    detail: "For Nigeria, other unlisted regions, and the provider’s named December regions. Both your application and one reference from a non-family adult must arrive by this cutoff. If your region is listed separately, use its own date instead.",
+    source: "https://www.lajf.org/crs2027",
+    providerResource: { label: "Check the reference deadline and time zone", url: "https://www.lajf.org/faq-crs" },
+  },
+  {
+    date: "2027-01-15", display: "15 Jan 2027", time: "11:59 p.m. New York time (EST)",
+    cutoff: "2027-01-16T04:59:00Z", checked: "4 Dec 2026",
+    name: "Camp Rising Sun — California, Ecuador and the Netherlands",
+    detail: "Only for applicants from California (not the entire US), Ecuador or the Netherlands. Both your application and adult non-family reference are due. Check the provider’s other dates for any other named region.",
+    source: "https://www.lajf.org/crs2027",
+    providerResource: { label: "Check the reference deadline and time zone", url: "https://www.lajf.org/faq-crs" },
   },
   {
     date: "2027-01-31", display: "31 Jan 2027", time: "23:59 CET",

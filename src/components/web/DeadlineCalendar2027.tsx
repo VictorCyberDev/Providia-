@@ -28,7 +28,7 @@ export function DeadlineCalendar2027() {
                   <td className="whitespace-nowrap px-4 py-4 align-top font-semibold text-ink">{d.display}<span className="mt-1 block text-[12px] font-medium text-ink-3">{d.time}</span>{d.checked && <span className="mt-1 block text-[12px] font-medium text-ink-3">Checked {d.checked}</span>}</td>
                   <td className="px-4 py-4 align-top text-ink"><span className="font-semibold">{d.name}</span><p className="mt-1 text-ink-2">{d.detail}</p></td>
                   <td className="px-4 py-4 align-top">
-                    <Link href={d.guide} className="font-semibold text-accent-soft-ink underline-offset-4 hover:underline">Read the guide</Link>
+                    {d.guide && <Link href={d.guide} className="font-semibold text-accent-soft-ink underline-offset-4 hover:underline">Read the guide</Link>}
                     <a href={d.source} target="_blank" rel="noopener noreferrer" className="mt-2 block font-medium text-accent-soft-ink underline-offset-4 hover:underline">Official source</a>
                     {d.providerResource && <a href={d.providerResource.url} target="_blank" rel="noopener noreferrer" className="mt-2 block font-medium text-accent-soft-ink underline-offset-4 hover:underline">{d.providerResource.label}</a>}
                   </td>

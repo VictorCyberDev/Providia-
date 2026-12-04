@@ -29,5 +29,24 @@ test("Commonwealth names separate application steps and links official eligible 
   });
   expect(row?.detail).toContain("at least two references");
   expect(row?.detail).toContain("university’s own timing");
-  expect(upcomingApplicationMilestones(new Date("2026-12-08T16:00:00Z")).some((d) => d.providerResource)).toBe(false);
+  expect(upcomingApplicationMilestones(new Date("2026-12-08T16:00:00Z")).some((d) => d.name.startsWith("Commonwealth") && d.providerResource)).toBe(false);
+});
+
+test("Camp Rising Sun displays two scoped deadlines with the sponsor's reference instructions", () => {
+  const get = (instant: string) => upcomingApplicationMilestones(new Date(instant)).filter((d) => d.name.startsWith("Camp Rising Sun"));
+  const before = get("2027-01-01T04:58:59.999Z");
+  expect(before).toHaveLength(2);
+  expect(before[0]).toMatchObject({ display: "31 Dec 2026", time: "11:59 p.m. New York time (EST)", checked: "4 Dec 2026" });
+  expect(before[0].detail).toContain("Nigeria, other unlisted regions");
+  expect(before[0].detail).toContain("one reference from a non-family adult");
+  expect(before[1].name).toContain("California, Ecuador and the Netherlands");
+  expect(before[1].detail).toContain("not the entire US");
+  for (const row of before) {
+    expect(row.source).toBe("https://www.lajf.org/crs2027");
+    expect(row.providerResource?.url).toBe("https://www.lajf.org/faq-crs");
+    expect(row.guide).toBeUndefined();
+  }
+  expect(get("2027-01-01T04:59:00Z").map((d) => d.date)).toEqual(["2027-01-15"]);
+  expect(get("2027-01-16T04:58:59.999Z")).toHaveLength(1);
+  expect(get("2027-01-16T04:59:00Z")).toHaveLength(0);
 });
