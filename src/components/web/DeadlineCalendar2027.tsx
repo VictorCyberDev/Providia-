@@ -29,7 +29,8 @@ export function DeadlineCalendar2027() {
                   <td className="px-4 py-4 align-top text-ink"><span className="font-semibold">{d.name}</span><p className="mt-1 text-ink-2">{d.detail}</p></td>
                   <td className="px-4 py-4 align-top">
                     <Link href={d.guide} className="font-semibold text-accent-soft-ink underline-offset-4 hover:underline">Read the guide</Link>
-                    <a href={d.source} target="_blank" rel="noopener noreferrer" className="mt-2 block font-medium text-accent-soft-ink underline-offset-4 hover:underline">Official source</a>
+                    <a href={d.source} target="_blank" rel="noopener noreferrer" className="mt-2 block font-medium text-accent-soft-ink underline-offset-4 hover:underline" aria-label={`Official source for ${d.name}`}>Official source</a>
+                    {d.providerResource && <a href={d.providerResource.url} target="_blank" rel="noopener noreferrer" className="mt-2 block font-medium text-accent-soft-ink underline-offset-4 hover:underline">{d.providerResource.label}</a>}
                   </td>
                 </tr>
               ))}

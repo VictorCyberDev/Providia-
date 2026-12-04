@@ -1,6 +1,7 @@
 type ApplicationMilestone = {
   date: string; display: string; time: string; cutoff?: string; checked?: string;
   name: string; detail: string; guide: string; source: string;
+  providerResource?: { label: string; url: string };
 };
 
 /** Selected published application milestones for 2027 intake, separate from the live opportunity inventory. */
@@ -34,11 +35,15 @@ export const APPLICATION_MILESTONES = [
     source: "https://www.mundusmapp.org/admissions-calendar/"
   },
   {
-    date: "2026-12-08", display: "8 Dec 2026", time: "16:00 GMT", cutoff: "2026-12-08T16:00:00Z",
+    date: "2026-12-08", display: "8 Dec 2026", time: "16:00 GMT", cutoff: "2026-12-08T16:00:00Z", checked: "4 Dec 2026",
     name: "Commonwealth Shared Scholarships — 2027/28",
-    detail: "Apply to an approved course and complete the CSC scholarship process, both on time.",
+    detail: "Submit the CSC scholarship application by this cutoff, including at least two references. Separately apply for admission to an approved Master’s course and check that university’s own timing and requirements.",
     guide: "/guides/commonwealth-shared-scholarship-2027",
-    source: "https://cscuk.fcdo.gov.uk/shared/"
+    source: "https://cscuk.fcdo.gov.uk/scholarships/commonwealth-shared-scholarships-applications/",
+    providerResource: {
+      label: "Check approved Master’s courses",
+      url: "https://cscuk.fcdo.gov.uk/commonwealth-shared-scholarships-eligible-courses/"
+    }
   },
   {
     date: "2027-01-31", display: "31 Jan 2027", time: "23:59 CET",
