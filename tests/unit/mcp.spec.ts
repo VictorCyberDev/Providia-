@@ -131,3 +131,35 @@ test.describe("MCP tools", () => {
     expect(parse(tool("search", { query: 12345 })).results).toBeDefined();
   });
 });
+
+test("all public MCP tools enforce the same open-cycle window and warning gate", () => {
+  const rows = [
+    opp({ id: "open", opens: "2026-10-30", deadline: "2026-10-30" }),
+    opp({ id: "future", opens: "2026-10-31", deadline: "2026-12-01" }),
+    opp({ id: "expired", deadline: "2026-10-29" }),
+    opp({ id: "warning", trust: "warning" }),
+    opp({ id: "date-unknown", deadline: "" }),
+    opp({ id: "invalid-day", deadline: "2026-11-31" }),
+    opp({ id: "invalid-opening", opens: "2026-09-31" }),
+  ];
+  const input = { ...data, list: () => rows };
+  for (const modern of [false, true]) {
+    const tool = (name: string, args: unknown) => handleMcp({
+      method: "POST",
+      headers: modern ? { "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": name } : {},
+      body: rpc("tools/call", { name, arguments: args }),
+    }, input);
+    for (const name of ["search", "search_opportunities", "find_deadlines"]) {
+      expect(parse(tool(name, { query: "engineering" })).results.map((r: { id: string }) => r.id)).toEqual(["open"]);
+    }
+    for (const name of ["fetch", "get_opportunity", "get_provenance", "check_eligibility"]) {
+      const args = { nationality: "GH", level: "postgraduate" };
+      expect(parse(tool(name, { ...args, id: "open" })).id).toBe("open");
+      for (const o of rows.slice(1)) {
+        const response = tool(name, { ...args, id: o.id });
+        expect((response.body as { result: { isError: boolean } }).result.isError).toBe(true);
+        expect(parse(response)).toEqual({ error: "not_found" });
+      }
+    }
+  }
+});

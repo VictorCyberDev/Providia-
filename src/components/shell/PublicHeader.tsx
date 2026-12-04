@@ -98,18 +98,23 @@ export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLi
       </div>
 
       <Sheet open={menu} onClose={() => setMenu(false)} title="Menu">
-        <form action="/scholarships" role="search" className="relative mb-4" onSubmit={() => setMenu(false)}>
-          <label htmlFor="site-search-m" className="sr-only">
-            Search scholarships
-          </label>
-          <Search aria-hidden strokeWidth={1.8} className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-ink-3" />
-          <input
-            id="site-search-m"
-            name="q"
-            type="search"
-            placeholder="Search scholarships"
-            className="h-[54px] w-full rounded-md border-[1.5px] border-line bg-surface pl-12 pr-4 text-ink placeholder:text-ink-3 focus:border-accent focus-visible:outline-none"
-          />
+        <form action="/scholarships" method="get" role="search" aria-label="Find scholarships" className="mb-4 flex items-stretch gap-2">
+          <div className="relative min-w-0 flex-1">
+            <label htmlFor="site-search-m" className="sr-only">
+              Search scholarships
+            </label>
+            <Search aria-hidden strokeWidth={1.8} className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-ink-3" />
+            <input
+              id="site-search-m"
+              name="q"
+              type="search"
+              placeholder="Search scholarships"
+              className="h-[54px] w-full min-w-0 rounded-md border-[1.5px] border-line bg-surface pl-10 pr-2 text-ink placeholder:text-ink-3 focus:border-accent focus-visible:outline-none"
+            />
+          </div>
+          <button type="submit" className="min-h-11 shrink-0 rounded-md bg-accent px-3 font-semibold text-accent-ink hover:bg-accent-hover">
+            Search
+          </button>
         </form>
         <nav aria-label="Menu" className="-mx-2 flex flex-col">
           {menuLinks.map((n) => (

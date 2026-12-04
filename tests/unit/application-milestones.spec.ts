@@ -17,3 +17,17 @@ test("exactly timed existing milestones stop at the provider cutoff, not end of 
   expect(upcomingApplicationMilestones(new Date("2026-12-08T15:59:59Z")).some((d) => d.name.startsWith("Commonwealth"))).toBe(true);
   expect(upcomingApplicationMilestones(new Date("2026-12-08T16:00:00Z")).some((d) => d.name.startsWith("Commonwealth"))).toBe(false);
 });
+
+
+test("Commonwealth names separate application steps and links official eligible courses", () => {
+  const row = upcomingApplicationMilestones(new Date("2026-12-04T12:00:00Z")).find((d) => d.name.startsWith("Commonwealth"));
+  expect(row).toMatchObject({
+    cutoff: "2026-12-08T16:00:00Z",
+    checked: "4 Dec 2026",
+    source: "https://cscuk.fcdo.gov.uk/scholarships/commonwealth-shared-scholarships-applications/",
+    providerResource: { label: "Check approved Master’s courses", url: "https://cscuk.fcdo.gov.uk/commonwealth-shared-scholarships-eligible-courses/" },
+  });
+  expect(row?.detail).toContain("at least two references");
+  expect(row?.detail).toContain("university’s own timing");
+  expect(upcomingApplicationMilestones(new Date("2026-12-08T16:00:00Z")).some((d) => d.providerResource)).toBe(false);
+});
