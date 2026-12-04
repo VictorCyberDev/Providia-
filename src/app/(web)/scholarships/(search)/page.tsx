@@ -87,14 +87,12 @@ const labelFrom = (options: readonly { value: string; label: string }[], value: 
  * Runtime catalogue rows are searched with exactly the same deterministic M5 facets and ranking.
  */
 export default async function ScholarshipsHub({ searchParams }: { searchParams: Promise<SearchParamsLike> }) {
-  const raw = await searchParams;
+  const [raw, jar, catalogue] = await Promise.all([searchParams, cookies(), getRuntimeOpportunities()]);
   const query = normalizeSearchQuery(raw);
   const { q, nationality: nat, study: dest, level, field, funding, kind } = query;
-  const jar = await cookies();
   const cookieCountry = jar.get("pv_country")?.value;
   const viewer = cookieCountry && /^[A-Z]{2}$/.test(cookieCountry) ? cookieCountry : "";
   const needle = q.trim().toLowerCase();
-  const catalogue = await getRuntimeOpportunities();
 
   const allOpen = catalogue.filter((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0);
   const destinations = destinationsOf(allOpen);
