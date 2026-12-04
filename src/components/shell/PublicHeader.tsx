@@ -98,7 +98,7 @@ export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLi
       </div>
 
       <Sheet open={menu} onClose={() => setMenu(false)} title="Menu">
-        <form action="/scholarships" method="get" role="search" aria-label="Find scholarships" className="mb-4 flex items-stretch gap-2" onSubmit={() => setMenu(false)}>
+        <form action="/scholarships" method="get" role="search" aria-label="Find scholarships" className="mb-4 flex items-stretch gap-2">
           <div className="relative min-w-0 flex-1">
             <label htmlFor="site-search-m" className="sr-only">
               Search scholarships
