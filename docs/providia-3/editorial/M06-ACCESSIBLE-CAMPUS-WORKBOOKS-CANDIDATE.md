@@ -58,9 +58,7 @@ Plain-text excerpt: “10 December 2026, West Africa Time (UTC+1), workbook revi
 - **Keyboard evidence says “tested accessibility”:** Record the exact viewer, task and observed result. Separately identify untested screen-reader and mobile combinations.
 - **Plain-text copy disagrees:** Compare IDs and actions in both versions before weakening either channel; mark the organizer workbook authoritative.
 
-## Course project scoring
-
-Submit the repaired file, aligned plain-text version, plus a 4-line test log: setup, filter check (expect BW-02 and then four IDs restored), cancellation check, and screen reader tested/not-tested statement. Score from 0–2 in each category: (1) semantic headers/uninterrupted complete data, (2) honest text status and actionable uncertainty, (3) checked lookup including typed input or keystrokes and actual observed result, (4) synchronized fallback with date/timezone. Pass at 7/8 with no critical defect. Critical defects: wrong confirm/cancel action, silently guessed location, published real participant details, or fabricated test evidence. Require a correction and fresh result, never just a point penalty. A person using only a phone may submit a plain-text repair and describe what still must be checked in a workbook; record this as equivalent learning practice, not evidence a workbook UI passed.
+**Lesson 1 checkpoint.** Keep the repaired file and its aligned revision 1 reading copy. In four lines record the setup, filter and reset result (BW-02 then four IDs), BW-04 cancellation check, and screen-reader tested/not-tested status. Bring this log forward into the final project. If you only have a plain-text reader, complete the alternate practice path in the final rubric.
 
 ## Lesson 2: Prove that the same decision survives a change of viewer
 
@@ -92,6 +90,21 @@ Submit the repaired file, aligned plain-text version, plus a 4-line test log: se
 **Worked result and acceptance.** Compare to [revision 2 CSV](fixtures/m06-accessible-campus-workbooks/schedule-rev2.csv) and [revision 2 plain-text reading copy](fixtures/m06-accessible-campus-workbooks/schedule-rev2.txt). Four IDs in both, two changed IDs exactly. BW-01: Main Library unchanged; Cancelled, Do not attend. BW-03: Room B, Confirmed, Attend as listed. BW-02 and BW-04 unchanged. Confirmed total grows from one to two, cancelled from one to two, pending drops from two to zero. `Main Library + Confirmed` still gives BW-02 only. A reader who only saw revision 1 must learn BW-01 is cancelled and BW-03 is now confirmed; write both in the handoff, with the revision time. If conflict remains or the checker saw only one channel, keep the release unverified and correct before use.
 
 **Feedback.** Updating BW-03’s venue without changing its previous pending action leaves contradictory instructions; fix the whole row. Hiding BW-01 loses the cancellation trace; keep it with status/action. Timestamping the two copies without comparing content isn't synchronization; compare all IDs, times, and actions. Don't write “approved by organizer” just because you played that role; label the exercise fixture and any simulated review as such.
+
+## Final project: assessment and practice path
+
+Submit the revision 2 workbook and plain-text companion, the revision 1 checkpoint log, two-viewer decision log (or an explicit statement of which viewer could not be tested), and the two-ID revision note. Score the workbook submission against the finished artifacts, not against whether a device, a screen reader or a second person was available.
+
+| Criterion | 2 points | 1 point | 0 points |
+|---|---|---|---|
+| Table structure and complete roster | Six named columns in a single header row, four unique IDs, intact time-to-ID relationships and no merged or blank separator rows | All four records are complete, but one noncritical header or structure fault remains | Missing or duplicated records, broken time-to-ID relationship, or headers not usable |
+| Status and action | All four statuses and actions match revision 2 in text, with no invented facts | No wrong decision, but one action is less explicit than the source | A decision depends on color or any status/action is wrong |
+| Tested lookup and evidence | Actual BW-02 plus four-row reset and BW-03/BW-04 results; each observation names the viewer/method and any missing second viewer or assistive test is marked | At least one actual decision was checked and untested combinations are disclosed, but some task evidence is missing | Nothing observed, or claims not supported by the log |
+| Synchronized handoff | Companion states date, WAT, revision and authority; row facts match; note names BW-01 and BW-03 and the 08:15 WAT / 07:15 UTC effective time | Same current decisions and rows, with one noncritical note/metadata omission | Companion conflicts with the workbook, or revised rows and change note cannot be identified |
+
+Pass the **workbook project** with 7/8 or higher and no critical defect. Critical defects are any wrong go/no-go decision, invented location, sharing real participant details, or fabricated test evidence. Require correction and a new observation before reassessment. One editor and one non-workbook viewer can satisfy the two-viewer practice; never call the workbook screen-reader-tested unless it really was.
+
+**Plain-text practice path.** Submit both revisions as text, name BW-02 as the only confirmed Main Library session in both, distinguish BW-03's pending revision 1 decision from its confirmed revision 2 decision, keep BW-04 cancelled, and document the two changed IDs, date/timezone, authority and effective time. Record the actual lookup in the text viewer. Mark workbook filter/reset, header navigation and untested assistive combinations as not tested. When all of those steps are present and no critical defect remains, record `plain-text practice completed; workbook behavior unverified`. Do not award a workbook-project pass or accessibility sign-off based on that path.
 
 ### Reusable packet
 
