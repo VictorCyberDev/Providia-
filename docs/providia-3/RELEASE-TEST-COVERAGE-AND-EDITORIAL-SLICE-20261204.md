@@ -35,3 +35,73 @@ Deep parsed compare of live git blobs against draft: respectively 5, 10 and 6 ch
 Test the existing release base plus only these three data paths: base parser and course audit, production build, public no-script desktop and mobile H1 and self-check, same-version signed-in progress preservation on disposable data, and a no-database-change rollback to base. **Isolated course-data preflight passed.** The original production `src/domain/learn/course.ts` and its 200-entry matrix parsed both sets of blobs using lockfile-pinned Zod 4.6.7 (tarball integrity verified), then audited each candidate independently and all three as a set under local Node 24.22.3. No structural or cross-course errors across these three candidates; 36 lessons and 108 checkpoint items retained. A deep equality check after stripping only explanation, exercise and worked-example fields passed for all three. Registry and strict validation of all 200 courses, the production-base Next.js build, runtime/browser check, live learner progress and deployment were not run. Neither this branch nor the data-only candidate was deployed here. Do not bundle the full PublicHeader into this option: its Currency component has a different blob and the full draft test does not prove compatibility with the live Header dependency set. A separately tested public-only amendment could follow. Keep 0140/0141, auth, billing, sitemap, programme imports and hosted provider changes out of this candidate.
 
 The full M00–M15 release still needs distinct hosted Google OAuth, SMTP, payment test mode, rollback, migration verification and a safe release decision. This option is a way to test a small version of the work independently, not an approval to skip those gates or switch the production branch. No paid resources, other services, live DB writes, default branch changes or outside submissions were made.
+
+## Exact candidate and server replay, 06 UTC
+
+The isolated [candidate commit](https://github.com/VictorCyberDev/Providia-/commit/a19eb97a4822fdba04d9e9ec9d07a537a7fdde60) has one parent, the verified live base above. GitHub's object comparison confirms exactly the three planned JSON blobs, nothing else. No refs were moved and no workflow or deploy was triggered.
+
+Three local React server render replays passed against the exact production route, Prose, Markdown, UI, progress and real Checkpoint JSX. React, React DOM, TypeScript and Scheduler tarballs matched the live lockfile's integrity hashes. Each route produced one H1, the same canonical, new expected ungraded text, native details and byte-identical old/new checkpoint markup. The replay checked no emitted script and a missing lesson branch; production Next.js boundaries, class merging, data/auth side, and JSON-LD presentation were stubbed. No authenticated progress or hosting evidence. Registry + all-course cross-audit, full build, desktop/mobile browser and rollback are still required.
+
+<details><summary>Isolated replay source and inputs</summary>
+
+Inputs are exact live/candidate course pairs and live source files: `Page.tsx` from `src/app/(web)/learn/[slug]/[lessonId]/page.tsx`; `Prose.tsx`, `Checkpoint.tsx`, `ui.tsx` from `src/components/learn/`; `progress.ts` from `src/domain/learn/`; `markdown.ts` from `src/lib/learn/`; JSON inputs 0–2 are the base and 5–7 the candidate, ordered as listed above. Run with the live lockfile package versions in a temporary directory and no service credentials.
+
+```js
+const assert=require('node:assert/strict'), ts=require('typescript'), fs=require('node:fs');
+const React=require('react'), {renderToStaticMarkup}=require('react-dom/server');
+const normal={
+ '@/domain/learn/progress':'progress.ts','@/components/learn/Checkpoint':'Checkpoint.tsx','./Prose':'Prose.tsx','@/components/learn/Prose':'Prose.tsx','./ui':'ui.tsx','@/components/learn/ui':'ui.tsx','@/lib/learn/markdown':'markdown.ts',
+};
+const fixtures = [0,1,2,5,6,7].map(i=>JSON.parse(fs.readFileSync('input'+i+'.json','utf8')));
+let source, afterCalls=0;
+const noCall=()=>assert.fail('unexpected auth, DB, or scheduling call'); 
+const stubs={
+ 'next/link':{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)},
+ 'next/navigation':{notFound:()=>{throw new Error('synthetic next/not-found');}},
+ 'next/server':{after:()=>{afterCalls++;noCall();}},
+ '@/lib/config':{SITE_URL:'https://providia.app'},
+ '@/lib/cn':{cn:(...classes)=>classes.filter(Boolean).join(' ')},
+ '@/components/web/JsonLd':{JsonLd:()=>null},
+ '@/components/learn/LecturerPanel':{LecturerPanel:noCall},
+ '@/lib/learn/page-data':{viewerFor:async()=>({kind:'out'})},
+ '@/lib/learn/runtime':{learnDeps:noCall},
+ '@/lib/learn/service':{checkpointViews:noCall},
+ '@/lib/learn/source':{courseBySlug:slug=>source.find(c=>c.slug===slug)}
+};
+const cache={};
+function mod(path){
+ if(cache[path])return cache[path].exports;
+ const module=cache[path]={exports:{}};
+ const original=fs.readFileSync(path,'utf8');
+ const out=ts.transpileModule(original,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022},fileName:path,reportDiagnostics:true});
+ assert.deepEqual(out.diagnostics??[],[]);
+ new Function('require','module','exports',out.outputText)(key=>normal[key]?mod(normal[key]):stubs[key]?stubs[key]:require(key),module,module.exports);
+ return module.exports;
+}
+const ids=['results-and-reflection','concessions-and-packages','final-audit-and-submission'];
+const newText=[/6 of 8/, /₦100,000/, /22:15 WAT/];
+const newTitles=[/Check an interview claim against a booking log/, /Build three offers with the same contribution/, /with a fictional midnight crossover/];
+const checkpoint=x=>x.match(/<section[^>]*aria-labelledby="checkpoint"[^>]*>[\s\S]*?<\/section>/)?.[0]??x.match(/<h2[^>]*>Checkpoint<\/h2>[\s\S]*?<\/section>/)?.[0];
+const {default:Page,generateMetadata}=mod('Page.tsx');
+(async()=>{
+ for(let i=0;i<3;i++){
+  const slug=fixtures[i].slug,lessonId=ids[i],props={params:Promise.resolve({slug,lessonId}),searchParams:Promise.resolve({})};
+  source=fixtures.slice(0,3);
+  const old=renderToStaticMarkup(await Page(props));
+  source=fixtures.slice(3);
+  const fresh=renderToStaticMarkup(await Page(props)),meta=await generateMetadata(props);
+  assert.equal(meta.alternates.canonical,'/learn/'+slug+'/'+lessonId);
+  assert.equal((fresh.match(/<h1\b/g)||[]).length,1);
+  assert.ok(fresh.includes('<details')&&fresh.includes('Check your own work')&&fresh.includes('It is not scored'));
+  assert.match(fresh,newText[i]);assert.match(fresh,newTitles[i]);assert.doesNotMatch(old,newTitles[i]);
+  assert.ok(checkpoint(old)?.length>500,'real checkpoint markup must be present');
+  assert.equal(checkpoint(fresh),checkpoint(old));
+  assert.doesNotMatch(fresh,/<script\b/);
+  console.log(slug, 'public HTML, optional practice, canonical and matching original checkpoint passed');
+ }
+ await assert.rejects(Page({params:Promise.resolve({slug:fixtures[0].slug,lessonId:'example-not-real'}),searchParams:Promise.resolve({})}),/synthetic next\/not-found/);
+ assert.equal(afterCalls,0);
+ console.log('3 real production-source public lesson render replays passed; non-framework runtime stubs; no provider, browser or deploy.');
+})().catch(e=>{console.error(e);process.exitCode=1;});
+```
+</details>
