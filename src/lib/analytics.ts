@@ -42,8 +42,9 @@ function sessionId(): string | null {
   }
 }
 
-export function send(k: Kind, extra: Record<string, unknown> = {}) {
-  if (isOff()) return;
+/** Returns whether this event reached the transport, not whether it was delivered. */
+export function send(k: Kind, extra: Record<string, unknown> = {}): boolean {
+  if (isOff()) return false;
   const body = JSON.stringify({
     k,
     p: (extra.p as string) ?? location.pathname,
@@ -54,11 +55,12 @@ export function send(k: Kind, extra: Record<string, unknown> = {}) {
     ...extra,
   });
   try {
-    if (navigator.sendBeacon?.("/api/t", new Blob([body], { type: "text/plain" }))) return;
+    if (navigator.sendBeacon?.("/api/t", new Blob([body], { type: "text/plain" }))) return true;
   } catch {
     /* fall through */
   }
   void fetch("/api/t", { method: "POST", body, keepalive: true, headers: { "Content-Type": "text/plain" } }).catch(() => undefined);
+  return true;
 }
 
 /** Count a feature being used. Optional properties stay first-party and should never contain sensitive data. */
