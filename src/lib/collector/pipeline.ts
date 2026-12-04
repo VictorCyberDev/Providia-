@@ -237,7 +237,16 @@ async function handle(post: { url: string; source: string; title: string; offici
     officialUrl: finalUrl,
     sources: [finalUrl, post.url],
     article: r.article ?? null,
-    notes: `Collected automatically from ${post.source}; details confirmed on the official page by the collector.`,
+    notes: `Collected automatically from ${post.source}; programme facts need independent official-source confirmation.`,
+    verification: {
+      officialSource: {
+        status: "unconfirmed",
+        checkedAt: d,
+        source: finalUrl,
+        method: "collector",
+        evidence: "Collector captured an official-looking page; ownership and this application cycle need independent confirmation.",
+      },
+    },
     collected: true,
     addedAt: d,
     updatedAt: d,

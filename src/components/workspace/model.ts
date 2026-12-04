@@ -1,6 +1,6 @@
 "use client";
 import { assessReadiness } from "@/lib/intel/readiness";
-import { DEMO_TODAY, DOC_TYPES, getOpportunity, type Requirement } from "@/data";
+import { DEMO_TODAY, DOC_TYPES, getOpportunity, type Opportunity, type Requirement } from "@/data";
 import { daysUntil } from "@/lib/format";
 import type { Application, CvDoc, LetterDraft, Profile, VaultDoc } from "@/lib/store";
 
@@ -27,8 +27,17 @@ const humanize = (slug: string) =>
     .map((w) => (w.length <= 3 && w !== "and" && w !== "of" && w !== "the" && w !== "in" ? w.toUpperCase() : w[0]!.toUpperCase() + w.slice(1)))
     .join(" ");
 
-export function oppFor(oppId: string): OppLite {
-  const o = getOpportunity(oppId);
+/** A saved or tracked live-only record may disappear from the current catalogue after expiry, withdrawal or a network error.
+ * Retain its local workspace identity without inventing a working scholarship portal. */
+export function unresolvedSavedOpportunityIds(saved: readonly string[], tracked: readonly string[], opportunities: readonly Opportunity[]): string[] {
+  const current = new Set(opportunities.flatMap((o) => [o.id, o.slug]));
+  return [...new Set([...saved, ...tracked])].filter((id) => !current.has(id) && !getOpportunity(id));
+}
+
+export function oppFor(oppId: string, opportunities: readonly Opportunity[] = []): OppLite {
+  // The in-app Explore and article routes use the runtime catalogue; resolving only
+  // bundled examples silently drops live-only saved applications from this workflow.
+  const o = opportunities.find((item) => item.id === oppId || item.slug === oppId) ?? getOpportunity(oppId);
   if (o) {
     return {
       id: o.id,
@@ -38,17 +47,19 @@ export function oppFor(oppId: string): OppLite {
       deadlineNote: o.deadlineNote,
       requirements: o.requirements,
       statementPrompt: o.statementPrompt,
-      officialUrl: o.officialUrl || "https://example.org/apply",
+      officialUrl: o.officialUrl || "",
       provider: o.provider,
       missing: false,
     };
   }
   const name = FALLBACK_TITLES[oppId] ?? humanize(oppId);
-  return { id: oppId, title: name, shortTitle: name, deadline: null, requirements: [], officialUrl: "https://example.org/apply", provider: "Sample provider", missing: true };
+  return { id: oppId, title: name, shortTitle: name, deadline: null, requirements: [], officialUrl: "", provider: "Unknown provider", missing: true };
 }
 
 export const TODAY = new Date(DEMO_TODAY + "T00:00:00Z");
-export const daysLeftOf = (deadline: string | null) => (deadline ? daysUntil(deadline, TODAY) : null);
+/** UTC date is live in production; inject asOf for deterministic regression tests. */
+export const daysLeftOf = (deadline: string | null, asOf: string = new Date().toISOString().slice(0, 10)) =>
+  deadline ? daysUntil(deadline, new Date(`${asOf}T00:00:00Z`)) : null;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "24 Sep" (canvas style; en-GB would print "Sept"). */

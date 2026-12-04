@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { SUPABASE_ON } from "@/lib/supabase/server";
+import { signupAccessFor } from "@/lib/auth/signup-access";
 
 /**
  * Who is signed in, for Learn server components, read from the Supabase session cookies. The page never trusts anything the browser
@@ -24,6 +25,8 @@ export async function currentLearner(): Promise<Learner | null> {
   const { data } = await sb.auth.getUser();
   const u = data.user;
   if (!u) return null;
+  const status = await signupAccessFor(u.id);
+  if (status !== "legacy" && status !== "complete") return null;
   const meta = (u.user_metadata ?? {}) as { full_name?: unknown; name?: unknown };
   const name = typeof meta.full_name === "string" ? meta.full_name : typeof meta.name === "string" ? meta.name : null;
   return { id: u.id, email: u.email ?? null, name: name?.trim() || null };

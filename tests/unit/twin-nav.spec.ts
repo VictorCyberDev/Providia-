@@ -9,7 +9,7 @@ test.describe("navigation: reachability and active state", () => {
   test("the mobile tab bar has exactly five distinct slots", () => {
     expect(APP_NAV.length).toBe(5);
     expect(new Set(APP_NAV.map((i) => i.href)).size).toBe(5);
-    expect(APP_NAV.map((i) => i.label)).toEqual(["Home", "Explore", "Learn", "Career", "Me"]);
+    expect(APP_NAV.map((i) => i.label)).toEqual(["Home", "Opportunities", "Learn", "Career", "Me"]);
   });
 
   test("every route in the manifest is within two taps, by a path that really exists", () => {
@@ -29,7 +29,7 @@ test.describe("navigation: reachability and active state", () => {
 
   test("every new product surface is in the manifest and reachable", () => {
     const hrefs = new Set(APP_ROUTES.map((r) => r.href));
-    for (const need of ["/app/learn", "/app/career", "/app/launch", "/app/proof", "/app/today", "/app/twin", "/app/invite", "/app/applications", "/app/vault", "/app/passport", "/app/launch/interviews"]) expect(hrefs.has(need), need).toBe(true);
+    for (const need of ["/app/learn", "/app/career", "/app/launch", "/app/proof", "/app/today", "/app/twin", "/app/invite", "/app/applications", "/app/application-passport", "/app/vault", "/app/passport", "/app/launch/interviews"]) expect(hrefs.has(need), need).toBe(true);
   });
 
   test("exactly one tab matches each manifest route, and it is the route's own tab", () => {
@@ -50,6 +50,7 @@ test.describe("navigation: reachability and active state", () => {
       ["/app/career/roles/ai-engineer", "career"],
       ["/app/s/some-scholarship", "explore"],
       ["/app/applications/app_delta/statement", "home"],
+      ["/app/application-passport", "home"],
       ["/app/vault/doc1", "home"],
       ["/app/letters/l1", "home"],
       ["/app/me/privacy/delete", "me"],
@@ -67,12 +68,13 @@ test.describe("navigation: reachability and active state", () => {
 
   test("desktop sidebar highlights the most specific item", () => {
     expect(sidebarActive("/app")).toBe("/app");
-    expect(sidebarActive("/app/applications/app_delta")).toBe("/app/applications");
-    expect(sidebarActive("/app/letters/l1")).toBe("/app/applications");
-    expect(sidebarActive("/app/vault")).toBe("/app/vault");
-    expect(sidebarActive("/app/passport")).toBe("/app/passport");
-    expect(sidebarActive("/app/today")).toBe("/app/today");
-    expect(sidebarActive("/app/twin")).toBe("/app/twin");
+    expect(sidebarActive("/app/applications/app_delta")).toBe("/app");
+    expect(sidebarActive("/app/letters/l1")).toBe("/app");
+    expect(sidebarActive("/app/vault")).toBe("/app");
+    expect(sidebarActive("/app/passport")).toBe("/app");
+    expect(sidebarActive("/app/application-passport")).toBe("/app");
+    expect(sidebarActive("/app/today")).toBe("/app/explore");
+    expect(sidebarActive("/app/twin")).toBe("/app");
     expect(sidebarActive("/app/launch")).toBe("/app/career");
     expect(sidebarActive("/app/learn")).toBe("/app/learn");
     expect(sidebarActive("/app/me/security")).toBe("/app/me");

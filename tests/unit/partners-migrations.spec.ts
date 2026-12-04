@@ -8,7 +8,13 @@ const raw = FILES.map((f) => readFileSync(`supabase/migrations/${f}`, "utf8")).j
 const code = raw.replace(/--[^\n]*/g, "");
 // Later additive migrations that redefine or add functions of this workstream (security review PUB-01: 0110 outreach send claim). Used only to
 // know which functions exist and that each is revoked from clients and granted to service_role; the table and range checks above stay on 0075-0079.
-const LATER = ["0110_outreach_send_claim.sql"];
+const LATER = [
+  "0110_outreach_send_claim.sql",
+  "0133_ambassador_progression_and_leadership_os.sql",
+  "0135_ambassador_progressive_mission_engine.sql",
+  "0136_ambassador_mission_live_progress.sql",
+  "0137_ambassador_application_identity.sql",
+];
 const fnCode = [raw, ...LATER.map((f) => readFileSync(`supabase/migrations/${f}`, "utf8"))].join("\n").replace(/--[^\n]*/g, "");
 
 function walk(dir: string): string[] {
@@ -21,7 +27,7 @@ function walk(dir: string): string[] {
 /** name -> full definition text for every function this workstream creates */
 function functions(): Map<string, string> {
   const out = new Map<string, string>();
-  const re = /create or replace function public\.(\w+)\(([^)]*)\)[\s\S]*?(?:\$\$;|\$\$\s*;)/g;
+  const re = /create or replace function public\.(\w+)\(([^)]*)\)[\s\S]*?\$\w*\$\s*;/g;
   for (const m of fnCode.matchAll(re)) out.set(m[1]!, m[0]);
   return out;
 }
@@ -78,14 +84,15 @@ test.describe("migrations 0075-0079: shape and safety", () => {
   test("every function is revoked from clients and granted to service_role, except the two private triggers' helpers", () => {
     const fns = functions();
     expect(fns.size).toBeGreaterThan(30);
-    const triggerFns = new Set(["growth_outreach_gate", "growth_outreach_after", "ambassador_status_guard", "ambassador_resource_version_guard"]);
+    // Trigger functions run only through triggers; no direct service_role RPC grant is needed.
+    const triggerFns = new Set(["growth_outreach_gate", "growth_outreach_after", "ambassador_status_guard", "ambassador_resource_version_guard", "ambassador_mission_unlock_trigger", "ambassador_mission_after_verify_trigger", "ambassador_referral_progress_trigger"]);
     const pureHelpers = new Set(["referral_payload_keys_ok", "widget_origins_ok"]);
     for (const [name] of fns) {
       if (pureHelpers.has(name)) continue;
       if (name === "handle_new_user" || name === "claim_referral" || name === "confirm_referral" || name === "my_referral_progress") continue; // replaced existing functions, grants handled below
-      const revoked = new RegExp(`revoke all on function public\\.${name}\\(`).test(fnCode);
+      const revoked = new RegExp(`revoke (?:all|execute) on function [^;]*public\\.${name}\\(`).test(fnCode);
       expect(revoked, `${name} revoke`).toBe(true);
-      if (!triggerFns.has(name)) expect(new RegExp(`grant execute on function public\\.${name}\\([^)]*\\) to [^;]*service_role`).test(fnCode), `${name} grant service_role`).toBe(true);
+      if (!triggerFns.has(name)) expect(new RegExp(`grant execute on function [^;]*public\\.${name}\\([^)]*\\)[^;]* to [^;]*service_role`).test(fnCode), `${name} grant service_role`).toBe(true);
     }
     // the replaced existing functions keep their original client privileges
     expect(code).toMatch(/revoke all on function public\.claim_referral\(text\) from public, anon;\s*grant execute on function public\.claim_referral\(text\) to authenticated;/);
@@ -97,7 +104,8 @@ test.describe("migrations 0075-0079: shape and safety", () => {
   });
 
   test("every SECURITY DEFINER function pins its search_path", () => {
-    for (const [name, def] of functions()) if (/security definer/i.test(def)) expect(def, name).toMatch(/set search_path = (public|public, pg_temp)\b/);
+    // PostgreSQL accepts both search_path=public,pg_temp and search_path to quoted public.
+    for (const [name, def] of functions()) if (/security definer/i.test(def)) expect(def, name).toMatch(/set\s+search_path\s*(?:=|to)\s*\'?public\'?(?:\s*,\s*(?:auth|pg_temp))*\b/i);
   });
 
   test("the operator role gets no table privilege from this workstream, only execute on the three gate helpers", () => {

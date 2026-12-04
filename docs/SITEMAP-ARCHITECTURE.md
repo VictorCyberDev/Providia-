@@ -44,7 +44,7 @@ No faceted, filtered, paginated-list or search URLs are generated. One URL per c
 | hubs | newest date among what they list; omitted for `/partners` and `/partners/widgets` |
 | core pages and discovery hubs | omitted: the M5 builder stamps them with the build date, which says nothing about content, so the index drops it (guides keep their real `updated` date) |
 
-An index entry's `<lastmod>` is the newest lastmod inside its file, or omitted when the file has no known date.
+An index entry omits `<lastmod>` because the application does not record when each generated child sitemap file changed. That optional field refers to the child file itself, not the dates of its pages. An expiry or removal can update the file without changing any remaining page's `<lastmod>`. The child files retain their source-backed page-level dates.
 
 ## robots.txt
 

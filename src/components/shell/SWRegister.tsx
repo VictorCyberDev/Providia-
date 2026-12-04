@@ -1,9 +1,6 @@
 "use client";
 import { useEffect } from "react";
 import { toast } from "@/components/ui/Toast";
-import { useStore, type State } from "@/lib/store";
-
-const selSaved = (s: State) => s.saved;
 
 function enabled() {
   return "serviceWorker" in navigator && (process.env.NODE_ENV === "production" || location.search.includes("sw=1"));
@@ -11,16 +8,13 @@ function enabled() {
 
 /**
  * Registers the hand-written service worker (public/sw.js) in production builds
- * (or any build with ?sw=1), shows an update toast when a new version is waiting,
- * and keeps saved scholarships cached for offline reading.
+ * (or any build with ?sw=1) and shows an update toast for normal versions.
  *
  * The deployment id is part of the script URL. Providia can rebuild the same Git
  * SHA when opportunity content changes, so a commit SHA alone is not a safe cache
  * version. A Vercel deployment id is unique for every build.
  */
 export function SWRegister({ deploymentId }: { deploymentId: string }) {
-  const saved = useStore(selSaved);
-
   useEffect(() => {
     if (!enabled()) return;
     let reloading = false;
@@ -67,14 +61,6 @@ export function SWRegister({ deploymentId }: { deploymentId: string }) {
     if (document.readyState === "complete") register();
     else window.addEventListener("load", register, { once: true });
   }, [deploymentId]);
-
-  // Keep saved scholarships readable offline (dedicated "pv-saved" cache in sw.js).
-  useEffect(() => {
-    if (!enabled() || !saved.length) return;
-    navigator.serviceWorker.ready
-      .then((reg) => reg.active?.postMessage({ type: "CACHE_URLS", urls: saved.flatMap((slug) => [`/app/s/${slug}`, `/s/${slug}`]) }))
-      .catch(() => {});
-  }, [saved]);
 
   return null;
 }

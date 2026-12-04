@@ -22,8 +22,8 @@ import { useViewerCountry } from "./useViewerCountry";
 const selUser = (s: State) => s.user;
 const selPlan = (s: State) => s.plan.tier;
 
-const FREE = ["All matches and articles", "5 recommendation letters a month (3 on official letterhead)", "3 AI statement drafts a month", "1 interview practice, 1 statement check and 1 CV polish a month", "Deadline reminder emails 7 and 2 days before", "Vault up to 10 documents", "Scam Shield"];
-const PLUS = ["No monthly limit on letters, all on your university’s official letterhead", "No monthly limit on AI drafts and refinements", "No monthly limit on interview practice with feedback", "No monthly limit on statement checks and CV polishing", "Extra reminders 14 days and 1 day before, and 8 matches a week", "No cap on Vault documents", "No ads"];
+const FREE = ["All matches and articles", "5 recommendation letter preparations a month", "3 AI statement drafts a month", "1 interview practice, 1 statement check and 1 CV polish a month", "Deadline reminder emails 7 and 2 days before", "Vault up to 10 documents", "Scam Shield"];
+const PLUS = ["No monthly limit on recommendation letter preparation", "No monthly limit on AI drafts and refinements", "No monthly limit on interview practice with feedback", "No monthly limit on statement checks and CV polishing", "Extra reminders 14 days and 1 day before, and 8 matches a week", "No cap on Vault documents", "No ads"];
 
 export function PricingView({ paymentsLive }: { paymentsLive: boolean }) {
   const hydrated = useHydrated();

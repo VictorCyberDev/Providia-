@@ -149,7 +149,7 @@ export function ExploreView({ opportunities }: { opportunities: Opportunity[] })
 
   return (
     <div>
-      <LargeTitle title="Explore" />
+      <LargeTitle title="Explore" subtitle="Find opportunities by subject, destination or study level." />
 
       <div className="flex flex-col gap-3.5">
         <form role="search" onSubmit={commitSearch} className="relative">
@@ -296,7 +296,7 @@ export function ExploreView({ opportunities }: { opportunities: Opportunity[] })
                 All scholarships
               </button>
             </div>
-            <p className="px-1 text-[13px] text-ink-3">Soonest deadline first. Saved pages also open offline.</p>
+            <p className="px-1 text-[13px] text-ink-3">Soonest deadline first. Check the official source for current dates.</p>
             <CardGrid>
               {savedOpps.filter((o) => matchesQuery(o, q)).map((o) => (
                 <OpportunityCard key={o.id} o={o} href={`/app/s/${o.slug}`} showMatch={!isWarning(o)} />
@@ -305,7 +305,7 @@ export function ExploreView({ opportunities }: { opportunities: Opportunity[] })
             {!savedOpps.length && (
               <div className="flex flex-col items-center gap-3 px-6 pt-8 text-center">
                 <p className="text-[20px] font-bold text-ink">Nothing saved yet</p>
-                <p className="max-w-sm text-[15px] leading-[21px] text-ink-3">Tap Save on any scholarship to keep it here and read it offline.</p>
+                <p className="max-w-sm text-[15px] leading-[21px] text-ink-3">Tap Save on a scholarship to keep it here and find it again.</p>
                 <Button variant="soft" onClick={() => router.replace("/app/explore")}>
                   Browse scholarships
                 </Button>
@@ -317,7 +317,7 @@ export function ExploreView({ opportunities }: { opportunities: Opportunity[] })
             <p role="status" className="flex items-start gap-2.5 rounded-[14px] bg-surface-2 px-3.5 py-3 text-[14px] leading-5 text-ink-2">
               <WifiOff aria-hidden className="mt-0.5 size-4 shrink-0" />
               <span>
-                You’re offline. Showing your {savedOpps.length} saved {savedOpps.length === 1 ? "scholarship" : "scholarships"}. Deadlines still count down.
+                You’re offline. Showing your {savedOpps.length} saved {savedOpps.length === 1 ? "scholarship" : "scholarships"}. Reconnect for full listings and current deadlines.
               </span>
             </p>
             <CardGrid>

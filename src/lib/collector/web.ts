@@ -27,19 +27,52 @@ export const decode = (s: string) =>
     e[0] === "#" ? String.fromCodePoint(e[1]?.toLowerCase() === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)) : (ENT[e.toLowerCase()] ?? m),
   );
 
-/** Main readable text: drops scripts, styles, nav, header, footer, forms and asides. */
+/** Recover literal scholarship facts from structured metadata on client-rendered official pages.
+ * The collector never infers dates or eligibility from unrelated fields. */
+export function structuredPageText(html: string): string {
+  const fragments: string[] = [];
+  for (const match of html.matchAll(/<meta\b[^>]*>/gi)) {
+    const tag = match[0];
+    const name = tag.match(/(?:name|property)=["']([^"']+)["']/i)?.[1]?.toLowerCase();
+    const content = tag.match(/content=["']([^"']+)["']/i)?.[1];
+    if (name && content && /^(description|og:title|og:description|twitter:title|twitter:description)$/.test(name)) fragments.push(decode(content));
+  }
+  for (const match of html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      const value: unknown = JSON.parse(match[1]!.replace(/&quot;/g, '"'));
+      const walk = (node: unknown, depth: number): void => {
+        if (depth > 5 || fragments.length > 100 || node == null) return;
+        if (Array.isArray(node)) {
+          for (const child of node.slice(0, 20)) walk(child, depth + 1);
+          return;
+        }
+        if (typeof node !== "object") return;
+        for (const [key, child] of Object.entries(node)) {
+          if (/^(name|headline|description|startDate|endDate|datePublished|dateModified|applicationDeadline|educationalCredentialAwarded)$/i.test(key) && typeof child === "string") fragments.push(child.slice(0, 1000));
+          else if (typeof child === "object") walk(child, depth + 1);
+        }
+      };
+      walk(value, 0);
+    } catch {
+      // Malformed JSON-LD is not evidence and is ignored.
+    }
+  }
+  return fragments.join("\n").slice(0, 6000);
+}
+
+/** Main readable text plus literal metadata: scripts remain excluded except for allowlisted JSON-LD fields. */
 export function htmlToText(html: string, max = 9000): string {
   const body = (html.match(/<article[\s\S]*?<\/article>/i)?.[0] ?? html.match(/<main[\s\S]*?<\/main>/i)?.[0] ?? html)
     .replace(/<(script|style|noscript|svg|nav|header|footer|form|aside|iframe)[\s\S]*?<\/\1>/gi, " ")
     .replace(/<(br|\/p|\/div|\/li|\/h\d|\/tr)[^>]*>/gi, "\n")
     .replace(/<li[^>]*>/gi, "\n• ")
     .replace(/<[^>]+>/g, " ");
-  return decode(body)
+  const visible = decode(body)
     .replace(/[ \t\f\v]+/g, " ")
     .replace(/\s*\n\s*/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
-    .trim()
-    .slice(0, max);
+    .trim();
+  return [visible, structuredPageText(html)].filter(Boolean).join("\n").slice(0, max);
 }
 
 export const titleOf = (html: string) => decode(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim();

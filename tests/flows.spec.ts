@@ -32,6 +32,8 @@ async function ensureCountry(page: Page) {
 
 async function finishOnboarding(page: Page) {
   await expect(page).toHaveURL(/\/onboarding/);
+  const intent = page.getByRole("button", { name: /Tell me what matters today/ });
+  if (await intent.isVisible().catch(() => false)) await intent.click();
   await page.getByTestId("onboarding-start").click();
   for (let i = 0; i < 20; i++) {
     if (await page.getByTestId("see-matches").isVisible().catch(() => false)) break;
@@ -115,7 +117,7 @@ test.describe("letters", () => {
     await seed(page, "chidera-plus");
     await page.goto("/app/letters/new?app=app_delta");
     await page.getByRole("button", { name: "Continue" }).click();
-    await expect(page.getByRole("heading", { name: "Put it on official letterhead" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Prepare your recommendation letter" })).toBeVisible();
   }
 
   test("referee link: the referee edits, approves and can download the letter", async ({ page }) => {

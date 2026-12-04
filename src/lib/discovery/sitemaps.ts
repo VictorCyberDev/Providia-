@@ -16,7 +16,7 @@ import { xmlEscape } from "./xml";
  *  - Every URL appears exactly once across all files: an entity URL already listed by a legacy file is not repeated.
  *  - `<lastmod>` is a date the source recorded for the content. When unknown it is omitted; it is never "today" and never the
  *    deployment date. A legacy entry whose lastmod was only the build date (core pages, discovery hubs) has it dropped here.
- *    An index entry's lastmod is the newest lastmod inside its file, or omitted when the file has no known date.
+ *    Index entries omit lastmod because no child-file modification time is recorded. URL dates do not track file changes.
  *  - No faceted, filtered or combinatorial URLs are generated here: one URL per canonical entity.
  */
 export const SITEMAP_CHUNK = 10_000;
@@ -81,10 +81,7 @@ export const renderUrlset = (urls: SitemapUrl[]) =>
   `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${esc(u.loc)}</loc>${u.lastmod ? `<lastmod>${esc(u.lastmod)}</lastmod>` : ""}</url>`).join("")}</urlset>`;
 
 export function renderSitemapIndex(files: SitemapFile[], siteUrl: string): string {
-  const items = files.map((f) => {
-    const lastmod = maxLastmod(f.urls);
-    return `<sitemap><loc>${esc(`${siteUrl}${f.path}`)}</loc>${lastmod ? `<lastmod>${esc(lastmod)}</lastmod>` : ""}</sitemap>`;
-  });
+  const items = files.map((f) => `<sitemap><loc>${esc(`${siteUrl}${f.path}`)}</loc></sitemap>`);
   return `<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${items.join("")}</sitemapindex>`;
 }
 

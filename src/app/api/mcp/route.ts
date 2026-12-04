@@ -1,4 +1,4 @@
-import { getOpportunities } from "@/data";
+import { getRuntimeOpportunities } from "@/data/runtime";
 import { adminDb } from "@/lib/collector/db";
 import { SITE_URL } from "@/lib/config";
 import { handleMcp, type McpData } from "@/lib/mcp/server";
@@ -9,11 +9,11 @@ import { handleMcp, type McpData } from "@/lib/mcp/server";
  */
 export const dynamic = "force-dynamic";
 
-const data: McpData = { list: () => getOpportunities(), today: () => new Date().toISOString().slice(0, 10), site: SITE_URL };
-
 const lower = (h: Headers) => Object.fromEntries([...h.entries()].map(([k, v]) => [k.toLowerCase(), v]));
 
 async function handle(request: Request) {
+  const opportunities = await getRuntimeOpportunities();
+  const data: McpData = { list: () => opportunities, today: () => new Date().toISOString().slice(0, 10), site: SITE_URL };
   const body = request.method === "POST" ? await request.json().catch(() => null) : null;
   const r = handleMcp({ method: request.method, headers: lower(request.headers), body }, data, (e) => {
     if (!process.env.SUPABASE_SECRET_KEY) return;

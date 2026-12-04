@@ -93,7 +93,7 @@ export function InstallCard() {
       </span>
       <div className="min-w-0 flex-1 pr-8">
         <p className="text-[16px] font-[650] text-ink">Add Providia to your home screen</p>
-        <p className="text-[14px] leading-5 text-ink-2">Opens like an app, full screen. Uses less data and keeps your saved scholarships offline.</p>
+        <p className="text-[14px] leading-5 text-ink-2">Open Providia from your home screen. Reconnect for full listings and account changes.</p>
       </div>
       <div className="sm:w-48">
         <InstallButton label="Install" block />

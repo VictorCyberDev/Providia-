@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { STAGE_ROBOTS_HEADER, stagingDiscovery } from "./src/lib/staging-discovery";
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -61,6 +62,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   async headers() {
     return [
+      ...(stagingDiscovery() ? [{ source: "/:path*", headers: [{ key: "X-Robots-Tag", value: STAGE_ROBOTS_HEADER }] }] : []),
       // Every page EXCEPT /embed/** keeps the full set, including X-Frame-Options: DENY. Embed responses set their own
       // Content-Security-Policy (frame-ancestors etc.), Referrer-Policy and Permissions-Policy in the route handler.
       { source: "/((?!embed/).*)", headers: securityHeaders },

@@ -121,7 +121,10 @@ test.describe("goal writes", () => {
     const form = new Request("http://localhost/api/career/goals", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "x-test-user": A }, body: "roleId=ai-automation-specialist&seniority=entry&geography=Accra&horizonMonths=12&workStyle=&constraints=&makePrimary=on" });
     const r = await handleGoalsWrite(form, api, "POST");
     expect(r.status).toBe(303);
-    expect(new URL(r.headers.get("location")!).pathname).toBe("/app/career");
+    const returnPath = r.headers.get("location");
+    expect(returnPath).toBe("/app/career");
+    // As in a browser, resolve the root-relative 303 against the actual request origin.
+    expect(new URL(returnPath!, form.url).origin).toBe(new URL(form.url).origin);
     expect(m.goals[0]).toMatchObject({ roleId: ROLE, seniority: "entry", geography: "Accra", horizonMonths: 12, workStyle: null, isPrimary: true });
   });
 });

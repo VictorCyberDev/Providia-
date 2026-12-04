@@ -6,6 +6,8 @@ import type { Level } from "@/domain/career/types";
 import { CERTIFICATE_NOT_CLAIMED, MIN_ITEMS_PER_SKILL, MAX_ASSESSMENT_ATTEMPTS_PER_DAY } from "@/domain/learn/completion";
 import { flattenLessons, formatMinutes } from "@/domain/learn/progress";
 import { Prose } from "@/components/learn/Prose";
+import { CourseJourney } from "@/components/learn/CourseJourney";
+import { CourseTopicVisual } from "@/components/learn/CourseTopicVisual";
 import { BackendOff, Chip, Notice, PROBLEM_COPY, ProgressBar, SignInPrompt, btn } from "@/components/learn/ui";
 import { JsonLd } from "@/components/web/JsonLd";
 import { SITE_URL } from "@/lib/config";
@@ -69,7 +71,7 @@ export default async function CoursePage({ params, searchParams }: Props) {
       />
       <nav aria-label="Breadcrumb" className="mb-3 text-[14px] text-ink-3"><Link href="/learn" className="hover:text-ink">Learn</Link></nav>
 
-      <header className="mb-8 flex flex-col gap-4">
+      <header className="mb-8 flex flex-col gap-4 rounded-xl border border-line bg-accent-soft px-5 py-6 sm:px-8 sm:py-8">
         <div className="flex flex-wrap items-center gap-2">
           <Chip tone="accent">{schoolLabel(course.school)}</Chip>
           <Chip>{levelLabelOf(course.level)}</Chip>
@@ -109,6 +111,17 @@ export default async function CoursePage({ params, searchParams }: Props) {
           {viewer.kind === "in" && status?.enrolled && status.progress.allLessonsPassed && status.resume === null && !status.certificate && <Link href={`/app/learn/${course.slug}/certificate`} className={btn.secondary}>Certificate status</Link>}
         </div>
       </section>
+
+      <div className="mb-10">
+        <CourseJourney
+          course={course}
+          lessonsPassed={status?.progress.allLessonsPassed === true}
+          assessmentPassed={typeof status?.bestAssessmentScore === "number" && status.bestAssessmentScore >= course.assessment.passMark}
+          projectAccepted={status?.projectAccepted === true}
+        />
+      </div>
+
+      <CourseTopicVisual slug={course.slug} />
 
       <div className="flex flex-col gap-12">
         <section aria-labelledby="outcomes" className="flex flex-col gap-4">

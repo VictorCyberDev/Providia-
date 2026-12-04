@@ -81,7 +81,7 @@ export default async function CareerPage({ searchParams }: Props) {
         eyebrow={`Your goal · ${p.role.schoolName}`}
         title={p.role.name}
         action={<Link href="/app/career/goals" className={btn.secondary}>{o.goals.length > 1 ? `Goals (${o.goals.length})` : "Manage goal"}</Link>}
-        className="mb-0 lg:mb-0"
+        className="mb-0 rounded-xl border border-line bg-gold-soft px-4 py-5 sm:px-6 lg:mb-0"
       />
 
       {problem && <Notice title="That could not be done" tone="warning"><p>{problem === "unknown-skill" ? "That skill is not in the career framework." : "Check the details and try again."}</p></Notice>}

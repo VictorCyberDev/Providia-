@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { RuntimeHubList } from "@/components/web/RuntimeHubList";
 import { DeadlineCalendar2027 } from "@/components/web/DeadlineCalendar2027";
 import { JsonLd } from "@/components/web/JsonLd";
@@ -8,9 +9,12 @@ import { TOPICS, cycle, topicBySlug } from "@/components/web/topics";
 import { GUIDES } from "@/content/guides";
 import { getRuntimeOpportunities } from "@/data/runtime";
 import type { Opportunity } from "@/data";
-import { daysLeft } from "@/components/opportunity/DeadlineChip";
+import { currentUtcDay, isOpenCatalogueCycle } from "@/lib/search/open-inventory";
 import { SITE_URL } from "@/lib/config";
 import { programmeCanonicalPath } from "@/lib/search";
+
+// Metadata and page share one runtime snapshot per request; not a shared or stale data cache.
+const getTopicCatalogue = cache(getRuntimeOpportunities);
 
 export const dynamic = "force-dynamic";
 
@@ -21,9 +25,9 @@ export function generateStaticParams() {
 function listingsForTopic(slug: string, opportunities: Opportunity[]) {
   const topic = topicBySlug(slug);
   if (!topic) return [];
+  const asOf = currentUtcDay();
   return opportunities
-    .filter((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0)
-    .filter(topic.filter)
+    .filter((o) => isOpenCatalogueCycle(o, asOf) && topic.filter(o, asOf))
     .sort((a, b) => a.deadline.localeCompare(b.deadline));
 }
 
@@ -31,7 +35,7 @@ export async function generateMetadata({ params }: { params: Promise<{ topic: st
   const slug = (await params).topic;
   const t = topicBySlug(slug);
   if (!t) return { title: "Scholarships", robots: { index: false, follow: true } };
-  const indexable = slug === "closing-soon" || listingsForTopic(slug, await getRuntimeOpportunities()).length >= 3;
+  const indexable = slug === "closing-soon" || listingsForTopic(slug, await getTopicCatalogue()).length >= 3;
   return {
     title: slug === "closing-soon" ? "Scholarship Deadlines 2026–2027: Verified Application Calendar" : `${t.title} ${cycle()}`,
     description: slug === "closing-soon" ? "Scholarship deadlines for 2027 entry: compare verified UK, US and Erasmus dates, time zones, eligibility and live closing-soon scholarships." : t.description,
@@ -44,7 +48,7 @@ export async function generateMetadata({ params }: { params: Promise<{ topic: st
 export default async function TopicHub({ params }: { params: Promise<{ topic: string }> }) {
   const t = topicBySlug((await params).topic);
   if (!t) notFound();
-  const listings = listingsForTopic(t.slug, await getRuntimeOpportunities());
+  const listings = listingsForTopic(t.slug, await getTopicCatalogue());
   const url = `${SITE_URL}/scholarships/for/${t.slug}`;
   const related = t.related.map(topicBySlug).filter((x): x is NonNullable<typeof x> => Boolean(x));
 

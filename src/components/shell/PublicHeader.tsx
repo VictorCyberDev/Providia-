@@ -16,7 +16,7 @@ const selUser = (s: State) => s.user;
 /**
  * Public site header (the server wrapper in web/SiteHeader.tsx decides which links are live). (LandingDesktop / LegalPage boards): transparent at the top,
  * glass once content scrolls under it. Desktop: nav + search + Log in / Get started.
- * Mobile: wordmark + Log in + a menu sheet.
+ * Mobile: wordmark + Log in + a menu sheet with currency controls.
  */
 export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLinks: PublicLink[] }) {
   const path = usePathname();
@@ -42,7 +42,7 @@ export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLi
         scrolled ? "glass hairline-b" : "bg-transparent",
       )}
     >
-      <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-3 px-5 sm:gap-6 lg:h-[76px] lg:gap-10 lg:px-16">
+      <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-2 px-4 sm:gap-6 sm:px-5 lg:h-[76px] lg:gap-10 lg:px-16">
         <Link href="/" aria-label="Providia home" className="-ml-1 flex h-11 items-center rounded-md px-1">
           <Wordmark size={23} markClassName="size-[30px]" />
         </Link>
@@ -61,7 +61,7 @@ export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLi
         </nav>
         <span className="flex-1 lg:hidden" />
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
           <form action="/scholarships" role="search" className="relative hidden xl:block">
             <label htmlFor="site-search" className="sr-only">
               Search scholarships
@@ -76,7 +76,7 @@ export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLi
               style={{ fontSize: 14 }}
             />
           </form>
-          <CurrencySwitch className="max-[380px]:hidden" />
+          <CurrencySwitch className="hidden sm:inline-flex" />
           {signedIn ? (
             <Button href="/app" size="sm" iconRight={<ArrowRight aria-hidden />} className="max-sm:hidden">
               Open app
@@ -91,25 +91,30 @@ export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLi
               </Button>
             </>
           )}
-          <IconButton label="Menu" onClick={() => setMenu(true)} className="-mr-2 lg:hidden">
+          <IconButton label="Menu" onClick={() => setMenu(true)} className="lg:hidden">
             <Menu aria-hidden strokeWidth={1.8} className="size-6" />
           </IconButton>
         </div>
       </div>
 
       <Sheet open={menu} onClose={() => setMenu(false)} title="Menu">
-        <form action="/scholarships" role="search" className="relative mb-4" onSubmit={() => setMenu(false)}>
-          <label htmlFor="site-search-m" className="sr-only">
-            Search scholarships
-          </label>
-          <Search aria-hidden strokeWidth={1.8} className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-ink-3" />
-          <input
-            id="site-search-m"
-            name="q"
-            type="search"
-            placeholder="Search scholarships"
-            className="h-[54px] w-full rounded-md border-[1.5px] border-line bg-surface pl-12 pr-4 text-ink placeholder:text-ink-3 focus:border-accent focus-visible:outline-none"
-          />
+        <form action="/scholarships" method="get" role="search" aria-label="Find scholarships" className="mb-4 flex items-stretch gap-2">
+          <div className="relative min-w-0 flex-1">
+            <label htmlFor="site-search-m" className="sr-only">
+              Search scholarships
+            </label>
+            <Search aria-hidden strokeWidth={1.8} className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-ink-3" />
+            <input
+              id="site-search-m"
+              name="q"
+              type="search"
+              placeholder="Search scholarships"
+              className="h-[54px] w-full min-w-0 rounded-md border-[1.5px] border-line bg-surface pl-10 pr-2 text-ink placeholder:text-ink-3 focus:border-accent focus-visible:outline-none"
+            />
+          </div>
+          <button type="submit" className="min-h-11 shrink-0 rounded-md bg-accent px-3 font-semibold text-accent-ink hover:bg-accent-hover">
+            Search
+          </button>
         </form>
         <nav aria-label="Menu" className="-mx-2 flex flex-col">
           {menuLinks.map((n) => (
@@ -126,6 +131,10 @@ export function PublicHeader({ links, menuLinks }: { links: PublicLink[]; menuLi
             Check a scholarship
           </Link>
         </nav>
+        <div className="mt-5 flex items-center justify-between gap-3 rounded-md bg-surface-2 px-3 py-2 sm:hidden">
+          <span aria-hidden className="text-[14px] font-semibold text-ink-2">Currency</span>
+          <CurrencySwitch />
+        </div>
         <div className="mt-5 grid gap-2.5">
           {signedIn ? (
             <Button href="/app" block>

@@ -18,7 +18,16 @@ export function SignupStart() {
   const params = useSearchParams();
   const country = useSignupCountry();
   const [sheet, setSheet] = useState(false);
-  const [google, setGoogle] = useState(params.get("chooser") === "1");
+  const [google, setGoogle] = useState(false);
+
+  // An old chooser deep link can prompt for country, but never starts OAuth.
+  const [dismissedSuggestion, setDismissedSuggestion] = useState(false);
+  const countryConfirmed = Boolean(country.code) && country.source === "manual";
+  const promptForCountry = params.get("chooser") === "1" && !countryConfirmed && !dismissedSuggestion;
+  const closeSheet = () => {
+    setSheet(false);
+    setDismissedSuggestion(true);
+  };
 
   // Already signed in? Nothing to create. Otherwise remember who invited you (referral programme).
   useEffect(() => {
@@ -35,7 +44,20 @@ export function SignupStart() {
       subtitle={country.status === "detecting" ? "Takes about a minute." : "Takes about a minute. We’ll only ask what we need right now."}
       footer={
         <>
-          <GoogleButton onClick={() => setGoogle(true)} />
+          {country.code && country.source === "manual" ? (
+            <GoogleButton onClick={() => setGoogle(true)} />
+          ) : (
+            GOOGLE_ON && (
+              <Button
+                variant="secondary"
+                block
+                data-testid="google-country-first"
+                onClick={() => setSheet(true)}
+              >
+                Confirm your country to continue with Google
+              </Button>
+            )
+          )}
           {GOOGLE_ON && <OrDivider />}
           <Button
             variant="secondary"
@@ -59,9 +81,14 @@ export function SignupStart() {
         </>
       }
     >
-      <CountryChip status={country.status} code={country.code} source={country.source} onChange={() => setSheet(true)} />
-      <CountrySheet open={sheet} onClose={() => setSheet(false)} value={country.code} failed={country.status === "failed"} onPick={(c) => country.set(c.code)} />
-      <GoogleChooser open={google} onClose={() => setGoogle(false)} />
+      <div data-testid="signup-country-first" className="rounded-lg border border-line bg-accent-soft p-4 sm:p-5">
+        <CountryChip status={country.status} code={country.code} source={country.source} onChange={() => setSheet(true)} />
+        <p className="mt-2 text-[13px] leading-[18px] text-ink-3">
+          Required for signup: confirm your country of residence or study, even if we suggested one. You can choose another country. Nationality is separate.
+        </p>
+      </div>
+      <CountrySheet open={sheet || promptForCountry} onClose={closeSheet} value={country.code} failed={country.status === "failed"} onPick={(c) => country.set(c.code)} />
+      <GoogleChooser open={google && country.source === "manual" && !!country.code} onClose={() => setGoogle(false)} />
     </AuthPage>
   );
 }

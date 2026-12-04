@@ -9,7 +9,10 @@ import { collectRegistry } from "../../src/domain/career/registry";
  *   COURSE_STRICT=1      additionally require ALL matrix courses to exist and every check to pass (the 200-course gate)
  */
 const dir = "content/courses";
-const matrix = JSON.parse(readFileSync(`${dir}/_matrix/matrix.json`, "utf8"));
+const fullMatrix = JSON.parse(readFileSync(`${dir}/_matrix/matrix.json`, "utf8"));
+const shortManifestFile = `${dir}/_matrix/short-v1-approved.json`;
+const shortMatrix = existsSync(shortManifestFile) ? JSON.parse(readFileSync(shortManifestFile, "utf8")) : [];
+const matrix = [...fullMatrix, ...shortMatrix];
 const only = process.env.COURSE_SLUG;
 const files = readdirSync(dir).filter((f) => f.endsWith(".json") && (!only || f === `${only}.json`));
 const raw = files.map((file) => ({ file, data: JSON.parse(readFileSync(`${dir}/${file}`, "utf8")) }));

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { AlertTriangle, ChevronRight, Compass, FileCheck2, FolderKanban, ShieldAlert, WifiOff } from "lucide-react";
-import { DEMO_TODAY, getOpportunity, isWarning, type Opportunity } from "@/data";
+import { getOpportunity, isWarning, type Opportunity } from "@/data";
 import { FillBar } from "@/components/ui/FillBar";
 import { Button } from "@/components/ui/Button";
 import { Skeleton, StateView } from "@/components/ui/States";
@@ -20,7 +20,8 @@ import {
 import { useHydrated, useStore, type Application, type State } from "@/lib/store";
 import { useOnline } from "@/lib/useOnline";
 import { ELIGIBILITY_LABEL } from "@/lib/trust-glossary";
-import { daysLeftOf, daysText } from "./model";
+import { daysLeftOf, daysText, oppFor, unresolvedSavedOpportunityIds } from "./model";
+import { summarizeFunding } from "@/lib/intel/funding-summary";
 
 const selApps = (s: State) => s.applications;
 const selSaved = (s: State) => s.saved;
@@ -40,10 +41,12 @@ interface Row {
   readiness: number | null;
   days: number | null;
   warning: boolean;
+  closed: boolean;
+  sourceUnconfirmed: boolean;
   submitted: boolean;
 }
 
-export function FundingCommandCenter() {
+export function FundingCommandCenter({ opportunities = [] }: { opportunities?: readonly Opportunity[] }) {
   const hydrated = useHydrated();
   const apps = useStore(selApps);
   const saved = useStore(selSaved);
@@ -53,18 +56,21 @@ export function FundingCommandCenter() {
   const cv = useStore(selCv);
   const personalise = useStore(selPersonalise);
   const online = useOnline();
+  const asOf = new Date().toISOString().slice(0, 10);
 
   const rows = useMemo<Row[]>(() => {
     const ids = Array.from(new Set([...saved, ...apps.map((a) => a.oppId)]));
     const ip = intelProfileOf(profile, personalise);
     return ids
       .map((id) => {
-        const o = getOpportunity(id);
+        const o = opportunities.find((item) => item.id === id || item.slug === id) ?? getOpportunity(id);
         if (!o) return null;
         const app = apps.find((a) => a.oppId === id) ?? null;
         const warning = isWarning(o);
-        const match = warning ? null : assessMatch(o, ip, DEMO_TODAY);
-        const priority = match ? assessPriority(o, match, DEMO_TODAY) : null;
+        const closed = Boolean(o.deadline && o.deadline < asOf);
+        const sourceUnconfirmed = o.trust !== "verified";
+        const match = warning || closed || sourceUnconfirmed ? null : assessMatch(o, ip, asOf);
+        const priority = match ? assessPriority(o, match, asOf) : null;
         const ready = app ? assessReadiness({ requirements: o.requirements, app, vault, letters, cv }).pct : null;
         const submitted = app?.status === "submitted" || app?.status === "decision";
         return {
@@ -73,8 +79,10 @@ export function FundingCommandCenter() {
           priority,
           eligibility: match?.eligibility.state ?? "likely",
           readiness: ready,
-          days: daysLeftOf(o.deadline),
+          days: daysLeftOf(o.deadline, asOf),
           warning,
+          closed,
+          sourceUnconfirmed,
           submitted,
         } satisfies Row;
       })
@@ -82,19 +90,22 @@ export function FundingCommandCenter() {
       .sort((a, b) => {
         if (a.submitted !== b.submitted) return Number(a.submitted) - Number(b.submitted);
         if (a.warning !== b.warning) return Number(a.warning) - Number(b.warning);
+        if (a.closed !== b.closed) return Number(a.closed) - Number(b.closed);
+        if (a.sourceUnconfirmed !== b.sourceUnconfirmed) return Number(a.sourceUnconfirmed) - Number(b.sourceUnconfirmed);
         if (a.priority && b.priority) {
           const diff = comparePriority(a.priority, b.priority);
           if (diff) return diff;
         } else if (a.priority !== b.priority) return a.priority ? -1 : 1;
         return (a.days ?? 9999) - (b.days ?? 9999) || a.o.id.localeCompare(b.o.id);
       });
-  }, [apps, saved, vault, letters, profile, cv, personalise]);
+  }, [apps, saved, vault, letters, profile, cv, personalise, opportunities, asOf]);
 
+  // Never erase a saved application from the workspace when its live catalogue
+  // listing expires, is withdrawn or a collector fetch temporarily fails.
+  const missing = unresolvedSavedOpportunityIds(saved, apps.map((a) => a.oppId), opportunities);
   if (!hydrated) return <CommandCenterSkeleton />;
 
-  const active = rows.filter((r) => !r.submitted).length;
-  const urgent = rows.filter((r) => !r.submitted && r.days !== null && r.days >= 0 && r.days <= 14).length;
-  const needsInfo = rows.filter((r) => !r.submitted && !r.warning && (r.eligibility === "cannot-tell" || r.eligibility === "likely")).length;
+  const { active, urgent, needsInfo } = summarizeFunding(rows, missing.length);
 
   return (
     <div className="mx-auto max-w-3xl" data-testid="funding-command-center">
@@ -118,7 +129,7 @@ export function FundingCommandCenter() {
         <Summary value={needsInfo} label="need review" />
       </section>
 
-      <Link href="/app/passport" className="mb-5 flex min-h-[74px] items-center gap-3 rounded-[18px] bg-accent-soft px-4 py-3 text-accent-soft-ink shadow-1 hover:brightness-[0.98]">
+      <Link href="/app/application-passport" className="mb-5 flex min-h-[74px] items-center gap-3 rounded-[18px] bg-accent-soft px-4 py-3 text-accent-soft-ink shadow-1 hover:brightness-[0.98]">
         <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface/70"><FileCheck2 aria-hidden className="size-5" /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] font-[650]">Application Passport</span>
@@ -127,7 +138,7 @@ export function FundingCommandCenter() {
         <ChevronRight aria-hidden className="size-5 shrink-0" />
       </Link>
 
-      {rows.length === 0 ? (
+      {rows.length === 0 && missing.length === 0 ? (
         <div className="rounded-xl bg-surface shadow-1">
           <StateView
             icon={<Compass />}
@@ -140,6 +151,7 @@ export function FundingCommandCenter() {
       ) : (
         <ul className="space-y-3" aria-label="Your funding targets">
           {rows.map((row) => <FundingRow key={row.o.id} row={row} />)}
+          {missing.map((id) => <UnavailableSavedRow key={id} id={id} app={apps.find((a) => a.oppId === id) ?? null} />)}
         </ul>
       )}
 
@@ -168,17 +180,17 @@ export function FundingCommandCenter() {
 
       <p className="mt-4 flex items-start gap-2 rounded-[14px] bg-surface-2 px-3.5 py-3 text-[12px] leading-5 text-ink-3">
         <ShieldAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-        Private priority never uses sponsorship, ads, Plus status or provider payments. Warning listings are not scored or prioritized. Always confirm requirements and deadlines on the official page before applying.
+        Private priority never uses sponsorship, ads, Plus status or provider payments. Warning, closed and source-unconfirmed listings are not prioritized. Always confirm requirements and deadlines on the official page before applying.
       </p>
     </div>
   );
 }
 
 function FundingRow({ row }: { row: Row }) {
-  const pct = row.readiness === null ? null : Math.round(row.readiness * 100);
+  const pct = row.readiness === null ? null : Math.max(0, Math.min(100, Math.round(row.readiness)));
   const href = row.app ? `/app/applications/${row.app.id}` : `/app/s/${row.o.id}`;
-  const priority = row.warning ? "Not prioritized" : row.submitted ? "Submitted" : row.priority ? PRIORITY_LABEL[row.priority.band] : "Not prioritized";
-  const eligibility = row.warning ? "Warning listing — review before relying on it" : ELIGIBILITY_TEXT[row.eligibility];
+  const priority = row.warning || row.closed || row.sourceUnconfirmed ? "Not prioritized" : row.submitted ? "Submitted" : row.priority ? PRIORITY_LABEL[row.priority.band] : "Not prioritized";
+  const eligibility = row.warning ? "Warning listing — review before relying on it" : row.closed ? "Deadline has passed. Confirm whether a new application cycle exists on the official site." : row.sourceUnconfirmed ? "Source confirmation pending. Check the provider before trusting funding or eligibility." : ELIGIBILITY_TEXT[row.eligibility];
 
   return (
     <li className="overflow-hidden rounded-[20px] bg-surface shadow-1">
@@ -202,7 +214,7 @@ function FundingRow({ row }: { row: Row }) {
           <p className="text-[12px] leading-[18px] text-ink-3" data-testid="command-eligibility">{eligibility}</p>
           {row.app ? (
             <div className="mt-2 flex items-center gap-3">
-              <FillBar value={row.submitted ? 1 : row.readiness ?? 0} label={row.submitted ? "Application submitted" : pct === null ? "Readiness not known" : `Application readiness: ${pct}%`} className="max-w-[180px]" />
+              <FillBar value={row.submitted ? 1 : (pct ?? 0) / 100} label={row.submitted ? "Application submitted" : pct === null ? "Readiness not known" : `Application readiness: ${pct}%`} className="max-w-[180px]" />
               <span className="text-[12px] tabular-nums text-ink-3">{row.submitted ? "Submitted" : pct === null ? "–" : `${pct}% ready`}</span>
             </div>
           ) : (
@@ -210,6 +222,27 @@ function FundingRow({ row }: { row: Row }) {
           )}
         </div>
       </Link>
+    </li>
+  );
+}
+
+/** Keep existing local work accessible; never manufacture a provider or a source URL. */
+function UnavailableSavedRow({ id, app }: { id: string; app: Application | null }) {
+  const saved = oppFor(id);
+  const href = app ? `/app/applications/${app.id}` : "/app/explore";
+  return (
+    <li className="rounded-[20px] border border-line bg-surface p-4 shadow-1" data-testid="unavailable-saved-opportunity">
+      <div className="flex items-start gap-3">
+        <AlertTriangle aria-hidden className="mt-1 size-5 shrink-0 text-warning" />
+        <div className="min-w-0 flex-1">
+          <p className="text-[16px] font-semibold text-ink">{saved.shortTitle}</p>
+          <p className="mt-1 text-[13px] leading-5 text-ink-3">Not found in the current catalogue. It may have closed, been removed, or be temporarily unavailable. The work saved on this device remains intact.</p>
+          {app && <p className="mt-1 text-[12px] text-ink-3">Application status: {app.status.replace("-", " ")}</p>}
+          <Link href={href} className="mt-3 inline-flex min-h-10 items-center gap-2 text-[14px] font-semibold text-accent-soft-ink underline underline-offset-4">
+            {app ? "Continue saved preparation" : "Explore current opportunities"} <ChevronRight aria-hidden className="size-4" />
+          </Link>
+        </div>
+      </div>
     </li>
   );
 }

@@ -45,11 +45,13 @@ export function requirementShort(r: Requirement): string {
  */
 export function articleContent(o: Opportunity): ArticleContent {
   const a = o.article;
+  const deadlineUnconfirmed = o.verification?.deadline?.status === "unconfirmed";
+  const closing = deadlineUnconfirmed ? { label: "Deadline", value: "Check with provider" } : { label: "Closes", value: dayMonth(o.deadline) };
   const deadline = `${dayMonth(o.deadline)}${o.deadlineNote ? `, ${o.deadlineNote}` : ""}`;
   if (a) {
     const timeline = a.timeline ?? [
       ...(o.opens ? [{ label: "Opens", value: dayMonth(o.opens) }] : []),
-      { label: "Closes", value: dayMonth(o.deadline) },
+      closing,
     ];
     return {
       full: true,
@@ -60,7 +62,7 @@ export function articleContent(o: Opportunity): ArticleContent {
       whatYouGet: a.whatYouGet,
       pullQuote: a.pullQuote,
       howToApply: a.howToApply,
-      timeline: timeline.map((t) => ({ ...t, key: t.label === "Closes" })),
+      timeline: timeline.map((t) => ({ ...t, key: !deadlineUnconfirmed && t.label === "Closes" })),
       tips: a.tips,
       insight: a.insight,
       editor: a.editor,
@@ -80,7 +82,7 @@ export function articleContent(o: Opportunity): ArticleContent {
   if (o.minCgpa) who.push(`CGPA of ${o.minCgpa.value} or above on a ${o.minCgpa.scale}.0 scale`);
   if (o.eligibility.note) who.push(cap(o.eligibility.note));
 
-  const timeline = [...(o.opens ? [{ label: "Opens", value: dayMonth(o.opens) }] : []), { label: "Closes", value: dayMonth(o.deadline), key: true }];
+  const timeline = [...(o.opens ? [{ label: "Opens", value: dayMonth(o.opens) }] : []), { ...closing, key: !deadlineUnconfirmed }];
 
   return {
     full: false,
@@ -92,7 +94,7 @@ export function articleContent(o: Opportunity): ArticleContent {
     howToApply: [
       "Read the full rules on the official page.",
       o.requirements.length ? "Prepare the documents listed above as PDFs." : "Check the official page for the documents you need.",
-      `Submit on the official portal before ${deadline}.`,
+      deadlineUnconfirmed ? "Confirm the application deadline on the official portal." : `Submit on the official portal before ${deadline}.`,
     ],
     timeline,
     readMinutes: 2,

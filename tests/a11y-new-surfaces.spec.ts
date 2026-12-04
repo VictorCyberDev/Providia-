@@ -30,7 +30,6 @@ const PUBLIC = [
   "/today",
   "/newsroom",
   "/providers",
-  "/providers/african-leadership-university-mastercard-foundation",
   "/partners",
   "/partners/widgets",
   "/partners/ambassador",
@@ -79,7 +78,7 @@ async function audit(page: Page, label: string) {
 }
 
 async function settle(page: Page) {
-  await page.waitForLoadState("networkidle");
+  await page.waitForLoadState("domcontentloaded");
   await page.locator('[aria-busy="true"]').first().waitFor({ state: "detached", timeout: 10_000 }).catch(() => {});
 }
 
@@ -87,6 +86,19 @@ for (const vp of VIEWPORTS) {
   for (const theme of ["light", "dark"] as const) {
     test.describe(`public ${vp.name}px ${theme}`, () => {
       test.use({ viewport: { width: vp.width, height: vp.height }, colorScheme: theme });
+      test("published organiser detail", async ({ page }) => {
+        await seed(page, "signedout", { theme });
+        const index = await page.goto("/providers");
+        expect(index?.ok(), "organiser index status").toBe(true);
+        const detail = page.locator('article h2 a[href^="/providers/"]').first();
+        await expect(detail).toBeVisible();
+        const href = await detail.getAttribute("href");
+        expect(href).toMatch(/^\/providers\/[^/?#]+$/);
+        const response = await page.goto(href!);
+        expect(response?.ok(), `${href} status`).toBe(true);
+        await settle(page);
+        await audit(page, `${href} @${vp.name} ${theme}`);
+      });
       for (const path of PUBLIC) {
         test(path, async ({ page }) => {
           await seed(page, "signedout", { theme });

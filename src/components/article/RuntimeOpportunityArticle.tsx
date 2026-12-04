@@ -1,5 +1,8 @@
 import Link from "next/link";
+import { confirmedPlantHealthApplicationForm } from "@/data/collector-source-corrections";
 import { DeadlineChip } from "@/components/opportunity/DeadlineChip";
+import { SITE_URL } from "@/lib/config";
+import { CanonicalScholarshipShare } from "./CanonicalScholarshipShare";
 import { ScholarshipPageActions } from "@/components/article/ScholarshipPageActions";
 import { countryName, type Opportunity } from "@/data";
 import { programmeCanonicalPath } from "@/lib/search";
@@ -29,11 +32,14 @@ function dateLabel(iso: string) {
 export function RuntimeOpportunityArticle({
   opportunity,
   related = [],
+  contentUpdated,
 }: {
   opportunity: Opportunity;
   related?: Opportunity[];
+  contentUpdated?: string;
 }) {
   const article = opportunity.article;
+  const officialForm = confirmedPlantHealthApplicationForm(opportunity.slug, opportunity.verification?.applicationPortal);
   const label = opportunity.shortTitle || opportunity.title;
   const deadline = dateLabel(opportunity.deadline);
   const funding = opportunity.verification?.funding?.status;
@@ -52,6 +58,11 @@ export function RuntimeOpportunityArticle({
           <span className="rounded-full bg-accent-soft px-3 py-1 text-[12px] font-semibold text-accent-soft-ink">
             Official sources checked {dateLabel(opportunity.lastVerified)}
           </span>
+          {contentUpdated ? (
+            <span className="rounded-full border border-line px-3 py-1 text-[12px] font-semibold text-ink-2">
+              Content updated <time dateTime={contentUpdated}>{dateLabel(contentUpdated)}</time>
+            </span>
+          ) : null}
           {opportunity.deadline ? <DeadlineChip deadline={opportunity.deadline} /> : null}
         </div>
         <h1 className="max-w-[920px] text-[34px] font-[760] leading-[1.08] tracking-[-0.035em] lg:text-[50px]">
@@ -72,7 +83,7 @@ export function RuntimeOpportunityArticle({
           </div>
           <div className="rounded-lg border border-line bg-surface p-4">
             <dt className="text-[12px] font-semibold uppercase tracking-wide text-ink-3">Funding opportunity</dt>
-            <dd className="mt-1 text-[16px] font-semibold text-ink">{fundingLabel[opportunity.funding]}</dd>
+            <dd className="mt-1 text-[16px] font-semibold text-ink">{!opportunity.amountText && (funding === "unconfirmed" || funding === "unchecked") ? "Funding details not confirmed" : fundingLabel[opportunity.funding]}</dd>
             {funding === "unconfirmed" || funding === "unchecked" ? (
               <dd className="mt-1 text-[12px] text-ink-3">Verify exact benefits with the provider</dd>
             ) : null}
@@ -85,6 +96,7 @@ export function RuntimeOpportunityArticle({
             Check your eligibility, collect your documents and plan around the deadline. Providia helps you get organised; the provider decides who receives funding.
           </p>
           <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="hero" />
+          <CanonicalScholarshipShare url={new URL(programmeCanonicalPath(opportunity), SITE_URL).href} />
         </div>
       </header>
 
@@ -131,6 +143,14 @@ export function RuntimeOpportunityArticle({
                 "Submit through the official provider's application channel before the deadline.",
               ]).map((item, index) => <li key={index}>{item}</li>)}
             </ol>
+            {officialForm ? (
+              <p className="mt-4 text-[15px] leading-6">
+                <a href={officialForm} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent-soft-ink underline underline-offset-[3px]">
+                  Open the official PlantHealth application form
+                </a>
+                {" "}The consortium may require a separate application account.
+              </p>
+            ) : null}
             <div className="mt-5">
               <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="checklist" />
             </div>
@@ -222,10 +242,10 @@ export function RuntimeOpportunityArticle({
               <div><dt className="text-ink-3">Deadline</dt><dd className="mt-1 font-semibold text-ink">{deadline}</dd></div>
               <div><dt className="text-ink-3">Levels</dt><dd className="mt-1 font-semibold text-ink">{opportunity.levels.join(", ")}</dd></div>
               <div><dt className="text-ink-3">Fields</dt><dd className="mt-1 font-semibold text-ink">{opportunity.fields.join(", ")}</dd></div>
-              <div><dt className="text-ink-3">Last checked</dt><dd className="mt-1 font-semibold text-ink">{dateLabel(opportunity.lastVerified)}</dd></div>
+              <div><dt className="text-ink-3">Source check date</dt><dd className="mt-1 font-semibold text-ink">{dateLabel(opportunity.lastVerified)}</dd></div>
             </dl>
             <p className="mt-5 text-[12px] leading-5 text-ink-3">
-              Providia summarizes published official sources. The provider's current rules always take precedence.
+              Providia summarizes published official sources. The provider&apos;s current rules always take precedence.
             </p>
           </div>
           <div className="rounded-xl border border-line bg-surface-2 p-5">

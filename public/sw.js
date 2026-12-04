@@ -1,147 +1,109 @@
-/* Providia service worker — hand-written, no third-party code.
- * Strategy:
- *  - Precache the app shell + /offline on install.
- *  - Navigations: network-first (3.5s timeout) → cached page → /offline.
- *  - /_next/static + icons: cache-first (immutable, hashed).
- *  - Saved opportunities: SWRegister posts {type:"CACHE_URLS"} with the /app/s/<slug>
- *    and /s/<slug> pages of saved scholarships; they live in a dedicated cache
- *    that survives deployment bumps, so they stay readable offline.
- *  - /offline is fully static; its JS/CSS chunks are precached too so it can
- *    hydrate (and list saved items from localStorage) with no network.
- *  - Updates: each deployment registers /sw.js?v=<deployment id>. A new SW waits;
- *    the page shows "A new version is ready · Reload" and posts
- *    {type:"SKIP_WAITING"} (see SWRegister). The very first install activates
- *    immediately because there is no old worker to replace.
- *  - Web push: handler exists for Phase 2; Phase 1 never sends pushes.
+/* Cache only the anonymous offline shell and immutable public assets.
+ * Private pages and their RSC responses are never stored by this worker.
+ * Saved catalogue summaries are assembled by OfflineView from bundled public
+ * data and the existing device store, not from cached page responses.
  */
 const rawDeployment = new URL(self.location.href).searchParams.get("v") || "dev";
-const DEPLOYMENT = rawDeployment.replace(/[^a-zA-Z0-9._-]/g, "_");
-const VERSION = `pv-${DEPLOYMENT}`;
-const SHELL = `${VERSION}-shell`;
-const PAGES = `${VERSION}-pages`;
-const STATIC = `${VERSION}-static`;
-const SAVED = "pv-saved"; // intentionally survives deployment bumps
+const VERSION = "pv-public-v2-" + rawDeployment.replace(/[^a-zA-Z0-9._-]/g, "_");
+const SHELL = VERSION + "-shell";
+const STATIC = VERSION + "-static";
+const ORIGIN = self.location.origin;
 
-const PRECACHE = ["/offline", "/", "/app", "/app/explore", "/app/applications", "/app/vault", "/app/me", "/check", "/manifest.webmanifest", "/icons/icon-192.png", "/icon.svg"];
+function publicAsset(url) {
+  return url.origin === ORIGIN && !url.search && (
+    url.pathname.startsWith("/_next/static/") ||
+    /^\/icons\/[^/]+$/.test(url.pathname) || url.pathname === "/icon.svg"
+  );
+}
 
-/** Cache the hashed /_next/static assets a precached page needs to hydrate offline. */
-async function precacheAssetsOf(url) {
-  try {
-    const res = await fetch(new Request(url, { cache: "reload" }));
-    if (!res.ok) return;
-    const html = await res.text();
-    const assets = new Set();
-    const re = /["'(](\/_next\/static\/[^"'()\s>]+)/g;
-    let m;
-    while ((m = re.exec(html))) assets.add(m[1].replace(/\\u0026/g, "&"));
-    const cache = await caches.open(STATIC);
-    await Promise.all([...assets].map((a) => cache.add(a).catch(() => {})));
-  } catch {
-    /* offline during install — try again next install */
+function anonymous(url) {
+  return new Request(new URL(url, ORIGIN), { credentials: "omit", cache: "reload", redirect: "error" });
+}
+
+async function storeAsset(cache, url) {
+  const request = anonymous(url);
+  const response = await fetch(request);
+  if (response.ok && response.type === "basic" && !response.redirected &&
+      !/\b(private|no-store)\b/i.test(response.headers.get("Cache-Control") || "") &&
+      !/text\/html/i.test(response.headers.get("Content-Type") || "")) {
+    await cache.put(request, response.clone());
   }
+  return response;
+}
+
+async function installShell() {
+  const request = anonymous("/offline");
+  const response = await fetch(request);
+  if (!response.ok || response.type !== "basic" || response.redirected ||
+      !/text\/html/i.test(response.headers.get("Content-Type") || "") ||
+      /\b(private|no-store)\b/i.test(response.headers.get("Cache-Control") || "")) {
+    throw new Error("Anonymous offline shell unavailable");
+  }
+  const html = await response.clone().text();
+  const assets = [...new Set(
+    [...html.matchAll(/["'(](\/_next\/static\/[^"'()\s>]+)/g)].map((m) => m[1].replace(/\\u0026/g, "&")),
+  )].filter((path) => publicAsset(new URL(path, ORIGIN)));
+  const shell = await caches.open(SHELL);
+  const cache = await caches.open(STATIC);
+  await Promise.all(assets.map((url) => storeAsset(cache, url).catch(() => {})));
+  await shell.put(request, response);
 }
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(SHELL).then(async (cache) => {
-      // Precache individually so one failure doesn't abort install.
-      await Promise.all(PRECACHE.map((u) => cache.add(new Request(u, { cache: "reload" })).catch(() => {})));
-      await precacheAssetsOf("/offline");
-    }),
-    // No skipWaiting() here: an updated worker waits until the page asks (update toast).
-  );
+  event.waitUntil((async () => {
+    const legacy = (await caches.keys()).some((key) => key.startsWith("pv-") && !key.startsWith("pv-public-v2-"));
+    // An offline shell error must not hold the privacy cutover behind the old worker.
+    await installShell().catch(() => {});
+    if (legacy) await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", (event) => {
-  const keep = new Set([SHELL, PAGES, STATIC, SAVED]);
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            // Only clean Providia-owned caches and keep exactly this deployment's
-            // runtime caches plus the explicit saved-opportunity offline cache.
-            .filter((k) => k.startsWith("pv-") && !keep.has(k))
-            .map((k) => caches.delete(k)),
-        ),
-      )
-      .then(() => self.clients.claim()),
-  );
+  event.waitUntil((async () => {
+    const keep = new Set([SHELL, STATIC]);
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((key) => key.startsWith("pv-") && !keep.has(key)).map((key) => caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
 
-function timeout(ms) {
-  return new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), ms));
-}
-
-async function networkFirst(request) {
-  try {
-    const res = await Promise.race([fetch(request), timeout(3500)]);
-    if (res && res.ok && res.type === "basic") {
-      const copy = res.clone();
-      caches.open(PAGES).then((c) => c.put(request, copy));
+async function onlineOrFallback(request) {
+  if (self.navigator.onLine !== false) {
+    try {
+      // Preserve navigation credentials while bypassing the HTTP cache as well.
+      return await fetch(request, { cache: "no-store" });
+    } catch {
+      // A browser can report online even when the connection has failed.
     }
-    return res;
-  } catch {
-    const cached = (await caches.match(request, { ignoreSearch: true })) || (await caches.match(new URL(request.url).pathname, { ignoreSearch: true }));
-    if (cached) return cached;
-    return (await caches.match("/offline")) || new Response("Offline", { status: 503, headers: { "Content-Type": "text/plain" } });
   }
+  const shell = await caches.open(SHELL);
+  const fallback = new URL("/offline", ORIGIN);
+  const saved = await shell.match(fallback.href);
+  if (saved && new URL(request.url).pathname !== fallback.pathname) return Response.redirect(fallback, 302);
+  return saved || new Response("You are offline. Reconnect to load Providia.", {
+    status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+  });
 }
 
-async function cacheFirst(request) {
-  const cached = await caches.match(request);
-  if (cached) return cached;
-  const res = await fetch(request);
-  if (res.ok) {
-    const copy = res.clone();
-    caches.open(STATIC).then((c) => c.put(request, copy));
-  }
-  return res;
+async function cachedAsset(url) {
+  const cache = await caches.open(STATIC);
+  return (await cache.match(url.href)) || storeAsset(cache, url.href);
 }
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api/")) return;
-
+  if (url.origin !== ORIGIN || url.pathname.startsWith("/api/")) return;
   if (request.mode === "navigate") {
-    event.respondWith(networkFirst(request));
-    return;
-  }
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname === "/icon.svg") {
-    event.respondWith(cacheFirst(request));
-    return;
-  }
-  // RSC payloads for client navigations: network, fall back to cache.
-  if (request.headers.get("RSC") === "1" || url.searchParams.has("_rsc")) {
-    event.respondWith(
-      fetch(request)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(PAGES).then((c) => c.put(request, copy));
-          }
-          return res;
-        })
-        .catch(async () => (await caches.match(request)) || Response.error()),
-    );
+    event.respondWith(onlineOrFallback(request));
+  } else if (publicAsset(url) && request.headers.get("RSC") !== "1") {
+    event.respondWith(cachedAsset(url));
   }
 });
 
 self.addEventListener("message", (event) => {
-  const data = event.data || {};
-  if (data.type === "CACHE_URLS" && Array.isArray(data.urls)) {
-    event.waitUntil(
-      caches.open(SAVED).then((c) => Promise.all(data.urls.map((u) => c.add(new Request(u, { cache: "reload" })).catch(() => {})))),
-    );
-  }
-  if (data.type === "UNCACHE_URLS" && Array.isArray(data.urls)) {
-    event.waitUntil(caches.open(SAVED).then((c) => Promise.all(data.urls.map((u) => c.delete(u)))));
-  }
-  if (data.type === "SKIP_WAITING") self.skipWaiting();
+  if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
 });
 
 // Phase 2 only — Phase 1 never sends pushes.

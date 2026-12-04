@@ -42,10 +42,11 @@ export default async function LearnCatalogue({ searchParams }: { searchParams: S
           mainEntity: { "@type": "ItemList", numberOfItems: page.total, itemListElement: page.items.map((c, i) => ({ "@type": "ListItem", position: page.from + i, url: `${SITE_URL}/learn/${c.slug}`, name: c.title })) },
         }}
       />
-      <header className="mb-8 flex max-w-2xl flex-col gap-3">
+      <header data-testid="expressive-learn" className="mb-8 flex flex-col gap-3 rounded-xl border border-line bg-accent-soft px-5 py-6 sm:px-8 sm:py-8">
         <p className="text-[13px] font-semibold uppercase tracking-[0.07em] text-ink-3">Providia Learn</p>
         <h1 className="text-[32px] font-[740] leading-[38px] tracking-[-0.03em] lg:text-[44px] lg:leading-[50px]">Learn a skill, then show what you can do</h1>
         <p className="text-[18px] leading-[27px] text-ink-2">Every course has lessons you can read for free, checkpoint questions, a scored assessment and a project. A certificate records that you completed a course. It is not an accreditation.</p>
+        <p className="text-sm font-semibold text-accent-soft-ink">Read a lesson <span aria-hidden="true">→</span> try an exercise <span aria-hidden="true">→</span> build a project</p>
       </header>
 
       <form method="get" action="/learn" role="search" aria-label="Find a course" className="mb-8 grid gap-3 rounded-lg bg-surface p-4 shadow-1 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto] lg:items-end">

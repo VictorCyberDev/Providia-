@@ -7,6 +7,7 @@
  */
 import { useSyncExternalStore } from "react";
 import type { Level } from "@/lib/store";
+import { SIGNUP_TERMS_VERSION } from "@/lib/auth/signup-terms-version";
 
 export interface OptionalChoices {
   personalise: boolean;
@@ -26,6 +27,7 @@ export interface SignupDraft {
   level: Level | "";
   isAdult: boolean;
   terms: boolean;
+  termsVersion: string;
   optional: OptionalChoices;
   /** Google path: the chooser account that was picked. */
   googleVerified?: boolean;
@@ -42,7 +44,8 @@ export const emptyDraft: SignupDraft = {
   level: "",
   isAdult: true,
   terms: false,
-  optional: { personalise: false, aiProfile: false, anonImprove: false, reminders: true },
+  termsVersion: SIGNUP_TERMS_VERSION,
+  optional: { personalise: false, aiProfile: false, anonImprove: false, reminders: false },
 };
 
 const KEY = "pv:signup";
@@ -54,7 +57,16 @@ function load(): SignupDraft {
   if (typeof window === "undefined") return emptyDraft;
   try {
     const raw = window.sessionStorage.getItem(KEY);
-    cache = raw ? { ...emptyDraft, ...(JSON.parse(raw) as Partial<SignupDraft>) } : emptyDraft;
+    if (raw) {
+      const saved = JSON.parse(raw) as Partial<SignupDraft>;
+      cache = {
+        ...emptyDraft, ...saved,
+        // Old Terms revision, or missing version on pre-migration drafts,
+        // NEVER carries explicit acceptance into a newer legal revision.
+        terms: saved.termsVersion === SIGNUP_TERMS_VERSION && saved.terms === true,
+        termsVersion: SIGNUP_TERMS_VERSION,
+      };
+    } else cache = emptyDraft;
   } catch {
     cache = emptyDraft;
   }

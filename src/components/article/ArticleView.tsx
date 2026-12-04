@@ -42,14 +42,14 @@ const SHARED = { layout: { type: "spring" as const, stiffness: 380, damping: 32 
  *  - in-app `/app/s/[slug]`: NO ads, Insight mapped to the Vault, "Why 94%".
  * Warning listings render the Scam Shield page instead (no Apply, no ads).
  */
-export function ArticleView({ slug, mode, opportunity }: { slug: string; mode: ArticleMode; opportunity?: Opportunity }) {
+export function ArticleView({ slug, mode, opportunity, contentUpdated }: { slug: string; mode: ArticleMode; opportunity?: Opportunity; contentUpdated?: string }) {
   const o = opportunity ?? getOpportunity(slug);
   if (!o) return null; // pages call notFound() before rendering
   if (o.trust === "warning") return <WarningListing o={o} mode={mode} />;
-  return <Article o={o} mode={mode} />;
+  return <Article o={o} mode={mode} contentUpdated={contentUpdated} />;
 }
 
-function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
+function Article({ o, mode, contentUpdated }: { o: Opportunity; mode: ArticleMode; contentUpdated?: string }) {
   const router = useRouter();
   const hydrated = useHydrated();
   const user = useStore(selUser);
@@ -62,7 +62,8 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
   const { saved, toggle } = useSave(o.slug);
   const c = useMemo(() => articleContent(o), [o]);
   const days = daysLeft(o.deadline);
-  const closed = days < 0;
+  const deadlineUnconfirmed = o.verification?.deadline?.status === "unconfirmed";
+  const closed = !deadlineUnconfirmed && days < 0;
   const related = useMemo(() => similarOpen(o, closed ? 3 : 2), [o, closed]);
   const existing = apps.find((a) => a.oppId === o.id);
   const [leave, setLeave] = useState(false);
@@ -78,7 +79,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
     } else router.push(`/signup?next=${encodeURIComponent(`/app/s/${o.slug}`)}`);
   };
 
-  const closesLine = closed ? `Closed ${dayMonth(o.deadline)}` : `Closes ${dayMonth(o.deadline)} · ${days === 0 ? "today" : days === 1 ? "1 day left" : `${days} days left`}`;
+  const closesLine = deadlineUnconfirmed ? "Check provider for deadline" : closed ? `Closed ${dayMonth(o.deadline)}` : `Closes ${dayMonth(o.deadline)} · ${days === 0 ? "today" : days === 1 ? "1 day left" : `${days} days left`}`;
 
   return (
     <div className={cn(mode === "public" ? "mx-auto w-full max-w-[1200px] px-5 pb-36 sm:px-6 lg:px-10 lg:pb-20" : "pb-40 lg:pb-10")}>
@@ -122,13 +123,17 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
             <Badge tone="outline" className="lg:h-8 lg:px-3 lg:text-[13px]">
               {c.kicker}
             </Badge>
-            {(c.reviewedOn || o.badges.includes("updated")) && (
+            {contentUpdated ? (
+              <Badge tone="accent" className="lg:h-8 lg:px-3 lg:text-[13px]">
+                Content updated <time dateTime={contentUpdated}>{dayMonth(contentUpdated, true)}</time>
+              </Badge>
+            ) : mode === "app" && (c.reviewedOn || o.badges.includes("updated")) ? (
               <span className="hidden lg:inline-flex">
                 <Badge tone="accent" className="lg:h-8 lg:px-3 lg:text-[13px]">
                   Updated {dayMonth(c.reviewedOn ?? o.lastVerified)}
                 </Badge>
               </span>
-            )}
+            ) : null}
           </div>
 
           {closed && (
@@ -209,7 +214,17 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
             <Badge tone="accent" icon={<CalendarCheck aria-hidden />} className="lg:h-8 lg:px-3 lg:text-[13px]">
               {CHECK_LABEL.lastChecked} {dayMonth(o.lastVerified, true)}
             </Badge>
-            {o.officialUrl && (
+            {o.officialUrl && (mode === "public" ? (
+              <a
+                href={o.officialUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="-my-2 inline-flex min-h-11 items-center gap-1.5 rounded-sm text-[14px] font-semibold text-accent-soft-ink underline decoration-from-font underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent lg:text-[15px]"
+              >
+                Official source
+                <ExternalLink aria-hidden className="size-4" />
+              </a>
+            ) : (
               <button
                 type="button"
                 onClick={() => setLeave(true)}
@@ -218,7 +233,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
                 Official source
                 <ExternalLink aria-hidden className="size-4" />
               </button>
-            )}
+            ))}
           </div>
 
           <Insight o={o} c={c} signedIn={signedIn} />
@@ -298,7 +313,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
           </Section>
 
           {c.tips && (
-            <Section id="tips" title="Tips from past applicants">
+            <Section id="tips" title="Application tips">
               <p>{c.tips}</p>
             </Section>
           )}
@@ -306,7 +321,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
           <p className="flex items-start gap-2.5 rounded-[14px] bg-surface-2 px-3.5 py-3 text-[14px] leading-5 text-ink-2">
             <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
             <span>
-              Providia is not affiliated with this scholarship unless stated. We never charge to apply, and neither should they.{" "}
+              Providia is not affiliated with this scholarship unless stated. Providia does not charge you to apply. Check the provider’s official instructions for any admissions fee.{" "}
               <Link href="/disclaimer" className="font-semibold text-accent-soft-ink underline underline-offset-2">
                 Disclaimer
               </Link>{" "}
@@ -389,7 +404,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
       >
         <div className="flex shrink-0 flex-col items-start gap-1">
           <motion.span layoutId={!calm && phone ? `opp-deadline-${o.slug}` : undefined} transition={SHARED}>
-            <DeadlineChip deadline={o.deadline} />
+            {deadlineUnconfirmed ? <span className="text-[13px] font-semibold text-ink-2">Check deadline</span> : <DeadlineChip deadline={o.deadline} />}
           </motion.span>
           {signedIn && !closed && (
             <a href="#why" className="tabular text-[13px] font-[650] text-accent-soft-ink" aria-label={`${fitLabel(match)}. Why?`}>
@@ -408,7 +423,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
         )}
       </div>
 
-      {o.officialUrl && <LeaveSheet open={leave} onClose={() => setLeave(false)} url={o.officialUrl} provider={o.provider} />}
+      {mode === "app" && o.officialUrl && <LeaveSheet open={leave} onClose={() => setLeave(false)} url={o.officialUrl} provider={o.provider} />}
       <ReportSheet key={report.n} open={report.open} onClose={() => setReport((r) => ({ ...r, open: false }))} kind={report.kind} context={{ subject: o.id }} />
     </div>
   );

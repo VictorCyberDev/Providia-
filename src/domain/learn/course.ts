@@ -58,6 +58,71 @@ export const courseSchema = z.object({
 });
 
 export type Course = z.infer<typeof courseSchema>;
+
+/**
+ * Separate, versioned short-course contract. Full-course courseSchema remains
+ * unchanged; all original slugs, content hashes, progress and certificates keep
+ * their historical interpretation.
+ *
+ * A short course is still structurally a Course: server scoring, projects,
+ * completion and certificates reuse the same authoritative infrastructure.
+ */
+const legacyModule = courseSchema.shape.modules.element;
+const visual = z.object({
+  src: z.string().min(2).refine(v => v.startsWith("/course-assets/") && !v.startsWith("//"), "visual requires safe source"),
+  alt: z.string().min(30),
+  textAlternative: z.string().min(80),
+  rights: z.string().min(20),
+});
+const shortModule = legacyModule.extend({
+  lessons: z.array(legacyModule.shape.lessons.element).min(1).max(7),
+  visual,
+});
+const legacyAssessment = courseSchema.shape.assessment;
+const legacyProject = courseSchema.shape.project;
+
+export const shortCourseSchema = courseSchema.extend({
+  format: z.literal("short-v1"),
+  estimatedHours: z.number().min(0.5).max(1.5),
+  modules: z.array(shortModule).min(1).max(3),
+  assessment: legacyAssessment.extend({
+    items: z.array(legacyAssessment.shape.items.element).min(5).max(12),
+  }),
+  project: legacyProject.extend({
+    estimatedHours: z.number().min(0.25).max(2),
+  }),
+  completion: courseSchema.shape.completion.extend({
+    projectRequired: z.literal(true),
+  }),
+}).superRefine((c, ctx) => {
+  const lessons = c.modules.flatMap(m => m.lessons);
+  if (lessons.length < 3 || lessons.length > 7) {
+    ctx.addIssue({ code: "custom", path: ["modules"], message: "Short course needs 3–7 actual lessons." });
+  }
+  const minutes = lessons.reduce((n, l) => n + l.minutes, 0);
+  if (minutes < 30 || minutes > 90) {
+    ctx.addIssue({ code: "custom", path: ["modules"], message: "Short-course lesson time must total 30–90 minutes." });
+  }
+  if (Math.abs(c.estimatedHours * 60 - minutes) > 15) {
+    ctx.addIssue({ code: "custom", path: ["estimatedHours"], message: "Duration estimate must match the lesson plan." });
+  }
+  const moduleIds = new Set(c.modules.map(m => m.id));
+  for (const item of c.assessment.items) {
+    if (!moduleIds.has(item.module)) ctx.addIssue({ code: "custom", path: ["assessment"], message: "Assessment must reference an existing module." });
+  }
+});
+
+export type ShortCourse = z.infer<typeof shortCourseSchema>;
+// Any short-course contract retains every field used by Course services.
+export type AnyCourse = Course | ShortCourse;
+
+export function validateAnyCourse(raw: unknown) {
+  if (raw && typeof raw === "object" && "format" in raw) {
+    return shortCourseSchema.safeParse(raw);
+  }
+  return courseSchema.safeParse(raw);
+}
+
 export interface MatrixEntry { n: number; slug: string; title: string; school: string; schoolName: string; cluster: string }
 export const THRESHOLDS = { minLessonWords: 200, minLessonsPerCourse: 8, minModules: 4, minAssessmentItems: 10, duplicateJaccard: 0.55 } as const;
 export const wordCount = (s: string) => (s.replace(/[`*_#>|\-]/g, " ").match(/[A-Za-z0-9'’]+/g) ?? []).length;
@@ -75,7 +140,7 @@ export function auditCourses(rawCourses: Array<{ file: string; data: unknown }>,
   const counts: AuditCounts = { courses: 0, modules: 0, lessons: 0, objectives: 0, exercises: 0, checkpoints: 0, assessmentItems: 0, assessments: 0, projects: 0, simulations: 0, roleMappings: 0, skillMappings: 0, lessonWords: 0, references: 0 };
   for (const { file, data } of rawCourses) {
     const problems: string[] = [];
-    const r = courseSchema.safeParse(data);
+    const r = validateAnyCourse(data);
     const slugGuess = (data as { slug?: string })?.slug ?? file;
     if (!r.success) { for (const i of r.error.issues.slice(0, 8)) problems.push(`schema: ${i.path.join(".")}: ${i.message}`); results.push({ slug: String(slugGuess), ok: false, problems }); continue; }
     const c = r.data;
@@ -86,16 +151,17 @@ export function auditCourses(rawCourses: Array<{ file: string; data: unknown }>,
     if (c.prerequisites.includes(c.slug)) problems.push("is its own prerequisite");
     for (const p of c.prerequisites) if (!bySlug.has(p)) problems.push(`unknown prerequisite course ${p}`);
     for (const n of c.nextCourses) if (!bySlug.has(n)) problems.push(`unknown next course ${n}`);
-    if (c.modules.length < THRESHOLDS.minModules) problems.push(`only ${c.modules.length} modules`);
+    const isShort = 'format' in c && c.format === 'short-v1';
+    if (c.modules.length < (isShort ? 1 : THRESHOLDS.minModules)) problems.push(`only ${c.modules.length} modules`);
     const lessons = c.modules.flatMap((mod) => mod.lessons);
-    if (lessons.length < THRESHOLDS.minLessonsPerCourse) problems.push(`only ${lessons.length} lessons`);
+    if (lessons.length < (isShort ? 3 : THRESHOLDS.minLessonsPerCourse)) problems.push(`only ${lessons.length} lessons`);
     const moduleIds = new Set(c.modules.map((x) => x.id));
     if (moduleIds.size !== c.modules.length) problems.push("duplicate module ids");
     const lessonIds = lessons.map((l) => l.id);
     if (new Set(lessonIds).size !== lessonIds.length) problems.push("duplicate lesson ids");
     for (const l of lessons) { const w = wordCount(l.explanation); counts.lessonWords += w + wordCount(l.example.body); if (w < THRESHOLDS.minLessonWords) problems.push(`lesson ${l.id}: explanation only ${w} words`); if (l.checkpoint.some((q) => new Set(q.choices.map((x) => x.trim().toLowerCase())).size !== 4)) problems.push(`lesson ${l.id}: duplicate choices in a checkpoint`); }
     const items = c.assessment.items;
-    if (items.length < THRESHOLDS.minAssessmentItems) problems.push(`assessment has ${items.length} items`);
+    if (items.length < (isShort ? 5 : THRESHOLDS.minAssessmentItems)) problems.push(`assessment has ${items.length} items`);
     for (const it of items) if (!moduleIds.has(it.module)) problems.push(`assessment item ${it.id} references unknown module ${it.module}`);
     for (const mod of c.modules) if (!items.some((it) => it.module === mod.id)) problems.push(`no assessment item covers module ${mod.id}`);
     const answers = items.map((x) => x.answer);

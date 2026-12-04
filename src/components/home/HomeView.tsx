@@ -68,8 +68,7 @@ export function HomeView({ server }: { server: TwinServerPayload }) {
       <p className="mt-1 text-[15px] leading-6 text-ink-3">Start with the next useful step. Providia will surface other tools when you need them.</p>
 
       <div className="mt-5 flex flex-col gap-8 lg:mt-6">
-        <HomeBanner />
-        <section aria-labelledby="next-step-title" className="space-y-3">
+        <section aria-labelledby="next-step-title" data-testid="expressive-home-next" className="space-y-3 rounded-xl border border-line bg-accent-soft p-3 sm:p-4">
           <h2 id="next-step-title" className="pv-eyebrow px-1">Your next step</h2>
           <div className="pv-enter">
             <NextActionCard next={twin.next} />
@@ -80,6 +79,9 @@ export function HomeView({ server }: { server: TwinServerPayload }) {
           <h2 id="closing-title" className="pv-eyebrow px-1">Closing soon</h2>
           <DeadlineList state={twin.deadlines} limit={3} />
         </section>
+
+        {/* Let the learner see the next action and deadlines before optional offers. */}
+        <HomeBanner />
 
         <section aria-labelledby="matches-title" className="space-y-3">
           <div className="flex items-end justify-between gap-4 px-1">

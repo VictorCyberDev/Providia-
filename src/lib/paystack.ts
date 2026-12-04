@@ -97,7 +97,8 @@ export function verdict(expected: { reference: string; amountKobo: number; curre
 export async function confirmPayment(reference: string, expectUser?: string): Promise<{ ok: boolean; reason?: string; plusUntil?: string | null }> {
   if (!validReference(reference)) return { ok: false, reason: "bad-reference" };
   const db = adminDb();
-  const { data: row } = await db.from("payments").select("user_id, amount_kobo, months, currency, applied_at, refunded_at").eq("reference", reference).maybeSingle();
+  const { data: row, error: readError } = await db.from("payments").select("user_id, amount_kobo, months, currency, applied_at, refunded_at").eq("reference", reference).maybeSingle();
+  if (readError) return { ok: false, reason: "read-failed" };
   if (!row) return { ok: false, reason: "unknown" };
   if (expectUser && row.user_id !== expectUser) return { ok: false, reason: "not-yours" };
   if (row.refunded_at) return { ok: false, reason: "refunded" };
@@ -109,16 +110,17 @@ export async function confirmPayment(reference: string, expectUser?: string): Pr
   const d = verdict({ reference, amountKobo: row.amount_kobo as number, currency: row.currency as string }, t, paystackCurrencies());
   if (d.kind === "unverified" || !t) return { ok: false, reason: "unverified" };
   if (d.kind === "refund") {
-    await refundPayment(reference);
-    return { ok: false, reason: "reversed" };
+    const refund = await refundPayment(reference);
+    return { ok: false, reason: refund.ok ? "reversed" : refund.reason ?? "refund-failed" };
   }
   if (d.kind === "record") {
     // failed / abandoned / pending / ongoing etc.: recorded, nothing granted.
-    await db.from("payments").update({ status: d.status }).eq("reference", reference).is("applied_at", null).is("refunded_at", null);
-    return { ok: false, reason: d.status };
+    const { error } = await db.from("payments").update({ status: d.status }).eq("reference", reference).is("applied_at", null).is("refunded_at", null);
+    return { ok: false, reason: error ? "record-failed" : d.status };
   }
   if (d.kind === "mismatch") {
-    await db.from("payments").update({ status: "mismatch" }).eq("reference", reference).is("applied_at", null);
+    const { error } = await db.from("payments").update({ status: "mismatch" }).eq("reference", reference).is("applied_at", null);
+    if (error) return { ok: false, reason: "record-failed" };
     await emailOwner(`Paystack ${d.reason.replace("-", " ")}`, [["Reference", reference], ["Expected", `${row.amount_kobo} kobo ${row.currency}`], ["Paystack says", `${t.amount} kobo ${t.currency}`]]).catch(() => false);
     return { ok: false, reason: d.reason };
   }

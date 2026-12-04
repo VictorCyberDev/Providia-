@@ -23,14 +23,15 @@ test.describe("system pages", () => {
     // Static HTML already carries the message (works with no JS / from the SW cache).
     const res = await page.request.get("/offline");
     expect(res.status()).toBe(200);
-    expect(await res.text()).toContain("saved scholarships and drafts are still here");
+    expect(await res.text()).toContain("Reconnect to open full listings, verify deadlines, or sync changes.");
 
     await seed(page, "chidera");
     await page.goto("/offline");
     await context.setOffline(true);
     await expect(page.getByRole("heading", { level: 1, name: "You’re offline" })).toBeVisible();
-    await expect(page.getByText(/Your \d+ saved scholarships? and drafts are still here/)).toBeVisible();
-    await expect(page.getByRole("link", { name: "Open saved scholarships" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Saved summaries on this device" })).toBeVisible();
+    await expect(page.getByText("These copies may be out of date.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open saved opportunities" })).toHaveCount(0);
     await context.setOffline(false);
   });
 
@@ -83,8 +84,21 @@ test.describe("platform", () => {
     await page.goto("/scholarships");
     const money = page.locator("[data-money]").first();
     await expect(money).toContainText("$");
-    await page.getByTestId("currency-switch").first().selectOption("NGN");
-    await expect(page.locator("[data-money]").first()).toContainText("₦");
+    const headerSwitcher = page.locator("header").getByTestId("currency-switch").first();
+    const inMobileMenu = !(await headerSwitcher.isVisible());
+    const menu = page.getByRole("dialog", { name: "Menu" });
+    if (inMobileMenu) await page.getByRole("button", { name: "Menu", exact: true }).click();
+    const switcher = inMobileMenu ? menu.getByRole("combobox", { name: "Show amounts in" }) : headerSwitcher;
+    // Wait until client hydration attaches the listener; otherwise a native change can be lost.
+    await expect(switcher).toHaveAttribute("data-hydrated", "true");
+    await expect(switcher).toBeEnabled();
+    await switcher.selectOption("NGN");
+    await expect(switcher).toHaveValue("NGN");
+    if (inMobileMenu) {
+      await page.keyboard.press("Escape");
+      await expect(menu).toBeHidden();
+    }
+    await expect(money).toContainText("₦");
   });
 
   test("public pages hydrate cleanly on a later day and in another timezone", async ({ browser }) => {

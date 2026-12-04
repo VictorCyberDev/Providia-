@@ -24,12 +24,12 @@ test.describe("scholarship search-to-signup journey", () => {
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/opportunities$/);
   });
 
-  test("runtime detail pages provide ungated official links and tracked signup intent", async ({ page }) => {
+  test("runtime detail pages separate optional signup from ungated official links", async ({ page }) => {
     // CI runs without production credentials, so its catalogue may only contain static entries.
     const response = await page.goto("/opportunities/planthealth-erasmus-mundus-2027-2029", {
       waitUntil: "domcontentloaded",
     });
-    if (response?.status() === 404) {
+    if (response?.status() === 404 && process.env.REQUIRE_RUNTIME_SCHOLARSHIP !== "1") {
       test.skip(true, "Supabase runtime catalogue not configured for this CI run");
       return;
     }
@@ -39,10 +39,16 @@ test.describe("scholarship search-to-signup journey", () => {
     await expect(article.getByRole("heading", { name: /Who can apply for/ })).toBeVisible();
     await expect(article.getByRole("heading", { name: /How to apply for/ })).toBeVisible();
     await expect(article.getByRole("heading", { name: /Questions about/ })).toBeVisible();
-    const signup = article.getByRole("link", { name: /Prepare with a free Providia account/ }).first();
-    await expect(signup).toHaveAttribute("href", /\/signup\?programme=/);
-    const official = article.getByRole("link", { name: /View official provider page/ }).first();
-    await expect(official).toHaveAttribute("href", /^https:\/\//);
+    const actions = article.locator('[data-action-placement="hero"]');
+    const signup = actions.getByRole("link", {
+      name: /^(Prepare with a free Providia account|Create a free account to save this scholarship)$/,
+    });
+    await expect(signup).toHaveAttribute("href", "/signup");
+    const official = actions.getByRole("link", { name: "View official provider page", exact: true });
+    await expect(official).toHaveAttribute("href", /^https:\/\/(?:www\.)?planthealth\.upv\.es\//);
+    await expect(official).toHaveAttribute("rel", /(?:^|\s)noopener(?:\s|$)/);
+    await expect(actions.getByText(/No Providia account is needed/)).toBeVisible();
+    await expect(page.locator('link[rel="canonical"]')).toHaveCount(1);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       "href", /\/opportunities\/planthealth-erasmus-mundus-2027-2029$/,
     );
@@ -55,5 +61,7 @@ test.describe("scholarship search-to-signup journey", () => {
     expect(actions).toContain("No Providia account is needed to open the official provider page");
     expect(actions).toContain('track("scholarship_official_click"');
     expect(actions).toContain('track(signedIn ? "scholarship_workspace_intent" : "scholarship_signup_intent"');
+    expect(actions).not.toContain("utm_source=");
+    expect(actions).toContain("cookieConsent?.analytics === true");
   });
 });

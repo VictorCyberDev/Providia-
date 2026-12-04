@@ -66,11 +66,11 @@ export function OpportunityCard({ c, m, saved, hasApplication, showQualification
 
       <div className="mt-3 flex flex-wrap gap-2">
         {open && (
-          <Button size="md" variant={hasApplication ? "secondary" : "primary"} onClick={onStart}>
+          <Button type="button" size="md" className="min-h-[46px]" variant={hasApplication ? "secondary" : "primary"} onClick={onStart}>
             {hasApplication ? "Open application" : "Start application"}
           </Button>
         )}
-        <Button size="md" variant="quiet" icon={saved ? <BookmarkCheck /> : <Bookmark />} onClick={onSave} aria-pressed={saved}>
+        <Button type="button" size="md" className="min-h-[46px]" variant="quiet" icon={saved ? <BookmarkCheck /> : <Bookmark />} onClick={onSave} aria-pressed={saved}>
           {saved ? "Saved" : "Save"}
         </Button>
         <a href={o.officialUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-sm px-4 text-[15px] font-semibold text-ink hover:bg-surface-2 [&_svg]:size-4">

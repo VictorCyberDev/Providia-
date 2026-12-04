@@ -1,36 +1,40 @@
 "use client";
 import type { User } from "@supabase/supabase-js";
-import { completeSignup, safeNext, signInAccount } from "@/components/auth/session";
-import { clearDraft, emptyDraft, getDraft } from "@/components/auth/signupDraft";
-import { getState } from "@/lib/store";
-import { supabase } from "@/lib/supabase/client";
+import { safeNext, signInAccount } from "@/components/auth/session";
+import { getDraft, setDraft } from "@/components/auth/signupDraft";
+import { googleContinuationDraft } from "@/lib/auth/verified-completion";
+
+import { supabase, authHeader } from "@/lib/supabase/client";
 import { services } from "@/services";
 import { rememberAccount } from "@/services/supabase/auth";
 
 /**
- * After Google sign-in (button on providia.app or the redirect flow): create the account on first use
- * (credited to whoever invited them) or sign the existing account in. Returns where to go, or null.
+ * Both GIS signInWithIdToken and redirect OAuth land here.
+ * A new Supabase auth.users row is NOT a completed Providia signup. New and
+ * interrupted accounts finish the same explicit country + terms screen.
  */
 export async function finishGoogleSignIn(u: User, next: string | null): Promise<string | null> {
   const sb = supabase();
   if (!sb || !u.email) return null;
-  const email = u.email.toLowerCase();
+  const email = u.email.trim().toLowerCase();
   const googleName = String(u.user_metadata?.full_name ?? u.user_metadata?.name ?? "");
-  // Supabase sets last_sign_in_at when it creates the account, so a new account has both a moment apart.
-  const created = Date.parse(u.created_at);
-  const isNew = !!u.last_sign_in_at && Math.abs(Date.parse(u.last_sign_in_at) - created) < 60_000 && Date.now() - created < 60 * 60_000;
-
-  if (isNew) {
-    const d = getDraft();
-    await completeSignup({ ...emptyDraft, ...d, method: "google", email, fullName: d.fullName || googleName, terms: true, googleVerified: true, passwordHash: null });
-    clearDraft();
-    const ref = getState().referral?.referredBy;
-    if (ref) await sb.rpc("claim_referral", { p_code: ref });
-    rememberAccount(email, d.fullName || googleName);
-    return "/onboarding";
+  // Server authority is a protected migration-time legacy snapshot and
+  // service-only completion ledger, NOT a date or client-writeable profile bit.
+  const headers = await authHeader();
+  if (!headers.Authorization) return null;
+  const response = await fetch("/api/profile/signup-status", {
+    headers, credentials: "same-origin", cache: "no-store",
+  }).catch(() => null);
+  if (!response?.ok) return null; // never fail open when status service is down
+  const status = await response.json().catch(() => null) as { requiresCompletion?: boolean } | null;
+  if (!status || typeof status.requiresCompletion !== "boolean") return null;
+  if (status.requiresCompletion) {
+    setDraft(googleContinuationDraft(getDraft(), { email, name: googleName }));
+    return "/signup/google";
   }
   const rec = await services.auth.account(email);
   if (!rec) return null;
   signInAccount({ ...rec, fullName: rec.fullName || googleName, googleLinked: true }, { method: "google" });
+  rememberAccount(email, rec.fullName || googleName);
   return safeNext(next);
 }
