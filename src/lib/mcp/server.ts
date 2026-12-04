@@ -1,4 +1,5 @@
 import type { Opportunity } from "@/data/types";
+import { isOpenCatalogueCycle } from "../search/open-inventory";
 
 /**
  * Providia's public MCP server (read-only). Stateless Streamable HTTP over a single POST endpoint.
@@ -27,13 +28,17 @@ const text = (obj: unknown, isError = false): Json => ({ content: [{ type: "text
 export interface McpData { list(): readonly Opportunity[]; today(): string; site: string }
 
 const brief = (o: Opportunity, site: string) => ({ id: o.id, title: o.title, provider: o.provider, country: o.country, funding: o.funding, levels: o.levels, deadline: o.deadline, url: `${site}/s/${o.slug}`, officialUrl: o.officialUrl, lastVerified: o.lastVerified, trust: o.trust, sourceStatus: o.verification?.officialSource?.status ?? "unchecked" });
-const open = (o: Opportunity, today: string) => o.trust !== "warning" && o.deadline >= today;
+const findOpen = (d: McpData, id: string | undefined) => {
+  const today = d.today();
+  return d.list().find((o) => o.id === id && isOpenCatalogueCycle(o, today));
+};
 const norm = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9 ]+/g, " ");
 
 export function searchOpportunities(d: McpData, a: { query?: string; country?: string; level?: string; fundingOnly?: boolean; limit?: number }) {
   const q = norm(a.query ?? "").split(/\s+/).filter(Boolean);
   const limit = Math.max(1, Math.min(20, Math.round(a.limit ?? 10)));
-  const rows = d.list().filter((o) => open(o, d.today())).map((o) => {
+  const today = d.today();
+  const rows = d.list().filter((o) => isOpenCatalogueCycle(o, today)).map((o) => {
     const hay = norm(`${o.title} ${o.provider} ${o.summary} ${o.fields.join(" ")} ${o.type ?? ""}`);
     return { o, score: q.length ? q.filter((t) => hay.includes(t)).length / q.length : 1 };
   }).filter(({ o, score }) => score > 0 && (!a.country || o.country === a.country.toUpperCase() || (Array.isArray(o.eligibility.countries) && o.eligibility.countries.includes(a.country.toUpperCase())) || o.eligibility.countries === "any") && (!a.level || (o.levels as string[]).includes(a.level)) && (!a.fundingOnly || String(o.funding).toLowerCase().includes("full")));
@@ -42,7 +47,7 @@ export function searchOpportunities(d: McpData, a: { query?: string; country?: s
 }
 
 export function eligibility(d: McpData, a: { id: string; nationality: string; level?: string }) {
-  const o = d.list().find((x) => x.id === a.id);
+  const o = findOpen(d, a.id);
   if (!o) return { found: false as const };
   const nat = (a.nationality ?? "").toUpperCase();
   const c = o.eligibility.countries;
@@ -85,7 +90,7 @@ export function callTool(d: McpData, name: string, a: Json): { result: Json; ok:
     }
     case "fetch":
     case "get_opportunity": {
-      const o = d.list().find((x) => x.id === need("id"));
+      const o = findOpen(d, need("id"));
       if (!o) return { ok: false, result: text({ error: "not_found" }, true) };
       const body = { ...brief(o, d.site), summary: o.summary, amountText: o.amountText, opens: o.opens ?? null, deadlineNote: o.deadlineNote ?? null, fields: o.fields, eligibility: o.eligibility, requirements: o.requirements.map((r) => r), sources: o.sources ?? [o.officialUrl] };
       return { ok: true, result: text(name === "fetch" ? { id: o.id, title: o.title, text: `${o.summary}\n\nProvider: ${o.provider}\nFunding: ${o.amountText}\nDeadline: ${o.deadline}\nRecorded source: ${o.officialUrl}\nSource confirmation: ${o.verification?.officialSource?.status ?? "unchecked"}; trust: ${o.trust}. Confirm the current official conditions before applying.`, url: body.url, metadata: body } : body) };
@@ -94,9 +99,10 @@ export function callTool(d: McpData, name: string, a: Json): { result: Json; ok:
       return { ok: true, result: text({ results: searchOpportunities(d, { query: str(a.query), country: str(a.country, 2), level: str(a.level, 30), fundingOnly: a.fundingOnly === true, limit: typeof a.limit === "number" ? a.limit : 10 }) }) };
     case "find_deadlines": {
       const within = Math.max(1, Math.min(365, Math.round(typeof a.withinDays === "number" ? a.withinDays : 30)));
-      const end = new Date(Date.parse(`${d.today()}T00:00:00Z`) + within * 86_400_000).toISOString().slice(0, 10);
+      const today = d.today();
+      const end = new Date(Date.parse(`${today}T00:00:00Z`) + within * 86_400_000).toISOString().slice(0, 10);
       const c = str(a.country, 2)?.toUpperCase();
-      const rows = d.list().filter((o) => open(o, d.today()) && o.deadline <= end && (!c || o.country === c || o.eligibility.countries === "any" || (Array.isArray(o.eligibility.countries) && o.eligibility.countries.includes(c)))).sort((x, y) => x.deadline.localeCompare(y.deadline)).slice(0, 25).map((o) => brief(o, d.site));
+      const rows = d.list().filter((o) => isOpenCatalogueCycle(o, today) && o.deadline <= end && (!c || o.country === c || o.eligibility.countries === "any" || (Array.isArray(o.eligibility.countries) && o.eligibility.countries.includes(c)))).sort((x, y) => x.deadline.localeCompare(y.deadline)).slice(0, 25).map((o) => brief(o, d.site));
       return { ok: true, result: text({ withinDays: within, results: rows }) };
     }
     case "check_eligibility": {
@@ -104,7 +110,7 @@ export function callTool(d: McpData, name: string, a: Json): { result: Json; ok:
       return r.found ? { ok: true, result: text(r) } : { ok: false, result: text({ error: "not_found" }, true) };
     }
     case "get_provenance": {
-      const o = d.list().find((x) => x.id === need("id"));
+      const o = findOpen(d, need("id"));
       if (!o) return { ok: false, result: text({ error: "not_found" }, true) };
       return { ok: true, result: text({ id: o.id, officialUrl: o.officialUrl, sources: o.sources ?? [o.officialUrl], lastVerified: o.lastVerified, trust: o.trust, sourceStatus: o.verification?.officialSource?.status ?? "unchecked" }) };
     }
