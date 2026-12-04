@@ -51,6 +51,25 @@ test.describe("deadline, opens_on, status", () => {
     expect(val("Opening date: 2026-03-01", "opens_on")).toBe("2026-03-01");
     expect(val("Applications open soon", "opens_on")).toBeNull();
   });
+  test("status: only a standalone current suspension is recognized, with evidence and conflict handling", () => {
+    const suspension = "Applications are suspended until further notice.";
+    const f = facts(`Bursary 2027\n${suspension}\nApplication deadline: 29 January 2027`);
+    expect(f.facts.status?.value).toBe("closed");
+    expect(f.facts.status?.evidence.snippet).toContain(suspension);
+    expect(f.facts.deadline?.value).toBe("2027-01-29");
+    expect(val("Applications are temporarily suspended until further notice.", "status")).toBe("closed");
+    expect(val("Applications have been suspended until further notice.", "status")).toBe("closed");
+    for (const line of [
+      "If applications are suspended until further notice, contact us.",
+      "Applications are not suspended until further notice.",
+      "Applications were suspended until further notice.",
+      "Applications are suspended until further notice for one department.",
+      "Do not assume applications are suspended until further notice.",
+    ]) expect(val(line, "status"), line).toBeNull();
+    const conflict = facts(`${suspension}\nApplications are now open.`);
+    expect(conflict.facts.status).toBeUndefined();
+    expect(conflict.ambiguous).toContain("status");
+  });
   test("status: closed and open phrases, with negation and conflict handling", () => {
     for (const t of ["Applications are now closed.", "This scholarship is closed.", "We are no longer accepting applications.", "The application deadline has passed.", "Applications for this round have closed.", "Call closed"]) expect(val(t, "status"), t).toBe("closed");
     for (const t of ["Applications are now open!", "We are now accepting applications.", "Applications are open."]) expect(val(t, "status"), t).toBe("open");

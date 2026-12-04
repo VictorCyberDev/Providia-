@@ -15,27 +15,30 @@ export function DeadlineCalendar2027() {
         </p>
       </header>
       {upcoming.length ? (
-        <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-          <table className="w-full min-w-[650px] border-collapse text-left text-[14px] leading-[22px]">
-            <thead className="bg-surface-2">
-              <tr>{["Deadline / time","Application milestone","What to do"].map((label) =>
-                <th key={label} scope="col" className="border-b border-line px-4 py-3 font-semibold text-ink">{label}</th>
-              )}</tr>
-            </thead>
-            <tbody>
-              {upcoming.map((d) => (
-                <tr key={d.name} className="border-b border-line last:border-0">
-                  <td className="whitespace-nowrap px-4 py-4 align-top font-semibold text-ink">{d.display}<span className="mt-1 block text-[12px] font-medium text-ink-3">{d.time}</span>{d.checked && <span className="mt-1 block text-[12px] font-medium text-ink-3">Checked {d.checked}</span>}</td>
-                  <td className="px-4 py-4 align-top text-ink"><span className="font-semibold">{d.name}</span><p className="mt-1 text-ink-2">{d.detail}</p></td>
-                  <td className="px-4 py-4 align-top">
-                    {d.guide && <Link href={d.guide} className="font-semibold text-accent-soft-ink underline-offset-4 hover:underline">Read the guide</Link>}
-                    <a href={d.source} target="_blank" rel="noopener noreferrer" className="mt-2 block font-medium text-accent-soft-ink underline-offset-4 hover:underline">Official source</a>
-                    {d.providerResource && <a href={d.providerResource.url} target="_blank" rel="noopener noreferrer" className="mt-2 block font-medium text-accent-soft-ink underline-offset-4 hover:underline">{d.providerResource.label}</a>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div>
+          <p id="deadline-table-instructions" className="mb-2 text-sm text-ink-2 sm:sr-only">Scroll sideways to see all columns. With a keyboard, focus the table region and use the arrow keys.</p>
+          <div role="region" aria-label="Deadline calendar table" aria-describedby="deadline-table-instructions" tabIndex={0} className="overflow-x-auto rounded-xl border border-line bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+            <table className="w-full min-w-[650px] border-collapse text-left text-[14px] leading-[22px]">
+              <thead className="bg-surface-2">
+                <tr>{["Deadline / time","Application milestone","What to do"].map((label) =>
+                  <th key={label} scope="col" className="border-b border-line px-4 py-3 font-semibold text-ink">{label}</th>
+                )}</tr>
+              </thead>
+              <tbody>
+                {upcoming.map((d) => (
+                  <tr key={d.name} className="border-b border-line last:border-0">
+                    <td className="whitespace-nowrap px-4 py-4 align-top font-semibold text-ink">{d.display}<span className="mt-1 block text-[12px] font-medium text-ink-3">{d.time}</span>{d.checked && <span className="mt-1 block text-[12px] font-medium text-ink-3">Checked {d.checked}</span>}</td>
+                    <th scope="row" className="px-4 py-4 align-top font-normal text-ink"><span className="font-semibold">{d.name}</span><p className="mt-1 text-ink-2">{d.detail}</p></th>
+                    <td className="px-4 py-4 align-top">
+                      {d.guide && <Link href={d.guide} className="font-semibold text-accent-soft-ink underline-offset-4 hover:underline">Read the guide</Link>}
+                      <a href={d.source} aria-label={`Official source: ${d.name}`} target="_blank" rel="noopener noreferrer" className="mt-2 block font-medium text-accent-soft-ink underline-offset-4 hover:underline">Official source</a>
+                      {d.providerResource && <a href={d.providerResource.url} aria-label={`${d.providerResource.label}: ${d.name}`} target="_blank" rel="noopener noreferrer" className="mt-2 block font-medium text-accent-soft-ink underline-offset-4 hover:underline">{d.providerResource.label}</a>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : (
         <p className="rounded-lg bg-surface p-5 text-[15px] text-ink-2">The selected application milestones have passed. Use the continuously updated opportunities below for current deadlines.</p>
