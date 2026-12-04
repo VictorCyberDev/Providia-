@@ -48,3 +48,27 @@ test("mobile navigation keeps the menu and its currency control inside the viewp
   const dialog = page.getByRole("dialog", { name: "Menu" });
   await expect(dialog.getByRole("combobox", { name: "Show amounts in" })).toBeVisible();
 });
+
+test("mobile menu exposes a visible native search action at 320px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  const search = page.getByRole("dialog", { name: "Menu" }).getByRole("search", { name: "Find scholarships" });
+  const query = search.getByRole("searchbox", { name: "Search scholarships" });
+  const submit = search.getByRole("button", { name: "Search", exact: true });
+  await expect(query).toBeVisible();
+  await expect(submit).toBeVisible();
+  await expect(submit).toHaveAttribute("type", "submit");
+  const bounds = await submit.boundingBox();
+  expect(bounds?.height ?? 0).toBeGreaterThanOrEqual(44);
+  expect((bounds?.x ?? 320) + (bounds?.width ?? 1)).toBeLessThanOrEqual(320);
+  await query.fill("engineering");
+  const request = page.waitForRequest((r) => {
+    const url = new URL(r.url());
+    return r.method() === "GET" && url.pathname === "/scholarships" && url.searchParams.get("q") === "engineering";
+  });
+  await submit.click();
+  await request;
+  await expect(page).toHaveURL(/\/scholarships\?q=engineering$/);
+  await expect(page.getByRole("dialog", { name: "Menu" })).toHaveCount(0);
+});
