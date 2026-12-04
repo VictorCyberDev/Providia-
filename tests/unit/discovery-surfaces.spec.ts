@@ -95,7 +95,7 @@ test.describe("entity sitemaps", () => {
     expect(urls.some((u) => u.endsWith("/learn/rag-basics"))).toBe(true);
   });
 
-  test("paginates at the chunk size and the index lists every chunk with an accurate lastmod", () => {
+  test("paginates at the chunk size and the index lists every chunk without using page dates as file dates", () => {
     const many = Array.from({ length: SITEMAP_CHUNK + 5 }, (_, i) => opp({ id: `o-${String(i).padStart(5, "0")}`, lastVerified: i === 0 ? "2026-10-19" : "2026-10-01" }));
     const idx = buildEntityIndex(testSource({ opportunities: many, guides: [], frameworks: [], courses: [], paths: [] }), { isLive: all, siteUrl: SITE });
     const segs = buildEntitySitemaps(idx, all).filter((s) => s.type === "programme");
@@ -103,8 +103,23 @@ test.describe("entity sitemaps", () => {
     expect(segs[0].urls).toHaveLength(SITEMAP_CHUNK);
     expect(segs[1].urls).toHaveLength(5);
     const xml = renderSitemapIndex(segs, SITE);
-    expect(xml).toContain(`<loc>${SITE}/sitemaps/entities/programme-1.xml</loc><lastmod>2026-10-19</lastmod>`);
-    expect(xml).toContain(`<loc>${SITE}/sitemaps/entities/programme-2.xml</loc><lastmod>2026-10-01</lastmod>`);
+    expect(xml).toContain(`<loc>${SITE}/sitemaps/entities/programme-1.xml</loc></sitemap>`);
+    expect(xml).toContain(`<loc>${SITE}/sitemaps/entities/programme-2.xml</loc></sitemap>`);
+    expect(xml).not.toContain("<lastmod>");
+    expect(renderUrlset(segs[0].urls)).toContain("<lastmod>2026-10-19</lastmod>");
+  });
+
+  test("changing the child file by removing a URL does not assert an unchanged file date", () => {
+    const urls = [{ loc: `${SITE}/opportunities/stays`, lastmod: "2026-10-18" }, { loc: `${SITE}/opportunities/expires`, lastmod: "2026-10-01" }];
+    const before = { name: "programmes-1.xml", path: "/sitemaps/programmes-1.xml", group: "programmes" as const, urls };
+    const after = { ...before, urls: urls.slice(0, 1) };
+    expect(renderUrlset(before.urls)).toContain("/opportunities/expires");
+    expect(renderUrlset(after.urls)).not.toContain("/opportunities/expires");
+    for (const file of [before, after]) {
+      const xml = renderSitemapIndex([file], SITE);
+      expect(xml).toContain(`<loc>${SITE}/sitemaps/programmes-1.xml</loc></sitemap>`);
+      expect(xml).not.toContain("<lastmod>");
+    }
   });
 
   test("XML is escaped and an unknown lastmod is omitted rather than invented", () => {
@@ -128,7 +143,7 @@ test.describe("entity sitemaps", () => {
     expect(files.find((f) => f.name === "discovery.xml")!.urls[0].lastmod).toBeUndefined();
     expect(files.find((f) => f.name === "programmes-1.xml")!.urls[0].lastmod).toBe("2026-10-18");
     const xml = renderSitemapIndex(files, SITE);
-    expect(xml).toContain(`<loc>${SITE}/sitemaps/core.xml</loc><lastmod>2026-09-29</lastmod>`);
+    expect(xml).toContain(`<loc>${SITE}/sitemaps/core.xml</loc></sitemap>`);
     expect(xml).toContain(`<loc>${SITE}/sitemaps/discovery.xml</loc></sitemap>`);
   });
 
