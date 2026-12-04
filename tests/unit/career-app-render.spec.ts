@@ -1,5 +1,4 @@
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
@@ -9,26 +8,18 @@ import { expect, test } from "@playwright/test";
  * statement, or a form that would not post. The page files themselves are covered by tests/career-app.spec.ts in the browser.
  */
 let o: Record<string, string>;
-let unavailable: string | null = null;
-
-/** tsx is not a project dependency: use it when installed, otherwise fetch it with npx. If neither works the suite is skipped with the reason, never silently passed. */
-function runScript(cwd: string): string {
-  const script = join(cwd, "tests/unit/career-app-render.script.ts");
-  const local = join(cwd, "node_modules/tsx/dist/cli.mjs");
-  const opts = { cwd, encoding: "utf8" as const, maxBuffer: 16 * 1024 * 1024, timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] as ["ignore", "pipe", "pipe"] };
-  return existsSync(local) ? execFileSync(process.execPath, [local, script], opts) : execFileSync("npx", ["--yes", "tsx", script], opts);
-}
-
+// A missing tool or crashing render is a test failure, not a skipped release check.
 test.beforeAll(() => {
-  try {
-    o = JSON.parse(runScript(process.cwd())) as Record<string, string>;
-  } catch (e) {
-    unavailable = `tsx could not run (${e instanceof Error ? e.message.split("\n")[0] : "unknown"})`;
-  }
-});
-
-test.beforeEach(() => {
-  test.skip(unavailable !== null, unavailable ?? "");
+  const cwd = process.cwd();
+  const script = join(cwd, "tests/unit/career-app-render.script.ts");
+  const raw = execFileSync(process.execPath, ["--import", "tsx", script], {
+    cwd,
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    timeout: 120_000,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  o = JSON.parse(raw) as Record<string, string>;
 });
 
 test.describe("components render the real view model", () => {

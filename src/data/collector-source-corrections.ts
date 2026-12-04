@@ -11,6 +11,12 @@ const PLANT_HEALTH_GUIDE = "https://www.planthealth.webs.upv.es/web/apply/applic
 const PLANT_HEALTH_CALENDAR = "https://www.planthealth.upv.es/web/apply/calendar-deadlines/";
 const plantHealthChecked = "2026-12-04";
 
+const CSC_SHARED_2027 = "https://cscuk.fcdo.gov.uk/scholarships/commonwealth-shared-scholarships-applications/";
+const CSC_APPROVED_COURSES_2027 = "https://cscuk.fcdo.gov.uk/scholarships/commonwealth-shared-scholarships-eligible-courses/";
+const STRATHCLYDE_SHARED = "https://www.strath.ac.uk/studywithus/scholarships/commonwealthsharedscholarship/";
+const cscSharedChecked = "2026-12-04";
+const cscSharedCountries = "BD BZ BW DM SZ FJ GA GH GD GY IN JM KE KI LS MW MY MV MU MS MZ NA NR NG PK PG RW SH LC VC WS SL SB ZA LK TZ GM TG TO TV UG VU ZM".split(" ");
+
 const checked = "2026-12-03";
 
 function sourceMatches(raw: unknown, url: string): boolean {
@@ -29,6 +35,58 @@ function sourceMatches(raw: unknown, url: string): boolean {
 
 export function reviewKnownCollectorSnapshot(record: Record<string, unknown>): Record<string, unknown> | null {
   if (record.collected !== true) return record;
+  if (
+    record.slug === "2027-commonwealth-shared-scholarship" &&
+    record.officialUrl === CSC_SHARED_2027 &&
+    record.deadline === "2026-12-08" &&
+    record.deadlineNote === "16:00 GMT" &&
+    record.updatedAt === "2026-10-27" &&
+    record.lastVerified === "2026-10-27" &&
+    record.eligibleCountries === "any" &&
+    (record.verification === null || record.verification === undefined) &&
+    record.summary === "A UK government scholarship for Master’s studies, open to African nationals from eligible Commonwealth countries, covering tuition and living costs." &&
+    record.article && typeof record.article === "object" &&
+    "howToApply" in record.article && Array.isArray(record.article.howToApply) &&
+    record.article.howToApply[0] === "1. Secure admission to a UK Master’s course at a participating university." &&
+    Array.isArray(record.requirements) &&
+    record.requirements.some((item: unknown) => Boolean(item && typeof item === "object" && "label" in item && item.label === "Two institutional references"))
+  ) {
+    // Preserve canonical identity, funding, time and the prior overall review date.
+    const summary = "UK Master’s funding for applicants from listed Commonwealth countries, including Nigeria, Ghana, India, Bangladesh and Pakistan. Apply to CSC Central by 8 December at 16:00 GMT.";
+    return {
+      ...record,
+      summary,
+      eligibleCountries: [...cscSharedCountries],
+      eligibilityNote: "Citizenship or refugee status and permanent residence in eligible Commonwealth countries are required. Check the CSC’s other rules and your university’s separate admissions procedure.",
+      verification: {
+        eligibility: { status: "confirmed", source: CSC_SHARED_2027, checkedAt: cscSharedChecked, method: "editorial", evidence: "The current CSC call lists eligible countries and distinguishes nationality or refugee status, permanent residence, degree standard and financial need." },
+        deadline: { status: "confirmed", source: CSC_SHARED_2027, checkedAt: cscSharedChecked, method: "editorial", evidence: "The current CSC call gives 8 December 2026 at 16:00 GMT; university timing varies." },
+      },
+      requirements: record.requirements.map((item: unknown) =>
+        item && typeof item === "object" && "label" in item && item.label === "Two institutional references"
+          ? { ...item, label: "At least two signed references as PDFs; use institutional letterhead or email showing the sender’s details. Upload them by the CSC deadline." }
+          : item
+      ),
+      article: {
+        ...record.article,
+        dek: summary,
+        whoFor: [
+          "Citizens and people granted refugee status by an eligible Commonwealth country who are also permanently resident in an eligible Commonwealth country.",
+          "Applicants for an approved UK Master’s course who could not otherwise afford to study in the UK.",
+          "By September 2027, applicants need a 2:1 equivalent first degree or a lower second-class degree plus a relevant postgraduate qualification. Check the CSC’s rules on prior work or study in high-income countries.",
+        ],
+        howToApply: [
+          "Find your exact Master’s course on the CSC approved list and check your university’s scholarship instructions for when to apply for course admission.",
+          "Submit to CSC Central by 16:00 GMT on 8 December 2026, with proof of citizenship or refugee status, complete transcripts and at least two signed references uploaded by the deadline.",
+          "Follow the university’s separate admissions process. For example, Strathclyde asks applicants to wait for its scholarship nomination before submitting a course application.",
+        ],
+        commonMistake: "Waiting for a university offer before applying to CSC Central. The CSC deadline still applies; universities set their own admissions steps and timing.",
+      },
+      sources: Array.isArray(record.sources)
+        ? [...new Set([...record.sources, CSC_APPROVED_COURSES_2027, STRATHCLYDE_SHARED])]
+        : record.sources,
+    };
+  }
   if (
     record.slug === PLANT_HEALTH_SLUG &&
     record.deadline === "2026-12-31" &&
