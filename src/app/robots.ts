@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/config";
 import { buildRobots } from "@/lib/discovery/crawlers";
+import { stagingDiscovery, stagingRobots } from "@/lib/staging-discovery";
 
 /**
  * Public pages are crawlable so page-level `noindex` can be observed. Only APIs (except the public read API) and admin are blocked.
@@ -9,5 +10,6 @@ import { buildRobots } from "@/lib/discovery/crawlers";
  * See docs/SITEMAP-ARCHITECTURE.md and docs/DISCOVERY.md.
  */
 export default function robots(): MetadataRoute.Robots {
+  if (stagingDiscovery()) return stagingRobots();
   return buildRobots({ siteUrl: SITE_URL });
 }

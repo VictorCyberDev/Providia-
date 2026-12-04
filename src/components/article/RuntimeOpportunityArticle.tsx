@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { confirmedPlantHealthApplicationForm } from "@/data/collector-source-corrections";
 import { DeadlineChip } from "@/components/opportunity/DeadlineChip";
 import { SITE_URL } from "@/lib/config";
 import { CanonicalScholarshipShare } from "./CanonicalScholarshipShare";
@@ -38,6 +39,7 @@ export function RuntimeOpportunityArticle({
   contentUpdated?: string;
 }) {
   const article = opportunity.article;
+  const officialForm = confirmedPlantHealthApplicationForm(opportunity.slug, opportunity.verification?.applicationPortal);
   const label = opportunity.shortTitle || opportunity.title;
   const deadline = dateLabel(opportunity.deadline);
   const funding = opportunity.verification?.funding?.status;
@@ -141,6 +143,14 @@ export function RuntimeOpportunityArticle({
                 "Submit through the official provider's application channel before the deadline.",
               ]).map((item, index) => <li key={index}>{item}</li>)}
             </ol>
+            {officialForm ? (
+              <p className="mt-4 text-[15px] leading-6">
+                <a href={officialForm} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent-soft-ink underline underline-offset-[3px]">
+                  Open the official PlantHealth application form
+                </a>
+                {" "}The consortium may require a separate application account.
+              </p>
+            ) : null}
             <div className="mt-5">
               <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="checklist" />
             </div>

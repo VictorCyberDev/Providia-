@@ -95,8 +95,8 @@ function EvidenceList({ items }: { items: PassportEvidenceItem[] }) {
         const Icon = t.icon;
         return (
           <li key={item.key} className={index ? "border-t border-line" : ""}>
-            <Link href={item.href} className="flex min-h-[68px] items-center gap-3 px-4 py-3 hover:bg-surface-2">
-              <span className="min-w-0 flex-1">
+            <Link href={item.href} className="flex min-h-[68px] items-center gap-3 px-4 py-3 hover:bg-surface-2 focus-visible:outline-offset-[-4px]">
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 <span className="block text-[15px] font-[600] text-ink">{item.label}</span>
                 <span className="mt-0.5 block text-[13px] leading-[18px] text-ink-3">{item.value ?? "Not added yet"}</span>
                 {item.note && <span className="mt-1 block text-[12px] leading-[17px] text-warning">{item.note}</span>}

@@ -4,6 +4,13 @@
  */
 const ANFI = "https://www.allnationsfi.com/scholarship/";
 const TKA = "https://tkasolidfoundations.org/scholarships/2027-nigerian-scholarship";
+const PLANT_HEALTH_SLUG = "planthealth-erasmus-mundus-2027-2029";
+const PLANT_HEALTH_HOME = "https://planthealth.upv.es/web/";
+const PLANT_HEALTH_FORM = "https://www.planthealth.upv.es/user/create_applicant";
+const PLANT_HEALTH_GUIDE = "https://www.planthealth.webs.upv.es/web/apply/application-procedure/";
+const PLANT_HEALTH_CALENDAR = "https://www.planthealth.upv.es/web/apply/calendar-deadlines/";
+const plantHealthChecked = "2026-12-04";
+
 const checked = "2026-12-03";
 
 function sourceMatches(raw: unknown, url: string): boolean {
@@ -22,6 +29,55 @@ function sourceMatches(raw: unknown, url: string): boolean {
 
 export function reviewKnownCollectorSnapshot(record: Record<string, unknown>): Record<string, unknown> | null {
   if (record.collected !== true) return record;
+  if (
+    record.slug === PLANT_HEALTH_SLUG &&
+    record.deadline === "2026-12-31" &&
+    record.updatedAt === "2026-11-21" &&
+    record.lastVerified === "2026-11-21" &&
+    !record.deadlineNote &&
+    Array.isArray(record.requirements) && record.requirements.length === 0 &&
+    sourceMatches(record.officialUrl, PLANT_HEALTH_HOME) &&
+    record.verification && typeof record.verification === "object" &&
+    "applicationPortal" in record.verification &&
+    record.verification.applicationPortal && typeof record.verification.applicationPortal === "object" &&
+    "status" in record.verification.applicationPortal && record.verification.applicationPortal.status === "unchecked" &&
+    record.article && typeof record.article === "object"
+  ) {
+    // Keep canonical provider identity, global review dates, funding and the
+    // machine civil deadline intact; only the individually rechecked fields change.
+    return {
+      ...record,
+      deadlineNote: "Official first-call cutoff: 23:59 CET (UTC+1)",
+      verification: {
+        ...record.verification,
+        deadline: { status: "confirmed", source: PLANT_HEALTH_FORM, checkedAt: plantHealthChecked, method: "editorial", evidence: "The public registration page gives 31 December 2026 at 23:59 CET for the first call." },
+        eligibility: { status: "confirmed", source: PLANT_HEALTH_GUIDE, checkedAt: plantHealthChecked, method: "editorial", evidence: "The admission procedure names the subject, equivalent credits, English and final-year conditions." },
+        applicationPortal: { status: "confirmed", source: PLANT_HEALTH_FORM, checkedAt: plantHealthChecked, method: "editorial", evidence: "The official FAQ links to this public registration screen for the current intake. No account was created and submission was not tested." },
+      },
+      requirements: [
+        { doc: "transcript", label: "Complete official academic transcript; include the degree certificate or the provider’s accepted final-year proof.", status: "confirmed" },
+        { doc: "recommendation", label: "Two references on the mandatory PlantHealth template in the application portal. Each requires referee contact details, an original signature and an institutional stamp.", status: "confirmed" },
+      ],
+      article: {
+        ...record.article,
+        whoFor: [
+          "Applicants with a BSc in Agronomy, Agricultural Sciences or a related field and at least 4 ECTS in Plant Health or Crop Protection, or equivalent.",
+          "Applicants in the final BSc year may apply with current transcripts and the provider’s accepted proof; the degree must be complete before the programme starts.",
+          "The provider lists B2 English proof unless English is your native language, and accepts a university letter confirming a fully English-taught BSc as an alternative.",
+        ],
+        howToApply: [
+          "Read the provider’s application procedure and open the official first-call form below.",
+          "Gather academic records, your CV, any required language evidence and both references. Use the portal templates for the references and declaration on honour.",
+          "Submit everything in the consortium portal before the first-call cutoff. The provider does not consider application documents sent separately by email.",
+        ],
+        commonMistake: "Waiting for the 20 May–15 June 2027 round: this later round is for self-funded applicants or applicants with external support, not Erasmus Mundus scholarships.",
+        typicalTimeline: "First-call scholarship window: 1 October–31 December 2026. The consortium expects results by the end of February 2027.",
+      },
+      sources: Array.isArray(record.sources)
+        ? [...new Set([...record.sources, PLANT_HEALTH_FORM, PLANT_HEALTH_GUIDE, PLANT_HEALTH_CALENDAR])]
+        : record.sources,
+    };
+  }
   if (
     record.slug === "tka-solid-foundations-2027-nigerian-scholarship" &&
     record.deadline === "2026-12-20" &&
@@ -77,4 +133,15 @@ export function reviewKnownCollectorSnapshot(record: Record<string, unknown>): R
       tips: "The guidelines and the application describe references differently. Follow the current form and check unclear requirements with the sponsor.",
     },
   };
+}
+
+/** The source-specific official form is separate from the programme's source identity. */
+export function confirmedPlantHealthApplicationForm(
+  slug: string,
+  portal: { status: string; source?: string; checkedAt?: string } | undefined,
+) {
+  return slug === PLANT_HEALTH_SLUG &&
+    portal?.status === "confirmed" && portal.source === PLANT_HEALTH_FORM &&
+    portal.checkedAt === plantHealthChecked
+    ? PLANT_HEALTH_FORM : undefined;
 }
