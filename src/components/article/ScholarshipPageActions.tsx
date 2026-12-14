@@ -7,7 +7,7 @@ import { useHydrated, useStore, type State } from "@/lib/store";
 
 const selectUser = (state: State) => state.user;
 
-type Placement = "hero" | "checklist" | "bottom";
+type Placement = "hero" | "checklist" | "bottom";\ntype ApplicationState = "active" | "closing-soon" | "closes-today" | "upcoming" | "expired" | "verify";
 
 /**
  * The verified official application is never gated.
@@ -26,7 +26,7 @@ export function ScholarshipPageActions({
   const hydrated = useHydrated();
   const user = useStore(selectUser);
   const signedIn = hydrated && Boolean(user);
-  const signup = `/signup?programme=${encodeURIComponent(slug)}&utm_source=organic&utm_medium=scholarship_page&utm_campaign=readiness`;
+  const signup = `/signup?programme=${encodeURIComponent(slug)}&utm_source=organic&utm_medium=scholarship_page&utm_campaign=readiness`;\n  const applicationOpen = applicationState === "active" || applicationState === "closing-soon" || applicationState === "closes-today";\n  const unavailableLabel = applicationState === "expired" ? "Applications closed" : applicationState === "upcoming" ? "Applications not open yet" : "Confirm application status";
 
   return (
     <div className="flex flex-col gap-2">
@@ -49,7 +49,7 @@ export function ScholarshipPageActions({
           onClick={() => track("scholarship_official_click", { programme: slug, placement })}
           className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-line bg-surface px-5 py-3 text-[15px] font-semibold text-ink hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
-          View official provider page
+          {applicationOpen ? "View official application" : "Check provider for updates"}
           <ExternalLink aria-hidden="true" className="size-4" />
         </a>
       </div>
