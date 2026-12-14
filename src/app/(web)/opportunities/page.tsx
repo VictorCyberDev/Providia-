@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { JsonLd } from "@/components/web/JsonLd";
+import { ApplicationStatusChip } from "@/components/opportunity/DeadlineChip";
 import { countryName, type Opportunity } from "@/data";
 import { getRuntimeOpportunities } from "@/data/runtime";
 import { SITE_URL } from "@/lib/config";
@@ -68,7 +69,7 @@ export default async function OpportunitiesPage() {
           Find an opportunity worth preparing for
         </h1>
         <p className="mt-4 text-[17px] leading-7 text-ink-2">
-          Explore real scholarship, fellowship and funding deadlines. Each programme links to the provider's official source, so you can check whether you qualify before investing time in an application.
+          Explore real scholarship, fellowship and funding deadlines. Each programme links to the provider&apos;s official source, so you can check whether you qualify before investing time in an application.
         </p>
         <p className="mt-3 text-[14px] text-ink-3">
           {open.length} open opportunities · {scholarships.length} scholarships and education awards in the current catalogue
@@ -114,7 +115,7 @@ export default async function OpportunitiesPage() {
             {featured.map((item) => (
               <li key={item.id}>
                 <Link href={programmeCanonicalPath(item)} className="flex h-full flex-col rounded-xl border border-line bg-surface p-5 transition-colors hover:bg-surface-2">
-                  <span className="text-[12px] font-semibold text-accent-soft-ink">{kindOfOpportunity(item).replaceAll("_", " ")}</span>
+                  <div className="flex flex-wrap items-center gap-2"><span className="text-[12px] font-semibold text-accent-soft-ink">{kindOfOpportunity(item).replaceAll("_", " ")}</span><ApplicationStatusChip opportunity={item} /></div>
                   <h3 className="mt-2 text-[16px] font-semibold leading-[23px] text-ink">{item.shortTitle || item.title}</h3>
                   <p className="mt-2 line-clamp-2 text-[14px] leading-5 text-ink-2">{item.summary}</p>
                   <p className="mt-auto pt-4 text-[13px] text-ink-3">{countryName(item.country)} · Deadline {dateLabel(item.deadline)}</p>

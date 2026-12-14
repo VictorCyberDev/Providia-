@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { AdSlot } from "@/components/web/AdSlot";
 import { countrySlug } from "@/components/web/countries";
 import { OpportunityCard } from "@/components/opportunity/OpportunityCard";
-import { DeadlineChip, daysLeft } from "@/components/opportunity/DeadlineChip";
+import { ApplicationStatusChip, DeadlineChip, daysLeft, getApplicationState } from "@/components/opportunity/DeadlineChip";
 import { TrustBadge } from "@/components/opportunity/TrustBadge";
 import { dayMonth, similarOpen } from "@/components/home/derive";
 import { ReportSheet } from "@/components/scam/ReportSheet";
@@ -62,7 +62,9 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
   const { saved, toggle } = useSave(o.slug);
   const c = useMemo(() => articleContent(o), [o]);
   const days = daysLeft(o.deadline);
-  const closed = days < 0;
+  const applicationState = getApplicationState(o);
+  const closed = applicationState === "expired";
+  const canStart = applicationState === "active" || applicationState === "closing-soon" || applicationState === "closes-today";
   const related = useMemo(() => similarOpen(o, closed ? 3 : 2), [o, closed]);
   const existing = apps.find((a) => a.oppId === o.id);
   const [leave, setLeave] = useState(false);
@@ -72,6 +74,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
   const path = `/s/${o.slug}`;
 
   const start = () => {
+    if (!canStart) return;
     if (signedIn) {
       const id = actions.startApplication(o.id);
       router.push(`/app/applications/${id}`);
@@ -119,6 +122,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
           {/* Header */}
           <div className="flex flex-wrap items-center gap-2">
             <TrustBadge trust={o.trust} lastVerified={o.lastVerified} className="lg:h-8 lg:px-3 lg:text-[13px]" />
+            <ApplicationStatusChip opportunity={o} />
             <Badge tone="outline" className="lg:h-8 lg:px-3 lg:text-[13px]">
               {c.kicker}
             </Badge>
@@ -130,6 +134,17 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
               </span>
             )}
           </div>
+
+          {applicationState === "upcoming" && (
+            <div role="status" className="rounded-lg bg-surface-2 p-4 text-[15px] leading-6 text-ink-2">
+              Applications have not opened yet{o.opens ? " — expected to open " + dayMonth(o.opens, true) + "." : "."} You can review the provider&apos;s requirements, but you cannot start an application yet.
+            </div>
+          )}
+          {applicationState === "verify" && (
+            <div role="alert" className="rounded-lg bg-surface-2 p-4 text-[15px] leading-6 text-ink-2">
+              Providia cannot currently confirm that this application window is open. Check the official provider page before preparing or submitting an application.
+            </div>
+          )}
 
           {closed && (
             <div role="status" className="flex flex-col gap-2 rounded-lg bg-surface-2 p-4">
@@ -352,9 +367,13 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
                 <>
                   <span className="text-[20px] font-[720] tracking-[-0.02em] text-ink">Applications are closed</span>
                   <span className="text-[14px] leading-5 text-ink-3">Save it to hear if it reopens, or look at similar ones still open.</span>
-                  <Button href="#similar" block>
-                    See similar open ones
-                  </Button>
+                  <Button href="#similar" block>See similar open ones</Button>
+                </>
+              ) : !canStart ? (
+                <>
+                  <span className="text-[20px] font-[720] tracking-[-0.02em] text-ink">{applicationState === "upcoming" ? "Applications are not open yet" : "Application status needs checking"}</span>
+                  <span className="text-[14px] leading-5 text-ink-3">Check the provider&apos;s current application window before proceeding.</span>
+                  <Button block variant="soft" onClick={() => setLeave(true)}>Check official provider</Button>
                 </>
               ) : (
                 <>
@@ -365,9 +384,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
                       {fitLabel(match)} · why?
                     </a>
                   )}
-                  <Button block onClick={start}>
-                    Start application
-                  </Button>
+                  <Button block onClick={start}>Start application</Button>
                 </>
               )}
               <Button variant="quiet" size="md" block icon={saved ? <BookmarkCheck /> : <Bookmark />} onClick={toggle}>
@@ -398,13 +415,13 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
           )}
         </div>
         {closed ? (
-          <Button href="#similar" block>
-            See similar open ones
+          <Button href="#similar" block>See similar open ones</Button>
+        ) : !canStart ? (
+          <Button block variant="soft" onClick={() => setLeave(true)}>
+            {applicationState === "upcoming" ? "Not open yet" : "Verify with provider"}
           </Button>
         ) : (
-          <Button block onClick={start}>
-            Start application
-          </Button>
+          <Button block onClick={start}>Start application</Button>
         )}
       </div>
 

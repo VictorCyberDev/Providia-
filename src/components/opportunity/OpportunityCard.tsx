@@ -8,7 +8,7 @@ import { haptic } from "@/lib/haptics";
 import { useCalmMotion } from "@/lib/motion";
 import { programmeCanonicalPath } from "@/lib/search";
 import { useStore, type State } from "@/lib/store";
-import { DeadlineText } from "./DeadlineChip";
+import { ApplicationStatusChip, DeadlineText } from "./DeadlineChip";
 import { TrustMark } from "./TrustBadge";
 import { useMatch } from "./useMatch";
 import { fitLabel } from "@/lib/intel";
@@ -56,6 +56,7 @@ export function OpportunityCard({
     >
       <div className="flex items-center gap-2.5">
         <TrustMark trust={o.trust} lastVerified={o.lastVerified} />
+        <ApplicationStatusChip opportunity={o} />
         {fresh && <span className="text-[13px] font-[560] text-info">{fresh}</span>}
         <span className="flex-1" />
         {saved && <Bookmark aria-label="Saved" className="size-4 fill-current text-accent-soft-ink" strokeWidth={2} />}

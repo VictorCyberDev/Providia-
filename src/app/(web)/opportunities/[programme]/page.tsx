@@ -31,7 +31,7 @@ function resolveProgramme(programme: string, opportunities: Opportunity[]) {
 }
 
 async function resolveRuntimeProgramme(programme: string) {
-  return resolveProgramme(programme, await getRuntimeOpportunities());
+  return resolveProgramme(programme, await getRuntimeOpportunities(true));
 }
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
@@ -47,7 +47,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 /** Evergreen programme page. Runtime collector cycles publish here without a rebuild. */
 export default async function ProgrammePage({ params }: Params) {
   const { programme } = await params;
-  const runtimeOpportunities = await getRuntimeOpportunities();
+  const runtimeOpportunities = await getRuntimeOpportunities(true);
   const opportunity = resolveProgramme(programme, runtimeOpportunities);
   if (!opportunity || programmeSlugOf(opportunity) !== programme) notFound();
 
