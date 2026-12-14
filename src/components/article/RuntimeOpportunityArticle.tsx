@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { DeadlineChip } from "@/components/opportunity/DeadlineChip";
+import { ApplicationStatusChip, DeadlineChip, getApplicationState } from "@/components/opportunity/DeadlineChip";
 import { ScholarshipPageActions } from "@/components/article/ScholarshipPageActions";
 import { countryName, type Opportunity } from "@/data";
 import { programmeCanonicalPath } from "@/lib/search";
@@ -36,7 +36,7 @@ export function RuntimeOpportunityArticle({
   const article = opportunity.article;
   const label = opportunity.shortTitle || opportunity.title;
   const deadline = dateLabel(opportunity.deadline);
-  const funding = opportunity.verification?.funding?.status;
+  const funding = opportunity.verification?.funding?.status;\n  const applicationState = getApplicationState(opportunity);
   const confirmedRequirements = opportunity.requirements.filter((item) => item.status === "confirmed");
   const requirementsToCheck = opportunity.requirements.filter((item) => item.status === "verify");
 
@@ -52,7 +52,7 @@ export function RuntimeOpportunityArticle({
           <span className="rounded-full bg-accent-soft px-3 py-1 text-[12px] font-semibold text-accent-soft-ink">
             Official sources checked {dateLabel(opportunity.lastVerified)}
           </span>
-          {opportunity.deadline ? <DeadlineChip deadline={opportunity.deadline} /> : null}
+          <ApplicationStatusChip opportunity={opportunity} />\n          {opportunity.deadline ? <DeadlineChip deadline={opportunity.deadline} /> : null}
         </div>
         <h1 className="max-w-[920px] text-[34px] font-[760] leading-[1.08] tracking-[-0.035em] lg:text-[50px]">
           {opportunity.title}
@@ -84,7 +84,7 @@ export function RuntimeOpportunityArticle({
           <p className="mb-4 text-[14px] leading-6 text-ink-2">
             Check your eligibility, collect your documents and plan around the deadline. Providia helps you get organised; the provider decides who receives funding.
           </p>
-          <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="hero" />
+          <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="hero" applicationState={applicationState} />
         </div>
       </header>
 
@@ -132,7 +132,7 @@ export function RuntimeOpportunityArticle({
               ]).map((item, index) => <li key={index}>{item}</li>)}
             </ol>
             <div className="mt-5">
-              <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="checklist" />
+              <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="checklist" applicationState={applicationState} />
             </div>
           </section>
 
@@ -234,7 +234,7 @@ export function RuntimeOpportunityArticle({
               Compare deadlines and get organised in one free workspace.
             </p>
             <div className="mt-3">
-              <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="bottom" />
+              <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="bottom" applicationState={applicationState} />
             </div>
           </div>
         </aside>
