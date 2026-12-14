@@ -171,5 +171,10 @@ export async function getRuntimeOpportunities(): Promise<Opportunity[]> {
 }
 
 export async function getRuntimeOpportunity(slug: string): Promise<Opportunity | undefined> {
-  return (await getRuntimeOpportunities()).find((item) => item.slug === slug || item.id === slug);
+  const editorial = OPPORTUNITIES.find((item) => item.slug === slug || item.id === slug);
+  if (editorial) return editorial;
+  const editorialSlugs = new Set(OPPORTUNITIES.map((item) => item.slug));
+  const editorialOfficial = new Set(OPPORTUNITIES.map((item) => offKey(item.officialUrl)));
+  const machine = (await collected(true)).filter((item) => !editorialSlugs.has(item.slug) && !editorialOfficial.has(offKey(item.officialUrl)));
+  return machine.find((item) => item.slug === slug || item.id === slug);
 }
