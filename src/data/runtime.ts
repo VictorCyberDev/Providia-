@@ -65,9 +65,9 @@ function verificationOf(record: Record<string, any>, lastVerified: string): Veri
   return base;
 }
 
-function normalize(record: Record<string, any>): Opportunity | null {
+function normalize(record: Record<string, any>, includeExpired = false): Opportunity | null {
   const now = today();
-  if (record.status === "expired" || record.status === "rejected") return null;
+  if (record.status === "rejected" || (record.status === "expired" && !includeExpired)) return null;
   const slug = typeof record.slug === "string" ? record.slug : "";
   if (!slug || !/^[a-z0-9-]+$/.test(slug)) return null;
   const officialUrl = typeof record.officialUrl === "string" ? record.officialUrl : "";
@@ -76,7 +76,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
   if (sources.length < 2) return null;
   const deadline = typeof record.deadline === "string" ? record.deadline : "";
   if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return null;
-  if (deadline && deadline < now) return null;
+  if (deadline && deadline < now && !includeExpired) return null;
   if (!deadline && !record.deadlineUnconfirmed) return null;
 
   const levels = (Array.isArray(record.levels) ? record.levels : []).filter((value: unknown): value is Level => typeof value === "string" && LEVELS.has(value as Level));
@@ -142,19 +142,19 @@ function normalize(record: Record<string, any>): Opportunity | null {
   };
 }
 
-async function collected(): Promise<Opportunity[]> {
+async function collected(includeExpired = false): Promise<Opportunity[]> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return [];
   try {
-    const response = await fetch(`${url}/rest/v1/collected_opportunities?select=record&status=eq.live&limit=2000`, {
+    const response = await fetch(`${url}/rest/v1/collected_opportunities?select=record&status=${includeExpired ? "in.(live,expired)" : "eq.live"}&limit=2000`, {
       headers: { apikey: key, Authorization: `Bearer ${key}` },
       cache: "no-store",
       signal: AbortSignal.timeout(20_000),
     });
     if (!response.ok) throw new Error(`Supabase catalogue HTTP ${response.status}`);
     const rows = await response.json() as Array<{ record?: Record<string, any> }>;
-    return rows.map((row) => row.record ? normalize(row.record) : null).filter((item): item is Opportunity => Boolean(item));
+    return rows.map((row) => row.record ? normalize(row.record, includeExpired) : null).filter((item): item is Opportunity => Boolean(item));
   } catch (error) {
     console.error("Runtime opportunity catalogue failed; serving editorial catalogue only", error);
     return [];
