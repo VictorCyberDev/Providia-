@@ -69,7 +69,7 @@ export default async function OpportunitiesPage() {
           Find an opportunity worth preparing for
         </h1>
         <p className="mt-4 text-[17px] leading-7 text-ink-2">
-          Explore real scholarship, fellowship and funding deadlines. Each programme links to the provider's official source, so you can check whether you qualify before investing time in an application.
+          Explore real scholarship, fellowship and funding deadlines. Each programme links to the provider&apos;s official source, so you can check whether you qualify before investing time in an application.
         </p>
         <p className="mt-3 text-[14px] text-ink-3">
           {open.length} open opportunities · {scholarships.length} scholarships and education awards in the current catalogue
