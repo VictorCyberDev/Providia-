@@ -7,7 +7,8 @@ import { useHydrated, useStore, type State } from "@/lib/store";
 
 const selectUser = (state: State) => state.user;
 
-type Placement = "hero" | "checklist" | "bottom";\ntype ApplicationState = "active" | "closing-soon" | "closes-today" | "upcoming" | "expired" | "verify";
+type Placement = "hero" | "checklist" | "bottom";
+type ApplicationState = "active" | "closing-soon" | "closes-today" | "upcoming" | "expired" | "verify";
 
 /**
  * The verified official application is never gated.
@@ -26,7 +27,8 @@ export function ScholarshipPageActions({
   const hydrated = useHydrated();
   const user = useStore(selectUser);
   const signedIn = hydrated && Boolean(user);
-  const signup = `/signup?programme=${encodeURIComponent(slug)}&utm_source=organic&utm_medium=scholarship_page&utm_campaign=readiness`;\n  const applicationOpen = applicationState === "active" || applicationState === "closing-soon" || applicationState === "closes-today";\n  const unavailableLabel = applicationState === "expired" ? "Applications closed" : applicationState === "upcoming" ? "Applications not open yet" : "Confirm application status";
+  const signup = `/signup?programme=${encodeURIComponent(slug)}&utm_source=organic&utm_medium=scholarship_page&utm_campaign=readiness`;
+  const applicationOpen = applicationState === "active" || applicationState === "closing-soon" || applicationState === "closes-today";\n  const unavailableLabel = applicationState === "expired" ? "Applications closed" : applicationState === "upcoming" ? "Applications not open yet" : "Confirm application status";
 
   return (
     <div className="flex flex-col gap-2">
