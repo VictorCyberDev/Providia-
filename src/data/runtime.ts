@@ -162,11 +162,11 @@ async function collected(includeExpired = false): Promise<Opportunity[]> {
 }
 
 /** Runtime public catalogue. Editorial GitHub records always win slug/official-page conflicts. */
-export async function getRuntimeOpportunities(): Promise<Opportunity[]> {
+export async function getRuntimeOpportunities(includeExpired = false): Promise<Opportunity[]> {
   const editorial = OPPORTUNITIES;
   const editorialSlugs = new Set(editorial.map((item) => item.slug));
   const editorialOfficial = new Set(editorial.map((item) => offKey(item.officialUrl)));
-  const machine = (await collected()).filter((item) => !editorialSlugs.has(item.slug) && !editorialOfficial.has(offKey(item.officialUrl)));
+  const machine = (await collected(includeExpired)).filter((item) => !editorialSlugs.has(item.slug) && !editorialOfficial.has(offKey(item.officialUrl)));
   return [...editorial, ...machine].sort((a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999"));
 }
 
