@@ -137,7 +137,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
 
           {applicationState === "upcoming" && (
             <div role="status" className="rounded-lg bg-surface-2 p-4 text-[15px] leading-6 text-ink-2">
-              Applications have not opened yet{o.opens ? " — expected to open " + dayMonth(o.opens, true) + "." : "."} You can review the provider's requirements, but you cannot start an application yet.
+              Applications have not opened yet{o.opens ? " — expected to open " + dayMonth(o.opens, true) + "." : "."} You can review the provider&apos;s requirements, but you cannot start an application yet.
             </div>
           )}
           {applicationState === "verify" && (
@@ -372,7 +372,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
               ) : !canStart ? (
                 <>
                   <span className="text-[20px] font-[720] tracking-[-0.02em] text-ink">{applicationState === "upcoming" ? "Applications are not open yet" : "Application status needs checking"}</span>
-                  <span className="text-[14px] leading-5 text-ink-3">Check the provider's current application window before proceeding.</span>
+                  <span className="text-[14px] leading-5 text-ink-3">Check the provider&apos;s current application window before proceeding.</span>
                   <Button block variant="soft" onClick={() => setLeave(true)}>Check official provider</Button>
                 </>
               ) : (
