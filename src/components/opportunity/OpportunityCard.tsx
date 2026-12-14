@@ -55,7 +55,8 @@ export function OpportunityCard({
       )}
     >
       <div className="flex items-center gap-2.5">
-        <TrustMark trust={o.trust} lastVerified={o.lastVerified} />\n        <ApplicationStatusChip opportunity={o} />
+        <TrustMark trust={o.trust} lastVerified={o.lastVerified} />
+        <ApplicationStatusChip opportunity={o} />
         {fresh && <span className="text-[13px] font-[560] text-info">{fresh}</span>}
         <span className="flex-1" />
         {saved && <Bookmark aria-label="Saved" className="size-4 fill-current text-accent-soft-ink" strokeWidth={2} />}
