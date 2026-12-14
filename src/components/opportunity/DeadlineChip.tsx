@@ -35,7 +35,7 @@ export function DeadlineText({ deadline, className }: { deadline: string; classN
 export type ApplicationState = "active" | "closing-soon" | "closes-today" | "upcoming" | "expired" | "verify";
 
 export function getApplicationState(opportunity: Pick<Opportunity, "opens" | "deadline" | "verification">): ApplicationState {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(opportunity.deadline || "")) return "verify";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(opportunity.deadline || "")) return "verify";
   const days = daysUntil(opportunity.deadline, new Date(DEMO_TODAY + "T00:00:00Z"));
   if (days < 0) return "expired";
   if (opportunity.opens && opportunity.opens > DEMO_TODAY) return "upcoming";
