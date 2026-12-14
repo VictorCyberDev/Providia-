@@ -36,7 +36,8 @@ export function RuntimeOpportunityArticle({
   const article = opportunity.article;
   const label = opportunity.shortTitle || opportunity.title;
   const deadline = dateLabel(opportunity.deadline);
-  const funding = opportunity.verification?.funding?.status;\n  const applicationState = getApplicationState(opportunity);
+  const funding = opportunity.verification?.funding?.status;
+  const applicationState = getApplicationState(opportunity);
   const confirmedRequirements = opportunity.requirements.filter((item) => item.status === "confirmed");
   const requirementsToCheck = opportunity.requirements.filter((item) => item.status === "verify");
 
@@ -52,7 +53,8 @@ export function RuntimeOpportunityArticle({
           <span className="rounded-full bg-accent-soft px-3 py-1 text-[12px] font-semibold text-accent-soft-ink">
             Official sources checked {dateLabel(opportunity.lastVerified)}
           </span>
-          <ApplicationStatusChip opportunity={opportunity} />\n          {opportunity.deadline ? <DeadlineChip deadline={opportunity.deadline} /> : null}
+          <ApplicationStatusChip opportunity={opportunity} />
+          {opportunity.deadline ? <DeadlineChip deadline={opportunity.deadline} /> : null}
         </div>
         <h1 className="max-w-[920px] text-[34px] font-[760] leading-[1.08] tracking-[-0.035em] lg:text-[50px]">
           {opportunity.title}
