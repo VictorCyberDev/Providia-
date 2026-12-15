@@ -175,3 +175,54 @@ A live catalog query returned 112 relations with RLS enabled and no policies, an
 | M00-08 Production deployment | Render auto-deploys commits to default branch, Free service, no health check path. | BLOCKED — no merge/deploy until release and rollback gates pass |
 
 No production database mutation, migration replay, permission change, deployment or merge was performed in this follow-up.
+
+
+## 10. M00 implementation and security evidence — 2026-12-15
+
+### Catalogue reliability implementation
+
+Branch `execution/providia3-m00-baseline-20261215` now contains:
+- A bounded 500-row query ordered by deadline, instead of requesting up to 2,000 rows.
+- An 8-second origin timeout instead of 20 seconds.
+- Next.js data revalidation at 180 seconds.
+- A five-minute process-local last-known-good raw-row snapshot for warm instances; records are normalized again on fallback so source verification age is not frozen.
+- A new Playwright unit test covering the query bound, deadline ordering, revalidation setting, and fallback after a failed refresh.
+
+This is an implementation candidate, not yet release-accepted. The current CI run is still the acceptance gate.
+
+### CI baseline lint repair
+
+The M00 branch also escapes JSX apostrophes in seven affected page/component files. The first CI attempt found three TypeScript errors in the new test's closure-captured request URL; the test now captures URLs in an array to satisfy TypeScript control-flow analysis. Subsequent CI is running; do not mark lint/typecheck/build/e2e accepted until the latest head's complete run is green.
+
+### Security finding: SECURITY DEFINER temporary-schema shadowing
+
+A controlled transaction reproduced a concrete flaw:
+1. Set the transaction role to `authenticated` and set a synthetic JWT subject.
+2. Create a temporary `ai_usage` table in the caller's session.
+3. Invoke `public.ai_take(40)`.
+4. The function returned success and wrote to the caller's temporary table because its configured search path was only `public`; PostgreSQL implicitly searches `pg_temp` first for relations unless it is explicitly placed last.
+
+The transaction was rolled back. No production records were changed. The same unqualified-table pattern exists in several other authenticated SECURITY DEFINER RPCs (including AI usage/feature/letter quota and account/letterhead functions), so the remediation must cover the full affected function inventory, not only `ai_take`.
+
+A migration candidate was created in stacked PR #53:
+- PR #53: `https://github.com/VictorCyberDev/Providia-/pull/53`
+- Base: PR #51 branch `fix/opportunity-application-status-20261214`
+- File: `supabase/migrations/0139_security_definer_temp_path_hardening.sql`
+- Strategy: preserve each function's existing schema order, place `pg_catalog` first and `pg_temp` last for every SECURITY DEFINER function in `public` and `private` whose path does not already explicitly end with `pg_temp`; validate the postcondition in the migration.
+- The migration was rehearsed inside a transaction and rolled back. A separate transaction verified that an authenticated `ai_take` call after the hardened path uses the protected public table instead of the caller's temporary table; that transaction was also rolled back.
+- PR #53 is draft and stacked after PR #51. No production DDL has been applied.
+
+### RLS advisor clarification
+
+The 112 `rls_enabled_no_policy` advisor findings are not 112 public data leaks:
+- The six legacy tables and private checkpoint/settings tables are in schemas where anon/authenticated have no USAGE privilege.
+- Public-schema relations in this finding have RLS enabled and no policies; anon/authenticated cannot bypass RLS. Several also have no SELECT grant.
+- Some public relations retain SELECT grants but have no policies, which still denies rows under RLS.
+- The 112 count is an informational hardening inventory, not an exposure count. Continue reviewing table/view grants, schema exposure, policies, and SECURITY DEFINER paths individually.
+
+### Current PR dependency map
+
+- PR #51 remains the opportunity lifecycle candidate and is not merge-ready until its exact-head CI suite is green.
+- PR #53 is intentionally stacked on PR #51 because its migration sequence follows the opportunity lifecycle migration. Do not merge it independently or reorder the migration dependency.
+- PR #52 remains the M00 baseline/runtime-reliability candidate against the production default branch.
+- No production deployment, merge, or database migration was performed in this update.
