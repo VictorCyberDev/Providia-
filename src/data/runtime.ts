@@ -142,21 +142,64 @@ function normalize(record: Record<string, any>): Opportunity | null {
   };
 }
 
+type CollectedRow = { record: Record<string, any> };
+
+// A small process-local last-known-good snapshot protects warm Render instances from
+// transient PostgREST timeouts. Next's revalidation cache provides a second layer;
+// neither cache changes the source verification timestamp used by normalize().
+const CATALOGUE_LIMIT = 500;
+const CATALOGUE_TIMEOUT_MS = 8_000;
+const LAST_GOOD_MAX_AGE_MS = 5 * 60_000;
+let lastGoodRows: CollectedRow[] | null = null;
+let lastGoodAt = 0;
+
+function normalizeRows(rows: CollectedRow[]): Opportunity[] {
+  return rows
+    .map((row) => normalize(row.record))
+    .filter((item): item is Opportunity => Boolean(item));
+}
+
 async function collected(): Promise<Opportunity[]> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return [];
   try {
-    const response = await fetch(`${url}/rest/v1/collected_opportunities?select=record&status=eq.live&limit=2000`, {
+    const endpoint = new URL("/rest/v1/collected_opportunities", url);
+    endpoint.searchParams.set("select", "record");
+    endpoint.searchParams.set("status", "eq.live");
+    endpoint.searchParams.set("order", "deadline.asc.nullslast");
+    endpoint.searchParams.set("limit", String(CATALOGUE_LIMIT));
+
+    const response = await fetch(endpoint, {
       headers: { apikey: key, Authorization: `Bearer ${key}` },
-      cache: "no-store",
-      signal: AbortSignal.timeout(20_000),
+      next: { revalidate: 180 },
+      signal: AbortSignal.timeout(CATALOGUE_TIMEOUT_MS),
     });
     if (!response.ok) throw new Error(`Supabase catalogue HTTP ${response.status}`);
-    const rows = await response.json() as Array<{ record?: Record<string, any> }>;
-    return rows.map((row) => row.record ? normalize(row.record) : null).filter((item): item is Opportunity => Boolean(item));
+    const payload: unknown = await response.json();
+    if (!Array.isArray(payload)) throw new Error("Supabase catalogue response was not an array");
+
+    const rows = payload.filter((row): row is CollectedRow =>
+      Boolean(row) &&
+      typeof row === "object" &&
+      "record" in row &&
+      Boolean(row.record) &&
+      typeof row.record === "object" &&
+      !Array.isArray(row.record),
+    );
+    lastGoodRows = rows;
+    lastGoodAt = Date.now();
+    return normalizeRows(rows);
   } catch (error) {
-    console.error("Runtime opportunity catalogue failed; serving editorial catalogue only", error);
+    const snapshotAge = lastGoodAt ? Date.now() - lastGoodAt : Infinity;
+    if (lastGoodRows && snapshotAge <= LAST_GOOD_MAX_AGE_MS) {
+      console.warn("Runtime opportunity catalogue refresh failed; serving a recent last-known-good snapshot", {
+        ageMs: snapshotAge,
+        error,
+      });
+      return normalizeRows(lastGoodRows);
+    }
+    console.error("Runtime opportunity catalogue unavailable; serving editorial catalogue only", error);
     return [];
   }
 }
