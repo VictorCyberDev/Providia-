@@ -226,3 +226,15 @@ The 112 `rls_enabled_no_policy` advisor findings are not 112 public data leaks:
 - PR #53 is intentionally stacked on PR #51 because its migration sequence follows the opportunity lifecycle migration. Do not merge it independently or reorder the migration dependency.
 - PR #52 remains the M00 baseline/runtime-reliability candidate against the production default branch.
 - No production deployment, merge, or database migration was performed in this update.
+
+
+### Security migration rehearsal — additional verification
+
+- The exact PR #53 migration was executed in a production transaction and rolled back.
+- Its internal postcondition passed; a separate count using the literal suffix check returned **0** public/private SECURITY DEFINER functions without an explicit `pg_temp`-last search path during the rehearsal.
+- A follow-up authenticated call to `public.ai_take` under the hardened search path returned success through the protected table, while the caller's temporary shadow table was not used. The test transaction was rolled back.
+- This is strong migration rehearsal evidence, not a production-applied fix. The live project remains vulnerable until PR #53 is accepted and the migration is applied.
+
+### Runtime incident corroboration
+
+Render's current application logs show the latest confirmed catalogue-origin timeout at `2026-12-14T08:38:38Z`, with the same 20-second timeout fallback message found in source. No additional error entries were returned for the queried window. This supports the bounded timeout/cache remediation, but production behavior must be rechecked after deployment.
