@@ -125,3 +125,53 @@ No permission changes were made during this baseline.
 7. Proceed through M00–M15 with one requirement-level execution register and explicit acceptance evidence.
 
 Last updated: 2026-12-15 UTC. This file is a checkpoint record, not a claim of completion.
+
+
+## 9. M00 evidence update — 2026-12-15 follow-up
+
+### CI comparison and test-debt classification
+
+- PR #51 exact head remains `89d2157b24cd2022a82562945db3a899dcfcf75b`; CI run `49335782958` remains failed.
+- PR #50 exact head `b9f9a773a45bd3aac64df92b17d5d2577f6169bb` also failed CI in run `47340059724`, with 93 failed, 2,949 passed and 46 skipped. This establishes that substantial CI debt predates PR #51.
+- PR #51 reported 100 failed, 2,931 passed and 59 skipped. The increase cannot yet be attributed to PR #51: retries inflate log-line counts, and the two test reports have not yet been normalized into unique test IDs and compared.
+- The PR #50 failure summary explicitly includes:
+  - `tests/unit/growth-safety.spec.ts`: test expects the legacy cron route to remain untouched, while the current route source contains a Growth OS lifecycle delivery integration. The test contract and intended architecture must be reconciled.
+  - `tests/unit/growth-worker.spec.ts`: malformed model output / ungrounded prospect expectation mismatch.
+  - navigation / Twin Home selectors and active-state checks.
+  - slow or failing browser checks around /partners/ambassador, learning pages, flows and SEO guide journeys.
+- PR #51 adds a concrete failing SEO test for the closing-soon canonical page and deadline calendar. Inspect the changed page/sitemap/calendar behavior before deciding whether this is a regression.
+- Do not report a precise shared-failure count until the two reports are parsed into stable unique IDs and deduplicated.
+
+### Catalogue failure path — source-confirmed
+
+The current `src/data/runtime.ts` implementation:
+- requests `collected_opportunities?select=record&status=eq.live&limit=2000`;
+- uses `cache: "no-store"`;
+- waits up to 20 seconds;
+- catches any error, logs `Runtime opportunity catalogue failed; serving editorial catalogue only`, and returns an empty runtime list;
+- merges only the editorial catalogue with the runtime response after the fetch.
+
+This confirms the observed timeout fallback mechanism. There is no last-known-good runtime cache in this loader. A production-safe fix must preserve explicit freshness/verification labels, avoid serving expired rows as active, bound payload and latency, and test cold-start and timeout behavior. Do not silently turn stale data into verified data.
+
+### Security advisor count clarification
+
+A live catalog query returned 112 relations with RLS enabled and no policies, and 77 with RLS enabled and at least one policy, across public/private/legacy schemas. The Supabase advisor's 112 findings include legacy and private checkpoint tables. This is not evidence that all 112 are publicly readable: access depends on schema exposure, grants, role membership, views and RPC reach. Classify each relation before changing grants or policies.
+
+### Opportunity expiry implementation — source and DB match
+
+- PR #51 migration source and live `private.expire_collected_opportunities(date)` definition match in the inspected body: updates only `status='live'` rows with non-null `deadline < p_today`, returns row count, SECURITY DEFINER, fixed `search_path = pg_catalog, public, private`.
+- Live cron job `providia-expire-opportunities` is active with schedule `5 0 * * *`.
+- Live policy `public reads live and expired collected listings` grants SELECT for `public` only where status is live or expired.
+- The migration ledger still has no matching migration entry. This remains a real migration provenance/ledger gap; the live DDL should not be reapplied. The migration's exact intended timestamp/order and Supabase CLI repair procedure still need verification.
+
+### Updated M00 decisions
+
+| ID | Current evidence | Decision |
+|---|---|---|
+| M00-01 CI | Existing 93-failure baseline predates PR #51; PR #51 reports 100 failures. Exact normalized delta and all roots remain outstanding. | BLOCKED |
+| M00-02 Migration drift | Live function, policy and cron exist and match inspected migration SQL; migration history entry is absent. | BLOCKED — reconcile ledger without replaying DDL |
+| M00-06 Catalogue reliability | Loader's no-cache, 20-second fetch and empty-list fallback are confirmed in source. | BLOCKED — implement and test last-known-good / bounded query design |
+| M00-07 Security | 112 RLS/no-policy relations; SECURITY DEFINER inventory includes client-executable functions requiring semantic review. | BLOCKED — classify grants and definitions before changes |
+| M00-08 Production deployment | Render auto-deploys commits to default branch, Free service, no health check path. | BLOCKED — no merge/deploy until release and rollback gates pass |
+
+No production database mutation, migration replay, permission change, deployment or merge was performed in this follow-up.
