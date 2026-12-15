@@ -1,0 +1,127 @@
+# Providia 3.0 — M00 Execution Baseline
+Date: 2026-12-15 (UTC)
+Repository: https://github.com/VictorCyberDev/Providia-
+Production domain: https://providia.app
+Supabase project: lspjcibznfeqvwoqpquz
+
+Status: **IN PROGRESS — RELEASE NO-GO**
+This record captures live connector evidence collected on 2026-12-15. It is not a declaration that M00 or Providia 3.0 is accepted.
+
+## 1. Verified repository and production truth
+
+- Repository exists and is writable by the connected GitHub identity.
+- Default branch: `claude/modest-pascal-y5o1bu`.
+- Default-branch production baseline SHA: `abfd04908cbb0bb26f54f30a75e99648efdb21ee` (also the latest Render deployment observed).
+- Render service: `srv-dc715q2fngtc73af3ulg`, service name `Providia-`.
+- Render service tracks the default branch and has auto-deploy on commit enabled.
+- Render plan is Free, region Oregon; build command `npm install && npm run build`; start command `npm run start`; no health-check path configured.
+- Render event history returned a server failure on 2026-12-08 with `nonZeroExit: 134`, followed by `server_available`. The event does not establish OOM as the cause.
+- Vercel must not be treated as production based on project existence alone.
+
+**Release implication:** any merge to the default branch can trigger a production deployment. All work in this execution branch is isolated from production.
+
+## 2. Open pull requests reconciled
+
+| PR | Current state | Exact head | M00 decision |
+|---|---|---|---|
+| #42 Tracks A–D integration | Open, draft, explicit NO-GO | `f793aa318b87a78baff1d45df437eae46286e5ed` | Preserve. Large integration is not release-accepted; full exact-head, migration, browser, authenticated journey and rollback evidence is missing. |
+| #50 Next.js security update | Open, draft | `b9f9a773a45bd3aac64df92b17d5d2577f6169bb` | Preserve. Validate as an independent security patch against current default before integration. |
+| #51 opportunity application lifecycle | Open, not draft | `89d2157b24cd2022a82562945db3a899dcfcf75b` | Do not merge yet. CI has 100 failing tests; DB acceptance job passed. Production DB was modified directly and migration history needs reconciliation. |
+| #43–#49 | Open drafts | Re-fetch each exact head before any integration | Preserve pending dependency and overlap review; do not stack or merge based on old notes. |
+
+PR #51 CI run `49335782958`:
+- `npm ci`: passed.
+- Global identity directory integrity: passed.
+- University letterhead integrity/authorization gate: passed.
+- Typecheck: passed.
+- Lint: passed.
+- Build: passed.
+- Playwright: **failed** — 2,931 passed, 100 failed, 59 skipped.
+- Database acceptance run `49335777405`: passed its M3 database acceptance job; this is not proof that PR #51's own SQL migration is represented in migration history or safe to merge.
+
+Observed failure examples include stale assumptions in `tests/unit/growth-safety.spec.ts` about the existing cron route, a growth-worker malformed-model-output expectation, and Twin Home navigation selectors/timeouts. Do not weaken or delete tests to obtain a green run. Classify each failure as a real product regression, stale test contract, fixture/environment issue, or flaky test; fix the underlying cause and rerun the exact head.
+
+## 3. Supabase state and migration reconciliation
+
+- Supabase project status: `ACTIVE_HEALTHY`.
+- PostgreSQL: 17.6.1.155, region eu-west-1.
+- Latest listed migration versions include `20261215001608 student_funding_application_windows` and `20261215001538 student_funding_research_staging`.
+- The migration history query did **not** show PR #51's `0138_opportunity_application_lifecycle` migration or a corresponding version. The database contains the function and policy changes described by that migration. This is a migration-ledger drift that must be resolved without reapplying or duplicating the live DDL.
+- `private.expire_collected_opportunities(date)` exists as SECURITY DEFINER with fixed search_path `pg_catalog, public, private`; anon and authenticated do not have EXECUTE.
+- pg_cron job `providia-expire-opportunities` exists, is active, and runs at `5 0 * * *`.
+- Public SELECT policy on `public.collected_opportunities` currently allows statuses `live` and `expired`; queued/rejected rows are not included by that policy.
+- Current `collected_opportunities` counts: 159 live, 167 expired, 1 rejected (327 total).
+- Current `opportunity_cycles` count returned: 328. These are separate tables/counts and must not be conflated.
+
+**Required next action:** reconcile the SQL file, applied database state and Supabase migration ledger. First inspect migration history, all existing 0138/0139/0140/0141 files and the live function/policy/job definitions. Do not blindly apply PR #51's migration or insert a synthetic migration record without proving the exact DDL and deployment history.
+
+## 4. Security baseline — incomplete audit
+
+A read-only catalog query enumerated SECURITY DEFINER functions. At least the following application-facing functions currently report authenticated EXECUTE privilege: `my_letterhead_quota`, `my_plan`, `my_referral_progress`, `request_account_deletion`, and `request_letterhead`. The list is not yet a semantic security review.
+
+Next:
+1. Export all SECURITY DEFINER function signatures, owners, ACLs, search_path settings and full definitions.
+2. Review each callable function for caller identity, ownership checks, role checks, dynamic SQL, search-path safety and side effects.
+3. Audit every public/private table's RLS state, grants, policies, views, RPC exposure and storage access.
+4. Verify leaked-password protection, auth settings, secrets, dependencies, backup/restore and deletion flows.
+5. Produce a table-by-table risk register with severity, evidence, remediation and regression tests.
+
+No permission changes were made during this baseline.
+
+## 5. Immediate M00 blockers
+
+| ID | Blocker | Severity | Next exact action | Status |
+|---|---|---|---|---|
+| M00-01 | PR #51 has 100 failing Playwright tests | Critical release blocker | Retrieve full failure artifacts; classify all 100; fix root causes; rerun exact head | BLOCKED |
+| M00-02 | PR #51 SQL applied in DB but absent from listed migration history | Critical release blocker | Reconcile applied schema, migration file and migration ledger safely | BLOCKED |
+| M00-03 | PR #42 large integration has no full exact-head acceptance | Critical release blocker | Re-fetch PR tree, dependencies, changed files and all workflow runs; build a conflict-aware integration map | NOT_STARTED |
+| M00-04 | PR #50 security patch not validated on exact current integration head | High | Re-run dependency audit and exact-head CI; compare behavior and lockfile | NOT_STARTED |
+| M00-05 | Render Free service has no health-check path and auto-deploys default branch | High | Define a non-sensitive health endpoint and release/rollback procedure; validate resource limitations | IN_PROGRESS |
+| M00-06 | Catalogue timeout and stale date findings require fresh reproduction | High | Inspect runtime loader, cache behavior, server logs and live HTML; measure p95/error/freshness | NOT_STARTED |
+| M00-07 | SECURITY DEFINER, RLS and grants audit incomplete | Critical | Complete function-by-function and table-by-table review | IN_PROGRESS |
+| M00-08 | Real authenticated signup, learning, application, payment and recovery journeys not yet independently proven | Critical | Build a safe staging test matrix using test accounts and payment sandbox only | NOT_STARTED |
+
+## 6. Current milestone register (initial evidence-based status)
+
+| Milestone | Status | Evidence / remaining acceptance |
+|---|---|---|
+| M00 Production truth, trust and release gate | IN_PROGRESS | Production SHA, Render service, open PRs, DB state and CI failure captured; migration drift, security review and rollback rehearsal remain. |
+| M01 Customer jobs and demand | NOT_STARTED | No new interviews or current first-party cohort analysis completed in this execution. |
+| M02 Brand constitution | NOT_STARTED | P/star and green remain governing constraints; three directions still require founder selection. |
+| M03 Production design system | NOT_STARTED | Existing design implementation must be audited and visually tested; database acceptance job is not design acceptance. |
+| M04 Signup, country and adaptive first value | IN_PROGRESS | PR #42 contains source-only work; migrations and real email/Google/legacy/guardian journeys remain unaccepted. |
+| M05 Complete experience redesign | NOT_STARTED | Requires route inventory, selected direction, implementation and screenshot/task evidence. |
+| M06 Learn 3.0 and 100 short courses | IN_PROGRESS | PR #42 documents one draft course and zero newly accepted/published short courses; full learner journey remains unverified. |
+| M07 Momentum and evidence | NOT_STARTED | Must verify real learner evidence, ownership, resume and export journeys. |
+| M08 Paths pilot | NOT_STARTED | Three original products require complete deliverables, buyer validation and checkout/fulfilment/refund tests. |
+| M09 Learning/digital commerce | NOT_STARTED | Paystack sandbox, idempotency, receipts, fulfilment and refund reconciliation remain. |
+| M10 Plus, bundles and pricing | NOT_STARTED | Current paid entitlements and unit economics need fresh verification. |
+| M11 Opportunity quality and global search | IN_PROGRESS | PR #51 improves expiry/application status but is not CI-accepted; source freshness, search quality and global coverage remain. |
+| M12 Distribution and lifecycle OS | IN_PROGRESS | Existing systems must be recovered and tested; no duplicate worker or unauthorised outreach. |
+| M13 AI and MCP distribution | NOT_STARTED | Real client interoperability and permission/provenance tests remain. |
+| M14 Institutions, experts and sponsored outcomes | NOT_STARTED | Directory data is not partnership evidence; secure pilot and external acceptance remain. |
+| M15 Growth science and commissioning | NOT_STARTED | Define reliable meaningful-progress, retention, paid conversion and contribution-margin metrics from first-party evidence. |
+
+## 7. Execution rules from this checkpoint
+
+- Do not merge #42, #50 or #51 solely because a subset of checks passes.
+- Do not deploy changes from this branch.
+- Do not alter production permissions, secrets, payment settings, auth flags or user data without a reviewed migration and rollback.
+- Do not create another Growth OS or Completion Recovery worker.
+- Do not call synthetic/demo tests real user acceptance.
+- Do not treat the 100-course titles as completed courses.
+- Do not treat the 350-university directory as signed institutional partnerships.
+- Continue independent workstreams while critical blockers are investigated.
+- Update this ledger with exact commit, run, test, deployment and production evidence at each checkpoint.
+
+## 8. Next execution order
+
+1. Resolve PR #51's 100 Playwright failures and determine which failures are regressions versus stale test contracts.
+2. Reconcile PR #51's directly applied database changes with the Supabase migration ledger.
+3. Audit PR #50's security update and integrate only after exact-head validation.
+4. Reconcile PR #42 and all stacked PRs against the current production base; preserve valuable work and migration ordering.
+5. Reproduce and fix catalogue latency/freshness issues.
+6. Complete security and authenticated journey acceptance.
+7. Proceed through M00–M15 with one requirement-level execution register and explicit acceptance evidence.
+
+Last updated: 2026-12-15 UTC. This file is a checkpoint record, not a claim of completion.
