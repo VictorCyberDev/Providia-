@@ -7,7 +7,7 @@ test("runtime catalogue uses a bounded request and a recent last-known-good snap
   const originalKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   let calls = 0;
   let requestedUrl: URL | null = null;
-  let requestInit: RequestInit | undefined;
+  let requestInit: (RequestInit & { next?: { revalidate?: number } }) | undefined;
 
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://catalogue-test.supabase.co";
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "test-publishable-key";
@@ -32,7 +32,7 @@ test("runtime catalogue uses a bounded request and a recent last-known-good snap
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     calls += 1;
     requestedUrl = new URL(input instanceof Request ? input.url : String(input));
-    requestInit = init;
+    requestInit = init as (RequestInit & { next?: { revalidate?: number } }) | undefined;
     if (calls === 1) {
       return new Response(JSON.stringify([{ record }]), {
         status: 200,
@@ -48,7 +48,7 @@ test("runtime catalogue uses a bounded request and a recent last-known-good snap
     expect(requestedUrl?.pathname).toBe("/rest/v1/collected_opportunities");
     expect(requestedUrl?.searchParams.get("limit")).toBe("500");
     expect(requestedUrl?.searchParams.get("order")).toBe("deadline.asc.nullslast");
-    expect((requestInit?.next as { revalidate?: number } | undefined)?.revalidate).toBe(180);
+    expect(requestInit?.next?.revalidate).toBe(180);
     expect(requestInit?.signal).toBeTruthy();
 
     const stale = await getRuntimeOpportunities();
