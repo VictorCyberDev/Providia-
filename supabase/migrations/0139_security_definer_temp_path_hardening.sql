@@ -19,10 +19,10 @@ begin
      where p.prosecdef
        and n.nspname in ('public', 'private')
        and cfg like 'search_path=%'
-       and cfg !~ '(^|,\\s*)pg_temp(\\s*,|$)'
+       and cfg !~ '(^|,\s*)pg_temp(\s*,|$)'
   loop
     v_path := substring(f.cfg from length('search_path=') + 1);
-    v_parts := regexp_split_to_array(v_path, '\\s*,\\s*');
+    v_parts := regexp_split_to_array(v_path, '\s*,\s*');
     v_path := 'pg_catalog';
 
     foreach v_schema in array v_parts loop
@@ -59,7 +59,7 @@ begin
    where p.prosecdef
      and n.nspname in ('public', 'private')
      and cfg like 'search_path=%'
-     and cfg !~ 'pg_temp\\s*$';
+     and cfg !~ 'pg_temp\s*$';
 
   if v_unsafe > 0 then
     raise exception 'SECURITY DEFINER search_path hardening incomplete: % functions remain', v_unsafe;
