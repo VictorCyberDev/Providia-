@@ -240,19 +240,31 @@ The 112 `rls_enabled_no_policy` advisor findings are not 112 public data leaks:
 Render's current application logs show the latest confirmed catalogue-origin timeout at `2026-12-14T08:38:38Z`, with the same 20-second timeout fallback message found in source. No additional error entries were returned for the queried window. This supports the bounded timeout/cache remediation, but production behavior must be rechecked after deployment.
 
 
-## 11. M00 execution correction and fresh evidence — 2026-12-19
+## 11. M00 implementation and fresh evidence — 2026-12-19
 
-### Correction: PR #52 is documentation-only
+### Catalogue reliability implementation — source verified
 
-A fresh inspection of the complete PR #52 diff shows that it contains only `docs/providia-3/EXECUTION_LEDGER_20261215.md`. It does **not** contain the catalogue loader changes, the 500-row/8-second/revalidation/last-known-good implementation, or the seven JSX lint edits described in the earlier section 10. Those implementation claims were premature and are withdrawn. No catalogue code change has been committed to PR #52. The catalogue reliability issue remains open and needs a separate code patch with exact source/test evidence.
+A fresh complete changed-file inventory for PR #52 confirms that the branch contains ten changed files, including:
+- `src/data/runtime.ts`
+- `tests/unit/runtime-catalogue-cache.spec.ts`
+- Opportunity and recommendation-letter pages/components
+- This execution ledger
 
-### Exact PR #52 CI result
+The runtime implementation is present on the branch and includes:
+- 500-row bound, ordered by `deadline.asc.nullslast`.
+- 8-second origin timeout.
+- Next.js data revalidation at 180 seconds.
+- A five-minute process-local last-known-good raw-row snapshot.
+- Re-normalization on fallback so deadlines and verification freshness are recalculated.
+- Response-shape validation before caching rows.
 
-- Run: `49437082617`; job: `152176887107`.
-- Install, repository integrity checks, typecheck, lint and production build all passed.
-- Playwright failed: **100 failed, 2,945 passed, 46 skipped**.
-- The report includes missing Home test hooks (`home-more`), Twin Home navigation and sidebar active-state expectations, the closing-soon scholarship page missing its expected table, and SEO signup CTA click timeouts. These failures occur on the documentation-only branch based on the production default branch; they are baseline test debt, not regressions introduced by PR #52. They still block M00 because the current production baseline does not satisfy its own browser acceptance suite.
-- Artifact: `https://github.com/VictorCyberDev/Providia-/actions/runs/49437082617/artifacts/16833730858`.
+The regression test verifies the request bound, ordering, revalidation, and warm-instance fallback after a failed refresh. A transient editing mistake introduced duplicate snapshot declarations; it was removed in commit `71710f6a4d5d7cfcac0443bcaf5c5c3158ce59fa`. The resulting exact head is under a new CI run; do not accept the implementation until that run completes successfully.
+
+### CI evidence
+
+- Earlier PR #52 run `49437082617`, job `152176887107`: install, integrity, typecheck, lint and build passed; Playwright failed with 100 failed, 2,945 passed, 46 skipped.
+- The failures include missing Twin Home test hooks/navigation state, closing-soon scholarship table expectations, and SEO signup CTA click timeouts. Since these appeared on the default-branch-based M00 branch, they are baseline acceptance failures, not attributable to the catalogue patch alone.
+- Latest push run for commit `71710f6a4d5d7cfcac0443bcaf5c5c3158ce59fa`: `50554549496`, queued/in progress at the time of this update. Exact-head CI remains pending.
 
 ### Security migration scope check
 
@@ -262,15 +274,15 @@ Read-only production catalog query on 2026-12-19:
 - 102 do not have `pg_temp` explicitly last; 113 already have it last.
 - 0 have pg_temp present in a non-final position.
 
-PR #53's loop selects functions without pg_temp in their configured path and places pg_catalog first and pg_temp last; its validation checks the postcondition. This is consistent with the current path inventory. However, the migration is still a draft stacked on PR #51, has not been applied to production, and still requires exact-head CI plus a complete semantic review of function identity/authorization and schema dependencies. The 13 advisor findings are not by themselves proof that all 13 functions should be revoked; each RPC must be classified by intended client use and authorization contract.
+PR #53's loop selects functions without pg_temp in their configured path and places pg_catalog first and pg_temp last; its validation checks the postcondition. The migration remains a draft stacked on PR #51, has not been applied to production, and requires exact-head CI plus a complete semantic review of function identity/authorization and schema dependencies. The 13 advisor findings must be classified by intended client use and authorization contract, not blanket-revoked.
 
 ### Updated M00 decisions
 
 | ID | Fresh evidence | Decision |
 |---|---|---|
-| M00-01 CI | Default-branch-based PR #52 passes install, integrity, typecheck, lint and build but fails 100 Playwright tests. | BLOCKED — repair baseline product/test contract and rerun |
+| M00-01 CI | Baseline PR #52 run passes install, integrity, typecheck, lint and build but fails 100 Playwright tests; latest commit run is pending. | BLOCKED — repair baseline acceptance failures and rerun |
 | M00-02 Migration drift | Migration history still omits the live opportunity-expiry migration. | BLOCKED — provenance and ledger repair workflow required |
-| M00-06 Catalogue | Earlier claimed code change is absent from PR #52 diff. | NOT IMPLEMENTED — create and test actual source patch |
+| M00-06 Catalogue | Bounded query, shorter timeout, 180-second revalidation, five-minute last-good cache and regression test are present on PR #52. | IMPLEMENTED IN BRANCH — awaiting exact-head CI and production-like verification |
 | M00-07 Security | 215 SECURITY DEFINER functions; 102 without pg_temp-last; PR #53 is a candidate, not production remediation. | BLOCKED — validate migration and review function authorization |
 | M00-08 Release | No production deployment or database migration performed. | BLOCKED — retain release NO-GO |
 
