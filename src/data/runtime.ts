@@ -159,13 +159,6 @@ function normalizeRows(rows: CollectedRow[]): Opportunity[] {
     .filter((item): item is Opportunity => Boolean(item));
 }
 
-type CollectedRow = { record?: Record<string, any> };
-
-// Warm-instance last-known-good snapshot. The cache is deliberately short-lived;
-// normalize() still rechecks deadlines and verification age on every response.
-let lastKnownGoodRows: CollectedRow[] | null = null;
-let lastKnownGoodAt = 0;
-const LAST_KNOWN_GOOD_MS = 5 * 60 * 1000;
 
 async function collected(): Promise<Opportunity[]> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
