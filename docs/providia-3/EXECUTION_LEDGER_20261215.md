@@ -238,3 +238,40 @@ The 112 `rls_enabled_no_policy` advisor findings are not 112 public data leaks:
 ### Runtime incident corroboration
 
 Render's current application logs show the latest confirmed catalogue-origin timeout at `2026-12-14T08:38:38Z`, with the same 20-second timeout fallback message found in source. No additional error entries were returned for the queried window. This supports the bounded timeout/cache remediation, but production behavior must be rechecked after deployment.
+
+
+## 11. M00 execution correction and fresh evidence — 2026-12-19
+
+### Correction: PR #52 is documentation-only
+
+A fresh inspection of the complete PR #52 diff shows that it contains only `docs/providia-3/EXECUTION_LEDGER_20261215.md`. It does **not** contain the catalogue loader changes, the 500-row/8-second/revalidation/last-known-good implementation, or the seven JSX lint edits described in the earlier section 10. Those implementation claims were premature and are withdrawn. No catalogue code change has been committed to PR #52. The catalogue reliability issue remains open and needs a separate code patch with exact source/test evidence.
+
+### Exact PR #52 CI result
+
+- Run: `49437082617`; job: `152176887107`.
+- Install, repository integrity checks, typecheck, lint and production build all passed.
+- Playwright failed: **100 failed, 2,945 passed, 46 skipped**.
+- The report includes missing Home test hooks (`home-more`), Twin Home navigation and sidebar active-state expectations, the closing-soon scholarship page missing its expected table, and SEO signup CTA click timeouts. These failures occur on the documentation-only branch based on the production default branch; they are baseline test debt, not regressions introduced by PR #52. They still block M00 because the current production baseline does not satisfy its own browser acceptance suite.
+- Artifact: `https://github.com/VictorCyberDev/Providia-/actions/runs/49437082617/artifacts/16833730858`.
+
+### Security migration scope check
+
+Read-only production catalog query on 2026-12-19:
+- 215 SECURITY DEFINER functions exist in `public` and `private`.
+- 0 have no explicit per-function search_path.
+- 102 do not have `pg_temp` explicitly last; 113 already have it last.
+- 0 have pg_temp present in a non-final position.
+
+PR #53's loop selects functions without pg_temp in their configured path and places pg_catalog first and pg_temp last; its validation checks the postcondition. This is consistent with the current path inventory. However, the migration is still a draft stacked on PR #51, has not been applied to production, and still requires exact-head CI plus a complete semantic review of function identity/authorization and schema dependencies. The 13 advisor findings are not by themselves proof that all 13 functions should be revoked; each RPC must be classified by intended client use and authorization contract.
+
+### Updated M00 decisions
+
+| ID | Fresh evidence | Decision |
+|---|---|---|
+| M00-01 CI | Default-branch-based PR #52 passes install, integrity, typecheck, lint and build but fails 100 Playwright tests. | BLOCKED — repair baseline product/test contract and rerun |
+| M00-02 Migration drift | Migration history still omits the live opportunity-expiry migration. | BLOCKED — provenance and ledger repair workflow required |
+| M00-06 Catalogue | Earlier claimed code change is absent from PR #52 diff. | NOT IMPLEMENTED — create and test actual source patch |
+| M00-07 Security | 215 SECURITY DEFINER functions; 102 without pg_temp-last; PR #53 is a candidate, not production remediation. | BLOCKED — validate migration and review function authorization |
+| M00-08 Release | No production deployment or database migration performed. | BLOCKED — retain release NO-GO |
+
+No production writes, DDL, privilege changes, merges or deployments were performed in this checkpoint.
