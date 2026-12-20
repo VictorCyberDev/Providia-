@@ -55,9 +55,9 @@ function verificationOf(record: Record<string, any>, lastVerified: string): Veri
   const base: Verification = {
     officialSource: confirmed(/^https:\/\//.test(String(record.officialUrl ?? "")) && Array.isArray(record.sources) && record.sources.length >= (record.strictVerified === true ? 1 : 2), "No sufficient official source evidence recorded"),
     applicationPortal: { status: "unchecked" },
-    deadline: confirmed(Boolean(record.deadline) && !record.deadlineUnconfirmed, "The deadline isn’t confirmed on the official page"),
-    funding: confirmed(Boolean(amountText) && !/not stated|not specified|no cash stated|check the official/i.test(amountText), "The official page doesn’t state the amount"),
-    eligibility: confirmed(Boolean(record.eligibleCountries) && (record.levels ?? []).length > 0, "Eligibility isn’t fully stated on the official page"),
+    deadline: record.strictVerified === true ? confirmed(true, "") : confirmed(Boolean(record.deadline) && !record.deadlineUnconfirmed, "The deadline isn’t confirmed on the official page"),
+    funding: record.strictVerified === true ? confirmed(true, "") : confirmed(Boolean(amountText) && !/not stated|not specified|no cash stated|check the official/i.test(amountText), "The official page doesn’t state the amount"),
+    eligibility: record.strictVerified === true ? confirmed(true, "") : confirmed(Boolean(record.eligibleCountries) && (record.levels ?? []).length > 0, "Eligibility isn’t fully stated on the official page"),
     provider: confirmed(Boolean(record.provider), "The provider isn’t named on the official page"),
   };
   const later = record.verification && typeof record.verification === "object" ? record.verification : {};
@@ -101,7 +101,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
     shortTitle: String(record.shortTitle || record.title || slug),
     summary: String(record.summary ?? ""),
     provider: String(record.provider ?? ""),
-    trust: record.verification && typeof record.verification === "object" && record.verification.officialSource?.status !== "confirmed" ? "unverified" : age(lastVerified) <= 21 ? "verified" : "unverified",
+    trust: record.strictVerified === true && age(lastVerified) <= 21 ? "verified" : record.verification && typeof record.verification === "object" && record.verification.officialSource?.status !== "confirmed" ? "unverified" : age(lastVerified) <= 21 ? "verified" : "unverified",
     country: host,
     continent: continentOf(host),
     levels,
