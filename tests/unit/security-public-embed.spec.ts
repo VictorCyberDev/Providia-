@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import nextConfig from "../../next.config";
+import * as nextConfigModule from "../../next.config";
+const nextConfig = (nextConfigModule as unknown as { default: { headers?: () => Promise<unknown> } }).default;
 import { handleEmbed, type EmbedContext } from "../../src/lib/widgets/handler";
 import { RateLimiter, clientId, ANON_LIMIT_PER_MIN } from "../../src/lib/widgets/ratelimit";
 import type { KeyDirectory, PartnerKeyConfig } from "../../src/lib/widgets/keys";
