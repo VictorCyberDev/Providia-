@@ -40,7 +40,7 @@ export function OpportunityCard({
   const match = useMatch(o);
   const calm = useCalmMotion();
   const region = regionFor(o, viewer);
-  const place = o.country === "XX" ? "Unknown" : region === "africa" && o.country !== viewer ? "Africa" : countryName(o.country);
+  const place = o.country === "XX" ? "Several countries" : region === "africa" && o.country !== viewer ? "Africa" : countryName(o.country);
   const resolvedHref = href.startsWith("/s/") && o.trust !== "warning" ? programmeCanonicalPath(o) : href;
 
   const fresh = o.badges.includes("updated") ? "Updated" : o.badges.includes("new") ? "New" : null;
