@@ -61,7 +61,6 @@ export function stableStringify(value: unknown): string {
   return `{${Object.keys(o).sort().filter((k) => o[k] !== undefined).map((k) => `${JSON.stringify(k)}:${stableStringify(o[k])}`).join(",")}}`;
 }
 
-export const sha256Hex = (s: string): string => createHash("sha256").update(s, "utf8").digest("hex");
 
 /** Fingerprint of a fact: changes when its ref, value or check date changes. 32 hex characters. */
 export const factFingerprint = (ref: string, value: string | null, checkedAt: string | null): string => sha256Hex(stableStringify([ref, value, checkedAt])).slice(0, 32);
