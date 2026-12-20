@@ -53,7 +53,7 @@ function verificationOf(record: Record<string, any>, lastVerified: string): Veri
     : { status: "unconfirmed" as const, checkedAt: lastVerified, source: String(record.officialUrl ?? ""), method: "collector" as const, evidence: why };
   const amountText = String(record.amountText ?? "");
   const base: Verification = {
-    officialSource: confirmed(/^https:\/\//.test(String(record.officialUrl ?? "")) && Array.isArray(record.sources) && record.sources.length >= 2, "No official page recorded"),
+    officialSource: confirmed(/^https:\/\//.test(String(record.officialUrl ?? "")) && Array.isArray(record.sources) && record.sources.length >= (record.strictVerified === true ? 1 : 2), "No sufficient official source evidence recorded"),
     applicationPortal: { status: "unchecked" },
     deadline: confirmed(Boolean(record.deadline) && !record.deadlineUnconfirmed, "The deadline isn’t confirmed on the official page"),
     funding: confirmed(Boolean(amountText) && !/not stated|not specified|no cash stated|check the official/i.test(amountText), "The official page doesn’t state the amount"),
@@ -73,7 +73,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
   const officialUrl = typeof record.officialUrl === "string" ? record.officialUrl : "";
   if (!/^https:\/\//.test(officialUrl)) return null;
   const sources = Array.isArray(record.sources) ? record.sources.filter((value: unknown): value is string => typeof value === "string" && /^https?:\/\//.test(value)) : [];
-  if (sources.length < 2) return null;
+  if (sources.length < (record.strictVerified === true ? 1 : 2)) return null;
   const deadline = typeof record.deadline === "string" ? record.deadline : "";
   if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return null;
   if (deadline && deadline < now) return null;
@@ -146,15 +146,36 @@ async function collected(): Promise<Opportunity[]> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return [];
+  const headers = { apikey: key, Authorization: `Bearer ${key}` };
+  const request = (table: string) => fetch(`${url}/rest/v1/${table}?select=record&limit=2000`, {
+    headers,
+    cache: "no-store",
+    signal: AbortSignal.timeout(20_000),
+  });
   try {
-    const response = await fetch(`${url}/rest/v1/collected_opportunities?select=record&status=eq.live&limit=2000`, {
-      headers: { apikey: key, Authorization: `Bearer ${key}` },
-      cache: "no-store",
-      signal: AbortSignal.timeout(20_000),
-    });
-    if (!response.ok) throw new Error(`Supabase catalogue HTTP ${response.status}`);
-    const rows = await response.json() as Array<{ record?: Record<string, any> }>;
-    return rows.map((row) => row.record ? normalize(row.record) : null).filter((item): item is Opportunity => Boolean(item));
+    // The strict-verification view is the authoritative, deployment-free publication feed.
+    // It exposes only currently open cycles whose M3 editorial state is strictly verified.
+    const [publishedResponse, collectedResponse] = await Promise.all([
+      request("public_verified_opportunity_catalogue"),
+      fetch(`${url}/rest/v1/collected_opportunities?select=record&status=eq.live&limit=2000`, {
+        headers, cache: "no-store", signal: AbortSignal.timeout(20_000),
+      }),
+    ]);
+    if (!publishedResponse.ok) throw new Error(`Verified catalogue HTTP ${publishedResponse.status}`);
+    const publishedRows = await publishedResponse.json() as Array<{ record?: Record<string, any> }>;
+    const published = publishedRows.map((row) => row.record ? normalize(row.record) : null)
+      .filter((item): item is Opportunity => Boolean(item));
+    let legacy: Opportunity[] = [];
+    if (collectedResponse.ok) {
+      const rows = await collectedResponse.json() as Array<{ record?: Record<string, any> }>;
+      legacy = rows.map((row) => row.record ? normalize(row.record) : null)
+        .filter((item): item is Opportunity => Boolean(item));
+    } else {
+      console.error("Legacy collected-opportunity feed unavailable", collectedResponse.status);
+    }
+    const bySlug = new Map<string, Opportunity>();
+    for (const item of [...legacy, ...published]) bySlug.set(item.slug, item);
+    return [...bySlug.values()];
   } catch (error) {
     console.error("Runtime opportunity catalogue failed; serving editorial catalogue only", error);
     return [];
