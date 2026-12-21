@@ -1,3 +1,4 @@
+import Link from "next/link";
 "use client";
 import "./globals.css";
 import { useEffect } from "react";
@@ -51,9 +52,9 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
             >
               Try again
             </button>
-            <a href="/status" className="flex h-[54px] w-full items-center justify-center rounded-md text-[17px] font-semibold text-accent-soft-ink hover:bg-accent-soft">
+            <Link href="/status" className="flex h-[54px] w-full items-center justify-center rounded-md text-[17px] font-semibold text-accent-soft-ink hover:bg-accent-soft">
               Check status
-            </a>
+            </Link>
           </div>
         </main>
       </body>
