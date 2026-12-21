@@ -95,7 +95,7 @@ export default async function LocalizedScholarshipHubPage({ params }: Params) {
           </div>
           <span className="text-[13px] font-semibold text-ink-3">{listings.length} {hub.locale === "fr" ? "résultats" : hub.locale === "es" ? "resultados" : "resultados"}</span>
         </div>
-        <RuntimeHubList opportunities={listings} countryLabel={hub.locale === "fr" ? "toutes les régions" : hub.locale === "es" ? "todas las regiones" : "todas as regiões"} labels={ui} />
+        <RuntimeHubList opportunities={listings} countryLabel={hub.locale === "fr" ? "toutes les régions" : hub.locale === "es" ? "todas las regiones" : "todas as regiões"} labels={ui} locale={hub.locale} />
       </section>
 
       <section className="grid gap-4 border-t border-line pt-7">
