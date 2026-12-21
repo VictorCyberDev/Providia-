@@ -75,3 +75,55 @@ export function localizedAlternates(englishSlug: string, siteUrl: string) {
     ...(pt ? { pt: siteUrl + "/pt/" + pt.section + "/" + pt.slug } : {}),
   };
 }
+
+export const LOCALIZED_HUB_UI = {
+  fr: {
+    filterLabel: "Filtrer par niveau",
+    levels: { secondary: "Secondaire", undergraduate: "Licence", postgraduate: "Master et doctorat" },
+    soonTitle: "Échéances cette semaine",
+    laterTitle: "Échéances à venir",
+    openTitle: "Opportunités ouvertes",
+    emptyTitle: "Aucune opportunité ouverte pour le moment",
+    emptyLevelTitle: "Aucune offre de niveau {level} pour {country} pour le moment",
+    emptyBody: "Aucun résultat ne correspond aux filtres. Essayez un autre niveau ou consultez toutes les bourses.",
+    showAll: "Afficher tous les niveaux",
+    browseAll: "Voir toutes les bourses",
+    offline: "Vous êtes hors ligne. Les informations peuvent ne pas être à jour.",
+    trustText: "Les offres présentant des signes d’arnaque sont exclues.",
+    checkLabel: "Vérifier une bourse",
+  },
+  es: {
+    filterLabel: "Filtrar por nivel",
+    levels: { secondary: "Secundaria", undergraduate: "Grado", postgraduate: "Posgrado" },
+    soonTitle: "Convocatorias que cierran esta semana",
+    laterTitle: "Próximas fechas límite",
+    openTitle: "Oportunidades abiertas",
+    emptyTitle: "No hay oportunidades abiertas en este momento",
+    emptyLevelTitle: "No hay oportunidades de nivel {level} para {country} en este momento",
+    emptyBody: "Ningún resultado coincide con los filtros. Prueba otro nivel o consulta todas las becas.",
+    showAll: "Mostrar todos los niveles",
+    browseAll: "Ver todas las becas",
+    offline: "Estás sin conexión. La información puede no estar actualizada.",
+    trustText: "Se excluyen las convocatorias con señales de posible fraude.",
+    checkLabel: "Verificar una beca",
+  },
+  pt: {
+    filterLabel: "Filtrar por nível",
+    levels: { secondary: "Ensino secundário", undergraduate: "Graduação", postgraduate: "Pós-graduação" },
+    soonTitle: "Prazos que terminam esta semana",
+    laterTitle: "Próximos prazos",
+    openTitle: "Oportunidades abertas",
+    emptyTitle: "Não há oportunidades abertas neste momento",
+    emptyLevelTitle: "Não há oportunidades de nível {level} para {country} neste momento",
+    emptyBody: "Nenhum resultado corresponde aos filtros. Experimente outro nível ou consulte todas as bolsas.",
+    showAll: "Mostrar todos os níveis",
+    browseAll: "Ver todas as bolsas",
+    offline: "Está sem ligação. As informações podem não estar atualizadas.",
+    trustText: "Oportunidades com sinais de fraude são excluídas.",
+    checkLabel: "Verificar uma bolsa",
+  },
+} as const;
+
+export function localizedHubUi(locale: ProvidiaLocale) {
+  return LOCALIZED_HUB_UI[locale];
+}
