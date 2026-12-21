@@ -168,7 +168,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
       countries: eligibleCountries,
       ...(record.eligibilityNote ? { note: String(record.eligibilityNote) } : {}),
       ...(eligibilityScope ? { scope: eligibilityScope } : {}),
-      ...(Array.isArray(record.eligibleNationalities) ? { nationalities: record.eligibleNationalities.filter((v: unknown): v is string => typeof v === "string") } : {}),
+      nationalities: eligibleCountries === "any" ? [] : eligibleCountries,
       ...(Array.isArray(record.eligibleResidencies) ? { residencies: record.eligibleResidencies.filter((v: unknown): v is string => typeof v === "string") } : {}),
       ...(Array.isArray(record.eligibilityRegions) ? { regions: record.eligibilityRegions.filter((v: unknown): v is string => typeof v === "string") } : {}),
     },
