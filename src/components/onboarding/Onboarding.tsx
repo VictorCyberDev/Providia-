@@ -154,7 +154,7 @@ export function Onboarding() {
         footer={
           <>
             <p className="text-center text-[13px] text-ink-3">About 3 minutes. Skip anything and finish later.</p>
-            <Button block onClick={() => go(profile.nationalityCountry ? 0 : "location")} data-testid="onboarding-start">Start</Button>
+            <Button block onClick={() => go(profile.nationalityCountry && profile.country ? 0 : "location")} data-testid="onboarding-start">Start</Button>
             <Button variant="text" size="md" block onClick={() => finish()}>You can finish this later</Button>
           </>
         }
