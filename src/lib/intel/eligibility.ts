@@ -37,7 +37,7 @@ function residencyCountryCodes(values: string[]): string[] {
   for (const value of values) {
     const direct = countryCodeFromName(value.trim());
     if (direct) codes.add(direct);
-    const match = value.match(/(?:permanent\s+)?residents?\s+(?:of|in)\s+(.+?)(?:\s+only\b|;|\\.|$)/i);
+    const match = value.match(/(?:permanent\s+)?residents?\s+(?:of|in)\s+(.+?)(?:\s+only\b|;|\.|$)/i);
     if (match?.[1]) {
       for (const item of match[1].replace(/\s+or\s+/gi, ",").split(",")) {
         const code = countryCodeFromName(item.trim());
