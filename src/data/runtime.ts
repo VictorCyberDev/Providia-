@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Legacy dynamic catalogue shape; tracked for typed schema migration. */
 import "server-only";
 import { OPPORTUNITIES } from "./opportunities";
+import { countryCodeFromName } from "./countries";
 import type { Field, Funding, Level, Opportunity, OpportunityType, Requirement, Verification } from "./types";
 
 const LEVELS = new Set<Level>(["secondary", "undergraduate", "postgraduate"]);
@@ -13,6 +14,15 @@ const EUROPE = "AL AD AT BY BE BA BG HR CY CZ DK EE FI FR DE GR HU IS IE IT LV L
 const AMERICAS = "AR BS BB BZ BO BR CA CL CO CR CU DM DO EC SV GD GT GY HT HN JM MX NI PA PY PE KN LC VC SR TT US UY VE".split(" ");
 const OCEANIA = "AU FJ KI MH FM NR NZ PW PG WS SB TO TV VU".split(" ");
 const LEVEL_LABEL: Record<Level, string> = { secondary: "Secondary school", undergraduate: "Undergraduate", postgraduate: "Postgraduate" };
+const normalizeLevel = (value: unknown): Level | null => {
+  if (typeof value !== "string") return null;
+  if (LEVELS.has(value as Level)) return value as Level;
+  const v = value.toLowerCase();
+  if (/(ph\\.?d|doctoral|doctorate|postdoctoral|master|mmed|mba|postgraduate|graduate)/.test(v)) return "postgraduate";
+  if (/(bachelor|undergraduate|undergrad|first degree|college)/.test(v)) return "undergraduate";
+  if (/(secondary|high school|school student)/.test(v)) return "secondary";
+  return null;
+};
 
 const today = () => new Date().toISOString().slice(0, 10);
 const day = (iso: string) => Math.floor(new Date(`${iso}T00:00:00Z`).getTime() / 86_400_000);
@@ -54,7 +64,7 @@ function verificationOf(record: Record<string, any>, lastVerified: string): Veri
   const amountText = String(record.amountText ?? "");
   const base: Verification = {
     officialSource: confirmed(/^https:\/\//.test(String(record.officialUrl ?? "")) && Array.isArray(record.sources) && record.sources.length >= (record.strictVerified === true ? 1 : 2), "No sufficient official source evidence recorded"),
-    applicationPortal: { status: "unchecked" },
+    applicationPortal: record.strictVerified === true && /^https:\/\//.test(String(record.applicationUrl ?? "")) ? confirmed(true, "") : { status: "unchecked" },
     deadline: record.strictVerified === true ? confirmed(true, "") : confirmed(Boolean(record.deadline) && !record.deadlineUnconfirmed, "The deadline isn’t confirmed on the official page"),
     funding: record.strictVerified === true ? confirmed(true, "") : confirmed(Boolean(amountText) && !/not stated|not specified|no cash stated|check the official/i.test(amountText), "The official page doesn’t state the amount"),
     eligibility: record.strictVerified === true ? confirmed(true, "") : confirmed(Boolean(record.eligibleCountries) && (record.levels ?? []).length > 0, "Eligibility isn’t fully stated on the official page"),
@@ -79,9 +89,9 @@ function normalize(record: Record<string, any>): Opportunity | null {
   if (deadline && deadline < now) return null;
   if (!deadline && !record.deadlineUnconfirmed) return null;
 
-  const levels = (Array.isArray(record.levels) ? record.levels : []).filter((value: unknown): value is Level => typeof value === "string" && LEVELS.has(value as Level));
+  const levels = [...new Set((Array.isArray(record.levels) ? record.levels : []).map(normalizeLevel).filter((value): value is Level => Boolean(value)))];
   const fields = (Array.isArray(record.fields) ? record.fields : []).filter((value: unknown): value is Field => typeof value === "string" && FIELDS.has(value as Field));
-  if (!levels.length && !record.career) return null;
+
   const funding: Funding = FUNDING.has(record.funding as Funding) ? record.funding as Funding : "partial";
   const requirements: Requirement[] = (Array.isArray(record.requirements) ? record.requirements : [])
     .filter((item: any) => item && DOCS.has(item.doc))
@@ -113,7 +123,14 @@ function normalize(record: Record<string, any>): Opportunity | null {
     ...(record.deadlineNote ? { deadlineNote: String(record.deadlineNote) } : {}),
     badges,
     ...(record.minCgpa?.value && record.minCgpa?.scale ? { minCgpa: record.minCgpa } : {}),
-    eligibility: { countries: record.eligibleCountries === "any" ? "any" : Array.isArray(record.eligibleCountries) ? record.eligibleCountries : record.career ? [] : "any", ...(record.eligibilityNote ? { note: String(record.eligibilityNote) } : {}) },
+    eligibility: {
+      countries: eligibleCountries,
+      ...(record.eligibilityNote ? { note: String(record.eligibilityNote) } : {}),
+      ...(eligibilityScope ? { scope: eligibilityScope } : {}),
+      ...(Array.isArray(record.eligibleNationalities) ? { nationalities: record.eligibleNationalities.filter((v: unknown): v is string => typeof v === "string") } : {}),
+      ...(Array.isArray(record.eligibleResidencies) ? { residencies: record.eligibleResidencies.filter((v: unknown): v is string => typeof v === "string") } : {}),
+      ...(Array.isArray(record.eligibilityRegions) ? { regions: record.eligibilityRegions.filter((v: unknown): v is string => typeof v === "string") } : {}),
+    },
     requirements,
     ...(record.statementPrompt?.prompt ? { statementPrompt: { prompt: String(record.statementPrompt.prompt), ...(Number(record.statementPrompt.words) > 0 ? { words: Number(record.statementPrompt.words) } : {}) } } : {}),
     officialUrl,
@@ -127,7 +144,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
     ...(article?.dek ? { article: {
       headline: String(record.title ?? slug),
       dek: String(article.dek),
-      kicker: `${place(host)} · ${levels.map((level) => LEVEL_LABEL[level]).join(" · ")}`,
+      kicker: `${destinationNames.length ? destinationNames.join(" · ") : place(host)}${levels.length ? ` · ${levels.map((level) => LEVEL_LABEL[level]).join(" · ")}` : ""}`,
       editor: "Providia collector",
       editorRole: "Checked automatically against the official page",
       authorship: "automated",
