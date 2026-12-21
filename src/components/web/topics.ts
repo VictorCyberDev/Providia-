@@ -102,11 +102,11 @@ export const TOPICS: Topic[] = [
     filter: (o) => o.levels.includes("undergraduate"),
     faqs: [
       FEES,
-      { q: "Can 100 level students apply?", a: "Some schemes accept students in their first year, while many Nigerian company scholarships start from 200 level because they ask for a first-year CGPA. The eligibility section of each listing says which levels can apply." },
-      { q: "What CGPA do I need?", a: "It varies. Many schemes ask for a minimum of about 3.0 to 3.5 on a 5-point scale, and some only look at the aptitude test. Where a listing states a minimum grade, it's shown on the card." },
+      { q: "Can 100 level students apply?", a: "Some schemes accept students in their first year, while some awards require completed semesters or an academic transcript. The eligibility section of each listing says which levels can apply." },
+      { q: "What CGPA do I need?", a: "There is no universal GPA or CGPA threshold. Providers use different grading systems and minimums; compare your record with the exact scale and conversion instructions in the official call." },
       CHECKED,
     ],
-    related: ["nigerian-students", "secondary-school", "engineering", "closing-soon"],
+    related: ["secondary-school", "engineering", "fully-funded", "closing-soon"],
   },
   {
     slug: "masters-and-phd",
@@ -119,11 +119,11 @@ export const TOPICS: Topic[] = [
     filter: (o) => o.levels.includes("postgraduate"),
     faqs: [
       FEES,
-      { q: "Do I need an admission offer before applying?", a: "Some scholarships (Chevening, for example) ask you to apply to universities alongside the scholarship, while university scholarships often need an offer or an application number first. Each listing explains the order." },
+      { q: "Do I need an admission offer before applying?", a: "Some programmes require an offer before you apply for funding; others let you apply for admission and funding in parallel, or apply before choosing a host institution. Follow the sequence stated by the provider." },
       { q: "Do I need IELTS?", a: "Many UK and European universities accept a letter confirming your degree was taught in English, but some scholarships require IELTS or TOEFL. Check the official page for the exact rule." },
       CHECKED,
     ],
-    related: ["fully-funded", "nigerian-students", "study-abroad", "closing-soon"],
+    related: ["fully-funded", "international-students", "study-abroad", "phd-funding"],
   },
   {
     slug: "secondary-school",
@@ -135,7 +135,7 @@ export const TOPICS: Topic[] = [
     ],
     filter: (o) => o.levels.includes("secondary"),
     faqs: [FEES, { q: "Can my school apply for me?", a: "Some competitions only take entries through schools, and others let students enter directly. The how-to-apply steps on each listing say which." }, CHECKED],
-    related: ["undergraduate", "nigerian-students", "closing-soon"],
+    related: ["undergraduate", "international-students", "closing-soon"],
   },
   {
     slug: "fully-funded",
