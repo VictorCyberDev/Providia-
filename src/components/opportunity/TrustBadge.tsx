@@ -25,14 +25,21 @@ export function TrustBadge({ trust, lastVerified, className }: { trust: Trust; l
 }
 
 /** Quiet inline check-date mark for dense lists: icon + short phrase, no pill. Warning keeps its red badge. */
-export function TrustMark({ trust, lastVerified, className }: { trust: Trust; lastVerified?: string; className?: string }) {
+export function TrustMark({ trust, lastVerified, className, locale }: { trust: Trust; lastVerified?: string; className?: string; locale?: "fr" | "es" | "pt" }) {
   if (trust === "warning") return <TrustBadge trust="warning" className={className} />;
   const r = recencyOf(lastVerified, DEMO_TODAY);
   const Icon = r.state === "recent" ? CalendarCheck : CalendarClock;
+  const label = locale === "fr"
+    ? r.state === "recent" ? "Contrôlé récemment" : r.state === "stale" ? "Contrôle ancien" : "Date de contrôle inconnue"
+    : locale === "es"
+      ? r.state === "recent" ? "Comprobado recientemente" : r.state === "stale" ? "Comprobación antigua" : "Fecha de comprobación desconocida"
+      : locale === "pt"
+        ? r.state === "recent" ? "Conferido recentemente" : r.state === "stale" ? "Verificação antiga" : "Data de verificação desconhecida"
+        : r.label;
   return (
     <span className={`inline-flex items-center gap-1.5 text-[13px] font-[560] ${r.state === "recent" ? "text-accent-soft-ink" : "text-ink-3"} ${className ?? ""}`}>
       <Icon aria-hidden className="size-[15px]" strokeWidth={2} />
-      {r.label}
+      {label}
     </span>
   );
 }
