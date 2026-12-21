@@ -97,9 +97,24 @@ function normalize(record: Record<string, any>): Opportunity | null {
     .filter((item: any) => item && DOCS.has(item.doc))
     .map((item: any) => ({ doc: item.doc, label: String(item.label ?? item.doc), status: item.status === "confirmed" ? "confirmed" : "verify", ...(item.min && typeof item.min === "object" ? { min: item.min } : {}) }));
   const lastVerified = String(record.lastVerified || record.addedAt || now);
-  const addedAt = String(record.addedAt || now);
+  const addedAt = String(record.addedAt || record.createdAt || lastVerified || now);
   const badges: Opportunity["badges"] = age(addedAt) <= 7 ? ["new"] : record.updatedAt && record.updatedAt !== addedAt && age(String(record.updatedAt)) <= 7 ? ["updated"] : [];
-  const host = String(record.hostCountry || "XX").toUpperCase();
+  const destinationNames = Array.isArray(record.destinationNames) ? record.destinationNames.filter((v: unknown): v is string => typeof v === "string" && v.trim().length > 0) : [];
+  const hostRaw = String(record.hostCountry || "XX").toUpperCase();
+  const destinationCode = destinationNames.length === 1 ? countryCodeFromName(destinationNames[0]!) : undefined;
+  const host = hostRaw !== "XX" ? hostRaw : destinationCode ?? "XX";
+  const eligibleCountries = record.eligibleCountries === "any"
+    ? "any"
+    : Array.isArray(record.eligibleCountries)
+      ? [...new Set(record.eligibleCountries.map((value: unknown) => typeof value === "string" ? countryCodeFromName(value) : undefined).filter((value: string | undefined): value is string => Boolean(value)))]
+      : [];
+  const eligibilityScope = ["worldwide", "nationality_restricted", "residency_restricted", "region_restricted", "programme_restricted", "unknown"].includes(String(record.eligibilityScope))
+    ? record.eligibilityScope as Opportunity["eligibility"]["scope"]
+    : undefined;
+  const fundingComponents = Array.isArray(record.fundingComponents)
+    ? record.fundingComponents.filter((item: any) => item && typeof item === "object" && item.value !== undefined)
+        .map((item: any) => ({ component: String(item.component ?? "coverage"), value: String(item.value) }))
+    : [];
   const article = record.article && typeof record.article === "object" ? record.article : null;
   const words = article ? [article.dek, article.whatYouGet, article.tips, ...(article.whoFor ?? []), ...(article.howToApply ?? [])].join(" ").split(/\s+/).length : 0;
   const inferred = typeOf(record);
@@ -114,6 +129,9 @@ function normalize(record: Record<string, any>): Opportunity | null {
     trust: record.strictVerified === true && age(lastVerified) <= 21 ? "verified" : record.verification && typeof record.verification === "object" && record.verification.officialSource?.status !== "confirmed" ? "unverified" : age(lastVerified) <= 21 ? "verified" : "unverified",
     country: host,
     continent: continentOf(host),
+    ...(destinationNames.length ? { destinationNames } : {}),
+    ...(Array.isArray(record.fields) ? { subjectTags: record.fields.filter((v: unknown): v is string => typeof v === "string" && v !== "any") } : {}),
+    ...(fundingComponents.length ? { fundingComponents } : {}),
     levels,
     fields: fields.length ? fields : ["any"],
     funding,
@@ -134,6 +152,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
     requirements,
     ...(record.statementPrompt?.prompt ? { statementPrompt: { prompt: String(record.statementPrompt.prompt), ...(Number(record.statementPrompt.words) > 0 ? { words: Number(record.statementPrompt.words) } : {}) } } : {}),
     officialUrl,
+    ...(typeof record.applicationUrl === "string" && /^https:\/\//.test(record.applicationUrl) ? { applicationUrl: record.applicationUrl } : {}),
     lastVerified,
     ...inferred,
     verification: verificationOf(record, lastVerified),
