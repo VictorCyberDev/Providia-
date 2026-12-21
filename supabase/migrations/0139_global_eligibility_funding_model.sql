@@ -42,7 +42,8 @@ set
     from jsonb_array_elements_text(
       case when jsonb_typeof(c.eligibility->'countries')='array' then c.eligibility->'countries' else '[]'::jsonb end
     ) as country(value)
-    where country.value ~ '^[A-Za-z]{2}  ), '{}'::text[]),
+    where country.value ~ '^[A-Za-z]{2}$'
+  ), '{}'::text[]),
   eligible_residencies = coalesce((
     select array_agg(distinct v)
     from (
