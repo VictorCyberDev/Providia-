@@ -158,7 +158,7 @@ export function RuntimeOpportunityArticle({
                 {article.whoFor.map((item, index) => <li key={index}>{item}</li>)}
               </ul>
             ) : (
-              <p className="text-[16px] leading-7 text-ink-2">Review the official provider's academic and nationality conditions before applying.</p>
+              <p className="text-[16px] leading-7 text-ink-2">Review the official provider&apos;s academic and nationality conditions before applying.</p>
             )}
             <p className="mt-3 text-[13px] leading-5 text-ink-3">
               Eligibility is programme-specific. Country of study does not automatically establish citizenship eligibility.
@@ -292,7 +292,7 @@ export function RuntimeOpportunityArticle({
               <div><dt className="text-ink-3">Last checked</dt><dd className="mt-1 font-semibold text-ink">{dateLabel(opportunity.lastVerified)}</dd></div>
             </dl>
             <p className="mt-5 text-[12px] leading-5 text-ink-3">
-              Providia summarizes published official sources. The provider's current rules always take precedence.
+              Providia summarizes published official sources. The provider&apos;s current rules always take precedence.
             </p>
           </div>
           <div className="rounded-xl border border-line bg-surface-2 p-5">
