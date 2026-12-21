@@ -288,6 +288,7 @@ const emptyConsent = (version: string): AccountConsent => ({ on: false, since: n
 
 export const defaultProfile: Profile = {
   country: "",
+  nationalityCountry: "",
   countrySource: "manual",
   phone: "",
   level: "",
