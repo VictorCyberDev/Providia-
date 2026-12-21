@@ -294,9 +294,15 @@ export function RuntimeOpportunityArticle({
               </li>
             ))}
           </ul>
-          <Link href="/scholarships" className="mt-5 inline-block text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">
-            Compare all current scholarships
-          </Link>
+          <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 border-t border-line pt-5">
+            <Link href="/scholarships/for/international-students" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">International student scholarships</Link>
+            <Link href="/scholarships/for/open-to-all-nationalities" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">Open to all nationalities</Link>
+            <Link href="/scholarships/for/fully-funded" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">Fully funded awards</Link>
+            <Link href="/scholarships/for/phd-funding" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">PhD funding</Link>
+            <Link href="/fellowships" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">Fellowships</Link>
+            <Link href="/grants" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">Research grants</Link>
+            <Link href="/scholarships" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">All scholarships</Link>
+          </div>
         </section>
       ) : null}
     </article>
