@@ -24,10 +24,19 @@ function read(): { first: Touch | null; last: Touch | null } {
 export function TouchCapture() {
   useEffect(() => {
     try {
-      const t = parseTouch(window.location.href, document.referrer);
-      if (t) {
+      const parsed = parseTouch(window.location.href, document.referrer);
+      if (parsed) {
+        const sid = analyticsSessionId();
+        const t: Touch = { ...parsed, ...(sid ? { sessionId: sid } : {}) };
         const cur = read();
         localStorage.setItem(KEY, JSON.stringify({ first: cur.first ?? t, last: t }));
+        if (channelOfTouch(t) === "organic_search") {
+          const eventKey = `${t.sessionId ?? "no-session"}:${t.referrerHost ?? ""}:${t.landing}`;
+          if (sessionStorage.getItem(ORGANIC_SENT) !== eventKey) {
+            track("organic_landing", { source: t.referrerHost ?? "search", landing: t.landing });
+            sessionStorage.setItem(ORGANIC_SENT, eventKey);
+          }
+        }
       }
     } catch {
       /* storage blocked: attribution stays unknown */
