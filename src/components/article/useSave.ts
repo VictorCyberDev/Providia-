@@ -10,7 +10,7 @@ import { track } from "@/lib/analytics";
 const selSaved = (s: State) => s.saved;
 const selUser = (s: State) => s.user;
 
-/** Save / unsave an opportunity. Saving keeps the private article and evergreen public programme URL offline. */
+/** Save / unsave an opportunity, retaining its canonical public page for offline reading. */
 export function useSave(slug: string, canonicalUrl?: string) {
   const router = useRouter();
   const hydrated = useHydrated();
@@ -23,10 +23,12 @@ export function useSave(slug: string, canonicalUrl?: string) {
 
   const toggle = () => {
     if (!signedIn) {
-      router.push(`/signup?next=${encodeURIComponent(`/app/s/${slug}`)}`);
+      track("save_intent", { programme: slug });
+      router.push(`/signup?programme=${encodeURIComponent(slug)}&next=${encodeURIComponent(`/app/s/${slug}`)}`);
       return;
     }
     actions.toggleSaved(slug);
+    track("save_scholarship", { programme: slug, saved: !saved });
     if (saved) {
       uncacheForOffline(urls);
       toast("Removed from saved", { tone: "info", action: { label: "Undo", onClick: () => actions.toggleSaved(slug) } });
@@ -38,7 +40,7 @@ export function useSave(slug: string, canonicalUrl?: string) {
   return { saved: signedIn && saved, toggle, signedIn };
 }
 
-/** Legacy public cycle links are normalized before sharing so aliases do not keep spreading externally. */
+/** Share the canonical public URL rather than a legacy or internal application route. */
 export async function shareLink(title: string, path: string) {
   const legacy = path.match(/^\/s\/([^/?#]+)$/);
   const opportunity = legacy ? getOpportunity(decodeURIComponent(legacy[1]!)) : undefined;
