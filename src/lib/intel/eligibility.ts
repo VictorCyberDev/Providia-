@@ -37,9 +37,9 @@ function residencyCountryCodes(values: string[]): string[] {
   for (const value of values) {
     const direct = countryCodeFromName(value.trim());
     if (direct) codes.add(direct);
-    const match = value.match(/(?:permanent\\s+)?residents?\\s+(?:of|in)\\s+(.+?)(?:\\s+only\\b|;|\\.|$)/i);
+    const match = value.match(/(?:permanent\s+)?residents?\s+(?:of|in)\s+(.+?)(?:\s+only\b|;|\\.|$)/i);
     if (match?.[1]) {
-      for (const item of match[1].replace(/\\s+or\\s+/gi, ",").split(",")) {
+      for (const item of match[1].replace(/\s+or\s+/gi, ",").split(",")) {
         const code = countryCodeFromName(item.trim());
         if (code) codes.add(code);
       }
@@ -102,7 +102,9 @@ function legacyDecision(rules: EligibilityRule[]): EligibilityResult {
 }
 
 export function assessEligibility(o: Opportunity, p: IntelProfile, today?: string): EligibilityResult {
-  const rules: EligibilityRule[] = [countryRule(o, p), levelRule(o, p)];\n  const residency = residencyRule(o, p);\n  if (residency) rules.push(residency);
+  const rules: EligibilityRule[] = [countryRule(o, p), levelRule(o, p)];
+  const residency = residencyRule(o, p);
+  if (residency) rules.push(residency);
   const cg = cgpaRule(o, p);
   if (cg) rules.push(cg);
   if (o.eligibility.note?.trim()) rules.push({ dimension: "conditions", state: "likely", reason: `Extra conditions on the official page: ${o.eligibility.note.trim()}`, source: "official-source" });
