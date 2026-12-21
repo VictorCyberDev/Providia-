@@ -18,6 +18,9 @@ export interface Topic {
 }
 
 const openToNigerians = (o: Opportunity) => o.eligibility.countries === "any" || o.eligibility.countries.includes("NG") || o.country === "NG";
+const openToInternationalApplicants = (o: Opportunity) => o.eligibility.countries === "any" || (Array.isArray(o.eligibility.countries) && o.eligibility.countries.length > 1);
+const openToAllNationalities = (o: Opportunity) => o.eligibility.countries === "any";
+const doctoralFunding = (o: Opportunity) => o.levels.includes("postgraduate") && /ph\\.?d|doctoral|doctorate|postdoctoral|studentship|research fellowship/i.test(`${o.title} ${o.summary} ${o.type ?? ""}`);
 const field = (f: string) => (o: Opportunity) => o.fields.includes(f as Opportunity["fields"][number]);
 
 const FEES = {
@@ -31,6 +34,39 @@ const CHECKED = {
 
 export const TOPICS: Topic[] = [
   {
+    slug: "international-students",
+    title: "Scholarships for international students",
+    description: "Explore current scholarships and education funding for applicants from different countries, with eligibility, destinations, funding terms and official application links.",
+    intro: [
+      "Find scholarships and education awards designed for international applicants. Eligibility is different for every programme: some welcome applicants worldwide, while others restrict applications by citizenship, residence or region.",
+      "Compare the host country, degree level, subject, funding components and deadline before you invest time in an application. Providia links each listing to its official provider source.",
+    ],
+    filter: openToInternationalApplicants,
+    faqs: [
+      FEES,
+      { q: "Can I apply from any country?", a: "Not automatically. Some awards accept applicants worldwide; others are limited by nationality, current residence, region or the country where you earned your previous degree. Check the eligibility section of each opportunity." },
+      { q: "Does international student mean fully funded?", a: "No. International eligibility and funding coverage are separate. An award may be open to international applicants but cover only tuition, a partial fee reduction or a stipend." },
+      CHECKED,
+    ],
+    related: ["open-to-all-nationalities", "fully-funded", "study-abroad", "phd-funding"],
+  },
+  {
+    slug: "open-to-all-nationalities",
+    title: "Scholarships open to all nationalities",
+    description: "Find scholarships whose published eligibility rules allow applicants of any nationality, with official sources and current application deadlines.",
+    intro: [
+      "This collection is reserved for programmes whose recorded eligibility says applicants of any nationality may apply. Worldwide eligibility does not remove academic, age, residency, experience or programme-specific requirements.",
+      "Always check the official call for exclusions, residence rules and any country-specific application route before applying.",
+    ],
+    filter: openToAllNationalities,
+    faqs: [
+      FEES,
+      { q: "Does open to all nationalities mean everyone qualifies?", a: "No. It means citizenship is not restricted in the published rule. Applicants must still meet the programme's academic, professional, age, language, residency and other requirements." },
+      { q: "Are these all fully funded?", a: "No. Nationality eligibility and funding coverage are separate. Review the award components on each programme page." },
+      CHECKED,
+    ],
+    related: ["international-students", "fully-funded", "study-abroad"],
+  },
     slug: "nigerian-students",
     title: "Scholarships for Nigerian students",
     description: "Open scholarships Nigerians can apply for right now, at home and abroad: undergraduate, masters, PhD and secondary school, each with the date we last checked it against the official page.",
@@ -96,10 +132,10 @@ export const TOPICS: Topic[] = [
   {
     slug: "fully-funded",
     title: "Fully funded scholarships",
-    description: "Scholarships that state full funding, covering tuition and living costs as each listing describes. Eligibility differs by award, so each listing shows who can apply.",
+    description: "Explore awards classified as fully funded from their published terms. Compare tuition, living allowance, travel, insurance and other benefits, plus each programme’s nationality and residency rules.",
     intro: [
       "These awards cover tuition and at least your main living costs; many also pay for flights and visas. Exactly what's covered is on each listing.",
-      "Fully funded awards are competitive, so a focused personal statement and strong references matter more than anything else.",
+      "Do not assume that every cost is included. Check the official terms for dependants, visa fees, deposits, accommodation and any personal contribution before applying.",
     ],
     filter: (o) => o.funding === "full",
     faqs: [
@@ -107,16 +143,33 @@ export const TOPICS: Topic[] = [
       { q: "What does 'fully funded' cover?", a: "Usually tuition fees plus a living allowance, and often travel and visa costs. It doesn't always include things like dependants' costs or a laptop, so read what winners get on each listing." },
       CHECKED,
     ],
-    related: ["masters-and-phd", "study-abroad", "nigerian-students"],
+    related: ["masters-and-phd", "study-abroad", "international-students"],
   },
   {
     slug: "study-abroad",
     title: "Scholarships to study abroad",
-    description: "Scholarships for Nigerians to study in the UK, USA, Canada, Europe, Asia and elsewhere, each with the date we last checked it against the official page.",
-    intro: ["International scholarships that accept applicants from Nigeria, hosted outside the country. Use the level filter to narrow them down."],
-    filter: (o) => o.country !== "NG" && openToNigerians(o),
+    description: "Explore international scholarships and study-abroad funding across destinations worldwide. Compare applicant eligibility, host country, award coverage and official deadlines.",
+    intro: ["Explore scholarships for cross-border study and international education. These programmes may be open worldwide or to a defined group of nationalities; each listing explains the eligibility rules and destination.", "Choose your nationality and intended study destination in the main scholarship directory to narrow the results to programmes that fit your circumstances."],
+    filter: (o) => o.country !== "XX" && o.country !== "" && openToInternationalApplicants(o),
     faqs: [FEES, { q: "Do scholarships pay for the visa?", a: "Some do, especially government schemes. Many university scholarships only cover tuition, so check what winners get and plan for visa fees and proof of funds." }, CHECKED],
     related: ["masters-and-phd", "fully-funded", "undergraduate"],
+  },
+  {
+    slug: "phd-funding",
+    title: "PhD scholarships and doctoral funding",
+    description: "Find doctoral scholarships, PhD studentships and research fellowships, with funding details, eligibility, host institutions and official application routes.",
+    intro: [
+      "Explore doctoral funding and research opportunities for prospective PhD candidates and researchers. Listings may include tuition scholarships, salaried studentships, doctoral fellowships and research funding.",
+      "Compare stipend, tuition coverage, research costs, supervisor or project requirements, nationality restrictions and the application deadline. A funded PhD position is not always the same as a scholarship.",
+    ],
+    filter: doctoralFunding,
+    faqs: [
+      FEES,
+      { q: "Are PhD studentships and PhD scholarships the same?", a: "Not always. A studentship may be an employment or stipend-funded research position, while a scholarship may cover tuition or provide a living allowance. Check the official funding and employment terms." },
+      { q: "Can international applicants apply for every PhD studentship?", a: "No. Some positions accept international applicants, while others limit fee coverage, residency or work eligibility. Check the exact terms and whether overseas tuition is covered." },
+      CHECKED,
+    ],
+    related: ["international-students", "fully-funded", "masters-and-phd"],
   },
   {
     slug: "closing-soon",
@@ -124,8 +177,8 @@ export const TOPICS: Topic[] = [
     description: "Scholarships and opportunities with deadlines in the next two weeks. Apply before they close.",
     intro: ["Everything here closes within 14 days. If one fits, open the official page today: many portals slow down on the last day."],
     filter: (o) => daysLeft(o.deadline) <= 14,
-    faqs: [FEES, { q: "Can I still apply on the deadline day?", a: "Usually, but deadlines often have a time and time zone (for example 11:59 pm GMT), which can be earlier in Nigeria. Aim to submit at least 48 hours early." }, CHECKED],
-    related: ["new", "nigerian-students", "undergraduate"],
+    faqs: [FEES, { q: "Can I still apply on the deadline day?", a: "Usually, but deadlines often have a time and time zone (for example 11:59 pm GMT), in the provider’s local time zone. Aim to submit at least 48 hours early." }, CHECKED],
+    related: ["new", "international-students", "undergraduate"],
   },
   {
     slug: "new",
@@ -134,7 +187,7 @@ export const TOPICS: Topic[] = [
     intro: ["Listings added in the last seven days. New ones are added once their official page confirms them."],
     filter: (o) => o.badges.includes("new"),
     faqs: [FEES, CHECKED],
-    related: ["closing-soon", "nigerian-students", "fully-funded"],
+    related: ["closing-soon", "international-students", "open-to-all-nationalities"],
   },
   ...(
     [
@@ -153,7 +206,7 @@ export const TOPICS: Topic[] = [
     intro: [`Scholarships that name ${slug === "computing" ? "tech and computing" : slug} as an eligible field, for ${who}. Many general scholarships accept every subject too, so also look at the full list for your level.`],
     filter: field(slug),
     faqs: [FEES, CHECKED],
-    related: ["nigerian-students", "undergraduate", "masters-and-phd"],
+    related: ["international-students", "undergraduate", "masters-and-phd"],
   })),
 ];
 
