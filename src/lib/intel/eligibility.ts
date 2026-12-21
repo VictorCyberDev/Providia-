@@ -28,7 +28,7 @@ export function countryRule(o: Opportunity, p: IntelProfile): EligibilityRule {
   if (regionalResults.includes(true)) return { dimension: "country", state: "eligible", reason: `Applicants with ${countryName(nationality)} nationality fall within the published regional rule`, source: "official-source" };
   if (regionalResults.length && regionalResults.every((value) => value === false)) return { dimension: "country", state: "not-eligible", reason: `The nationality region rule does not include ${countryName(nationality)}`, source: "official-source" };
   const hasNationalityRule = explicit.length > 0 || regions.length > 0 || /(national|citizen|citizenship|passport|eligible countries)/i.test(note);
-  const residenceOnly = o.eligibility.scope === "residency_restricted" || /residency|resident|must live|reside in/i.test(note);
+  const residenceOnly = o.eligibility.scope === "residency_restricted" || allRegions.some((region) => /(resident|residence|reside|domicile|live in)/i.test(region)) || /residency|resident|must live|reside in/i.test(note);
   if (!hasNationalityRule && residenceOnly) return { dimension: "country", state: "eligible", reason: "No separate nationality restriction is stated; residence is assessed independently", source: "official-source" };
   const name = countryName(nationality).toLowerCase();
   if (name && note.includes(`${name} is one of`) && note.includes("eligible countries")) return { dimension: "country", state: "eligible", reason: `The official criteria name ${countryName(nationality)} among eligible countries`, source: "official-source" };
