@@ -35,7 +35,8 @@ export async function POST(request: Request) {
     if (!row) {
       const { error } = await db.from("signup_attribution").insert({
         user_id: who.user.id,
-        first_source: first.source, first_medium: first.medium, first_campaign: first.campaign, first_ref: first.ref, first_referrer_host: first.referrerHost, first_landing: first.landing, first_at: first.at, first_session_id: first.sessionId ?? null,\n        signup_session_id: parsed.data.signupSessionId ?? null,
+        first_source: first.source, first_medium: first.medium, first_campaign: first.campaign, first_ref: first.ref, first_referrer_host: first.referrerHost, first_landing: first.landing, first_at: first.at, first_session_id: first.sessionId ?? null,
+        signup_session_id: parsed.data.signupSessionId ?? null,
         signup_country_signal: signal,
         ...lastCols,
       });
