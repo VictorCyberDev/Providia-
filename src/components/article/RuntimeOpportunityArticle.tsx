@@ -37,6 +37,10 @@ export function RuntimeOpportunityArticle({
   const article = opportunity.article;
   const label = opportunity.shortTitle || opportunity.title;
   const deadline = opportunity.deadline ? dateLabel(opportunity.deadline) : opportunity.deadlineUnconfirmed ? "No fixed deadline confirmed" : "Check the official call";
+  const sourceHost = (() => {
+    try { return new URL(opportunity.officialUrl).hostname.replace(/^www\\./, ""); }
+    catch { return "Official programme source"; }
+  })();
   const funding = opportunity.verification?.funding?.status;
   const confirmedRequirements = opportunity.requirements.filter((item) => item.status === "confirmed");
   const requirementsToCheck = opportunity.requirements.filter((item) => item.status === "verify");
