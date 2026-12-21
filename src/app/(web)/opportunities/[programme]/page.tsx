@@ -56,19 +56,22 @@ export default async function ProgrammePage({ params }: Params) {
   if (programmeSlugOf(opportunity) !== programme) redirect(programmeCanonicalPath(opportunity));
 
   const today = new Date().toISOString().slice(0, 10);
-  const relevance = (candidate: Opportunity) =>
-    Number(candidate.country === opportunity.country) * 2 +
-    Number(candidate.fields.some((field) => opportunity.fields.includes(field))) * 3;
+  const relevance = (candidate: Opportunity) => {
+    const sameDestination = candidate.country !== "XX" && candidate.country === opportunity.country;
+    const destinationOverlap = Boolean(candidate.destinationNames?.some((name) => opportunity.destinationNames?.includes(name)));
+    const sharedSubjects = candidate.fields.some((field) => field !== "any" && opportunity.fields.includes(field));
+    const sameType = candidate.type === opportunity.type && opportunity.type !== "other";
+    return Number(sameDestination || destinationOverlap) * 2 + Number(sharedSubjects) * 3 + Number(sameType);
+  };
   const related = runtimeOpportunities
     .filter((candidate) =>
       candidate.slug !== opportunity.slug &&
-      programmeSlugOf(candidate) !== programme &&
+      programmeSlugOf(candidate) !== programmeSlugOf(opportunity) &&
       candidate.trust === "verified" &&
-      candidate.deadline >= today &&
-      candidate.type === "scholarship" &&
+      (!candidate.deadline || candidate.deadline >= today) &&
       relevance(candidate) > 0,
     )
-    .sort((a, b) => relevance(b) - relevance(a) || a.deadline.localeCompare(b.deadline))
+    .sort((a, b) => relevance(b) - relevance(a) || (a.deadline || "9999-12-31").localeCompare(b.deadline || "9999-12-31"))
     .slice(0, 3);
 
   const editorial = resolveProgramme(programme, getOpportunities());
