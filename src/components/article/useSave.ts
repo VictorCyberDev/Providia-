@@ -5,19 +5,20 @@ import { getOpportunity } from "@/data";
 import { cacheForOffline, uncacheForOffline } from "@/lib/offlineCache";
 import { programmeCanonicalPath } from "@/lib/search";
 import { actions, useHydrated, useStore, type State } from "@/lib/store";
+import { track } from "@/lib/analytics";
 
 const selSaved = (s: State) => s.saved;
 const selUser = (s: State) => s.user;
 
 /** Save / unsave an opportunity. Saving keeps the private article and evergreen public programme URL offline. */
-export function useSave(slug: string) {
+export function useSave(slug: string, canonicalUrl?: string) {
   const router = useRouter();
   const hydrated = useHydrated();
   const user = useStore(selUser);
   const saved = useStore(selSaved).includes(slug);
   const signedIn = hydrated && Boolean(user);
   const opportunity = getOpportunity(slug);
-  const publicUrl = opportunity && opportunity.trust !== "warning" ? programmeCanonicalPath(opportunity) : `/s/${slug}`;
+  const publicUrl = canonicalUrl || (opportunity && opportunity.trust !== "warning" ? programmeCanonicalPath(opportunity) : `/s/${slug}`);
   const urls = [`/app/s/${slug}`, publicUrl];
 
   const toggle = () => {
