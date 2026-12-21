@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { adminOnly, daysAgo, noStore } from "@/lib/admin-server";
-import { FEATURE_NAMES, type Advice, type Funnel, type Insights, type Report } from "@/lib/insights";
+import { FEATURE_NAMES, type Advice, type Funnel, type Insights, type Report, type SeoFunnelRow } from "@/lib/insights";
 
 /**
  * Admin › Insights.
@@ -30,8 +30,31 @@ async function build(sb: SupabaseClient, days: number): Promise<Insights> {
     if ((u?.users.length ?? 0) < 1000) break;
   }
   const fresh = new Set(users.filter((u) => Date.parse(u.created_at) > since).map((u) => u.id));
-  const { data: states } = await sb.from("user_state").select("user_id, state");
-  const { count: plus } = await sb.from("profiles").select("id", { count: "exact", head: true }).or(`plan.eq.plus,paid_until.gt.${new Date().toISOString()}`);
+  const [{ data: states }, { count: plus }, { data: rawSeoRows }] = await Promise.all([
+    sb.from("user_state").select("user_id, state"),
+    sb.from("profiles").select("id", { count: "exact", head: true }).or(`plan.eq.plus,paid_until.gt.${new Date().toISOString()}`),
+    sb.from("seo_acquisition_funnel").select("*").gte("report_date", daysAgo(days).slice(0, 10)).order("report_date", { ascending: false }).limit(3000),
+  ]);
+  const seoGroups = new Map<string, SeoFunnelRow>();
+  for (const row of (rawSeoRows ?? []) as SeoFunnelRow[]) {
+    const key = row.source + "\\u0000" + row.landing_page;
+    const existing = seoGroups.get(key) ?? {
+      source: row.source, landing_page: row.landing_page, landing_sessions: 0, organic_landing_sessions: 0,
+      opportunity_view_sessions: 0, save_intent_sessions: 0, eligibility_intent_sessions: 0,
+      eligibility_check_sessions: 0, attributed_signups: 0, attributed_users_with_save_action: 0,
+      attributed_users_with_eligibility_intent: 0, attributed_users_with_eligibility_check: 0, attributed_paid_users: 0,
+    };
+    for (const field of [
+      "landing_sessions", "organic_landing_sessions", "opportunity_view_sessions", "save_intent_sessions",
+      "eligibility_intent_sessions", "eligibility_check_sessions", "attributed_signups",
+      "attributed_users_with_save_action", "attributed_users_with_eligibility_intent",
+      "attributed_users_with_eligibility_check", "attributed_paid_users",
+    ] as const) existing[field] += Number(row[field] ?? 0);
+    seoGroups.set(key, existing);
+  }
+  const seoFunnel = [...seoGroups.values()]
+    .sort((a, b) => b.organic_landing_sessions - a.organic_landing_sessions || b.attributed_signups - a.attributed_signups || b.landing_sessions - a.landing_sessions)
+    .slice(0, 50);
   const mine = (states ?? []).filter((s) => fresh.has(s.user_id as string)).map((s) => s.state as { profile?: { onboarded?: boolean }; saved?: string[]; applications?: unknown[] });
   const funnel: Funnel = {
     sessions,
@@ -42,7 +65,7 @@ async function build(sb: SupabaseClient, days: number): Promise<Insights> {
     applied: mine.filter((s) => (s.applications?.length ?? 0) > 0).length,
     plus: plus ?? 0,
   };
-  return { days, report, funnel, tips: tips(report, funnel) };
+  return { days, report, funnel, seoFunnel, tips: tips(report, funnel) };
 }
 
 /** Plain rules over the numbers, so there's always something to act on without AI. */
@@ -93,6 +116,7 @@ export async function POST(request: Request) {
     daily_visit_bounce_rate_pct: r.bounceRate,
     installed_app_pct: r.installedShare,
     funnel: ins.funnel,
+    seo_acquisition_funnel: ins.seoFunnel,
     top_pages: r.pages.slice(0, 10).map((p) => ({ path: p.path, views: p.views, avg_s: p.avg_ms ? Math.round(p.avg_ms / 1000) : null })),
     sources: r.referrers,
     campaigns: r.campaigns,
