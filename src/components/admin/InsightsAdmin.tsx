@@ -117,7 +117,7 @@ export function InsightsAdmin() {
             {r.sessionCoveragePct !== undefined && <p className="mt-3 text-[12px] text-ink-3">Session-id coverage in this report: {r.sessionCoveragePct}%. Historical pre-M1 rows are intentionally excluded from session conversion.</p>}
           </Panel>
 
-          <Panel id="seo-funnel" title="Organic search to Plus funnel" meta="First-touch cohorts by acquisition source and landing page. Landing, view, save and eligibility stages use session-only events; signup and paid Plus are joined to the first-touch account record.">
+          <Panel id="seo-funnel" title="Organic search to Plus funnel" meta="First-touch cohorts by acquisition source and landing page. Signup-user save/check counts cover the first and signup sessions; later sessions are not tied to a user profile in this privacy-light event stream.">
             {data.seoFunnel.length === 0 ? (
               <p className="text-[14px] text-ink-3">No SEO acquisition cohorts are recorded in this period yet. New events will appear here after visitors land, view opportunities and interact with the public pages.</p>
             ) : (
@@ -131,7 +131,7 @@ export function InsightsAdmin() {
                   <Stat label="Paid Plus users" value={data.seoFunnel.reduce((n, row) => n + row.attributed_paid_users, 0)} />
                 </div>
                 <div className="mt-4 overflow-x-auto">
-                  <table className="w-full min-w-[920px] border-collapse text-left text-[13px]">
+                  <table className="w-full min-w-[1180px] border-collapse text-left text-[13px]">
                     <thead>
                       <tr className="border-b border-line text-ink-3">
                         <th className="px-2 py-2 font-semibold">Source / landing page</th>
@@ -139,6 +139,8 @@ export function InsightsAdmin() {
                         <th className="px-2 py-2 text-right font-semibold">Views</th>
                         <th className="px-2 py-2 text-right font-semibold">Saves</th>
                         <th className="px-2 py-2 text-right font-semibold">Eligibility</th>
+                        <th className="px-2 py-2 text-right font-semibold">Signup users saved</th>
+                        <th className="px-2 py-2 text-right font-semibold">Signup users checked</th>
                         <th className="px-2 py-2 text-right font-semibold">Signups</th>
                         <th className="px-2 py-2 text-right font-semibold">Paid Plus</th>
                       </tr>
@@ -154,6 +156,8 @@ export function InsightsAdmin() {
                           <td className="tabular px-2 py-2 text-right text-ink">{row.opportunity_view_sessions}</td>
                           <td className="tabular px-2 py-2 text-right text-ink">{row.save_intent_sessions}</td>
                           <td className="tabular px-2 py-2 text-right text-ink">{row.eligibility_check_sessions}</td>
+                          <td className="tabular px-2 py-2 text-right text-ink">{row.attributed_users_with_save_action}</td>
+                          <td className="tabular px-2 py-2 text-right text-ink">{row.attributed_users_with_eligibility_check}</td>
                           <td className="tabular px-2 py-2 text-right font-semibold text-ink">{row.attributed_signups}</td>
                           <td className="tabular px-2 py-2 text-right font-semibold text-ink">{row.attributed_paid_users}</td>
                         </tr>
