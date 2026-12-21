@@ -1,5 +1,4 @@
 "use client";
-import { COUNTRY_CURRENCY } from "@/domain/pricing/pricing";
 import { useRef, useState } from "react";
 import { Sheet } from "@/components/ui/Sheet";
 import { Button } from "@/components/ui/Button";
@@ -71,6 +70,10 @@ function Form({ onDone }: { onDone: () => void }) {
             {countryName(c)}
           </option>
         ))}
+      </SelectField>
+      <SelectField label="Nationality / citizenship" value={nationalityCountry} onChange={(e) => setNationalityCountry(e.target.value)} hint="Used for nationality-based scholarship eligibility. It can differ from your country of residence.">
+        <option value="">Choose your nationality</option>
+        {COUNTRIES.map((c) => <option key={c} value={c}>{countryName(c)}</option>)}
       </SelectField>
       <SelectField label="Nationality / citizenship" value={nationalityCountry} onChange={(e) => setNationalityCountry(e.target.value)} hint="Used for nationality-based scholarship eligibility. It can differ from your country of residence.">
         <option value="">Choose your nationality</option>
