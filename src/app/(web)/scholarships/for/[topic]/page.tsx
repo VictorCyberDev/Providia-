@@ -10,6 +10,7 @@ import { getRuntimeOpportunities } from "@/data/runtime";
 import type { Opportunity } from "@/data";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { SITE_URL } from "@/lib/config";
+import { localizedAlternates } from "@/content/localized-hubs";
 import { programmeCanonicalPath } from "@/lib/search";
 
 export const dynamic = "force-dynamic";
