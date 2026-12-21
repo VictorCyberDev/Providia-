@@ -1,5 +1,5 @@
-import Link from "next/link";
 "use client";
+import Link from "next/link";
 import "./globals.css";
 import { useEffect } from "react";
 import { reportError } from "@/lib/reportError";
