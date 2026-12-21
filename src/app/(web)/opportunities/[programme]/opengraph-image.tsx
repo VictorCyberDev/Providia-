@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { countryName, type Opportunity } from "@/data";
+import { countryName } from "@/data";
 import { getRuntimeOpportunities } from "@/data/runtime";
 import { programmeCycles, selectProgrammeCycle } from "@/lib/search";
 
@@ -38,7 +38,7 @@ export default async function OpenGraphImage({ params }: { params: Promise<{ pro
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 18, maxWidth: 1020, position: "relative" }}>
           <div style={{ fontSize: 18, color: "#a9c7ff", fontWeight: 700, textTransform: "uppercase", letterSpacing: "3px" }}>{destination}</div>
-          <div style={{ fontSize: title.length > 90 ? 42 : title.length > 60 ? 50 : 58, fontWeight: 800, lineHeight: 1.08, letterSpacing: "-1.8px", display: "-webkit-box", overflow: "hidden" }}>{title}</div>
+          <div style={{ fontSize: title.length > 90 ? 42 : title.length > 60 ? 50 : 58, fontWeight: 800, lineHeight: 1.08, letterSpacing: "-1.8px", overflow: "hidden" }}>{title}</div>
           <div style={{ fontSize: 22, lineHeight: 1.35, color: "#e1eaff", maxWidth: 900 }}>{funding.length > 130 ? funding.slice(0, 127) + "…" : funding}</div>
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: "1px solid rgba(255,255,255,0.22)", paddingTop: 22, position: "relative" }}>
