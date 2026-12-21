@@ -145,6 +145,9 @@ select
       when lower(c.title) like '%scholar%' or lower(c.title) like '%studentship%' then 'scholarship'
       when lower(c.title) like '%research%' then 'research'
       when lower(c.title) like '%accelerator%' then 'accelerator'
+      when p.kind='research_opportunity' then 'research'
+      when p.kind='graduate_programme' then 'graduate_program'
+      when p.kind in ('scholarship','fellowship','internship','competition','research','graduate_program','grant','apprenticeship','traineeship','accelerator','job') then p.kind
       else 'other' end,
     'article', jsonb_build_object(
       'dek', coalesce(nullif(concat_ws(' · ',c.title,
@@ -186,7 +189,9 @@ select
         when lower(c.title) like '%scholar%' or lower(c.title) like '%studentship%' then 'scholarship'
         when lower(c.title) like '%research%' then 'research_opportunity'
         when lower(c.title) like '%accelerator%' then 'accelerator'
-        when p.kind in ('bursary','award','exchange','training','conference','job','apprenticeship','traineeship') then p.kind
+        when p.kind='research' then 'research_opportunity'
+        when p.kind='graduate_program' then 'graduate_programme'
+        when p.kind in ('scholarship','bursary','fellowship','grant','award','competition','internship','graduate_programme','traineeship','apprenticeship','job','accelerator','research_opportunity','exchange','training','conference') then p.kind
         else 'other' end
     )
   ) as record
