@@ -19,25 +19,25 @@ import { PrivacyFootnote, type Frame } from "./Documents";
 
 /* ---------- global nationality and residence ---------- */
 
-export function LocationStep({ nationality, residence, onSave, onSkip }: {
+export function LocationStep({ nationality, residence, onSave, onSkip, onBack }: {
   nationality: string;
   residence: string;
   onSave: (nationality: string, residence: string) => void;
   onSkip: () => void;
+  onBack: () => void;
 }) {
   const [nationalityValue, setNationalityValue] = useState(nationality);
   const [residenceValue, setResidenceValue] = useState(residence);
   const countries = Object.keys(COUNTRY_NAMES).filter((code) => code.length === 2 && code !== "XX").sort((a, b) => countryName(a).localeCompare(countryName(b)));
   return (
     <AuthPage
-      back={false}
+      back={onBack}
+      progress={0.06}
+      topRight={<button type="button" onClick={onSkip} data-testid="step-later" className="h-11 rounded-full px-3 text-[15px] font-semibold text-ink-3 hover:bg-surface-2 hover:text-ink">Later</button>}
       title="Where are you from, and where do you live?"
       subtitle="Scholarship rules can depend on your nationality, your current residence, or both. Providia keeps these separate instead of guessing."
       footer={
-        <>
-          <Button block disabled={!nationalityValue} onClick={() => onSave(nationalityValue, residenceValue)} data-testid="location-continue">Continue</Button>
-          <Button variant="text" size="md" block onClick={onSkip}>Set this later</Button>
-        </>
+        <Button block disabled={!nationalityValue} onClick={() => onSave(nationalityValue, residenceValue)} data-testid="step-continue">Continue</Button>
       }
     >
       <SelectField label="Nationality / citizenship" value={nationalityValue} onChange={(e) => setNationalityValue(e.target.value)}>
