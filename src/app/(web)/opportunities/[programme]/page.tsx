@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ArticleView } from "@/components/article/ArticleView";
 import { RuntimeOpportunityArticle } from "@/components/article/RuntimeOpportunityArticle";
 import { OpportunityProvenance } from "@/components/provenance/OpportunityProvenance";
@@ -27,7 +27,10 @@ export function generateStaticParams() {
 }
 
 function resolveProgramme(programme: string, opportunities: Opportunity[]) {
-  return selectProgrammeCycle(programmeCycles(opportunities, programme));
+  const canonical = selectProgrammeCycle(programmeCycles(opportunities, programme));
+  if (canonical) return canonical;
+  const legacy = opportunities.find((item) => item.slug === programme || item.id === programme);
+  return legacy ? selectProgrammeCycle(programmeCycles(opportunities, programmeSlugOf(legacy))) : undefined;
 }
 
 async function resolveRuntimeProgramme(programme: string) {
@@ -49,7 +52,8 @@ export default async function ProgrammePage({ params }: Params) {
   const { programme } = await params;
   const runtimeOpportunities = await getRuntimeOpportunities();
   const opportunity = resolveProgramme(programme, runtimeOpportunities);
-  if (!opportunity || programmeSlugOf(opportunity) !== programme) notFound();
+  if (!opportunity) notFound();
+  if (programmeSlugOf(opportunity) !== programme) redirect(programmeCanonicalPath(opportunity));
 
   const today = new Date().toISOString().slice(0, 10);
   const relevance = (candidate: Opportunity) =>
