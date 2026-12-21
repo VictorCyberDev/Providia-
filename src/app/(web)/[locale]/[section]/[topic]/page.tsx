@@ -50,6 +50,8 @@ export default async function LocalizedScholarshipHubPage({ params }: Params) {
   const ui = localizedHubUi(hub.locale);
   const canonical = SITE_URL + "/" + locale + "/" + section + "/" + topic;
   const related = LOCALIZED_HUBS.filter((item) => item.locale === hub.locale && item.englishSlug !== hub.englishSlug).slice(0, 5);
+  const languageVersions = LOCALIZED_HUBS.filter((item) => item.englishSlug === hub.englishSlug);
+  const englishPath = hub.kind === "taxonomy" ? "/" + hub.englishSlug : "/scholarships/for/" + hub.englishSlug;
 
   return (
     <main lang={hub.locale} className="mx-auto flex max-w-[1160px] flex-col gap-8 px-5 pb-16 pt-8 lg:px-10">
@@ -72,6 +74,14 @@ export default async function LocalizedScholarshipHubPage({ params }: Params) {
         <span className="font-semibold text-ink">{hub.title}</span>
       </nav>
 
+      <nav aria-label="Language versions" className="flex flex-wrap items-center gap-2 text-[12px]">
+        <Link href={englishPath} className="rounded-full border border-line px-3 py-1.5 font-semibold text-ink-2 hover:bg-surface-2">English</Link>
+        {languageVersions.map((version) => (
+          <Link key={version.locale} href={"/" + version.locale + "/" + version.section + "/" + version.slug} aria-current={version.locale === hub.locale ? "page" : undefined} className={`rounded-full border px-3 py-1.5 font-semibold ${version.locale === hub.locale ? "border-accent bg-surface-2 text-ink" : "border-line text-ink-2 hover:bg-surface-2"}`}>
+            {version.locale === "fr" ? "Français" : version.locale === "es" ? "Español" : "Português"}
+          </Link>
+        ))}
+      </nav>
       <header className="relative overflow-hidden rounded-2xl border border-line bg-[radial-gradient(circle_at_82%_20%,rgba(91,140,255,0.30),transparent_34%),linear-gradient(125deg,#101b36,#172b55_58%,#244a73)] p-6 text-white shadow-1 sm:p-9">
         <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-blue-100">{hub.locale === "fr" ? "Providia · Opportunités mondiales" : hub.locale === "es" ? "Providia · Oportunidades globales" : "Providia · Oportunidades globais"}</p>
         <h1 className="mt-4 max-w-[850px] text-[30px] font-bold leading-tight tracking-[-0.035em] sm:text-[42px]">{hub.title}</h1>
