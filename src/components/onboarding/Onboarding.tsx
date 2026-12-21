@@ -63,7 +63,7 @@ export function Onboarding() {
   const [screen, setScreen] = useState<"intent" | "location" | "plan" | "done" | number>(() => {
     const state = getState().profile;
     const st = state.onboardingStep;
-    if (st > 0 && st < plan.length) return state.nationalityCountry ? st : "location";
+    if (st > 0 && st < plan.length) return state.nationalityCountry && state.country ? st : "plan";
     if (typeof window !== "undefined" && isIntent(window.localStorage.getItem(INTENT_KEY))) return state.nationalityCountry ? "plan" : "location";
     return "intent";
   });
