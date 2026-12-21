@@ -4,6 +4,7 @@ import { RuntimeHubList } from "@/components/web/RuntimeHubList";
 import { JsonLd } from "@/components/web/JsonLd";
 import { getRuntimeOpportunities } from "@/data/runtime";
 import { SITE_URL } from "@/lib/config";
+import { localizedAlternates } from "@/content/localized-hubs";
 import {
   SEARCH_TAXONOMIES,
   opportunitiesForTaxonomy,
@@ -19,7 +20,7 @@ export async function taxonomyMetadata(slug: SearchTaxonomySlug): Promise<Metada
   return {
     title: taxonomy.title,
     description: taxonomy.description,
-    alternates: { canonical: `/${slug}` },
+    alternates: { canonical: `${SITE_URL}/${slug}`, languages: localizedAlternates(slug, SITE_URL) },
     ...(indexable ? {} : { robots: { index: false, follow: true } }),
   };
 }
