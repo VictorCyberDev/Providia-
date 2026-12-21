@@ -20,13 +20,15 @@ export interface Topic {
 const openToNigerians = (o: Opportunity) => o.eligibility.countries === "any" || o.eligibility.countries.includes("NG") || o.country === "NG";
 const openToInternationalApplicants = (o: Opportunity) => {
   const countries = o.eligibility.countries;
-  if (countries === "any" || (Array.isArray(countries) && countries.length > 1)) return true;
-  const note = (o.eligibility.note ?? "").toLowerCase();
+  const nationalities = o.eligibility.nationalities ?? (Array.isArray(countries) ? countries : []);
   const host = countryName(o.country).toLowerCase();
+  if (countries === "any" || o.eligibility.scope === "worldwide") return true;
+  if (Array.isArray(nationalities) && nationalities.some((code) => code !== o.country)) return true;
+  const note = (o.eligibility.note ?? "").toLowerCase();
   const foreignSignal = /(international|foreign national|worldwide|global|african country|sub-saharan|eligible countries|nationals and permanent residents|nationals of|nationality and residence)/.test(note);
   return foreignSignal && (!host || host === "several countries" || !note.includes(host));
 };
-const openToAllNationalities = (o: Opportunity) => o.eligibility.countries === "any";
+const openToAllNationalities = (o: Opportunity) => o.eligibility.countries === "any" || o.eligibility.scope === "worldwide";
 const doctoralFunding = (o: Opportunity) => /phd|doctoral|doctorate|postdoctoral|studentship|research fellowship/i.test(`${o.title} ${o.summary} ${o.type ?? ""}`);
 const field = (f: string) => (o: Opportunity) => o.fields.includes(f as Opportunity["fields"][number]);
 
