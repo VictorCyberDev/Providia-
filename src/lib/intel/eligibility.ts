@@ -1,4 +1,4 @@
-import { countryName, countryMatchesRegion, type CardOpportunity as Opportunity } from "@/data";
+import { countryName, countryCodeFromName, countryMatchesRegion, type CardOpportunity as Opportunity } from "@/data";
 import { verificationState, verificationSummary } from "./verification";
 import type { EligibilityResult, EligibilityRule, EligibilityState } from "./types";
 import type { IntelProfile } from "./profile";
@@ -12,21 +12,63 @@ const LEVEL_NAME: Record<string, string> = { secondary: "secondary school", unde
 
 export function countryRule(o: Opportunity, p: IntelProfile): EligibilityRule {
   const c = o.eligibility.countries;
-  if (c === "any") return { dimension: "country", state: "eligible", reason: "Open to applicants from any country", source: "official-source" };
-  if (!p.country) return { dimension: "country", state: "cannot-tell", reason: "Add your country to check eligibility", source: "your-profile" };
+  if (c === "any") return { dimension: "country", state: "eligible", reason: "Open to applicants from any nationality", source: "official-source" };
+  const nationality = p.nationalityCountry === undefined ? p.country : p.nationalityCountry;
+  if (!nationality) return { dimension: "country", state: "cannot-tell", reason: "Add your nationality or citizenship to check eligibility", source: "your-profile" };
   const note = (o.eligibility.note ?? "").toLowerCase();
-  const explicit = Array.isArray(c) ? c : [];
-  if (explicit.length) return explicit.includes(p.country)
-    ? { dimension: "country", state: "eligible", reason: `Applicants from ${countryName(p.country)} are eligible`, source: "official-source" }
-    : { dimension: "country", state: "not-eligible", reason: `Not open to applicants from ${countryName(p.country)}`, source: "official-source" };
-  const regions = o.eligibility.regions ?? [];
-  const regionalResults = regions.map((region) => countryMatchesRegion(p.country, region)).filter((value): value is boolean => value !== undefined);
-  if (regionalResults.includes(true)) return { dimension: "country", state: "eligible", reason: `Applicants from ${countryName(p.country)} fall within the published regional eligibility rule`, source: "official-source" };
-  if (regionalResults.length && regionalResults.every((value) => value === false)) return { dimension: "country", state: "not-eligible", reason: `The published regional rule does not include ${countryName(p.country)}`, source: "official-source" };
-  const name = countryName(p.country).toLowerCase();
-  if (name && note.includes(`${name} is one of`) && note.includes("eligible countries")) return { dimension: "country", state: "eligible", reason: `The official criteria name ${countryName(p.country)} among eligible countries`, source: "official-source" };
-  if (name && note.includes(`${name} is not on`) && note.includes("country list")) return { dimension: "country", state: "not-eligible", reason: `The official criteria exclude ${countryName(p.country)}`, source: "official-source" };
-  return { dimension: "country", state: "cannot-tell", reason: "The official page gives a country or residency restriction, but the full eligible-country list is not recorded", source: "official-source" };
+  const explicit = Array.isArray(c) && c.length ? c : (o.eligibility.nationalities ?? []);
+  if (explicit.length) return explicit.includes(nationality)
+    ? { dimension: "country", state: "eligible", reason: `Applicants with ${countryName(nationality)} nationality are eligible`, source: "official-source" }
+    : { dimension: "country", state: "not-eligible", reason: `The nationality criteria do not include ${countryName(nationality)}`, source: "official-source" };
+  const regions = (o.eligibility.regions ?? []).filter((region) =>
+    /(national|citizen|citizenship|applicant nationality)/i.test(region) && !/(resident|residence|refugee)/i.test(region),
+  );
+  const regionalResults = regions.map((region) => countryMatchesRegion(nationality, region)).filter((value): value is boolean => value !== undefined);
+  if (regionalResults.includes(true)) return { dimension: "country", state: "eligible", reason: `Applicants with ${countryName(nationality)} nationality fall within the published regional rule`, source: "official-source" };
+  if (regionalResults.length && regionalResults.every((value) => value === false)) return { dimension: "country", state: "not-eligible", reason: `The nationality region rule does not include ${countryName(nationality)}`, source: "official-source" };
+  const name = countryName(nationality).toLowerCase();
+  if (name && note.includes(`${name} is one of`) && note.includes("eligible countries")) return { dimension: "country", state: "eligible", reason: `The official criteria name ${countryName(nationality)} among eligible countries`, source: "official-source" };
+  if (name && note.includes(`${name} is not on`) && note.includes("country list")) return { dimension: "country", state: "not-eligible", reason: `The official criteria exclude ${countryName(nationality)}`, source: "official-source" };
+  return { dimension: "country", state: "cannot-tell", reason: "The official page gives a nationality restriction, but the complete eligible-country list is not recorded", source: "official-source" };
+}
+
+function residencyCountryCodes(values: string[]): string[] {
+  const codes = new Set<string>();
+  for (const value of values) {
+    const direct = countryCodeFromName(value.trim());
+    if (direct) codes.add(direct);
+    const match = value.match(/(?:permanent\\s+)?residents?\\s+(?:of|in)\\s+(.+?)(?:\\s+only\\b|;|\\.|$)/i);
+    if (match?.[1]) {
+      for (const item of match[1].replace(/\\s+or\\s+/gi, ",").split(",")) {
+        const code = countryCodeFromName(item.trim());
+        if (code) codes.add(code);
+      }
+    }
+  }
+  return [...codes];
+}
+
+export function residencyRule(o: Opportunity, p: IntelProfile): EligibilityRule | null {
+  const values = o.eligibility.residencies ?? [];
+  const note = (o.eligibility.note ?? "").toLowerCase();
+  const residenceRegions = (o.eligibility.regions ?? []).filter((region) =>
+    /(resident|residence|reside|domicile|live in|living in)/i.test(region),
+  );
+  const required = values.length > 0 || o.eligibility.scope === "residency_restricted" || residenceRegions.length > 0 || /residency|resident|must live|reside in/i.test(note);
+  if (!required) return null;
+  const residence = p.residenceCountry ?? p.country;
+  if (!residence) return { dimension: "residency", state: "cannot-tell", reason: "Add your country of residence to check residency requirements", source: "your-profile" };
+  const explicit = residencyCountryCodes(values);
+  if (explicit.length) return explicit.includes(residence)
+    ? { dimension: "residency", state: "eligible", reason: `Your residence in ${countryName(residence)} meets the published residency rule`, source: "official-source" }
+    : { dimension: "residency", state: "not-eligible", reason: `The residency rule does not include ${countryName(residence)}`, source: "official-source" };
+  const regionalResults = residenceRegions.map((region) => countryMatchesRegion(residence, region)).filter((value): value is boolean => value !== undefined);
+  if (regionalResults.includes(true)) return { dimension: "residency", state: "eligible", reason: `Your residence in ${countryName(residence)} falls within the published regional rule`, source: "official-source" };
+  if (regionalResults.length && regionalResults.every((value) => value === false)) {
+    const alternativeRoute = /(or recognized refugee|or refugee|citizen and resident or)/i.test(note);
+    if (!alternativeRoute) return { dimension: "residency", state: "not-eligible", reason: `The residency region rule does not include ${countryName(residence)}`, source: "official-source" };
+  }
+  return { dimension: "residency", state: "cannot-tell", reason: "The official call includes a residence condition, but its full country list or alternative routes are not recorded", source: "official-source" };
 }
 export function levelRule(o: Opportunity, p: IntelProfile): EligibilityRule {
   if (!o.levels?.length) return { dimension: "level", state: "cannot-tell", reason: "The official page doesn’t state a study level", source: "official-source" };
@@ -49,7 +91,7 @@ export function cgpaRule(o: Opportunity, p: IntelProfile): EligibilityRule | nul
 function legacyDecision(rules: EligibilityRule[]): EligibilityResult {
   const has = (s: EligibilityState) => rules.some((r) => r.state === s);
   const profileMissing = rules.some((r) => r.state === "cannot-tell" && r.source === "your-profile");
-  const coreUnknown = rules.some((r) => (r.dimension === "country" || r.dimension === "level") && r.state === "cannot-tell");
+  const coreUnknown = rules.some((r) => (r.dimension === "country" || r.dimension === "residency" || r.dimension === "level") && r.state === "cannot-tell");
   let state: EligibilityState;
   if (has("not-eligible")) state = "not-eligible";
   else if (coreUnknown) state = "cannot-tell";
@@ -60,7 +102,7 @@ function legacyDecision(rules: EligibilityRule[]): EligibilityResult {
 }
 
 export function assessEligibility(o: Opportunity, p: IntelProfile, today?: string): EligibilityResult {
-  const rules: EligibilityRule[] = [countryRule(o, p), levelRule(o, p)];
+  const rules: EligibilityRule[] = [countryRule(o, p), levelRule(o, p)];\n  const residency = residencyRule(o, p);\n  if (residency) rules.push(residency);
   const cg = cgpaRule(o, p);
   if (cg) rules.push(cg);
   if (o.eligibility.note?.trim()) rules.push({ dimension: "conditions", state: "likely", reason: `Extra conditions on the official page: ${o.eligibility.note.trim()}`, source: "official-source" });
