@@ -92,6 +92,15 @@ test.describe("eligibility", () => {
     expect(r.rules.find((rule) => rule.dimension === "residency")?.state).toBe("eligible");
   });
 
+  test("generic regional eligibility is evaluated against nationality when residence is not specified", () => {
+    const r = assessEligibility(
+      opp({ eligibility: { countries: [], scope: "region_restricted", regions: ["African countries"], note: "Applicants must be nationals of an African country." } }),
+      person({ country: "US", nationalityCountry: "NG", residenceCountry: "US" }),
+    );
+    expect(r.rules.find((rule) => rule.dimension === "country")?.state).toBe("eligible");
+    expect(r.rules.some((rule) => rule.dimension === "residency")).toBe(false);
+  });
+
   test("missing profile data is 'cannot tell', never a pass or a fail", () => {
     const r = assessEligibility(opp(), person({ country: "", level: "" }));
     expect(r.state).toBe("cannot-tell");
