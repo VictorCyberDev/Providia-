@@ -117,15 +117,41 @@ export function RuntimeOpportunityArticle({
               Who can apply for {label}?
             </h2>
             {opportunity.eligibility.note ? (
-              <div className="rounded-xl border border-line bg-surface p-4">
-                <p className="text-[15px] leading-7 text-ink-2">{opportunity.eligibility.note}</p>
-                <p className="mt-3 text-[12px] font-semibold uppercase tracking-wide text-ink-3">
-                  {opportunity.eligibility.scope === "worldwide" ? "Nationality scope: worldwide" :
-                    opportunity.eligibility.scope === "nationality_restricted" ? "Nationality restrictions apply" :
-                    opportunity.eligibility.scope === "residency_restricted" ? "Residency restrictions apply" :
-                    opportunity.eligibility.scope === "region_restricted" ? "Regional eligibility applies" :
-                    "Check the exact nationality and residency rules"}
-                </p>
+              <div className="grid gap-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-line bg-surface p-4">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-ink-3">Nationality / citizenship</p>
+                    <p className="mt-2 text-[14px] font-semibold leading-6 text-ink">
+                      {opportunity.eligibility.countries === "any"
+                        ? "Open to all nationalities, subject to the other programme criteria"
+                        : opportunity.eligibility.nationalities?.length
+                          ? opportunity.eligibility.nationalities.map(countryName).join(", ")
+                          : "The complete eligible-nationality list is not recorded"}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-line bg-surface p-4">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-ink-3">Country of residence</p>
+                    <p className="mt-2 text-[14px] font-semibold leading-6 text-ink">
+                      {opportunity.eligibility.residencies?.length
+                        ? opportunity.eligibility.residencies.map(countryName).join(", ")
+                        : opportunity.eligibility.scope === "residency_restricted"
+                          ? "Residence restrictions apply; check the full official country list"
+                          : "No separate residence-country list is recorded in this source snapshot"}
+                    </p>
+                  </div>
+                </div>
+                {opportunity.eligibility.regions?.length ? (
+                  <div className="rounded-xl border border-line bg-surface p-4">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-ink-3">Regional conditions</p>
+                    <ul className="mt-2 list-disc space-y-1 pl-5 text-[14px] leading-6 text-ink-2">
+                      {opportunity.eligibility.regions.map((region, index) => <li key={index}>{region}</li>)}
+                    </ul>
+                  </div>
+                ) : null}
+                <details className="rounded-xl border border-line bg-surface p-4">
+                  <summary className="cursor-pointer text-[13px] font-semibold text-ink-2">Full eligibility wording and additional conditions</summary>
+                  <p className="mt-3 whitespace-pre-wrap text-[14px] leading-6 text-ink-2">{opportunity.eligibility.note}</p>
+                </details>
               </div>
             ) : article?.whoFor?.length ? (
               <ul className="list-disc space-y-2 pl-6 text-[16px] leading-7 text-ink-2">
