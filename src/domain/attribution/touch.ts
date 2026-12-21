@@ -11,6 +11,7 @@ export interface Touch {
   referrerHost: string | null;
   landing: string;
   at: string;
+  sessionId?: string;
 }
 
 const TAG = /^[A-Za-z0-9._~:+\- ]{1,80}$/;
@@ -65,6 +66,7 @@ export function validTouch(x: unknown): Touch | null {
     referrerHost: rh && /^[a-z0-9.-]{1,120}$/.test(rh) ? rh : null,
     landing,
     at: new Date(at).toISOString(),
+    ...(s("sessionId") && /^[A-Za-z0-9_-]{16,64}$/.test(s("sessionId")!) ? { sessionId: s("sessionId")! } : {}),
   };
   return out.source || out.medium || out.campaign || out.ref || out.referrerHost ? out : null;
 }
