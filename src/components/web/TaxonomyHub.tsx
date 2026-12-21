@@ -13,9 +13,9 @@ import {
   type SearchTaxonomySlug,
 } from "@/lib/search";
 
-export function taxonomyMetadata(slug: SearchTaxonomySlug): Metadata {
+export async function taxonomyMetadata(slug: SearchTaxonomySlug): Promise<Metadata> {
   const taxonomy = taxonomyBySlug(slug)!;
-  const indexable = taxonomyIndexable(getOpportunities(), slug);
+  const indexable = taxonomyIndexable(await getRuntimeOpportunities(), slug);
   return {
     title: taxonomy.title,
     description: taxonomy.description,
