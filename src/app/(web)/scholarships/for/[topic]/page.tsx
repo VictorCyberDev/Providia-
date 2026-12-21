@@ -22,7 +22,7 @@ function listingsForTopic(slug: string, opportunities: Opportunity[]) {
   const topic = topicBySlug(slug);
   if (!topic) return [];
   return opportunities
-    .filter((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0)
+    .filter((o) => o.trust === "verified" && (!o.deadline || daysLeft(o.deadline) >= 0))
     .filter(topic.filter)
     .sort((a, b) => a.deadline.localeCompare(b.deadline));
 }
@@ -34,7 +34,7 @@ export async function generateMetadata({ params }: { params: Promise<{ topic: st
   const indexable = slug === "closing-soon" || listingsForTopic(slug, await getRuntimeOpportunities()).length >= 3;
   return {
     title: slug === "closing-soon" ? "Scholarship Deadlines 2026–2027: Verified Application Calendar" : `${t.title} ${cycle()}`,
-    description: slug === "closing-soon" ? "Scholarship deadlines for 2027 entry: compare verified UK, US and Erasmus dates, time zones, eligibility and live closing-soon scholarships." : t.description,
+    description: slug === "closing-soon" ? "Global scholarship deadlines for 2026–2027: compare current opportunities, eligibility rules, provider time zones and official application routes." : t.description,
     alternates: { canonical: `/scholarships/for/${t.slug}` },
     ...(indexable ? {} : { robots: { index: false, follow: true } }),
   };
