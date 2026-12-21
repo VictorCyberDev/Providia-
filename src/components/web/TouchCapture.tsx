@@ -1,6 +1,7 @@
 "use client";
 import { useEffect } from "react";
-import { parseTouch, type Touch } from "@/domain/attribution/touch";
+import { channelOfTouch, parseTouch, type Touch } from "@/domain/attribution/touch";
+import { analyticsSessionId, track } from "@/lib/analytics";
 import { authHeader, supabase } from "@/lib/supabase/client";
 
 /**
@@ -10,6 +11,7 @@ import { authHeader, supabase } from "@/lib/supabase/client";
  */
 const KEY = "pv_touch";
 const SENT = "pv_touch_sent";
+const ORGANIC_SENT = "pv_organic_landing_sent";
 
 function read(): { first: Touch | null; last: Touch | null } {
   try {
