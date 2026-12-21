@@ -17,7 +17,7 @@ const url = (path: string) => `${SITE_URL}${path}`;
 
 function discoveryExtras(opportunities: Opportunity[]): SearchSurfaceCandidate[] {
   const topics = TOPICS.map((topic) => {
-    const inventoryCount = opportunities.filter((opportunity) => opportunity.trust !== "warning" && daysLeft(opportunity.deadline) >= 0 && topic.filter(opportunity)).length;
+    const inventoryCount = opportunities.filter((opportunity) => opportunity.trust === "verified" && (!opportunity.deadline || daysLeft(opportunity.deadline) >= 0) && topic.filter(opportunity)).length;
     // The closing-soon hub has substantial editorial deadline guidance even when the live 14-day feed is sparse.
     const indexable = inventoryCount >= 3 || topic.slug === "closing-soon";
     return {
@@ -69,8 +69,8 @@ export function buildSitemapSegments(today = new Date().toISOString().slice(0, 1
       priority: surface.type === "topic" ? 0.9 : surface.type === "country" ? 0.8 : 0.75,
     }));
 
-  const programmes = currentProgrammeOpportunities(opportunities, today)
-    .filter((opportunity) => opportunity.trust !== "warning")
+  const programmes = currentProgrammeOpportunities(opportunities.filter((opportunity) => opportunity.trust === "verified"), today)
+    .filter((opportunity) => opportunity.trust === "verified")
     .sort((a, b) => programmeCanonicalPath(a).localeCompare(programmeCanonicalPath(b)))
     .map((opportunity) => ({
       url: url(programmeCanonicalPath(opportunity)),
