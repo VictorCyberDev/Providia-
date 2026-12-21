@@ -25,7 +25,8 @@ export function EditProfileSheet({ open, onClose }: { open: boolean; onClose: ()
 function Form({ onDone }: { onDone: () => void }) {
   const s = getState();
   const [name, setName] = useState(s.user?.fullName ?? "");
-  const [country, setCountry] = useState(s.profile.country || "");\n  const [nationalityCountry, setNationalityCountry] = useState(s.profile.nationalityCountry || "");
+  const [country, setCountry] = useState(s.profile.country || "");
+  const [nationalityCountry, setNationalityCountry] = useState(s.profile.nationalityCountry || "");
   const [phone, setPhone] = useState(nationalOf(s.profile.phone, s.profile.country));
   const [course, setCourse] = useState(s.profile.course);
   const [level, setLevel] = useState<Level | "">(s.profile.level);
