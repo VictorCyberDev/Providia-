@@ -33,7 +33,7 @@ export function TouchCapture() {
         if (channelOfTouch(t) === "organic_search") {
           const eventKey = `${t.sessionId ?? "no-session"}:${t.referrerHost ?? ""}:${t.landing}`;
           if (sessionStorage.getItem(ORGANIC_SENT) !== eventKey) {
-            track("organic_landing", { source: t.referrerHost ?? "search", landing: t.landing });
+            track("organic_landing");
             sessionStorage.setItem(ORGANIC_SENT, eventKey);
           }
         }
@@ -52,7 +52,7 @@ export function TouchCapture() {
       }
       const headers = await authHeader();
       if (!headers.Authorization) return;
-      const res = await fetch("/api/attribution/claim", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ first, last: last ?? first }) }).catch(() => null);
+      const res = await fetch("/api/attribution/claim", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ first, last: last ?? first, signupSessionId: analyticsSessionId() }) }).catch(() => null);
       if (res?.ok) {
         try {
           localStorage.setItem(SENT, (last ?? first).at);
