@@ -4,14 +4,13 @@ import { GUIDES } from "@/content/guides";
 import { COUNTRY_REFERENCE_GUIDES, SCHOLARSHIP_REFERENCE_GUIDES, countryPath, schoolPath, featuredSchools } from "@/content/recommendation-seo";
 import { TOPICS, topicBySlug } from "@/components/web/topics";
 import { LOCALIZED_HUBS } from "@/content/localized-hubs";
-import { opportunitiesForTaxonomy } from "./taxonomy";
 import { countrySlug } from "@/components/web/countries";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { getOpportunities, type Opportunity } from "@/data";
 import { runtimeHubCountries, runtimeHubIndexable } from "@/data/runtime-country";
 import { SITE_URL } from "@/lib/config";
 import { compileSearchSurfaces, type SearchSurfaceCandidate } from "./surface-compiler";
-import { currentProgrammeOpportunities, programmeCanonicalPath } from "./taxonomy";
+import { currentProgrammeOpportunities, programmeCanonicalPath, opportunitiesForTaxonomy } from "./taxonomy";
 
 export type SitemapSegment = { name: string; entries: MetadataRoute.Sitemap };
 const PROGRAMME_CHUNK = 10_000;
