@@ -10,7 +10,7 @@ import { authHeader, supabase } from "@/lib/supabase/client";
  * nothing. Nothing is sent before sign-in, no third party is involved, no fingerprinting. Renders nothing.
  */
 const KEY = "pv_touch";
-const SENT = "pv_touch_sent";
+const SENT = "pv_touch_sent_v2";
 const ORGANIC_SENT = "pv_organic_landing_sent";
 
 function read(): { first: Touch | null; last: Touch | null } {
@@ -52,7 +52,8 @@ export function TouchCapture() {
       }
       const headers = await authHeader();
       if (!headers.Authorization) return;
-      const res = await fetch("/api/attribution/claim", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ first, last: last ?? first, signupSessionId: analyticsSessionId() }) }).catch(() => null);
+      const signupSessionId = analyticsSessionId();
+      const res = await fetch("/api/attribution/claim", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ first, last: last ?? first, ...(signupSessionId ? { signupSessionId } : {}) }) }).catch(() => null);
       if (res?.ok) {
         try {
           localStorage.setItem(SENT, (last ?? first).at);
