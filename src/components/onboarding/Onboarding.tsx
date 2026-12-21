@@ -18,7 +18,7 @@ import { useCalmMotion } from "@/lib/motion";
 import { getState, setState, useStore, type Level, type Profile, type State } from "@/lib/store";
 import { GradesStep, UploadStep, type Frame } from "./Documents";
 import { matchCount, stepDone, withCourse, type OnbStep } from "./helpers";
-import { CgpaStep, ClassStep, CourseStep, LevelStep, PercentStep, ScoreStep } from "./Steps";
+import { CgpaStep, ClassStep, CourseStep, LevelStep, LocationStep, PercentStep, ScoreStep } from "./Steps";
 import { track } from "@/lib/analytics";
 
 const selUser = (s: State) => s.user;
@@ -60,10 +60,11 @@ export function Onboarding() {
     const saved = window.localStorage.getItem(INTENT_KEY);
     return isIntent(saved) ? saved : null;
   });
-  const [screen, setScreen] = useState<"intent" | "plan" | "done" | number>(() => {
-    const st = getState().profile.onboardingStep;
-    if (st > 0 && st < plan.length) return st;
-    if (typeof window !== "undefined" && isIntent(window.localStorage.getItem(INTENT_KEY))) return "plan";
+  const [screen, setScreen] = useState<"intent" | "location" | "plan" | "done" | number>(() => {
+    const state = getState().profile;
+    const st = state.onboardingStep;
+    if (st > 0 && st < plan.length) return state.nationalityCountry ? st : "location";
+    if (typeof window !== "undefined" && isIntent(window.localStorage.getItem(INTENT_KEY))) return state.nationalityCountry ? "plan" : "location";
     return "intent";
   });
 
@@ -77,13 +78,13 @@ export function Onboarding() {
       if (!isIntent(data?.intent)) return;
       setIntent(data.intent);
       window.localStorage.setItem(INTENT_KEY, data.intent);
-      setScreen((current) => current === "intent" ? "plan" : current);
+      setScreen((current) => current === "intent" ? (getState().profile.nationalityCountry ? "plan" : "location") : current);
     }).catch(() => undefined);
   }, [user, intent]);
 
   const hasDoc = (t: string) => vault.some((d) => d.type === t);
 
-  const go = (next: "intent" | "plan" | "done" | number) => {
+  const go = (next: "intent" | "location" | "plan" | "done" | number) => {
     setScreen(next);
     if (typeof next === "number") patchProfile({ onboardingStep: next });
     if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" });
@@ -93,7 +94,7 @@ export function Onboarding() {
     window.localStorage.setItem(INTENT_KEY, next);
     track("onboarding_intent", { intent: next });
     void fetch("/api/profile/intent", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ intent: next }) }).catch(() => undefined);
-    go("plan");
+    go("location");
   };
   const advance = (i: number) => go(i + 1 >= plan.length ? "done" : i + 1);
   const skip = (i: number) => {
@@ -124,6 +125,24 @@ export function Onboarding() {
       </div>
     </AuthPage>
   );
+
+  if (screen === "location") {
+    const resume = profile.onboardingStep > 0 && profile.onboardingStep < plan.length ? profile.onboardingStep : "plan";
+    return (
+      <LocationStep
+        nationality={profile.nationalityCountry || ""}
+        residence={profile.country || ""}
+        onSave={(nationality, residence) => {
+          patchProfile({
+            nationalityCountry: nationality,
+            ...(residence ? { country: residence, countrySource: "manual" as const } : {}),
+          });
+          go(resume);
+        }}
+        onSkip={() => go(resume)}
+      />
+    );
+  }
 
   if (screen === "plan")
     return (
