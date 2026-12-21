@@ -41,7 +41,7 @@ export async function POST(request: Request) {
         ...lastCols,
       });
       if (error && error.code !== "23505") throw error;
-    } else if (!row.last_at || Date.parse(last.at) > Date.parse(row.last_at as string) || (!row.first_session_id && Boolean(first.sessionId))) {
+    } else if (!row.last_at || Date.parse(last.at) > Date.parse(row.last_at as string) || (!row.first_session_id && Boolean(first.sessionId)) || (!row.signup_session_id && Boolean(parsed.data.signupSessionId))) {
       const { error } = await db.from("signup_attribution").update({ ...lastCols, first_session_id: row.first_session_id ?? first.sessionId ?? null, signup_session_id: row.signup_session_id ?? parsed.data.signupSessionId ?? null }).eq("user_id", who.user.id);
       if (error) throw error;
     }
