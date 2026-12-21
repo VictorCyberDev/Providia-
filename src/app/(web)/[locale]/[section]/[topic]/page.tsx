@@ -65,7 +65,7 @@ export default async function LocalizedScholarshipHubPage({ params }: Params) {
             { "@type": "ListItem", position: 3, name: hub.title, item: canonical },
           ]},
           { "@type": "FAQPage", mainEntity: hub.faqs.map((faq) => ({ "@type": "Question", name: faq.q, acceptedAnswer: { "@type": "Answer", text: faq.a } })) },
-          { "@type": "ItemList", itemListElement: listings.slice(0, 30).map((item, index) => ({ "@type": "ListItem", position: index + 1, name: item.title, url: SITE_URL + "/opportunities/" + item.domain.programmeSlug })) },
+          { "@type": "ItemList", itemListElement: listings.slice(0, 30).map((item, index) => ({ "@type": "ListItem", position: index + 1, name: item.title, url: SITE_URL + "/opportunities/" + (item.domain?.programmeSlug ?? item.slug) })) },
         ],
       }} />
       <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-[13px] text-ink-3">
