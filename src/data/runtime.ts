@@ -139,9 +139,11 @@ function normalize(record: Record<string, any>): Opportunity | null {
   const hostRaw = String(record.hostCountry || "XX").toUpperCase();
   const destinationCode = destinationNames.length === 1 ? countryCodeFromName(destinationNames[0]!) : undefined;
   const host = hostRaw !== "XX" ? hostRaw : destinationCode ?? "XX";
-  const explicitCountries = Array.isArray(record.eligibleCountries)
-    ? record.eligibleCountries.map((value: unknown) => typeof value === "string" ? countryCodeFromName(value) : undefined).filter((value: string | undefined): value is string => Boolean(value))
-    : [];
+  const explicitCountries = [
+    ...(Array.isArray(record.eligibleCountries) ? record.eligibleCountries : []),
+    ...(Array.isArray(record.eligibleNationalities) ? record.eligibleNationalities : []),
+  ].map((value: unknown) => typeof value === "string" ? countryCodeFromName(value) : undefined)
+    .filter((value: string | undefined): value is string => Boolean(value));
   const eligibilityNote = String(record.eligibilityNote ?? "");
   const noteCountries = countryCodesFromEligibilityNote(eligibilityNote);
   const eligibleCountries = record.eligibleCountries === "any" ? "any" : [...new Set([...explicitCountries, ...noteCountries])];
