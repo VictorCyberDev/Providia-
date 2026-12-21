@@ -9,10 +9,10 @@ import { toast } from "@/components/ui/Toast";
 import { COUNTRY_NAMES, countryName } from "@/data";
 import { getState, setState, type Level } from "@/lib/store";
 
-/** Every country Providia has pricing or opportunity data for, A to Z by name. No country is the default. */
-const COUNTRIES = Object.keys(COUNTRY_NAMES).filter((code) => code.length === 2).sort((a, b) => countryName(a).localeCompare(countryName(b)));
+/** Global country directory for nationality and residence selection. No country is the default. */
+const COUNTRIES = Object.keys(COUNTRY_NAMES).filter((code) => code.length === 2 && code !== "XX").sort((a, b) => countryName(a).localeCompare(countryName(b)));
 
-/** Edit name, phone (required, never verified), course, level and country. */
+/** Edit name, phone, residence, nationality, course and level. */
 export function EditProfileSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Sheet open={open} onClose={onClose} title="Edit profile" description="Change what we use to match you. Your email is in Security.">
