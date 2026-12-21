@@ -16,7 +16,6 @@ function listingsForHub(hub: NonNullable<ReturnType<typeof localizedHub>>, oppor
   if (hub.kind === "taxonomy") return opportunitiesForTaxonomy(opportunities, hub.englishSlug as "fellowships" | "grants");
   const topic = topicBySlug(hub.englishSlug);
   if (!topic) return [];
-  const today = new Date().toISOString().slice(0, 10);
   return opportunities
     .filter((opportunity) => opportunity.trust === "verified" && (!opportunity.deadline || daysLeft(opportunity.deadline) >= 0) && topic.filter(opportunity))
     .sort((a, b) => (a.deadline || "9999-12-31").localeCompare(b.deadline || "9999-12-31"));
@@ -69,12 +68,12 @@ export default async function LocalizedScholarshipHubPage({ params }: Params) {
       }} />
       <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-[13px] text-ink-3">
         <Link href="/" className="hover:text-ink">Providia</Link><span aria-hidden="true">/</span>
-        <Link href="/scholarships" className="hover:text-ink">{hub.section}</Link><span aria-hidden="true">/</span>
+        <Link href={"/" + locale + "/" + section} className="hover:text-ink">{hub.section}</Link><span aria-hidden="true">/</span>
         <span className="font-semibold text-ink">{hub.title}</span>
       </nav>
 
       <header className="relative overflow-hidden rounded-2xl border border-line bg-[radial-gradient(circle_at_82%_20%,rgba(91,140,255,0.30),transparent_34%),linear-gradient(125deg,#101b36,#172b55_58%,#244a73)] p-6 text-white shadow-1 sm:p-9">
-        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-blue-100">Providia · Opportunités mondiales / oportunidades globales / oportunidades globais</p>
+        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-blue-100">{hub.locale === "fr" ? "Providia · Opportunités mondiales" : hub.locale === "es" ? "Providia · Oportunidades globales" : "Providia · Oportunidades globais"}</p>
         <h1 className="mt-4 max-w-[850px] text-[30px] font-bold leading-tight tracking-[-0.035em] sm:text-[42px]">{hub.title}</h1>
         <p className="mt-4 max-w-[800px] text-[15px] leading-7 text-blue-100">{hub.description}</p>
         <div className="mt-5 flex flex-wrap gap-2 text-[12px] font-semibold">
