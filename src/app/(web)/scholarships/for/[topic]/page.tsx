@@ -25,18 +25,18 @@ function listingsForTopic(slug: string, opportunities: Opportunity[]) {
   return opportunities
     .filter((o) => o.trust === "verified" && (!o.deadline || daysLeft(o.deadline) >= 0))
     .filter(topic.filter)
-    .sort((a, b) => a.deadline.localeCompare(b.deadline));
+    .sort((a, b) => (a.deadline || "9999-12-31").localeCompare(b.deadline || "9999-12-31"));
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ topic: string }> }): Promise<Metadata> {
   const slug = (await params).topic;
   const t = topicBySlug(slug);
   if (!t) return { title: "Scholarships", robots: { index: false, follow: true } };
-  const indexable = slug === "closing-soon" || listingsForTopic(slug, await getRuntimeOpportunities()).length >= 3;
+  const indexable = listingsForTopic(slug, await getRuntimeOpportunities()).length >= 3;
   return {
     title: slug === "closing-soon" ? "Scholarship Deadlines 2026–2027: Verified Application Calendar" : `${t.title} ${cycle()}`,
     description: slug === "closing-soon" ? "Global scholarship deadlines for 2026–2027: compare current opportunities, eligibility rules, provider time zones and official application routes." : t.description,
-    alternates: { canonical: `/scholarships/for/${t.slug}` },
+    alternates: { canonical: `${SITE_URL}/scholarships/for/${t.slug}`, languages: localizedAlternates(t.slug, SITE_URL) },
     ...(indexable ? {} : { robots: { index: false, follow: true } }),
   };
 }
