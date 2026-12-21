@@ -39,9 +39,9 @@ test.describe("scholarship search-to-signup journey", () => {
     await expect(article.getByRole("heading", { name: /Who can apply for/ })).toBeVisible();
     await expect(article.getByRole("heading", { name: /How to apply for/ })).toBeVisible();
     await expect(article.getByRole("heading", { name: /Questions about/ })).toBeVisible();
-    const signup = article.getByRole("link", { name: /Prepare with a free Providia account/ }).first();
+    const signup = article.getByRole("link", { name: /Check eligibility & prepare/ }).first();
     await expect(signup).toHaveAttribute("href", /\/signup\?programme=/);
-    const official = article.getByRole("link", { name: /View official provider page/ }).first();
+    const official = article.getByRole("link", { name: /View official programme/ }).first();
     await expect(official).toHaveAttribute("href", /^https:\/\//);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       "href", /\/opportunities\/planthealth-erasmus-mundus-2027-2029$/,
