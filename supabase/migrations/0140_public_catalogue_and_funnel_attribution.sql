@@ -71,7 +71,7 @@ select
       nullif(c.funding->>'type',''),
       nullif((select string_agg(coverage.value,' · ') from jsonb_array_elements_text(
         case when jsonb_typeof(c.funding->'coverage')='array' then c.funding->'coverage' else '[]'::jsonb end
-      ) coverage(value),''),
+      ) coverage(value)),''),
       nullif(c.funding->>'amount',''),
       nullif(c.funding->>'monthly_allowance',''),
       nullif(c.funding->>'support',''),
