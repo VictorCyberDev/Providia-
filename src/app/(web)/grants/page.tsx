@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
 import { TaxonomyHub, taxonomyMetadata } from "@/components/web/TaxonomyHub";
 
-export function generateMetadata(): Metadata { return taxonomyMetadata("grants"); }
-export default function GrantsPage() { return <TaxonomyHub taxonomy="grants" />; }
+export async function generateMetadata(): Promise<Metadata> { return taxonomyMetadata("grants"); }
+export default async function GrantsPage() { return <TaxonomyHub taxonomy="grants" />; }

@@ -5,27 +5,30 @@ import { getOpportunity } from "@/data";
 import { cacheForOffline, uncacheForOffline } from "@/lib/offlineCache";
 import { programmeCanonicalPath } from "@/lib/search";
 import { actions, useHydrated, useStore, type State } from "@/lib/store";
+import { track } from "@/lib/analytics";
 
 const selSaved = (s: State) => s.saved;
 const selUser = (s: State) => s.user;
 
-/** Save / unsave an opportunity. Saving keeps the private article and evergreen public programme URL offline. */
-export function useSave(slug: string) {
+/** Save / unsave an opportunity, retaining its canonical public page for offline reading. */
+export function useSave(slug: string, canonicalUrl?: string) {
   const router = useRouter();
   const hydrated = useHydrated();
   const user = useStore(selUser);
   const saved = useStore(selSaved).includes(slug);
   const signedIn = hydrated && Boolean(user);
   const opportunity = getOpportunity(slug);
-  const publicUrl = opportunity && opportunity.trust !== "warning" ? programmeCanonicalPath(opportunity) : `/s/${slug}`;
+  const publicUrl = canonicalUrl || (opportunity && opportunity.trust !== "warning" ? programmeCanonicalPath(opportunity) : `/s/${slug}`);
   const urls = [`/app/s/${slug}`, publicUrl];
 
   const toggle = () => {
     if (!signedIn) {
-      router.push(`/signup?next=${encodeURIComponent(`/app/s/${slug}`)}`);
+      track("save_intent", { programme: slug });
+      router.push(`/signup?programme=${encodeURIComponent(slug)}&next=${encodeURIComponent(`/app/s/${slug}`)}`);
       return;
     }
     actions.toggleSaved(slug);
+    track("save_scholarship", { programme: slug, saved: !saved });
     if (saved) {
       uncacheForOffline(urls);
       toast("Removed from saved", { tone: "info", action: { label: "Undo", onClick: () => actions.toggleSaved(slug) } });
@@ -37,7 +40,7 @@ export function useSave(slug: string) {
   return { saved: signedIn && saved, toggle, signedIn };
 }
 
-/** Legacy public cycle links are normalized before sharing so aliases do not keep spreading externally. */
+/** Share the canonical public URL rather than a legacy or internal application route. */
 export async function shareLink(title: string, path: string) {
   const legacy = path.match(/^\/s\/([^/?#]+)$/);
   const opportunity = legacy ? getOpportunity(decodeURIComponent(legacy[1]!)) : undefined;

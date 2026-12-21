@@ -18,7 +18,7 @@ import { useCalmMotion } from "@/lib/motion";
 import { getState, setState, useStore, type Level, type Profile, type State } from "@/lib/store";
 import { GradesStep, UploadStep, type Frame } from "./Documents";
 import { matchCount, stepDone, withCourse, type OnbStep } from "./helpers";
-import { CgpaStep, ClassStep, CourseStep, LevelStep, PercentStep, ScoreStep } from "./Steps";
+import { CgpaStep, ClassStep, CourseStep, LevelStep, LocationStep, PercentStep, ScoreStep } from "./Steps";
 import { track } from "@/lib/analytics";
 
 const selUser = (s: State) => s.user;
@@ -60,10 +60,11 @@ export function Onboarding() {
     const saved = window.localStorage.getItem(INTENT_KEY);
     return isIntent(saved) ? saved : null;
   });
-  const [screen, setScreen] = useState<"intent" | "plan" | "done" | number>(() => {
-    const st = getState().profile.onboardingStep;
-    if (st > 0 && st < plan.length) return st;
-    if (typeof window !== "undefined" && isIntent(window.localStorage.getItem(INTENT_KEY))) return "plan";
+  const [screen, setScreen] = useState<"intent" | "location" | "plan" | "done" | number>(() => {
+    const state = getState().profile;
+    const st = state.onboardingStep;
+    if (st > 0 && st < plan.length) return state.nationalityCountry && state.country ? st : "plan";
+    if (typeof window !== "undefined" && isIntent(window.localStorage.getItem(INTENT_KEY))) return state.nationalityCountry ? "plan" : "location";
     return "intent";
   });
 
@@ -83,7 +84,7 @@ export function Onboarding() {
 
   const hasDoc = (t: string) => vault.some((d) => d.type === t);
 
-  const go = (next: "intent" | "plan" | "done" | number) => {
+  const go = (next: "intent" | "location" | "plan" | "done" | number) => {
     setScreen(next);
     if (typeof next === "number") patchProfile({ onboardingStep: next });
     if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" });
@@ -125,6 +126,25 @@ export function Onboarding() {
     </AuthPage>
   );
 
+  if (screen === "location") {
+    const resume = profile.onboardingStep > 0 && profile.onboardingStep < plan.length ? profile.onboardingStep : 0;
+    return (
+      <LocationStep
+        nationality={profile.nationalityCountry || ""}
+        residence={profile.country || ""}
+        onSave={(nationality, residence) => {
+          patchProfile({
+            nationalityCountry: nationality,
+            ...(residence ? { country: residence, countrySource: "manual" as const } : {}),
+          });
+          go(resume);
+        }}
+        onSkip={() => go(resume)}
+        onBack={() => go("plan")}
+      />
+    );
+  }
+
   if (screen === "plan")
     return (
       <AuthPage
@@ -134,7 +154,7 @@ export function Onboarding() {
         footer={
           <>
             <p className="text-center text-[13px] text-ink-3">About 3 minutes. Skip anything and finish later.</p>
-            <Button block onClick={() => go(0)} data-testid="onboarding-start">Start</Button>
+            <Button block onClick={() => go(profile.nationalityCountry && profile.country ? 0 : "location")} data-testid="onboarding-start">Start</Button>
             <Button variant="text" size="md" block onClick={() => finish()}>You can finish this later</Button>
           </>
         }

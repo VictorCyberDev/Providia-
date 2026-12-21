@@ -28,22 +28,50 @@ export function OpportunityCard({
   showMatch = true,
   compact,
   className,
+  locale,
 }: {
   o: CardOpportunity;
   href: string;
   showMatch?: boolean;
   compact?: boolean;
   className?: string;
+  locale?: "fr" | "es" | "pt";
 }) {
   const saved = useStore(selSaved).includes(o.id);
   const viewer = useStore(selCountry);
   const match = useMatch(o);
   const calm = useCalmMotion();
   const region = regionFor(o, viewer);
-  const place = o.country === "XX" ? "Several countries" : region === "africa" && o.country !== viewer ? "Africa" : countryName(o.country);
+  const place = o.country === "XX"
+    ? locale === "fr" ? "Plusieurs pays" : locale === "es" ? "Varios países" : locale === "pt" ? "Vários países" : "Several countries"
+    : region === "africa" && o.country !== viewer
+      ? locale === "fr" ? "Afrique" : locale === "es" ? "África" : locale === "pt" ? "África" : "Africa"
+      : (() => {
+          try { return locale ? new Intl.DisplayNames([locale], { type: "region" }).of(o.country) ?? countryName(o.country) : countryName(o.country); }
+          catch { return countryName(o.country); }
+        })();
+  const localizedFit = locale
+    ? match.eligibility.state === "not-eligible"
+      ? locale === "fr" ? "Non admissible" : locale === "es" ? "No elegible" : "Não elegível"
+      : match.eligibility.state === "cannot-tell"
+        ? locale === "fr" ? "Admissibilité à vérifier" : locale === "es" ? "Elegibilidad por confirmar" : "Elegibilidade a confirmar"
+        : match.fit.band === "strong"
+          ? locale === "fr" ? "Très bon profil" : locale === "es" ? "Muy buen ajuste" : "Ótima compatibilidade"
+          : match.fit.band === "good"
+            ? locale === "fr" ? "Bon profil" : locale === "es" ? "Buen ajuste" : "Boa compatibilidade"
+            : match.fit.band === "mixed"
+              ? locale === "fr" ? "Correspondance partielle" : locale === "es" ? "Coincidencia parcial" : "Compatibilidade parcial"
+              : match.fit.band === "limited"
+                ? locale === "fr" ? "Adéquation limitée" : locale === "es" ? "Ajuste limitado" : "Compatibilidade limitada"
+                : locale === "fr" ? "Complétez votre profil" : locale === "es" ? "Completa tu perfil" : "Complete o perfil"
+    : fitLabel(match);
+  const fresh = o.badges.includes("updated")
+    ? locale === "fr" ? "Mis à jour" : locale === "es" ? "Actualizado" : locale === "pt" ? "Atualizado" : "Updated"
+    : o.badges.includes("new")
+      ? locale === "fr" ? "Nouveau" : locale === "es" ? "Nuevo" : locale === "pt" ? "Novo" : "New"
+      : null;
   const resolvedHref = href.startsWith("/s/") && o.trust !== "warning" ? programmeCanonicalPath(o) : href;
 
-  const fresh = o.badges.includes("updated") ? "Updated" : o.badges.includes("new") ? "New" : null;
 
   return (
     <Link
@@ -55,12 +83,12 @@ export function OpportunityCard({
       )}
     >
       <div className="flex items-center gap-2.5">
-        <TrustMark trust={o.trust} lastVerified={o.lastVerified} />
+        <TrustMark trust={o.trust} lastVerified={o.lastVerified} locale={locale} />
         {fresh && <span className="text-[13px] font-[560] text-info">{fresh}</span>}
         <span className="flex-1" />
-        {saved && <Bookmark aria-label="Saved" className="size-4 fill-current text-accent-soft-ink" strokeWidth={2} />}
+        {saved && <Bookmark aria-label={locale === "fr" ? "Enregistré" : locale === "es" ? "Guardado" : locale === "pt" ? "Guardado" : "Saved"} className="size-4 fill-current text-accent-soft-ink" strokeWidth={2} />}
         {showMatch && o.trust !== "warning" && (
-          <span className={cn("text-[13px] font-[650]", match.fit.band === "unknown" || match.eligibility.state === "not-eligible" ? "text-ink-3" : "text-accent-soft-ink")}>{fitLabel(match)}</span>
+          <span className={cn("text-[13px] font-[650]", match.fit.band === "unknown" || match.eligibility.state === "not-eligible" ? "text-ink-3" : "text-accent-soft-ink")}>{localizedFit}</span>
         )}
       </div>
       <motion.h3 layoutId={calm ? undefined : `opp-title-${o.slug}`} className="text-[17px] font-[650] leading-[22px] tracking-[-0.015em]">
@@ -73,10 +101,10 @@ export function OpportunityCard({
       )}
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-3">
         <motion.span layoutId={calm ? undefined : `opp-deadline-${o.slug}`}>
-          <DeadlineText deadline={o.deadline} />
+          <DeadlineText deadline={o.deadline} locale={locale} />
         </motion.span>
         <span>{place}</span>
-        {o.sponsored && <span className="font-semibold text-warning">Sponsored</span>}
+        {o.sponsored && <span className="font-semibold text-warning">{locale === "fr" ? "Sponsorisé" : locale === "es" ? "Patrocinado" : locale === "pt" ? "Patrocinado" : "Sponsored"}</span>}
       </div>
     </Link>
   );

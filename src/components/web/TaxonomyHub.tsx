@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { HubList } from "@/components/web/HubList";
+import { RuntimeHubList } from "@/components/web/RuntimeHubList";
 import { JsonLd } from "@/components/web/JsonLd";
-import { getOpportunities } from "@/data";
+import { getRuntimeOpportunities } from "@/data/runtime";
 import { SITE_URL } from "@/lib/config";
+import { localizedAlternates } from "@/content/localized-hubs";
 import {
   SEARCH_TAXONOMIES,
   opportunitiesForTaxonomy,
@@ -13,20 +14,21 @@ import {
   type SearchTaxonomySlug,
 } from "@/lib/search";
 
-export function taxonomyMetadata(slug: SearchTaxonomySlug): Metadata {
+export async function taxonomyMetadata(slug: SearchTaxonomySlug): Promise<Metadata> {
   const taxonomy = taxonomyBySlug(slug)!;
-  const indexable = taxonomyIndexable(getOpportunities(), slug);
+  const indexable = taxonomyIndexable(await getRuntimeOpportunities(), slug);
   return {
     title: taxonomy.title,
     description: taxonomy.description,
-    alternates: { canonical: `/${slug}` },
+    alternates: { canonical: `${SITE_URL}/${slug}`, languages: localizedAlternates(slug, SITE_URL) },
     ...(indexable ? {} : { robots: { index: false, follow: true } }),
   };
 }
 
-export function TaxonomyHub({ taxonomy: slug }: { taxonomy: SearchTaxonomySlug }) {
+export async function TaxonomyHub({ taxonomy: slug }: { taxonomy: SearchTaxonomySlug }) {
   const taxonomy = taxonomyBySlug(slug)!;
-  const opportunities = opportunitiesForTaxonomy(getOpportunities(), slug);
+  const allOpportunities = await getRuntimeOpportunities();
+  const opportunities = opportunitiesForTaxonomy(allOpportunities, slug);
   const siblingTaxonomies = SEARCH_TAXONOMIES.filter((item) => item.slug !== slug && item.slug !== "scholarships");
   const url = `${SITE_URL}/${slug}`;
 
@@ -68,7 +70,7 @@ export function TaxonomyHub({ taxonomy: slug }: { taxonomy: SearchTaxonomySlug }
         <p className="text-[14px] text-ink-3"><span className="tabular">{opportunities.length}</span> open programmes · one evergreen page per programme</p>
       </header>
 
-      <HubList ids={opportunities.map((opportunity) => opportunity.id)} countryLabel={taxonomy.title.toLowerCase()} />
+      <RuntimeHubList opportunities={opportunities} countryLabel={taxonomy.title.toLowerCase()} />
 
       <nav aria-label="Opportunity types" className="mt-10 border-t border-line pt-6">
         <ul className="flex flex-wrap gap-2.5">

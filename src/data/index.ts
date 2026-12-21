@@ -1,5 +1,6 @@
 import { OPPORTUNITIES } from "./opportunities";
 import { COUNTRY_NAMES } from "./countries";
+export { COUNTRY_NAMES, countryCodeFromName, countryMatchesRegion } from "./countries";
 import type { Opportunity } from "./types";
 
 export type { CardOpportunity, Opportunity, Article, Requirement, Trust, ScamSignalId, Level, Field, Funding } from "./types";

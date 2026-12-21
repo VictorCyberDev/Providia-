@@ -10,7 +10,7 @@ export type EligibilityBasis = "confirmed" | "profile-missing" | "listing-review
 export type CareerEligibilityDimension = "work-authorization" | "location" | "language" | "degree" | "experience";
 
 export interface EligibilityRule {
-  dimension: "country" | "level" | "cgpa" | "conditions" | CareerEligibilityDimension;
+  dimension: "country" | "residency" | "level" | "cgpa" | "conditions" | CareerEligibilityDimension;
   state: EligibilityState;
   reason: string;
   source: Source;

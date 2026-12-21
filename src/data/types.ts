@@ -15,6 +15,7 @@ export type GpaScale = 3 | 4 | 5 | 7 | 10;
 
 /** Trust levels (Landing "How Providia keeps you safe"): icon + label, never colour alone. */
 export type Trust = "verified" | "unverified" | "warning";
+export type EligibilityScope = "worldwide" | "nationality_restricted" | "residency_restricted" | "region_restricted" | "programme_restricted" | "unknown";
 
 export type ScamSignalId =
   | "asks-payment"
@@ -114,16 +115,21 @@ export interface Opportunity {
   fields: Field[];
   funding: Funding;
   amountText: string; // human copy, e.g. "Full tuition + ₦350,000/yr stipend"
+  destinationNames?: string[];
+  subjectTags?: string[];
+  fundingComponents?: Array<{ component: string; value: string }>;
   opens?: string; // ISO date
-  deadline: string; // ISO date (demo "today" is 2026-09-24)
+  deadline: string; // ISO date (empty when the official call has no fixed date)
+  deadlineUnconfirmed?: boolean;
   deadlineNote?: string; // "11:59 pm WAT"
   badges: Array<"new" | "updated">;
   minCgpa?: { value: number; scale: GpaScale };
   /** Eligibility rules used to explain the match score ("Why 94%"). */
-  eligibility: { countries: string[] | "any"; note?: string };
+  eligibility: { countries: string[] | "any"; note?: string; scope?: EligibilityScope; nationalities?: string[]; residencies?: string[]; regions?: string[] };
   requirements: Requirement[];
   statementPrompt?: { prompt: string; words?: number };
-  officialUrl: string; // the official apply/info page
+  officialUrl: string; // the official programme information page
+  applicationUrl?: string; // official application portal or form, when distinct from the information page
   lastVerified: string; // ISO date
   sponsored?: boolean;
   scamSignals: ScamSignalId[]; // non-empty only when trust === "warning"

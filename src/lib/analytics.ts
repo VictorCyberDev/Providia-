@@ -15,7 +15,7 @@ export const setTrackContext = (c: { si: boolean; pl: boolean }) => void (ctx = 
 const SESSION_KEY = "pv:analytics-session:v1";
 const isOff = () => typeof window === "undefined" || /^\/admin(\/|$)/.test(location.pathname) || navigator.webdriver === true;
 
-function sessionId(): string | null {
+export function analyticsSessionId(): string | null {
   if (typeof window === "undefined") return null;
   try {
     const existing = window.sessionStorage.getItem(SESSION_KEY);
@@ -34,7 +34,7 @@ export function send(k: Kind, extra: Record<string, unknown> = {}) {
   const body = JSON.stringify({
     k,
     p: (extra.p as string) ?? location.pathname,
-    sid: sessionId(),
+    sid: analyticsSessionId(),
     si: ctx.si,
     pl: ctx.pl,
     sa: matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true,

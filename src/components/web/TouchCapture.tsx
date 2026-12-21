@@ -1,6 +1,7 @@
 "use client";
 import { useEffect } from "react";
-import { parseTouch, type Touch } from "@/domain/attribution/touch";
+import { channelOfTouch, parseTouch, type Touch } from "@/domain/attribution/touch";
+import { analyticsSessionId, track } from "@/lib/analytics";
 import { authHeader, supabase } from "@/lib/supabase/client";
 
 /**
@@ -9,7 +10,8 @@ import { authHeader, supabase } from "@/lib/supabase/client";
  * nothing. Nothing is sent before sign-in, no third party is involved, no fingerprinting. Renders nothing.
  */
 const KEY = "pv_touch";
-const SENT = "pv_touch_sent";
+const SENT = "pv_touch_sent_v2";
+const ORGANIC_SENT = "pv_organic_landing_sent";
 
 function read(): { first: Touch | null; last: Touch | null } {
   try {
@@ -22,10 +24,19 @@ function read(): { first: Touch | null; last: Touch | null } {
 export function TouchCapture() {
   useEffect(() => {
     try {
-      const t = parseTouch(window.location.href, document.referrer);
-      if (t) {
+      const parsed = parseTouch(window.location.href, document.referrer);
+      if (parsed) {
+        const sid = analyticsSessionId();
+        const t: Touch = { ...parsed, ...(sid ? { sessionId: sid } : {}) };
         const cur = read();
         localStorage.setItem(KEY, JSON.stringify({ first: cur.first ?? t, last: t }));
+        if (channelOfTouch(t) === "organic_search") {
+          const eventKey = `${t.sessionId ?? "no-session"}:${t.referrerHost ?? ""}:${t.landing}`;
+          if (sessionStorage.getItem(ORGANIC_SENT) !== eventKey) {
+            track("organic_landing");
+            sessionStorage.setItem(ORGANIC_SENT, eventKey);
+          }
+        }
       }
     } catch {
       /* storage blocked: attribution stays unknown */
@@ -41,7 +52,8 @@ export function TouchCapture() {
       }
       const headers = await authHeader();
       if (!headers.Authorization) return;
-      const res = await fetch("/api/attribution/claim", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ first, last: last ?? first }) }).catch(() => null);
+      const signupSessionId = analyticsSessionId();
+      const res = await fetch("/api/attribution/claim", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ first, last: last ?? first, ...(signupSessionId ? { signupSessionId } : {}) }) }).catch(() => null);
       if (res?.ok) {
         try {
           localStorage.setItem(SENT, (last ?? first).at);

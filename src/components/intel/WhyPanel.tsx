@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import { ArrowRight, Check, CircleHelp, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { FillBar } from "@/components/ui/FillBar";
@@ -7,6 +8,7 @@ import { cn } from "@/lib/cn";
 import { fitLabel, type OpportunityIntel, type Reason } from "@/lib/intel";
 import { ELIGIBILITY_LABEL } from "@/lib/trust-glossary";
 import { useRunAction } from "./useIntel";
+import { track } from "@/lib/analytics";
 
 export { ELIGIBILITY_LABEL };
 
@@ -39,6 +41,12 @@ function Row({ tone, text, source }: { tone: "ok" | "warn" | "unknown"; text: st
 export function WhyPanel({ intel }: { intel: OpportunityIntel }) {
   const run = useRunAction();
   const { o, match, why, readiness, gaps, next, daysLeft, priority } = intel;
+  const tracked = useRef<string | null>(null);
+  useEffect(() => {
+    if (tracked.current === o.slug) return;
+    tracked.current = o.slug;
+    track("eligibility_check", { programme: o.slug });
+  }, [o.slug]);
   const known = match.fit.factors.filter((f) => f.value !== "unknown").length;
   const blocks = gaps.filter((g) => g.severity !== "info" && g.category !== "profile" && g.category !== "deadline").slice(0, 4);
   const concerns = [...why.concerns.map((r) => ({ key: r.text, text: r.text, source: r.source })), ...blocks.map((g) => ({ key: g.id, text: g.label, source: g.source }))];

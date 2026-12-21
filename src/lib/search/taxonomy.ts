@@ -117,8 +117,8 @@ export function currentProgrammeOpportunities(opportunities: Opportunity[], toda
 export function opportunitiesForTaxonomy(opportunities: Opportunity[], slug: SearchTaxonomySlug, today = DEMO_TODAY, openOnly = true): Opportunity[] {
   const taxonomy = taxonomyBySlug(slug);
   if (!taxonomy) return [];
-  return currentProgrammeOpportunities(opportunities, today)
-    .filter((o) => !openOnly || o.deadline >= today)
+  return currentProgrammeOpportunities(opportunities.filter((o) => o.trust === "verified"), today)
+    .filter((o) => !openOnly || !o.deadline || o.deadline >= today)
     .filter((o) => !taxonomy.kinds || taxonomy.kinds.includes(kindOfOpportunity(o)))
     .sort((a, b) => a.deadline.localeCompare(b.deadline) || programmeIdOf(a).localeCompare(programmeIdOf(b)));
 }

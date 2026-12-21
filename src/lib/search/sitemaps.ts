@@ -2,14 +2,15 @@ import type { MetadataRoute } from "next";
 import { xmlEscape as escapeXml } from "@/lib/discovery/xml";
 import { GUIDES } from "@/content/guides";
 import { COUNTRY_REFERENCE_GUIDES, SCHOLARSHIP_REFERENCE_GUIDES, countryPath, schoolPath, featuredSchools } from "@/content/recommendation-seo";
-import { TOPICS } from "@/components/web/topics";
+import { TOPICS, topicBySlug } from "@/components/web/topics";
+import { LOCALIZED_HUBS } from "@/content/localized-hubs";
 import { countrySlug } from "@/components/web/countries";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { getOpportunities, type Opportunity } from "@/data";
 import { runtimeHubCountries, runtimeHubIndexable } from "@/data/runtime-country";
 import { SITE_URL } from "@/lib/config";
 import { compileSearchSurfaces, type SearchSurfaceCandidate } from "./surface-compiler";
-import { currentProgrammeOpportunities, programmeCanonicalPath } from "./taxonomy";
+import { currentProgrammeOpportunities, programmeCanonicalPath, opportunitiesForTaxonomy } from "./taxonomy";
 
 export type SitemapSegment = { name: string; entries: MetadataRoute.Sitemap };
 const PROGRAMME_CHUNK = 10_000;
@@ -17,9 +18,8 @@ const url = (path: string) => `${SITE_URL}${path}`;
 
 function discoveryExtras(opportunities: Opportunity[]): SearchSurfaceCandidate[] {
   const topics = TOPICS.map((topic) => {
-    const inventoryCount = opportunities.filter((opportunity) => opportunity.trust !== "warning" && daysLeft(opportunity.deadline) >= 0 && topic.filter(opportunity)).length;
-    // The closing-soon hub has substantial editorial deadline guidance even when the live 14-day feed is sparse.
-    const indexable = inventoryCount >= 3 || topic.slug === "closing-soon";
+    const inventoryCount = opportunities.filter((opportunity) => opportunity.trust === "verified" && (!opportunity.deadline || daysLeft(opportunity.deadline) >= 0) && topic.filter(opportunity)).length;
+    const indexable = inventoryCount >= 3;
     return {
       id: `topic:${topic.slug}`,
       type: "topic" as const,
@@ -29,7 +29,7 @@ function discoveryExtras(opportunities: Opportunity[]): SearchSurfaceCandidate[]
       inventoryCount,
       indexable,
       decision: indexable ? "index" as const : "noindex" as const,
-      reasons: indexable ? ["curated-topic", "distinct-editorial-content", ...(inventoryCount >= 3 ? ["inventory-rich"] : ["verified-deadline-calendar"])] : ["curated-topic", "thin-inventory"],
+      reasons: indexable ? ["curated-topic", "distinct-editorial-content", ...(inventoryCount >= 3 ? ["inventory-rich"] : ["thin-inventory"])] : ["curated-topic", "thin-inventory"],
     };
   });
   const countries = runtimeHubCountries(opportunities).map((code) => ({
@@ -43,7 +43,27 @@ function discoveryExtras(opportunities: Opportunity[]): SearchSurfaceCandidate[]
     decision: runtimeHubIndexable(code, opportunities) ? "index" as const : "noindex" as const,
     reasons: runtimeHubIndexable(code, opportunities) ? ["curated-country", "inventory-rich"] : ["curated-country", "thin-inventory"],
   }));
-  return [...topics, ...countries];
+  const localized = LOCALIZED_HUBS.map((hub) => {
+    const count = hub.kind === "taxonomy"
+      ? opportunitiesForTaxonomy(opportunities, hub.englishSlug as "fellowships" | "grants").length
+      : opportunities.filter((opportunity) => {
+          const topic = topicBySlug(hub.englishSlug);
+          return Boolean(topic && opportunity.trust === "verified" && (!opportunity.deadline || daysLeft(opportunity.deadline) >= 0) && topic.filter(opportunity));
+        }).length;
+    const indexable = count >= 3;
+    return {
+      id: `localized:${hub.locale}:${hub.slug}`,
+      type: "topic" as const,
+      path: `/${hub.locale}/${hub.section}/${hub.slug}`,
+      intentKey: `localized:${hub.locale}:${hub.englishSlug}`,
+      priority: 72,
+      inventoryCount: count,
+      indexable,
+      decision: indexable ? "index" as const : "noindex" as const,
+      reasons: indexable ? ["localized-curated-hub", "inventory-rich"] : ["localized-curated-hub", "thin-inventory"],
+    };
+  });
+  return [...topics, ...countries, ...localized];
 }
 
 export function buildSitemapSegments(today = new Date().toISOString().slice(0, 10), opportunities: Opportunity[] = getOpportunities()): SitemapSegment[] {
@@ -52,7 +72,7 @@ export function buildSitemapSegments(today = new Date().toISOString().slice(0, 1
     throw new Error(`M5 query ownership conflict: ${compiled.conflicts.map((conflict) => `${conflict.intentKey}:${[conflict.ownerPath, ...conflict.competingPaths].join(",")}`).join(";")}`);
   }
 
-  const corePaths = ["", "/scholarships", "/guides", "/install", "/check", "/pricing", "/about", "/editorial", "/methodology", "/privacy", "/terms", "/cookies", "/recommendation-letters", "/tools/scholarship-recommendation-letter"];
+  const corePaths = ["", "/scholarships", "/guides", "/install", "/check", "/pricing", "/about", "/editorial", "/methodology", "/privacy", "/terms", "/cookies", "/recommendation-letters", "/tools/scholarship-recommendation-letter", "/fr/bourses", "/es/becas", "/pt/bolsas"];
   const core: MetadataRoute.Sitemap = [
     ...corePaths.map((path) => ({ url: url(path), lastModified: today, priority: path === "" || path === "/scholarships" ? 1 : 0.5 })),
     ...GUIDES.map((guide) => ({ url: url(`/guides/${guide.slug}`), lastModified: guide.updated, priority: 0.7 })),
@@ -69,8 +89,8 @@ export function buildSitemapSegments(today = new Date().toISOString().slice(0, 1
       priority: surface.type === "topic" ? 0.9 : surface.type === "country" ? 0.8 : 0.75,
     }));
 
-  const programmes = currentProgrammeOpportunities(opportunities, today)
-    .filter((opportunity) => opportunity.trust !== "warning")
+  const programmes = currentProgrammeOpportunities(opportunities.filter((opportunity) => opportunity.trust === "verified"), today)
+    .filter((opportunity) => opportunity.trust === "verified")
     .sort((a, b) => programmeCanonicalPath(a).localeCompare(programmeCanonicalPath(b)))
     .map((opportunity) => ({
       url: url(programmeCanonicalPath(opportunity)),

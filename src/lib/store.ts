@@ -36,7 +36,8 @@ export interface User {
 }
 
 export interface Profile {
-  country: string; // ISO alpha-2, detected then confirmed
+  country: string; // ISO alpha-2 country of residence; detected then confirmed
+  nationalityCountry?: string; // ISO alpha-2 citizenship/nationality, separate from residence
   countrySource: "ip" | "manual";
   phone: string; // E.164. REQUIRED but NEVER verified; never used to log in; no SMS/WhatsApp.
   level: Level | "";
@@ -287,6 +288,7 @@ const emptyConsent = (version: string): AccountConsent => ({ on: false, since: n
 
 export const defaultProfile: Profile = {
   country: "",
+  nationalityCountry: "",
   countrySource: "manual",
   phone: "",
   level: "",

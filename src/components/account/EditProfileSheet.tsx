@@ -1,5 +1,4 @@
 "use client";
-import { COUNTRY_CURRENCY } from "@/domain/pricing/pricing";
 import { useRef, useState } from "react";
 import { Sheet } from "@/components/ui/Sheet";
 import { Button } from "@/components/ui/Button";
@@ -7,13 +6,13 @@ import { SelectField, TextField } from "@/components/ui/Field";
 import { PhoneField } from "@/components/auth/Fields";
 import { formatPhoneInput, nationalOf, phoneError, toE164 } from "@/components/auth/validation";
 import { toast } from "@/components/ui/Toast";
-import { countryName } from "@/data";
+import { COUNTRY_NAMES, countryName } from "@/data";
 import { getState, setState, type Level } from "@/lib/store";
 
-/** Every country Providia has pricing or opportunity data for, A to Z by name. No country is the default. */
-const COUNTRIES = Object.keys(COUNTRY_CURRENCY).sort((a, b) => countryName(a).localeCompare(countryName(b)));
+/** Global country directory for nationality and residence selection. No country is the default. */
+const COUNTRIES = Object.keys(COUNTRY_NAMES).filter((code) => code.length === 2 && code !== "XX").sort((a, b) => countryName(a).localeCompare(countryName(b)));
 
-/** Edit name, phone (required, never verified), course, level and country. */
+/** Edit name, phone, residence, nationality, course and level. */
 export function EditProfileSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Sheet open={open} onClose={onClose} title="Edit profile" description="Change what we use to match you. Your email is in Security.">
@@ -26,6 +25,7 @@ function Form({ onDone }: { onDone: () => void }) {
   const s = getState();
   const [name, setName] = useState(s.user?.fullName ?? "");
   const [country, setCountry] = useState(s.profile.country || "");
+  const [nationalityCountry, setNationalityCountry] = useState(s.profile.nationalityCountry || "");
   const [phone, setPhone] = useState(nationalOf(s.profile.phone, s.profile.country));
   const [course, setCourse] = useState(s.profile.course);
   const [level, setLevel] = useState<Level | "">(s.profile.level);
@@ -48,6 +48,7 @@ function Form({ onDone }: { onDone: () => void }) {
       profile: {
         ...st.profile,
         country,
+        nationalityCountry,
         countrySource: country === st.profile.country ? st.profile.countrySource : "manual",
         phone: toE164(phone, country) ?? st.profile.phone,
         course: course.trim(),
@@ -62,13 +63,17 @@ function Form({ onDone }: { onDone: () => void }) {
   return (
     <form onSubmit={save} className="space-y-5 pt-2" noValidate>
       <TextField label="Full name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" error={errors.name} data-autofocus />
-      <SelectField ref={countryRef} label="Country" value={country} onChange={(e) => setCountry(e.target.value)} hint="Sets your currency, local matches and which documents we ask for.">
+      <SelectField ref={countryRef} label="Country of residence" value={country} onChange={(e) => setCountry(e.target.value)} hint="Used for local matches, currency, phone details and residency-based eligibility.">
         <option value="">Choose your country</option>
         {COUNTRIES.map((c) => (
           <option key={c} value={c}>
             {countryName(c)}
           </option>
         ))}
+      </SelectField>
+      <SelectField label="Nationality / citizenship" value={nationalityCountry} onChange={(e) => setNationalityCountry(e.target.value)} hint="Used for nationality-based scholarship eligibility. It can differ from your country of residence.">
+        <option value="">Choose your nationality</option>
+        {COUNTRIES.map((c) => <option key={c} value={c}>{countryName(c)}</option>)}
       </SelectField>
       <div className="space-y-2">
         <PhoneField

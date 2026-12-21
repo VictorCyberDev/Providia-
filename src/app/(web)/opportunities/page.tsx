@@ -15,10 +15,12 @@ export const metadata: Metadata = {
 };
 
 const topics = [
-  { href: "/scholarships/for/nigerian-students", title: "Scholarships for Nigerian students", detail: "Country-specific eligibility and official deadlines" },
-  { href: "/scholarships/for/fully-funded", title: "Fully funded scholarships", detail: "Compare competitive full-award opportunities" },
-  { href: "/scholarships/for/masters-and-phd", title: "Master's and PhD funding", detail: "Research programmes and postgraduate awards" },
-  { href: "/scholarships/for/closing-soon", title: "Closing soon", detail: "Prioritise applications before deadlines" },
+  { href: "/scholarships/for/international-students", title: "International student scholarships", detail: "Funding for applicants across countries and regions" },
+  { href: "/scholarships/for/open-to-all-nationalities", title: "Open to all nationalities", detail: "Programmes with worldwide nationality eligibility" },
+  { href: "/scholarships/for/fully-funded", title: "Fully funded scholarships", detail: "Compare tuition, stipends, travel and other benefits" },
+  { href: "/scholarships/for/phd-funding", title: "PhD and doctoral funding", detail: "Studentships, doctoral awards and research fellowships" },
+  { href: "/fellowships", title: "Fellowships", detail: "International fellowships and career-stage funding" },
+  { href: "/grants", title: "Research grants", detail: "Research and project funding opportunities" },
 ];
 
 function dateLabel(iso: string) {
@@ -68,7 +70,7 @@ export default async function OpportunitiesPage() {
           Find an opportunity worth preparing for
         </h1>
         <p className="mt-4 text-[17px] leading-7 text-ink-2">
-          Explore real scholarship, fellowship and funding deadlines. Each programme links to the provider's official source, so you can check whether you qualify before investing time in an application.
+          Explore real scholarship, fellowship and funding deadlines. Each programme links to the provider&apos;s official source, so you can check whether you qualify before investing time in an application.
         </p>
         <p className="mt-3 text-[14px] text-ink-3">
           {open.length} open opportunities · {scholarships.length} scholarships and education awards in the current catalogue
@@ -85,7 +87,7 @@ export default async function OpportunitiesPage() {
 
       <section aria-labelledby="browse-topic" className="mt-12">
         <h2 id="browse-topic" className="text-[24px] font-bold tracking-[-0.02em]">Start with what matters to you</h2>
-        <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {topics.map((topic) => (
             <li key={topic.href}>
               <Link href={topic.href} className="block h-full rounded-xl border border-line bg-surface p-5 transition-colors hover:bg-surface-2">

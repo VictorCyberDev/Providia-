@@ -6,6 +6,7 @@ import { AuthPage } from "@/components/auth/AuthPage";
 import { CgpaCalculator } from "@/components/cgpa/CgpaCalculator";
 import { classOf, type Scale } from "@/components/cgpa/cgpa";
 import { Button } from "@/components/ui/Button";
+import { COUNTRY_NAMES, countryName } from "@/data";
 import { SelectField } from "@/components/ui/Field";
 import { Segmented } from "@/components/ui/Segmented";
 import { Sheet } from "@/components/ui/Sheet";
@@ -15,6 +16,42 @@ import { haptic } from "@/lib/haptics";
 import { useCalmMotion } from "@/lib/motion";
 import type { Level, Profile } from "@/lib/store";
 import { PrivacyFootnote, type Frame } from "./Documents";
+
+/* ---------- global nationality and residence ---------- */
+
+export function LocationStep({ nationality, residence, onSave, onSkip, onBack }: {
+  nationality: string;
+  residence: string;
+  onSave: (nationality: string, residence: string) => void;
+  onSkip: () => void;
+  onBack: () => void;
+}) {
+  const [nationalityValue, setNationalityValue] = useState(nationality);
+  const [residenceValue, setResidenceValue] = useState(residence);
+  const countries = Object.keys(COUNTRY_NAMES).filter((code) => code.length === 2 && code !== "XX").sort((a, b) => countryName(a).localeCompare(countryName(b)));
+  return (
+    <AuthPage
+      back={onBack}
+      progress={0.06}
+      topRight={<button type="button" onClick={onSkip} data-testid="step-later" className="h-11 rounded-full px-3 text-[15px] font-semibold text-ink-3 hover:bg-surface-2 hover:text-ink">Later</button>}
+      title="Where are you from, and where do you live?"
+      subtitle="Scholarship rules can depend on your nationality, your current residence, or both. Providia keeps these separate instead of guessing."
+      footer={
+        <Button block disabled={!nationalityValue} onClick={() => onSave(nationalityValue, residenceValue)} data-testid="step-continue">Continue</Button>
+      }
+    >
+      <SelectField label="Nationality / citizenship" value={nationalityValue} onChange={(e) => setNationalityValue(e.target.value)}>
+        <option value="">Choose your nationality</option>
+        {countries.map((code) => <option key={code} value={code}>{countryName(code)}</option>)}
+      </SelectField>
+      <SelectField label="Country of residence" value={residenceValue} onChange={(e) => setResidenceValue(e.target.value)}>
+        <option value="">Choose where you currently live</option>
+        {countries.map((code) => <option key={code} value={code}>{countryName(code)}</option>)}
+      </SelectField>
+      <p className="text-[13px] leading-5 text-ink-3">You can change either answer later in your profile. Your residence is also used for local opportunities and currency; nationality is used for citizenship-based eligibility.</p>
+    </AuthPage>
+  );
+}
 
 /* ---------- 5.2 level ---------- */
 

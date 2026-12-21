@@ -16,10 +16,10 @@ import { AdSlot } from "./AdSlot";
 const selUser = (s: State) => s.user;
 
 /** A public listing card: match % only when signed in (it's meaningless without a profile). */
-export function PublicCard({ o }: { o: CardOpportunity }) {
+export function PublicCard({ o, locale }: { o: CardOpportunity; locale?: "fr" | "es" | "pt" }) {
   const hydrated = useHydrated();
   const user = useStore(selUser);
-  return <OpportunityCard o={o} href={programmeCanonicalPath(o)} showMatch={hydrated && Boolean(user)} className="w-full" />;
+  return <OpportunityCard o={o} href={programmeCanonicalPath(o)} showMatch={hydrated && Boolean(user)} className="w-full" locale={locale} />;
 }
 
 const LEVELS: Array<{ value: Level; label: string }> = [
