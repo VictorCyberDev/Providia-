@@ -7,11 +7,11 @@ import { SelectField, TextField } from "@/components/ui/Field";
 import { PhoneField } from "@/components/auth/Fields";
 import { formatPhoneInput, nationalOf, phoneError, toE164 } from "@/components/auth/validation";
 import { toast } from "@/components/ui/Toast";
-import { countryName } from "@/data";
+import { COUNTRY_NAMES, countryName } from "@/data";
 import { getState, setState, type Level } from "@/lib/store";
 
 /** Every country Providia has pricing or opportunity data for, A to Z by name. No country is the default. */
-const COUNTRIES = Object.keys(COUNTRY_CURRENCY).sort((a, b) => countryName(a).localeCompare(countryName(b)));
+const COUNTRIES = Object.keys(COUNTRY_NAMES).filter((code) => code.length === 2).sort((a, b) => countryName(a).localeCompare(countryName(b)));
 
 /** Edit name, phone (required, never verified), course, level and country. */
 export function EditProfileSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -25,7 +25,7 @@ export function EditProfileSheet({ open, onClose }: { open: boolean; onClose: ()
 function Form({ onDone }: { onDone: () => void }) {
   const s = getState();
   const [name, setName] = useState(s.user?.fullName ?? "");
-  const [country, setCountry] = useState(s.profile.country || "");
+  const [country, setCountry] = useState(s.profile.country || "");\n  const [nationalityCountry, setNationalityCountry] = useState(s.profile.nationalityCountry || "");
   const [phone, setPhone] = useState(nationalOf(s.profile.phone, s.profile.country));
   const [course, setCourse] = useState(s.profile.course);
   const [level, setLevel] = useState<Level | "">(s.profile.level);
@@ -62,7 +62,7 @@ function Form({ onDone }: { onDone: () => void }) {
   return (
     <form onSubmit={save} className="space-y-5 pt-2" noValidate>
       <TextField label="Full name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" error={errors.name} data-autofocus />
-      <SelectField ref={countryRef} label="Country" value={country} onChange={(e) => setCountry(e.target.value)} hint="Sets your currency, local matches and which documents we ask for.">
+      <SelectField ref={countryRef} label="Country of residence" value={country} onChange={(e) => setCountry(e.target.value)} hint="Used for local matches, currency, phone details and residency-based eligibility.">
         <option value="">Choose your country</option>
         {COUNTRIES.map((c) => (
           <option key={c} value={c}>
