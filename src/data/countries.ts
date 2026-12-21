@@ -298,6 +298,17 @@ const REGION_COUNTRIES: Record<string, Set<string>> = {
   africa: new Set("DZ AO BJ BW BF BI CV CM CF TD KM CG CD CI DJ EG GQ ER SZ ET GA GM GH GN GW KE LS LR LY MG MW ML MR MU MA MZ NA NE NG RW ST SN SC SL SO ZA SS SD TZ TG TN UG ZM ZW".split(" ")),
   sub_saharan_africa: new Set("AO BJ BW BF BI CV CM CF TD KM CG CD CI DJ GQ ER SZ ET GA GM GH GN GW KE LS LR MG MW ML MR MU MZ NA NE NG RW ST SN SC SL SO ZA SS SD TZ TG UG ZM ZW".split(" ")),
   europe: new Set("AL AD AT BY BE BA BG HR CY CZ DK EE FI FR DE GR HU IS IE IT LV LI LT LU MT MD MC ME NL MK NO PL PT RO RU SM RS SK SI ES SE CH UA GB VA".split(" ")),
+  eu: new Set("AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE".split(" ")),
+  eea: new Set("AT BE BG HR CY CZ DK EE FI FR DE GR HU IS IE IT LV LI LT LU MT NL NO PL PT RO SK SI ES SE".split(" ")),
+  asia: new Set("AF AM AZ BD BH BN BT KH CN CY GE IN ID IR IQ IL JP JO KZ KP KR KW KG LA LB MY MV MN MM NP OM PK PS PH QA SA SG LK SY TW TJ TH TL TR TM AE UZ VN YE".split(" ")),
+  asia_pacific: new Set("AF AM AZ BD BH BN BN BT KH CN CY GE IN ID IR IQ IL JP JO KZ KP KR KW KG LA LB MY MV MN MM NP OM PK PS PH QA SA SG LK SY TW TJ TH TL TR TM AE UZ VN YE AU FJ KI MH FM NR NZ PW PG WS SB TO TV VU".split(" ")),
+  north_america: new Set("CA US MX".split(" ")),
+  north_africa: new Set("DZ EG LY MA SD TN".split(" ")),
+  west_africa: new Set("BJ BF CV CI GM GH GN GW LR ML MR NE NG SN SL TG".split(" ")),
+  east_africa: new Set("BI KM DJ ER ET KE MG MW MU MZ RW SC SO SS TZ UG".split(" ")),
+  central_africa: new Set("AO CM CF TD CG CD GQ GA ST".split(" ")),
+  southern_africa: new Set("BW LS NA ZA SZ ZM ZW".split(" ")),
+  caribbean: new Set("AG BS BB BZ CU DM DO GD HT JM KN LC VC TT".split(" ")),
   south_asia: new Set("AF BD BT IN MV NP PK LK".split(" ")),
   east_asia: new Set("CN HK JP KP KR MO MN TW".split(" ")),
   southeast_asia: new Set("BN KH ID LA MY MM PH SG TH TL VN".split(" ")),
@@ -309,13 +320,24 @@ const REGION_COUNTRIES: Record<string, Set<string>> = {
 export function countryMatchesRegion(code: string, label: string): boolean | undefined {
   const value = label.toLowerCase();
   const key =
+    /european union|\beu\b/.test(value) ? "eu" :
+    /european economic area|\beea\b/.test(value) ? "eea" :
     /sub.?saharan/.test(value) ? "sub_saharan_africa" :
+    /west african|west africa/.test(value) ? "west_africa" :
+    /east african|east africa/.test(value) ? "east_africa" :
+    /central african|central africa/.test(value) ? "central_africa" :
+    /southern african|southern africa/.test(value) ? "southern_africa" :
+    /north african|north africa/.test(value) ? "north_africa" :
     /african|\bafrica\b/.test(value) ? "africa" :
     /south asian|south asia/.test(value) ? "south_asia" :
     /east asian|east asia/.test(value) ? "east_asia" :
     /south.?east asian|south.?east asia/.test(value) ? "southeast_asia" :
+    /asia.?pacific|asia pacific/.test(value) ? "asia_pacific" :
+    /asian countries|\basia\b/.test(value) ? "asia" :
     /european|\beurope\b/.test(value) ? "europe" :
+    /north american|north america/.test(value) ? "north_america" :
     /latin american|latin america|south american|south america/.test(value) ? "latin_america" :
+    /caribbean/.test(value) ? "caribbean" :
     /middle east|mena|arab countries/.test(value) ? "mena" :
     /oceania|pacific island/.test(value) ? "oceania" :
     undefined;
