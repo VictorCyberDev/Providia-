@@ -52,8 +52,10 @@ test.describe("scholarship search-to-signup journey", () => {
     const article = readFileSync("src/components/article/RuntimeOpportunityArticle.tsx", "utf8");
     const actions = readFileSync("src/components/article/ScholarshipPageActions.tsx", "utf8");
     expect(article).toContain("ScholarshipPageActions");
-    expect(actions).toContain("No Providia account is needed to open the official provider page");
+    expect(actions).toContain("You can open the official programme and application pages without a Providia account.");
     expect(actions).toContain('track("scholarship_official_click"');
-    expect(actions).toContain('track(signedIn ? "scholarship_workspace_intent" : "scholarship_signup_intent"');
+    expect(actions).toContain('track("eligibility_check_intent"');
+    expect(actions).toContain('track("scholarship_signup_intent"');
+    expect(actions).not.toContain("utm_source=organic");
   });
 });
