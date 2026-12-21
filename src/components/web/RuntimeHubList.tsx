@@ -35,7 +35,7 @@ export type RuntimeHubLabels = {
 };
 
 /** Runtime-backed public hub list. Database-only records render without static client lookups. */
-export function RuntimeHubList({ opportunities, countryLabel, labels }: { opportunities: Opportunity[]; countryLabel: string; labels?: RuntimeHubLabels }) {
+export function RuntimeHubList({ opportunities, countryLabel, labels, locale }: { opportunities: Opportunity[]; countryLabel: string; labels?: RuntimeHubLabels; locale?: "fr" | "es" | "pt" }) {
   const online = useOnline();
   const [level, setLevel] = useState<Level | null>(null);
   const list = useMemo(() => (level ? opportunities.filter((o) => o.levels.includes(level)) : opportunities), [opportunities, level]);
@@ -80,7 +80,7 @@ export function RuntimeHubList({ opportunities, countryLabel, labels }: { opport
             <section aria-labelledby="soon" className="flex flex-col gap-3.5">
               <h2 id="soon" className="text-[22px] font-bold tracking-[-0.02em]">{labels?.soonTitle ?? "Closing this week"}</h2>
               <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {soon.map((o) => <li key={o.id} className="flex"><PublicCard o={o} /></li>)}
+                {soon.map((o) => <li key={o.id} className="flex"><PublicCard o={o} locale={locale} /></li>)}
               </ul>
             </section>
           )}
