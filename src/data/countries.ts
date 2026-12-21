@@ -274,3 +274,22 @@ export const COUNTRY_NAMES: Record<string, string> = {
   ZR: "Congo - Kinshasa",
   ZW: "Zimbabwe",
 };
+
+/** Convert a published destination or nationality label into its canonical ISO alpha-2 code. */
+const COUNTRY_ALIASES: Record<string, string> = {
+  germany: "DE", "united kingdom": "GB", uk: "GB", "united states": "US", usa: "US",
+  "south korea": "KR", "republic of korea": "KR", "türkiye": "TR", turkey: "TR",
+  vietnam: "VN", myanmar: "MM", "ivory coast": "CI", "côte d’ivoire": "CI",
+  "democratic republic of the congo": "CD", "dr congo": "CD", "congo - kinshasa": "CD",
+  "brunei darussalam": "BN", "lao pdr": "LA",
+};
+
+export function countryCodeFromName(input: string): string | undefined {
+  const value = input.trim().toLowerCase();
+  if (/^[a-z]{2}$/.test(value)) return value.toUpperCase();
+  if (COUNTRY_ALIASES[value]) return COUNTRY_ALIASES[value];
+  const found = Object.entries(COUNTRY_NAMES).find(([, name]) => name.toLowerCase() === value);
+  if (!found) return undefined;
+  const code = found[0];
+  return ["DD", "FX", "UK", "VD", "BU", "RH"].includes(code) ? COUNTRY_ALIASES[value] : code;
+}
