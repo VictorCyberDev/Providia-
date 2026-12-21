@@ -18,7 +18,7 @@ const normalizeLevel = (value: unknown): Level | null => {
   if (typeof value !== "string") return null;
   if (LEVELS.has(value as Level)) return value as Level;
   const v = value.toLowerCase();
-  if (/(ph\\.?d|doctoral|doctorate|postdoctoral|master|mmed|mba|postgraduate|graduate)/.test(v)) return "postgraduate";
+  if (/(phd|doctoral|doctorate|postdoctoral|master|mmed|mba|postgraduate|graduate)/.test(v)) return "postgraduate";
   if (/(bachelor|undergraduate|undergrad|first degree|college)/.test(v)) return "undergraduate";
   if (/(secondary|high school|school student)/.test(v)) return "secondary";
   return null;
