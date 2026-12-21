@@ -75,6 +75,29 @@ function verificationOf(record: Record<string, any>, lastVerified: string): Veri
   return base;
 }
 
+
+function countryCodesFromEligibilityNote(note: string): string[] {
+  const found = new Set<string>();
+  const list = note.match(/eligible countries:\\s*(\\[[^\\]]+\\])/i);
+  if (list?.[1]) {
+    try {
+      const parsed: unknown = JSON.parse(list[1]);
+      if (Array.isArray(parsed)) for (const value of parsed) if (typeof value === "string") {
+        const code = countryCodeFromName(value);
+        if (code) found.add(code);
+      }
+    } catch { /* an unparseable list stays unknown */ }
+  }
+  const restricted = note.match(/(?:nationals?|citizens?|residents?)\\s+(?:and permanent residents\\s+)?of\\s+(.+?)(?:\\s+only\\b|;|\\.|$)/i);
+  if (restricted?.[1]) {
+    for (const value of restricted[1].replace(/\\s+or\\s+/gi, ",").split(",")) {
+      const code = countryCodeFromName(value.trim());
+      if (code) found.add(code);
+    }
+  }
+  return [...found];
+}
+
 function normalize(record: Record<string, any>): Opportunity | null {
   const now = today();
   if (record.status === "expired" || record.status === "rejected") return null;
@@ -103,11 +126,11 @@ function normalize(record: Record<string, any>): Opportunity | null {
   const hostRaw = String(record.hostCountry || "XX").toUpperCase();
   const destinationCode = destinationNames.length === 1 ? countryCodeFromName(destinationNames[0]!) : undefined;
   const host = hostRaw !== "XX" ? hostRaw : destinationCode ?? "XX";
-  const eligibleCountries = record.eligibleCountries === "any"
-    ? "any"
-    : Array.isArray(record.eligibleCountries)
-      ? [...new Set(record.eligibleCountries.map((value: unknown) => typeof value === "string" ? countryCodeFromName(value) : undefined).filter((value: string | undefined): value is string => Boolean(value)))]
-      : [];
+  const explicitCountries = Array.isArray(record.eligibleCountries)
+    ? record.eligibleCountries.map((value: unknown) => typeof value === "string" ? countryCodeFromName(value) : undefined).filter((value: string | undefined): value is string => Boolean(value))
+    : [];
+  const noteCountries = countryCodesFromEligibilityNote(String(record.eligibilityNote ?? ""));
+  const eligibleCountries = record.eligibleCountries === "any" ? "any" : [...new Set([...explicitCountries, ...noteCountries])];
   const eligibilityScope = ["worldwide", "nationality_restricted", "residency_restricted", "region_restricted", "programme_restricted", "unknown"].includes(String(record.eligibilityScope))
     ? record.eligibilityScope as Opportunity["eligibility"]["scope"]
     : undefined;
