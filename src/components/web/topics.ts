@@ -2,8 +2,8 @@ import { countryName, type Opportunity } from "@/data";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 
 /**
- * Topic hubs (/scholarships/for/<slug>): the searches students actually make ("scholarships for Nigerian
- * students", "fully funded masters", "engineering scholarships"). Each has its own intro and FAQs so it
+ * Topic hubs (/scholarships/for/<slug>): the global searches applicants make ("international scholarships",
+ * "fully funded masters", "PhD funding"). Country-specific pages remain separate. Each hub has its own intro and FAQs so it
  * isn't a thin list, and lists only open, checked listings.
  */
 export interface Topic {
