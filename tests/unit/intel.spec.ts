@@ -56,6 +56,42 @@ test.describe("eligibility", () => {
     expect(r.rules.find((x) => x.dimension === "country")?.reason).toMatch(/Not open to applicants from India/);
   });
 
+  test("nationality and residence are checked as separate eligibility dimensions", () => {
+    const r = assessEligibility(
+      opp({ eligibility: { countries: ["NG"], nationalities: ["NG"], residencies: ["GH"] } }),
+      person({ country: "GH", nationalityCountry: "NG", residenceCountry: "GH" }),
+    );
+    expect(r.rules.find((rule) => rule.dimension === "country")?.state).toBe("eligible");
+    expect(r.rules.find((rule) => rule.dimension === "residency")?.state).toBe("eligible");
+    expect(r.state).toBe("eligible");
+  });
+
+  test("residence in an eligible country does not substitute for nationality", () => {
+    const r = assessEligibility(
+      opp({ eligibility: { countries: ["GH"] } }),
+      person({ country: "GH", nationalityCountry: "NG", residenceCountry: "GH" }),
+    );
+    expect(r.rules.find((rule) => rule.dimension === "country")?.state).toBe("not-eligible");
+    expect(r.state).toBe("not-eligible");
+  });
+
+  test("nationality is never inferred from the country of residence", () => {
+    const r = assessEligibility(
+      opp({ eligibility: { countries: ["NG"] } }),
+      person({ country: "NG", nationalityCountry: "", residenceCountry: "NG" }),
+    );
+    expect(r.rules.find((rule) => rule.dimension === "country")?.state).toBe("cannot-tell");
+    expect(r.state).toBe("cannot-tell");
+  });
+
+  test("regional residency rules use the residence field, not nationality", () => {
+    const r = assessEligibility(
+      opp({ eligibility: { countries: "any", scope: "region_restricted", regions: ["Residents of an African country"] } }),
+      person({ country: "NG", nationalityCountry: "IN", residenceCountry: "NG" }),
+    );
+    expect(r.rules.find((rule) => rule.dimension === "residency")?.state).toBe("eligible");
+  });
+
   test("missing profile data is 'cannot tell', never a pass or a fail", () => {
     const r = assessEligibility(opp(), person({ country: "", level: "" }));
     expect(r.state).toBe("cannot-tell");
