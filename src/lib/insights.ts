@@ -42,10 +42,26 @@ export interface Funnel {
   applied: number;
   plus: number;
 }
+export interface SeoFunnelRow {
+  source: string;
+  landing_page: string;
+  landing_sessions: number;
+  organic_landing_sessions: number;
+  opportunity_view_sessions: number;
+  save_intent_sessions: number;
+  eligibility_intent_sessions: number;
+  eligibility_check_sessions: number;
+  attributed_signups: number;
+  attributed_users_with_save_action: number;
+  attributed_users_with_eligibility_intent: number;
+  attributed_users_with_eligibility_check: number;
+  attributed_paid_users: number;
+}
 export interface Insights {
   days: number;
   report: Report;
   funnel: Funnel;
+  seoFunnel: SeoFunnelRow[];
   tips: Array<{ title: string; body: string }>;
 }
 export interface Advice {
