@@ -78,7 +78,7 @@ export function Onboarding() {
       if (!isIntent(data?.intent)) return;
       setIntent(data.intent);
       window.localStorage.setItem(INTENT_KEY, data.intent);
-      setScreen((current) => current === "intent" ? (getState().profile.nationalityCountry ? "plan" : "location") : current);
+      setScreen((current) => current === "intent" ? "plan" : current);
     }).catch(() => undefined);
   }, [user, intent]);
 
@@ -94,7 +94,7 @@ export function Onboarding() {
     window.localStorage.setItem(INTENT_KEY, next);
     track("onboarding_intent", { intent: next });
     void fetch("/api/profile/intent", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ intent: next }) }).catch(() => undefined);
-    go("location");
+    go("plan");
   };
   const advance = (i: number) => go(i + 1 >= plan.length ? "done" : i + 1);
   const skip = (i: number) => {
@@ -127,7 +127,7 @@ export function Onboarding() {
   );
 
   if (screen === "location") {
-    const resume = profile.onboardingStep > 0 && profile.onboardingStep < plan.length ? profile.onboardingStep : "plan";
+    const resume = profile.onboardingStep > 0 && profile.onboardingStep < plan.length ? profile.onboardingStep : 0;
     return (
       <LocationStep
         nationality={profile.nationalityCountry || ""}
@@ -140,6 +140,7 @@ export function Onboarding() {
           go(resume);
         }}
         onSkip={() => go(resume)}
+        onBack={() => go("plan")}
       />
     );
   }
@@ -153,7 +154,7 @@ export function Onboarding() {
         footer={
           <>
             <p className="text-center text-[13px] text-ink-3">About 3 minutes. Skip anything and finish later.</p>
-            <Button block onClick={() => go(0)} data-testid="onboarding-start">Start</Button>
+            <Button block onClick={() => go(profile.nationalityCountry ? 0 : "location")} data-testid="onboarding-start">Start</Button>
             <Button variant="text" size="md" block onClick={() => finish()}>You can finish this later</Button>
           </>
         }
