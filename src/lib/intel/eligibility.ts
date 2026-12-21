@@ -24,23 +24,10 @@ export function countryRule(o: Opportunity, p: IntelProfile): EligibilityRule {
   if (regionalResults.includes(true)) return { dimension: "country", state: "eligible", reason: `Applicants from ${countryName(p.country)} fall within the published regional eligibility rule`, source: "official-source" };
   if (regionalResults.length && regionalResults.every((value) => value === false)) return { dimension: "country", state: "not-eligible", reason: `The published regional rule does not include ${countryName(p.country)}`, source: "official-source" };
   const name = countryName(p.country).toLowerCase();
-  if (name && new RegExp(`\\b${name.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\  const c = o.eligibility.countries;
-  if (c === "any") return { dimension: "country", state: "eligible", reason: "Open to applicants from any country", source: "official-source" };
-  if (!Array.isArray(c) || c.length === 0) return { dimension: "country", state: "cannot-tell", reason: "The official page doesn’t list eligible countries", source: "official-source" };
-  if (!p.country) return { dimension: "country", state: "cannot-tell", reason: "Add your country to check eligibility", source: "your-profile" };
-  return c.includes(p.country)
-    ? { dimension: "country", state: "eligible", reason: `Applicants from ${countryName(p.country)} are eligible`, source: "official-source" }
-    : { dimension: "country", state: "not-eligible", reason: `Not open to applicants from ${countryName(p.country)}`, source: "official-source" };")}\\s+is\\s+one\\s+of\\s+\\d+\\s+eligible\\s+countries\\b`, "i").test(note)) return { dimension: "country", state: "eligible", reason: `The official criteria name ${countryName(p.country)} among eligible countries`, source: "official-source" };
-  if (name && new RegExp(`\\b${name.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\  const c = o.eligibility.countries;
-  if (c === "any") return { dimension: "country", state: "eligible", reason: "Open to applicants from any country", source: "official-source" };
-  if (!Array.isArray(c) || c.length === 0) return { dimension: "country", state: "cannot-tell", reason: "The official page doesn’t list eligible countries", source: "official-source" };
-  if (!p.country) return { dimension: "country", state: "cannot-tell", reason: "Add your country to check eligibility", source: "your-profile" };
-  return c.includes(p.country)
-    ? { dimension: "country", state: "eligible", reason: `Applicants from ${countryName(p.country)} are eligible`, source: "official-source" }
-    : { dimension: "country", state: "not-eligible", reason: `Not open to applicants from ${countryName(p.country)}`, source: "official-source" };")}\\s+is\\s+not\\s+on\\s+(?:the\\s+)?(?:retrieved\\s+)?(?:official\\s+)?(?:eligible\\s+)?country\\s+list\\b`, "i").test(note)) return { dimension: "country", state: "not-eligible", reason: `The official criteria exclude ${countryName(p.country)}`, source: "official-source" };
+  if (name && note.includes(`${name} is one of`) && note.includes("eligible countries")) return { dimension: "country", state: "eligible", reason: `The official criteria name ${countryName(p.country)} among eligible countries`, source: "official-source" };
+  if (name && note.includes(`${name} is not on`) && note.includes("country list")) return { dimension: "country", state: "not-eligible", reason: `The official criteria exclude ${countryName(p.country)}`, source: "official-source" };
   return { dimension: "country", state: "cannot-tell", reason: "The official page gives a country or residency restriction, but the full eligible-country list is not recorded", source: "official-source" };
 }
-
 export function levelRule(o: Opportunity, p: IntelProfile): EligibilityRule {
   if (!o.levels?.length) return { dimension: "level", state: "cannot-tell", reason: "The official page doesn’t state a study level", source: "official-source" };
   if (!p.level) return { dimension: "level", state: "cannot-tell", reason: "Add your level of study to check eligibility", source: "your-profile" };
