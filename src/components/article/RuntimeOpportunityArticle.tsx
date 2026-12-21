@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { DeadlineChip } from "@/components/opportunity/DeadlineChip";
 import { ScholarshipPageActions } from "@/components/article/ScholarshipPageActions";
+import { OpportunityViewTracker } from "@/components/article/OpportunityViewTracker";
 import { countryName, type Opportunity } from "@/data";
 import { programmeCanonicalPath } from "@/lib/search";
 
@@ -35,24 +36,41 @@ export function RuntimeOpportunityArticle({
 }) {
   const article = opportunity.article;
   const label = opportunity.shortTitle || opportunity.title;
-  const deadline = dateLabel(opportunity.deadline);
+  const deadline = opportunity.deadline ? dateLabel(opportunity.deadline) : opportunity.deadlineUnconfirmed ? "No fixed deadline confirmed" : "Check the official call";
   const funding = opportunity.verification?.funding?.status;
   const confirmedRequirements = opportunity.requirements.filter((item) => item.status === "confirmed");
   const requirementsToCheck = opportunity.requirements.filter((item) => item.status === "verify");
 
   return (
     <article className="mx-auto max-w-[1080px] px-5 pb-14 pt-7 lg:px-10 lg:pt-12">
+      <OpportunityViewTracker slug={opportunity.slug} />
       <nav aria-label="Breadcrumb" className="mb-5 text-[14px] text-ink-3">
         <Link href="/scholarships" className="hover:text-ink">Scholarships</Link>
         {" / "}<span aria-current="page">{label}</span>
       </nav>
+
+      <div className="relative mb-6 overflow-hidden rounded-2xl border border-line bg-[radial-gradient(circle_at_82%_20%,rgba(91,140,255,0.38),transparent_34%),linear-gradient(125deg,#101b36,#172b55_58%,#243f73)] p-6 text-white shadow-1 sm:p-8">
+        <div aria-hidden="true" className="absolute -right-8 -top-12 size-48 rounded-full border border-white/15" />
+        <div aria-hidden="true" className="absolute -bottom-20 right-24 size-56 rounded-full border border-white/10" />
+        <div className="relative flex flex-wrap items-end justify-between gap-5">
+          <div className="max-w-[680px]">
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-blue-100">Providia · Verified opportunity intelligence</p>
+            <p className="mt-3 text-[22px] font-semibold leading-tight sm:text-[28px]">Make your next application a better-informed decision.</p>
+            <p className="mt-2 max-w-[560px] text-[14px] leading-6 text-blue-100">Compare the official eligibility, funding terms, destination and application route before you commit your time.</p>
+          </div>
+          <div className="rounded-xl border border-white/20 bg-white/10 px-4 py-3 backdrop-blur">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-blue-100">Record status</p>
+            <p className="mt-1 text-[16px] font-bold">Official source verified</p>
+          </div>
+        </div>
+      </div>
 
       <header className="flex flex-col gap-4 border-b border-line pb-8">
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-full bg-accent-soft px-3 py-1 text-[12px] font-semibold text-accent-soft-ink">
             Official sources checked {dateLabel(opportunity.lastVerified)}
           </span>
-          {opportunity.deadline ? <DeadlineChip deadline={opportunity.deadline} /> : null}
+          {opportunity.deadline ? <DeadlineChip deadline={opportunity.deadline} /> : <span className="rounded-full border border-line bg-surface px-3 py-1 text-[12px] font-semibold text-ink-2">Deadline not confirmed</span>}
         </div>
         <h1 className="max-w-[920px] text-[34px] font-[760] leading-[1.08] tracking-[-0.035em] lg:text-[50px]">
           {opportunity.title}
@@ -68,7 +86,7 @@ export function RuntimeOpportunityArticle({
           </div>
           <div className="rounded-lg border border-line bg-surface p-4">
             <dt className="text-[12px] font-semibold uppercase tracking-wide text-ink-3">Study destination</dt>
-            <dd className="mt-1 text-[16px] font-semibold text-ink">{countryName(opportunity.country)}</dd>
+            <dd className="mt-1 text-[16px] font-semibold text-ink">{opportunity.destinationNames?.length ? opportunity.destinationNames.join(", ") : countryName(opportunity.country)}</dd>
           </div>
           <div className="rounded-lg border border-line bg-surface p-4">
             <dt className="text-[12px] font-semibold uppercase tracking-wide text-ink-3">Funding opportunity</dt>
@@ -84,7 +102,7 @@ export function RuntimeOpportunityArticle({
           <p className="mb-4 text-[14px] leading-6 text-ink-2">
             Check your eligibility, collect your documents and plan around the deadline. Providia helps you get organised; the provider decides who receives funding.
           </p>
-          <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="hero" />
+          <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} applicationUrl={opportunity.applicationUrl} title={opportunity.title} canonicalPath={programmeCanonicalPath(opportunity)} placement="hero" />
         </div>
       </header>
 
@@ -94,14 +112,23 @@ export function RuntimeOpportunityArticle({
             <h2 id="eligibility" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">
               Who can apply for {label}?
             </h2>
-            {article?.whoFor?.length ? (
+            {opportunity.eligibility.note ? (
+              <div className="rounded-xl border border-line bg-surface p-4">
+                <p className="text-[15px] leading-7 text-ink-2">{opportunity.eligibility.note}</p>
+                <p className="mt-3 text-[12px] font-semibold uppercase tracking-wide text-ink-3">
+                  {opportunity.eligibility.scope === "worldwide" ? "Nationality scope: worldwide" :
+                    opportunity.eligibility.scope === "nationality_restricted" ? "Nationality restrictions apply" :
+                    opportunity.eligibility.scope === "residency_restricted" ? "Residency restrictions apply" :
+                    opportunity.eligibility.scope === "region_restricted" ? "Regional eligibility applies" :
+                    "Check the exact nationality and residency rules"}
+                </p>
+              </div>
+            ) : article?.whoFor?.length ? (
               <ul className="list-disc space-y-2 pl-6 text-[16px] leading-7 text-ink-2">
                 {article.whoFor.map((item, index) => <li key={index}>{item}</li>)}
               </ul>
             ) : (
-              <p className="text-[16px] leading-7 text-ink-2">
-                {opportunity.eligibility.note || "Review the official provider's academic and nationality conditions before applying."}
-              </p>
+              <p className="text-[16px] leading-7 text-ink-2">Review the official provider's academic and nationality conditions before applying.</p>
             )}
             <p className="mt-3 text-[13px] leading-5 text-ink-3">
               Eligibility is programme-specific. Country of study does not automatically establish citizenship eligibility.
@@ -115,6 +142,16 @@ export function RuntimeOpportunityArticle({
             <p className="text-[16px] leading-7 text-ink-2">
               {article?.whatYouGet || opportunity.amountText || "Check the current funding conditions on the official page."}
             </p>
+            {opportunity.fundingComponents?.length ? (
+              <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+                {opportunity.fundingComponents.map((item, index) => (
+                  <li key={index} className="rounded-lg border border-line bg-surface p-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">{item.component === "coverage" ? "Published coverage" : item.component.replaceAll("_", " ")}</p>
+                    <p className="mt-1 text-[14px] font-semibold leading-5 text-ink">{item.value}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             <p className="mt-3 text-[13px] leading-5 text-ink-3">
               Funding is competitive. Admission to a course does not guarantee a scholarship, and individual award terms can vary.
             </p>
@@ -132,7 +169,7 @@ export function RuntimeOpportunityArticle({
               ]).map((item, index) => <li key={index}>{item}</li>)}
             </ol>
             <div className="mt-5">
-              <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="checklist" />
+              <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} applicationUrl={opportunity.applicationUrl} title={opportunity.title} canonicalPath={programmeCanonicalPath(opportunity)} placement="checklist" />
             </div>
           </section>
 
@@ -207,7 +244,7 @@ export function RuntimeOpportunityArticle({
               <div>
                 <h3 className="font-semibold text-ink">Where should I submit my application?</h3>
                 <p className="mt-1 text-[15px] leading-6 text-ink-2">
-                  Use the official {opportunity.provider} application channel, linked above. Providia does not accept submissions or charge to access the provider link.
+                  Use the official application button above or the programme information page. Providia does not accept submissions or charge to access provider links.
                 </p>
               </div>
             </div>
@@ -218,10 +255,10 @@ export function RuntimeOpportunityArticle({
           <div className="rounded-xl border border-line bg-surface p-5 shadow-1">
             <h2 className="text-[17px] font-bold">At a glance</h2>
             <dl className="mt-4 space-y-4 text-[14px]">
-              <div><dt className="text-ink-3">Provider</dt><dd className="mt-1 font-semibold text-ink">{opportunity.provider}</dd></div>
+              <div><dt className="text-ink-3">Provider</dt><dd className="mt-1 font-semibold text-ink">{opportunity.provider || "See official programme source"}</dd></div>
               <div><dt className="text-ink-3">Deadline</dt><dd className="mt-1 font-semibold text-ink">{deadline}</dd></div>
-              <div><dt className="text-ink-3">Levels</dt><dd className="mt-1 font-semibold text-ink">{opportunity.levels.join(", ")}</dd></div>
-              <div><dt className="text-ink-3">Fields</dt><dd className="mt-1 font-semibold text-ink">{opportunity.fields.join(", ")}</dd></div>
+              <div><dt className="text-ink-3">Levels</dt><dd className="mt-1 font-semibold text-ink">{opportunity.levels.length ? opportunity.levels.join(", ") : "Not specified"}</dd></div>
+              <div><dt className="text-ink-3">Fields</dt><dd className="mt-1 font-semibold text-ink">{opportunity.subjectTags?.length ? opportunity.subjectTags.join(", ") : opportunity.fields.join(", ")}</dd></div>
               <div><dt className="text-ink-3">Last checked</dt><dd className="mt-1 font-semibold text-ink">{dateLabel(opportunity.lastVerified)}</dd></div>
             </dl>
             <p className="mt-5 text-[12px] leading-5 text-ink-3">
@@ -234,7 +271,7 @@ export function RuntimeOpportunityArticle({
               Compare deadlines and get organised in one free workspace.
             </p>
             <div className="mt-3">
-              <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="bottom" />
+              <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} applicationUrl={opportunity.applicationUrl} title={opportunity.title} canonicalPath={programmeCanonicalPath(opportunity)} placement="bottom" />
             </div>
           </div>
         </aside>
@@ -243,7 +280,7 @@ export function RuntimeOpportunityArticle({
       {related.length ? (
         <section aria-labelledby="related-scholarships" className="mt-12 border-t border-line pt-8">
           <h2 id="related-scholarships" className="mb-4 text-[23px] font-bold tracking-[-0.02em]">
-            Other open scholarships worth comparing
+            Other opportunities worth comparing
           </h2>
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {related.map((item) => (
@@ -252,7 +289,7 @@ export function RuntimeOpportunityArticle({
                   {item.shortTitle || item.title}
                 </Link>
                 <p className="mt-2 text-[13px] leading-5 text-ink-3">
-                  {countryName(item.country)} · Deadline {dateLabel(item.deadline)}
+                  {item.destinationNames?.length ? item.destinationNames.join(", ") : countryName(item.country)} · Deadline {item.deadline ? dateLabel(item.deadline) : "Check official call"}
                 </p>
               </li>
             ))}
