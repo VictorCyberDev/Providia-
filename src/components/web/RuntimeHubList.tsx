@@ -12,26 +12,37 @@ import type { Level, Opportunity } from "@/data";
 import { useOnline } from "@/lib/useOnline";
 import { AdSlot } from "./AdSlot";
 
-export type RuntimeHubLabels = {\n  filterLabel?: string;\n  levels?: Partial<Record<Level, string>>;\n  soonTitle?: string;\n  laterTitle?: string;\n  openTitle?: string;\n  emptyTitle?: string;\n  emptyLevelTitle?: string;\n  emptyBody?: string;\n  showAll?: string;\n  browseAll?: string;\n  offline?: string;\n  trustText?: string;\n  checkLabel?: string;\n};\n\nconst LEVELS: Array<{ value: Level; label: string }> = [
-  { value: "secondary", label: "Secondary" },
-  { value: "undergraduate", label: "Undergraduate" },
-  { value: "postgraduate", label: "Postgraduate" },
-];
+export type RuntimeHubLabels = {
+  filterLabel?: string;
+  levels?: Partial<Record<Level, string>>;
+  soonTitle?: string;
+  laterTitle?: string;
+  openTitle?: string;
+  emptyTitle?: string;
+  emptyLevelTitle?: string;
+  emptyBody?: string;
+  showAll?: string;
+  browseAll?: string;
+  offline?: string;
+  trustText?: string;
+  checkLabel?: string;
+};
 
-/** Runtime-backed public hub list. Full opportunity records arrive from the server so DB-only rows never need a static client lookup. */
+/** Runtime-backed public hub list. Database-only records render without static client lookups. */
 export function RuntimeHubList({ opportunities, countryLabel, labels }: { opportunities: Opportunity[]; countryLabel: string; labels?: RuntimeHubLabels }) {
   const online = useOnline();
   const [level, setLevel] = useState<Level | null>(null);
   const list = useMemo(() => (level ? opportunities.filter((o) => o.levels.includes(level)) : opportunities), [opportunities, level]);
-  const soon = list.filter((o) => daysLeft(o.deadline) <= 7);
-  const rest = list.filter((o) => daysLeft(o.deadline) > 7);
+  const soon = list.filter((o) => Boolean(o.deadline) && daysLeft(o.deadline) <= 7);
+  const rest = list.filter((o) => !o.deadline || daysLeft(o.deadline) > 7);
+  const selectedLevel = level ? labels?.levels?.[level] ?? level : "";
 
   return (
     <div className="flex flex-col gap-7">
       <div role="group" aria-label={labels?.filterLabel ?? "Filter by level"} className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 no-scrollbar">
         {LEVELS.map((l) => (
           <Chip key={l.value} active={level === l.value} onClick={() => setLevel(level === l.value ? null : l.value)}>
-            {l.label}
+            {labels?.levels?.[l.value] ?? l.label}
           </Chip>
         ))}
       </div>
@@ -45,7 +56,9 @@ export function RuntimeHubList({ opportunities, countryLabel, labels }: { opport
       {list.length === 0 ? (
         <StateView
           icon={<SearchX aria-hidden />}
-          title={level ? (labels?.emptyLevelTitle ?? `No ${level} listings in ${countryLabel} right now`) : (labels?.emptyTitle ?? `No open listings in ${countryLabel} yet`)}
+          title={level
+            ? (labels?.emptyLevelTitle?.replace("{level}", selectedLevel).replace("{country}", countryLabel) ?? `No ${selectedLevel} listings in ${countryLabel} right now`)
+            : (labels?.emptyTitle ?? `No open listings in ${countryLabel} yet`)}
           body={labels?.emptyBody ?? "Nothing matches yet. New listings are added as we find and confirm them. Try another level, or browse every country."}
           action={
             level ? (
@@ -79,8 +92,7 @@ export function RuntimeHubList({ opportunities, countryLabel, labels }: { opport
       <AdSlot height={90} />
       <p className="text-[14px] leading-5 text-ink-3">
         {labels?.trustText ?? "We leave out listings that show scam signs."}{" "}
-        <Link href="/check" className="font-semibold text-accent-soft-ink underline underline-offset-[3px]">{labels?.checkLabel ?? "Check a scholarship"}</Link>{" "}
-        if something looks off.
+        <Link href="/check" className="font-semibold text-accent-soft-ink underline underline-offset-[3px]">{labels?.checkLabel ?? "Check a scholarship"}</Link>
       </p>
     </div>
   );
