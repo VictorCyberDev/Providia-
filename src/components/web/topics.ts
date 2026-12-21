@@ -74,6 +74,7 @@ export const TOPICS: Topic[] = [
     ],
     related: ["international-students", "fully-funded", "study-abroad"],
   },
+  {
     slug: "nigerian-students",
     title: "Scholarships for Nigerian students",
     description: "Open scholarships Nigerians can apply for right now, at home and abroad: undergraduate, masters, PhD and secondary school, each with the date we last checked it against the official page.",
