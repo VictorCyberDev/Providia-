@@ -49,6 +49,7 @@ function Form({ onDone }: { onDone: () => void }) {
       profile: {
         ...st.profile,
         country,
+        nationalityCountry,
         countrySource: country === st.profile.country ? st.profile.countrySource : "manual",
         phone: toE164(phone, country) ?? st.profile.phone,
         course: course.trim(),
@@ -70,6 +71,10 @@ function Form({ onDone }: { onDone: () => void }) {
             {countryName(c)}
           </option>
         ))}
+      </SelectField>
+      <SelectField label="Nationality / citizenship" value={nationalityCountry} onChange={(e) => setNationalityCountry(e.target.value)} hint="Used for nationality-based scholarship eligibility. It can differ from your country of residence.">
+        <option value="">Choose your nationality</option>
+        {COUNTRIES.map((c) => <option key={c} value={c}>{countryName(c)}</option>)}
       </SelectField>
       <div className="space-y-2">
         <PhoneField
