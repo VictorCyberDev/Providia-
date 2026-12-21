@@ -13,7 +13,12 @@ import { useOnline } from "@/lib/useOnline";
 import { AdSlot } from "./AdSlot";
 
 const LEVELS: Array<{ value: Level; label: string }> = [
-  { value: "secondary", label: "Secondary" },\n  { value: "undergraduate", label: "Undergraduate" },\n  { value: "postgraduate", label: "Postgraduate" },\n];\n\nexport type RuntimeHubLabels = {
+  { value: "secondary", label: "Secondary" },
+  { value: "undergraduate", label: "Undergraduate" },
+  { value: "postgraduate", label: "Postgraduate" },
+];
+
+export type RuntimeHubLabels = {
   filterLabel?: string;
   levels?: Partial<Record<Level, string>>;
   soonTitle?: string;
