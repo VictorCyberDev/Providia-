@@ -119,7 +119,8 @@ export interface Opportunity {
   subjectTags?: string[];
   fundingComponents?: Array<{ component: string; value: string }>;
   opens?: string; // ISO date
-  deadline: string; // ISO date (empty when the official call has no fixed date)\n  deadlineUnconfirmed?: boolean;
+  deadline: string; // ISO date (empty when the official call has no fixed date)
+  deadlineUnconfirmed?: boolean;
   deadlineNote?: string; // "11:59 pm WAT"
   badges: Array<"new" | "updated">;
   minCgpa?: { value: number; scale: GpaScale };
