@@ -52,6 +52,14 @@ export default async function LocalizedFundingIndex({ params }: Params) {
         <h1 className="mt-4 max-w-[850px] text-[32px] font-bold leading-tight tracking-[-0.035em] sm:text-[44px]">{title}</h1>
         <p className="mt-4 max-w-[800px] text-[15px] leading-7 text-blue-100">{description}</p>
       </header>
+      <nav aria-label="Language versions" className="flex flex-wrap items-center gap-2 text-[12px]">
+        {(["fr", "es", "pt"] as ProvidiaLocale[]).map((language) => (
+          <Link key={language} href={"/" + language + "/" + SECTION[language]} aria-current={language === locale ? "page" : undefined} className={`rounded-full border px-3 py-1.5 font-semibold ${language === locale ? "border-accent bg-surface-2 text-ink" : "border-line text-ink-2 hover:bg-surface-2"}`}>
+            {language === "fr" ? "Français" : language === "es" ? "Español" : "Português"}
+          </Link>
+        ))}
+        <Link href="/scholarships" className="rounded-full border border-line px-3 py-1.5 font-semibold text-ink-2 hover:bg-surface-2">English</Link>
+      </nav>
       <section className="grid gap-4 md:grid-cols-2">
         {hubs.map((hub) => (
           <Link key={hub.slug} href={"/" + locale + "/" + section + "/" + hub.slug} className="group rounded-xl border border-line bg-surface p-5 transition-colors hover:bg-surface-2">
