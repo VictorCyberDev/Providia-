@@ -12,7 +12,8 @@ import type { Level, Opportunity } from "@/data";
 import { useOnline } from "@/lib/useOnline";
 import { AdSlot } from "./AdSlot";
 
-export type RuntimeHubLabels = {
+const LEVELS: Array<{ value: Level; label: string }> = [
+  { value: "secondary", label: "Secondary" },\n  { value: "undergraduate", label: "Undergraduate" },\n  { value: "postgraduate", label: "Postgraduate" },\n];\n\nexport type RuntimeHubLabels = {
   filterLabel?: string;
   levels?: Partial<Record<Level, string>>;
   soonTitle?: string;
