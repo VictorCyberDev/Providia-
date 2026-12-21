@@ -78,7 +78,7 @@ function verificationOf(record: Record<string, any>, lastVerified: string): Veri
 
 function countryCodesFromEligibilityNote(note: string): string[] {
   const found = new Set<string>();
-  const list = note.match(/eligible countries:\\s*(\\[[^\\]]+\\])/i);
+  const list = note.match(/eligible countries:\s*(\[[^\]]+\])/i);
   if (list?.[1]) {
     try {
       const parsed: unknown = JSON.parse(list[1]);
@@ -88,16 +88,15 @@ function countryCodesFromEligibilityNote(note: string): string[] {
       }
     } catch { /* an unparseable list stays unknown */ }
   }
-  const restricted = note.match(/(?:nationals?|citizens?|residents?)\\s+(?:and permanent residents\\s+)?of\\s+(.+?)(?:\\s+only\\b|;|\\.|$)/i);
+  const restricted = note.match(/(?:nationals?|citizens?|residents?)\s+(?:and permanent residents\s+)?of\s+(.+?)(?:\s+only\b|;|\.|$)/i);
   if (restricted?.[1]) {
-    for (const value of restricted[1].replace(/\\s+or\\s+/gi, ",").split(",")) {
+    for (const value of restricted[1].replace(/\s+or\s+/gi, ",").split(",")) {
       const code = countryCodeFromName(value.trim());
       if (code) found.add(code);
     }
   }
   return [...found];
 }
-
 function normalize(record: Record<string, any>): Opportunity | null {
   const now = today();
   if (record.status === "expired" || record.status === "rejected") return null;
