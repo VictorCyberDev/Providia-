@@ -21,9 +21,14 @@ export function countryRule(o: Opportunity, p: IntelProfile): EligibilityRule {
     ? { dimension: "country", state: "eligible", reason: `Applicants with ${countryName(nationality)} nationality are eligible`, source: "official-source" }
     : { dimension: "country", state: "not-eligible", reason: `The nationality criteria do not include ${countryName(nationality)}`, source: "official-source" };
   const allRegions = o.eligibility.regions ?? [];
-  const regions = allRegions.filter((region) =>
+  const hasResidenceLanguage = /(resident|residence|reside|domicile|live in|living in|refugee)/i.test(note);
+  const explicitNationalityRegions = allRegions.filter((region) =>
     /(national|citizen|citizenship|applicant nationality)/i.test(region) && !/(resident|residence|refugee)/i.test(region),
   );
+  const genericNationalityRegions = o.eligibility.scope === "region_restricted" && !hasResidenceLanguage
+    ? allRegions.filter((region) => !/(resident|residence|refugee)/i.test(region))
+    : [];
+  const regions = [...new Set([...explicitNationalityRegions, ...genericNationalityRegions])];
   const regionalResults = regions.map((region) => countryMatchesRegion(nationality, region)).filter((value): value is boolean => value !== undefined);
   if (regionalResults.includes(true)) return { dimension: "country", state: "eligible", reason: `Applicants with ${countryName(nationality)} nationality fall within the published regional rule`, source: "official-source" };
   if (regionalResults.length && regionalResults.every((value) => value === false)) return { dimension: "country", state: "not-eligible", reason: `The nationality region rule does not include ${countryName(nationality)}`, source: "official-source" };
@@ -55,9 +60,15 @@ function residencyCountryCodes(values: string[]): string[] {
 export function residencyRule(o: Opportunity, p: IntelProfile): EligibilityRule | null {
   const values = o.eligibility.residencies ?? [];
   const note = (o.eligibility.note ?? "").toLowerCase();
-  const residenceRegions = (o.eligibility.regions ?? []).filter((region) =>
+  const allRegions = o.eligibility.regions ?? [];
+  const hasResidenceLanguage = /(resident|residence|reside|domicile|live in|living in|refugee)/i.test(note);
+  const explicitResidenceRegions = allRegions.filter((region) =>
     /(resident|residence|reside|domicile|live in|living in)/i.test(region),
   );
+  const genericResidenceRegions = hasResidenceLanguage
+    ? allRegions.filter((region) => !/(national|citizen)/i.test(region))
+    : [];
+  const residenceRegions = [...new Set([...explicitResidenceRegions, ...genericResidenceRegions])];
   const required = values.length > 0 || o.eligibility.scope === "residency_restricted" || residenceRegions.length > 0 || /residency|resident|must live|reside in/i.test(note);
   if (!required) return null;
   const residence = p.residenceCountry ?? p.country;
