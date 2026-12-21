@@ -97,7 +97,7 @@ export const TOPICS: Topic[] = [
     description: "Open undergraduate scholarships and bursaries from providers around the world, from entry level to final year, with deadlines and requirements from official pages.",
     intro: [
       "Scholarships for students starting or already studying a first degree, including awards for 100 level entrants and for students in 200 level and above.",
-      "Requirements differ by country and provider. Some Nigerian schemes, for example, ask for a JAMB score, an admission letter and a current CGPA, and some include an aptitude test. Check each listing's requirements before you start.",
+      "Requirements differ by country and provider. Some awards require an admission offer, proof of enrolment or a recent academic transcript; others accept applicants before admission. Check each listing before you start.",
     ],
     filter: (o) => o.levels.includes("undergraduate"),
     faqs: [
@@ -142,7 +142,7 @@ export const TOPICS: Topic[] = [
     title: "Fully funded scholarships",
     description: "Explore awards classified as fully funded from their published terms. Compare tuition, living allowance, travel, insurance and other benefits, plus each programme’s nationality and residency rules.",
     intro: [
-      "These awards cover tuition and at least your main living costs; many also pay for flights and visas. Exactly what's covered is on each listing.",
+      "Funding packages differ. A full award may cover tuition, a living allowance, travel, insurance or other costs; Providia separates the components where the provider states them.",
       "Do not assume that every cost is included. Check the official terms for dependants, visa fees, deposits, accommodation and any personal contribution before applying.",
     ],
     filter: (o) => o.funding === "full",
@@ -158,9 +158,9 @@ export const TOPICS: Topic[] = [
     title: "Scholarships to study abroad",
     description: "Explore international scholarships and study-abroad funding across destinations worldwide. Compare applicant eligibility, host country, award coverage and official deadlines.",
     intro: ["Explore scholarships for cross-border study and international education. These programmes may be open worldwide or to a defined group of nationalities; each listing explains the eligibility rules and destination.", "Choose your nationality and intended study destination in the main scholarship directory to narrow the results to programmes that fit your circumstances."],
-    filter: (o) => o.country !== "XX" && o.country !== "" && openToInternationalApplicants(o),
+    filter: openToInternationalApplicants,
     faqs: [FEES, { q: "Do scholarships pay for the visa?", a: "Some do, especially government schemes. Many university scholarships only cover tuition, so check what winners get and plan for visa fees and proof of funds." }, CHECKED],
-    related: ["masters-and-phd", "fully-funded", "undergraduate"],
+    related: ["international-students", "open-to-all-nationalities", "fully-funded"],
   },
   {
     slug: "phd-funding",
@@ -185,7 +185,7 @@ export const TOPICS: Topic[] = [
     description: "Scholarships and opportunities with deadlines in the next two weeks. Apply before they close.",
     intro: ["Everything here closes within 14 days. If one fits, open the official page today: many portals slow down on the last day."],
     filter: (o) => daysLeft(o.deadline) <= 14,
-    faqs: [FEES, { q: "Can I still apply on the deadline day?", a: "Usually, but deadlines often have a time and time zone (for example 11:59 pm GMT), in the provider’s local time zone. Aim to submit at least 48 hours early." }, CHECKED],
+    faqs: [FEES, { q: "Can I still apply on the deadline day?", a: "Usually, but deadlines often have a specific time and time zone. Check the provider’s local cut-off and aim to submit at least 48 hours early." }, CHECKED],
     related: ["new", "international-students", "undergraduate"],
   },
   {
