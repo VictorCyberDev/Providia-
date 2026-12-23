@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { GUIDES } from "@/content/guides";
-import { DEMO_TODAY, getOpportunities } from "@/data";
+import { DEMO_TODAY, getOpportunities, type Opportunity } from "@/data";
 import { FRAMEWORKS } from "@/domain/career/registry";
 import { loadCourses, loadPaths } from "@/lib/learn/catalog";
 import { buildEntityIndex, type DiscoverySource, type EntityIndex } from "./entities";
@@ -20,7 +20,7 @@ let cached: { key: string; index: EntityIndex } | null = null;
 /** Opaque fingerprint of authored content, so a machine (and IndexNow) can tell that a page's text changed even when no review date moved. */
 const fingerprint = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
 
-export function loadDiscoverySource(today: string = DEMO_TODAY): DiscoverySource {
+export function loadDiscoverySource(today: string = DEMO_TODAY, opportunities: Opportunity[] = getOpportunities()): DiscoverySource {
   let courses: DiscoverySource["courses"] = [];
   let paths: DiscoverySource["paths"] = [];
   try {
@@ -36,7 +36,7 @@ export function loadDiscoverySource(today: string = DEMO_TODAY): DiscoverySource
   } catch {
     // content/ unreadable in this runtime: expose no curriculum entities rather than partial ones.
   }
-  return { today, opportunities: getOpportunities(), guides: GUIDES, frameworks: FRAMEWORKS, courses, paths };
+  return { today, opportunities, guides: GUIDES, frameworks: FRAMEWORKS, courses, paths };
 }
 
 export function getEntityIndex(options: { today?: string; isLive?: LiveSwitch } = {}): EntityIndex {
