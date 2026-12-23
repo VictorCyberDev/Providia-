@@ -52,7 +52,7 @@ export function buildSitemapSegments(today = new Date().toISOString().slice(0, 1
     throw new Error(`M5 query ownership conflict: ${compiled.conflicts.map((conflict) => `${conflict.intentKey}:${[conflict.ownerPath, ...conflict.competingPaths].join(",")}`).join(";")}`);
   }
 
-  const corePaths = ["", "/scholarships", "/guides", "/install", "/check", "/pricing", "/about", "/editorial", "/methodology", "/privacy", "/terms", "/cookies", "/recommendation-letters", "/tools/scholarship-recommendation-letter"];
+  const corePaths = ["", "/scholarships", "/guides", "/install", "/check", "/pricing", "/about", "/editorial", "/methodology", "/privacy", "/terms", "/cookies", "/recommendation-letters", "/tools/scholarship-recommendation-letter", "/university-document-templates"];
   const core: MetadataRoute.Sitemap = [
     ...corePaths.map((path) => ({ url: url(path), lastModified: today, priority: path === "" || path === "/scholarships" ? 1 : 0.5 })),
     ...GUIDES.map((guide) => ({ url: url(`/guides/${guide.slug}`), lastModified: guide.updated, priority: 0.7 })),

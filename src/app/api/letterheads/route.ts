@@ -1,8 +1,9 @@
 import { NG_LETTERHEADS } from "@/data/letterheads-ng";
 import { GLOBAL_LETTERHEADS } from "@/data/letterheads-global";
+import { isInternationalStationeryAuthorized } from "@/lib/international-letterhead-authorization";
 import type { Letterhead } from "@/data/letterheads";
 import { adminDb } from "@/lib/collector/db";
-import { all } from "@/lib/letterheads-server";
+import { all, publicLetterhead } from "@/lib/letterheads-server";
 import { planFromRequest } from "@/lib/plan-server";
 import { SUPABASE_ON } from "@/lib/supabase/server";
 
@@ -38,7 +39,7 @@ export async function GET(request: Request) {
   const who = await planFromRequest(request);
   if (!who.signedIn) return json(401, { reason: "signed-out" });
   const list = await all();
-  if (who.plus || who.admin) return json(200, { letterheads: list, plus: true });
+  if (who.plus || who.admin) return json(200, { letterheads: who.admin ? list : list.map(publicLetterhead), plus: true });
   return json(200, { letterheads: list.map(indexEntry), plus: false });
 }
 
@@ -47,6 +48,9 @@ export async function POST(request: Request) {
   if (!who.admin) return json(403, { reason: "admin-only" });
   const lh = (await request.json().catch(() => null)) as Letterhead | null;
   if (!lh?.id || !lh.institution || !Array.isArray(lh.addressLines)) return json(400, { reason: "bad-request" });
+  if (lh.country !== "NG" && !isInternationalStationeryAuthorized(lh)) {
+    return json(422, { reason: "written-official-stationery-authorization-required" });
+  }
   const { error } = await adminDb().from("letterheads_custom").upsert({ id: lh.id, record: { ...lh, sample: false }, updated_at: new Date().toISOString() });
   if (error) return json(500, { reason: "save-failed" });
   await adminDb().from("letterhead_requests").delete().eq("name_key", lh.institution.trim().toLowerCase());
