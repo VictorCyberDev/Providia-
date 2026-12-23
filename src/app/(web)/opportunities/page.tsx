@@ -4,7 +4,7 @@ import { JsonLd } from "@/components/web/JsonLd";
 import { countryName, type Opportunity } from "@/data";
 import { getRuntimeOpportunities } from "@/data/runtime";
 import { SITE_URL } from "@/lib/config";
-import { kindOfOpportunity, programmeCanonicalPath, programmeSlugOf } from "@/lib/search";
+import { currentProgrammeOpportunities, kindOfOpportunity, programmeCanonicalPath, programmeSlugOf } from "@/lib/search";
 
 export const dynamic = "force-dynamic";
 
@@ -42,8 +42,8 @@ function topOpportunityList(opportunities: Opportunity[]) {
 /** Dynamic discovery hub: new verified Supabase programmes are discoverable without a Vercel rebuild. */
 export default async function OpportunitiesPage() {
   const today = new Date().toISOString().slice(0, 10);
-  const open = (await getRuntimeOpportunities())
-    .filter((item) => item.trust !== "warning" && item.deadline >= today)
+  const open = currentProgrammeOpportunities((await getRuntimeOpportunities()).filter((item) => item.trust === "verified"), today)
+    .filter((item) => item.trust === "verified" && item.deadline >= today)
     .sort((a, b) => a.deadline.localeCompare(b.deadline));
   const featured = topOpportunityList(open);
   const scholarships = open.filter((item) => ["scholarship", "bursary", "award"].includes(kindOfOpportunity(item)));
