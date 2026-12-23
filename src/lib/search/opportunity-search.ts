@@ -21,6 +21,7 @@ const KINDS = new Set<SearchKind>([
   "award",
   "competition",
   "internship",
+  "apprenticeship",
   "graduate_programme",
   "traineeship",
   "accelerator",
