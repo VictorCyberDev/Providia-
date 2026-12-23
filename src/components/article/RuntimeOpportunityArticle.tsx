@@ -43,7 +43,7 @@ export function RuntimeOpportunityArticle({
   const categoryHref = taxonomy ? `/${taxonomy.slug}` : "/opportunities";
   const categoryTitle = taxonomy?.title ?? "Opportunities";
   const label = opportunity.shortTitle || opportunity.title;
-  const deadline = opportunity.deadline ? dateLabel(opportunity.deadline) : opportunity.rollingIntake ? "Rolling intake" : "Deadline not confirmed";
+  const deadline = opportunity.deadline ? dateLabel(opportunity.deadline) : opportunity.rollingIntake ? "Rolling intake · no fixed deadline" : opportunity.deadlineUnconfirmed ? "Deadline not confirmed" : "Deadline not published";
   const sourceHost = (() => {
     try { return new URL(opportunity.officialUrl).hostname.replace(/^www[.]/, ""); }
     catch { return "Official programme source"; }
@@ -326,7 +326,7 @@ export function RuntimeOpportunityArticle({
                   {item.shortTitle || item.title}
                 </Link>
                 <p className="mt-2 text-[13px] leading-5 text-ink-3">
-                  {item.destinationNames?.length ? item.destinationNames.join(", ") : countryName(item.country)} · {item.deadline ? `Deadline ${dateLabel(item.deadline)}` : item.rollingIntake ? "Rolling intake" : "Deadline not confirmed"}
+                  {item.destinationNames?.length ? item.destinationNames.join(", ") : countryName(item.country)} · {item.deadline ? `Deadline ${dateLabel(item.deadline)}` : item.rollingIntake ? "Rolling intake · no fixed deadline" : item.deadlineUnconfirmed ? "Deadline not confirmed" : "Deadline not published"}
                 </p>
               </li>
             ))}
