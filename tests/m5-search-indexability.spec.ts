@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { getOpportunities, type Opportunity } from "../src/data";
+import { getOpportunities, kindOfOpportunity, type Funding, type Opportunity } from "../src/data";
 import { searchOpportunities } from "../src/lib/search/opportunity-search";
 import { selectProgrammeCycle } from "../src/lib/search/taxonomy";
 
@@ -31,6 +31,22 @@ const verified: Opportunity = {
   domain: { ...unverified.domain!, cycleId: "test-verified-cycle", legacySlug: "test-verified" },
 };
 
+const rolling: Opportunity = {
+  ...verified,
+  id: "test-rolling-cycle",
+  slug: "test-rolling",
+  deadline: "",
+  deadlineUnconfirmed: true,
+  domain: { ...verified.domain!, cycleId: "test-rolling-cycle", cycleKey: "rolling", legacySlug: "test-rolling" },
+};
+const unverifiedRolling: Opportunity = {
+  ...rolling,
+  id: "test-unverified-rolling-cycle",
+  slug: "test-unverified-rolling",
+  trust: "unverified",
+  domain: { ...rolling.domain!, cycleId: "test-unverified-rolling-cycle", legacySlug: "test-unverified-rolling" },
+};
+
 test.describe("M5 scholarship search indexability", () => {
   test("keeps the curated scholarship hub indexable", async ({ page }) => {
     await page.goto("/scholarships");
@@ -60,6 +76,54 @@ test.describe("M5 scholarship search indexability", () => {
     const result = searchOpportunities([unverified, verified], {}, "2026-12-23");
     expect(result.items).toHaveLength(1);
     expect(result.items[0]?.slug).toBe("test-verified");
+  });
+
+  test("a verified rolling opportunity remains open without an invented deadline", () => {
+    const selected = selectProgrammeCycle([rolling], "2026-12-23");
+    expect(selected?.slug).toBe("test-rolling");
+    expect(searchOpportunities([rolling], {}, "2026-12-23").items.map((item) => item.slug)).toContain("test-rolling");
+  });
+
+  test("an unverified rolling record is not returned by public search", () => {
+    expect(searchOpportunities([unverifiedRolling], {}, "2026-12-23").items).toHaveLength(0);
+  });
+
+  test("the official domain kind takes precedence over a conflicting legacy type", () => {
+    const conflict = { ...verified, type: "internship" as const, domain: { ...verified.domain!, kind: "scholarship" as const } };
+    expect(kindOfOpportunity(conflict)).toBe("scholarship");
+  });
+
+  test("unknown funding is not exposed as a funding filter value", () => {
+    const unknownFunding = { ...verified, funding: "unknown" as Funding };
+    const result = searchOpportunities([unknownFunding], {}, "2026-12-23");
+    expect(result.facets.funding.map((item) => item.value)).not.toContain("unknown");
+  });
+
+  test("non-monetary support is a supported search filter", () => {
+    const nonMonetary = { ...verified, funding: "non_monetary" as Funding };
+    const result = searchOpportunities([nonMonetary], { funding: "non_monetary" }, "2026-12-23");
+    expect(result.items).toHaveLength(1);
+  });
+
+  test("the global opportunity search is noindex and exposes non-scholarship types", async ({ page }) => {
+    await page.goto("/opportunities/search");
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/i);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/opportunities$/);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Search all opportunities");
+    await expect(page.locator('#op-kind option[value="training"]')).toHaveCount(1);
+    await expect(page.locator('#op-kind option[value="job"]')).toHaveCount(1);
+  });
+
+  test("the scholarship hub does not offer training as a scholarship type", async ({ page }) => {
+    await page.goto("/scholarships");
+    await expect(page.locator('#hub-kind option[value="training"]')).toHaveCount(0);
+  });
+
+  test("a provider profile with no verified programmes remains available but noindex", async ({ page }) => {
+    const response = await page.goto("/providers/technovation");
+    expect(response?.status()).toBe(200);
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/i);
+    await expect(page.getByText(/No programmes from this organiser have passed/i)).toBeVisible();
   });
 
   test("related links on verified pages use evergreen programme canonicals", async ({ page, request }) => {
