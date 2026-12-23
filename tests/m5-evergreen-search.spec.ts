@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { getOpportunities } from "../src/data";
 import { programmeCanonicalPath } from "../src/lib/search";
 
-const sample = getOpportunities().find((opportunity) => opportunity.trust !== "warning");
+const sample = getOpportunities().find((opportunity) => opportunity.trust === "unverified");
 if (!sample) throw new Error("M5 acceptance requires at least one public opportunity");
 const canonicalPath = programmeCanonicalPath(sample);
 
