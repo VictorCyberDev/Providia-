@@ -7,7 +7,7 @@ import { formatDay, isoDay } from "./public-provenance";
  * and what state they are in, which domains an editor confirmed as theirs, and how reachable its official pages are.
  * It never states or implies a partnership, endorsement, accreditation or rating.
  *
- * Thin-page rule: a provider with no listed programme (live or past) has no page: the loader returns null and the route 404s.
+ * Thin-page rule: organiser URLs remain resolvable for correction, but only profiles with at least two distinct verified programmes enter public directories and search.
  */
 
 export const PROVIDERS_PER_PAGE = 24;
@@ -61,11 +61,12 @@ const providerEntities = (index: EntityIndex) => index.byType("provider");
 
 export function listProviders(index: EntityIndex): ProviderListItem[] {
   return providerEntities(index)
+    .filter((e) => e.indexable)
     .map((e) => {
       const programmes = providerProgrammes(e, index);
       return { slug: e.key, name: e.title, path: e.canonicalPath, programmeCount: programmes.length, openCount: programmes.filter((p) => p.status === "open").length, lastChecked: isoDay(e.updatedAt) };
     })
-    .filter((p) => p.programmeCount > 0)
+    .filter((p) => p.programmeCount >= 2)
     .sort((a, b) => a.name.localeCompare(b.name, "en") || a.slug.localeCompare(b.slug));
 }
 
@@ -112,7 +113,7 @@ export function providerFor(index: EntityIndex, slug: string): { entity: Discove
   const entity = index.byId.get(`provider:${slug}`);
   if (!entity || entity.type !== "provider") return null;
   const programmes = providerProgrammes(entity, index);
-  return programmes.length ? { entity, programmes } : null;
+  return { entity, programmes };
 }
 
 // ----------------------------------------------------------------------------------------------------------------------
