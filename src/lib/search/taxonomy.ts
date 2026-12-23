@@ -71,6 +71,30 @@ export function taxonomyForKind(kind: SearchKind): SearchTaxonomySlug {
   return "opportunities";
 }
 
+/** Human-readable labels for the actual opportunity type; never collapse every listing into a scholarship. */
+export function opportunityKindLabel(kind: SearchKind): string {
+  const labels: Record<SearchKind, string> = {
+    scholarship: "scholarship",
+    bursary: "bursary",
+    fellowship: "fellowship",
+    grant: "grant",
+    award: "award",
+    competition: "competition",
+    internship: "internship",
+    graduate_programme: "graduate programme",
+    traineeship: "traineeship",
+    apprenticeship: "apprenticeship",
+    job: "job",
+    accelerator: "accelerator programme",
+    research_opportunity: "research opportunity",
+    exchange: "exchange programme",
+    training: "training programme",
+    conference: "conference",
+    other: "opportunity",
+  };
+  return labels[kind] ?? "opportunity";
+}
+
 export function programmeSlugOf(o: Pick<Opportunity, "slug"> & { domain?: { programmeSlug: string } }): string {
   return o.domain?.programmeSlug ?? o.slug;
 }
