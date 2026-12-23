@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { countryName, type Opportunity } from "@/data";
+import { kindOfOpportunity, opportunityKindLabel } from "@/lib/search";
 import { audienceOf } from "@/data/global";
 import { formatDate } from "@/lib/format";
 import type { Guide } from "@/content/guides";
@@ -59,6 +60,41 @@ export function scholarshipIntentMetadata(o: Opportunity, path: string): Metadat
     openGraph: { type: "article", title, description, url: path },
     twitter: { card: "summary_large_image", title, description },
   };
+}
+
+/** Metadata for opportunities that are not scholarships. The type label follows the verified taxonomy. */
+export function opportunityMetadata(o: Opportunity, path: string): Metadata {
+  const kind = kindOfOpportunity(o);
+  if (kind === "scholarship") return scholarshipMetadata(o, path);
+
+  const name = o.shortTitle || o.title;
+  const typeLabel = opportunityKindLabel(kind);
+  const title = clip(`${name} — ${typeLabel} details, eligibility & deadline`, 78);
+  const deadline = o.deadline
+    ? `Deadline ${formatDate(o.deadline, { day: "numeric", month: "short", year: "numeric" })}.`
+    : "Check the official source for current application dates.";
+  const description = clip([
+    o.provider ? `${typeLabel[0]?.toUpperCase()}${typeLabel.slice(1)} from ${o.provider}.` : `Explore this ${typeLabel}.`,
+    o.amountText?.trim() ? `Published support: ${o.amountText.trim()}.` : "",
+    deadline,
+    o.eligibility.note || o.summary,
+    "Review the official requirements and application route on Providia.",
+  ].filter(Boolean).join(" "), 158);
+
+  return {
+    title,
+    description,
+    alternates: { canonical: path },
+    openGraph: { type: "article", title, description, url: path },
+    twitter: { card: "summary_large_image", title, description },
+  };
+}
+
+/** Automated detail pages use the same type-aware metadata rules as editorial pages. */
+export function opportunityIntentMetadata(o: Opportunity, path: string): Metadata {
+  return kindOfOpportunity(o) === "scholarship"
+    ? scholarshipIntentMetadata(o, path)
+    : opportunityMetadata(o, path);
 }
 
 export function guideMetadata(g: Guide): Metadata {
