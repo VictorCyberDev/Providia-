@@ -7,7 +7,7 @@ import { JsonLd } from "@/components/web/JsonLd";
 import { getOpportunities, type Opportunity } from "@/data";
 import { getRuntimeOpportunities } from "@/data/runtime";
 import { SITE_URL } from "@/lib/config";
-import { scholarshipIntentMetadata, scholarshipMetadata } from "@/lib/seo";
+import { opportunityIntentMetadata, opportunityMetadata } from "@/lib/seo";
 import {
   kindOfOpportunity,
   programmeCanonicalPath,
@@ -43,8 +43,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   if (!opportunity) return { title: "Opportunity not found", robots: { index: false, follow: true } };
   const canonical = programmeCanonicalPath(opportunity);
   return opportunity.article?.authorship === "automated"
-    ? scholarshipIntentMetadata(opportunity, canonical)
-    : scholarshipMetadata(opportunity, canonical);
+    ? opportunityIntentMetadata(opportunity, canonical)
+    : opportunityMetadata(opportunity, canonical);
 }
 
 /** Evergreen programme page. Runtime collector cycles publish here without a rebuild. */
@@ -77,7 +77,8 @@ export default async function ProgrammePage({ params }: Params) {
   const editorial = resolveProgramme(programme, getOpportunities());
   const canonicalPath = programmeCanonicalPath(opportunity);
   const url = `${SITE_URL}${canonicalPath}`;
-  const taxonomySlug = taxonomyForKind(kindOfOpportunity(opportunity));
+  const opportunityKind = kindOfOpportunity(opportunity);
+  const taxonomySlug = taxonomyForKind(opportunityKind);
   const taxonomy = taxonomyBySlug(taxonomySlug)!;
 
   return (
@@ -93,7 +94,7 @@ export default async function ProgrammePage({ params }: Params) {
               dateModified: opportunity.lastVerified,
               mainEntityOfPage: url,
               about: {
-                "@type": "MonetaryGrant",
+                "@type": opportunityKind === "grant" ? "MonetaryGrant" : "Thing",
                 name: opportunity.shortTitle || opportunity.title,
                 url: opportunity.officialUrl,
                 ...(opportunity.amountText ? { description: opportunity.amountText } : {}),
