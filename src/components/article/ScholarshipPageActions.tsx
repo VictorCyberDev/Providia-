@@ -17,6 +17,7 @@ export function ScholarshipPageActions({
   title,
   canonicalPath,
   placement,
+  opportunityKind = "scholarship",
 }: {
   slug: string;
   officialUrl: string;
@@ -24,6 +25,7 @@ export function ScholarshipPageActions({
   title?: string;
   canonicalPath?: string;
   placement: Placement;
+  opportunityKind?: string;
 }) {
   const hydrated = useHydrated();
   const user = useStore(selectUser);
@@ -34,6 +36,7 @@ export function ScholarshipPageActions({
   const signup = `/signup?programme=${encodeURIComponent(slug)}&next=${encodeURIComponent(nextPath)}`;
   const applicationHref = applicationUrl || officialUrl;
   const hasSeparateApplication = Boolean(applicationUrl && applicationUrl !== officialUrl);
+  const isScholarship = ["scholarship", "bursary", "award"].includes(opportunityKind);
 
   return (
     <div className="flex flex-col gap-3">
@@ -42,7 +45,10 @@ export function ScholarshipPageActions({
           href={signedIn ? nextPath : signup}
           onClick={() => {
             track("eligibility_check_intent", { programme: slug, placement });
-            if (!signedIn) track("scholarship_signup_intent", { programme: slug, placement });
+            if (!signedIn) {
+              if (isScholarship) track("scholarship_signup_intent", { programme: slug, placement });
+              else track("opportunity_signup_intent", { programme: slug, placement, opportunity_kind: opportunityKind });
+            }
           }}
           className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md bg-accent px-5 py-3 text-[15px] font-semibold text-white shadow-1 transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
@@ -53,7 +59,13 @@ export function ScholarshipPageActions({
           href={applicationHref}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={() => track(hasSeparateApplication ? "scholarship_apply_click" : "scholarship_official_click", { programme: slug, placement })}
+          onClick={() => {
+            if (isScholarship) {
+              track(hasSeparateApplication ? "scholarship_apply_click" : "scholarship_official_click", { programme: slug, placement });
+            } else {
+              track(hasSeparateApplication ? "opportunity_apply_click" : "opportunity_official_click", { programme: slug, placement, opportunity_kind: opportunityKind });
+            }
+          }}
           className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-line bg-surface px-5 py-3 text-[15px] font-semibold text-ink hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           {hasSeparateApplication ? "Start official application" : "View official programme"}
@@ -71,7 +83,9 @@ export function ScholarshipPageActions({
             <Share2 aria-hidden className="size-4" /> Share
           </button>
           {hasSeparateApplication && (
-            <a href={officialUrl} target="_blank" rel="noopener noreferrer" onClick={() => track("scholarship_official_click", { programme: slug, placement })} className="inline-flex min-h-10 items-center gap-2 rounded-md px-3 py-2 text-[13px] font-semibold text-accent-soft-ink hover:bg-surface-2">
+            <a href={officialUrl} target="_blank" rel="noopener noreferrer" onClick={() => isScholarship
+                ? track("scholarship_official_click", { programme: slug, placement })
+                : track("opportunity_official_click", { programme: slug, placement, opportunity_kind: opportunityKind })} className="inline-flex min-h-10 items-center gap-2 rounded-md px-3 py-2 text-[13px] font-semibold text-accent-soft-ink hover:bg-surface-2">
               Programme details <ExternalLink aria-hidden className="size-3.5" />
             </a>
           )}
@@ -79,7 +93,7 @@ export function ScholarshipPageActions({
       )}
 
       <p className="text-[12px] leading-5 text-ink-3">
-        You can open the official programme and application pages without a Providia account. Eligibility decisions and scholarship awards belong to the provider, not Providia.
+        You can open official information and application pages without a Providia account. Eligibility, funding, benefits and selection decisions belong to the provider, not Providia.
       </p>
     </div>
   );
