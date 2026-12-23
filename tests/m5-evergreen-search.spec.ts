@@ -13,10 +13,11 @@ test.describe("M5 evergreen URL and sitemap acceptance", () => {
     expect(response.headers().location).toContain(canonicalPath);
   });
 
-  test("evergreen programme page owns its canonical", async ({ page }) => {
+  test("an unverified programme URL keeps its canonical but is noindex", async ({ page }) => {
     await page.goto(canonicalPath);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", new RegExp(`${canonicalPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
-    await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/i);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("rechecking this opportunity", { ignoreCase: true });
   });
 
   test("robots advertises only the flat /sitemap.xml", async ({ request }) => {
@@ -29,12 +30,12 @@ test.describe("M5 evergreen URL and sitemap acceptance", () => {
     expect(body).not.toContain("/sitemaps/");
   });
 
-  test("programme sitemap publishes evergreen canonicals and no faceted URLs", async ({ request }) => {
+  test("programme sitemap excludes unverified URLs and faceted URLs", async ({ request }) => {
     const response = await request.get("/sitemaps/programmes-1.xml");
     expect(response.ok()).toBe(true);
     expect(response.headers()["content-type"]).toContain("application/xml");
     const body = await response.text();
-    expect(body).toContain(canonicalPath);
+    expect(body).not.toContain(canonicalPath);
     expect(body).not.toContain("?<");
     expect(body).not.toContain("/s/");
   });
