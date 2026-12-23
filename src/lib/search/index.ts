@@ -4,6 +4,7 @@ export {
   SEARCH_TAXONOMIES,
   currentProgrammeOpportunities,
   kindOfOpportunity,
+  opportunityKindLabel,
   opportunitiesForTaxonomy,
   programmeCanonicalPath,
   programmeCycles,
