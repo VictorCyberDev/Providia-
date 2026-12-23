@@ -170,7 +170,7 @@ const eligibleFor = (doc: OpportunitySearchDocument, nationality: string) => !na
 export function searchOpportunities(opportunities: Opportunity[], params: SearchParamsLike, today = DEMO_TODAY): OpportunitySearchResult {
   const query = normalizeSearchQuery(params);
   const indexed = currentProgrammeOpportunities(opportunities.filter((o) => o.trust === "verified"), today)
-    .filter((o) => o.trust === "verified" && (o.deadline ? o.deadline >= today : o.deadlineUnconfirmed === true))
+    .filter((o) => o.trust === "verified" && (o.deadline ? o.deadline >= today : o.rollingIntake === true))
     .map((opportunity) => ({ opportunity, document: toSearchDocument(opportunity) }))
     .filter(({ document }) => eligibleFor(document, query.nationality))
     .filter(({ document }) => !query.study || document.country === query.study)
