@@ -121,6 +121,8 @@ export interface Opportunity {
   opens?: string; // ISO date
   deadline: string; // ISO date (empty when the official call has no fixed date)
   deadlineUnconfirmed?: boolean;
+  /** Explicitly confirmed rolling intake; do not infer this from a missing or unconfirmed deadline. */
+  rollingIntake?: boolean;
   deadlineNote?: string; // "11:59 pm WAT"
   badges: Array<"new" | "updated">;
   minCgpa?: { value: number; scale: GpaScale };
