@@ -81,7 +81,7 @@ export function RuntimeOpportunityArticle({
           <span className="rounded-full bg-accent-soft px-3 py-1 text-[12px] font-semibold text-accent-soft-ink">
             Official sources checked {dateLabel(opportunity.lastVerified)}
           </span>
-          <DeadlineChip deadline={opportunity.deadline} rollingIntake={opportunity.rollingIntake} />
+          <DeadlineChip deadline={opportunity.deadline} rollingIntake={opportunity.rollingIntake} deadlineUnconfirmed={opportunity.deadlineUnconfirmed} />
         </div>
         <h1 className="max-w-[920px] text-[34px] font-[760] leading-[1.08] tracking-[-0.035em] lg:text-[50px]">
           {opportunity.title}
