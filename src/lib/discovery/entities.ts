@@ -191,7 +191,8 @@ export function buildEntityIndex(source: DiscoverySource, options: { isLive?: Li
   const link = (from: string, rel: string, to: string, attributes?: Relationship["attributes"]) => links.push([from, rel, to, attributes]);
 
   // ---- opportunities, programmes, providers, change records
-  const publicCycles = source.opportunities.filter((o) => o.trust === "verified" && safeKey(o.id) && safeKey(programmeSlugOf(o)));
+  const allCycles = source.opportunities.filter((o) => safeKey(o.id) && safeKey(programmeSlugOf(o)));
+  const publicCycles = allCycles.filter((o) => o.trust === "verified");
   const currentByProgramme = new Map(currentProgrammeOpportunities(publicCycles, today).map((o) => [programmeIdOf(o), o]));
   const cyclesByProgramme = new Map<string, Opportunity[]>();
   for (const o of publicCycles) cyclesByProgramme.set(programmeIdOf(o), [...(cyclesByProgramme.get(programmeIdOf(o)) ?? []), o]);
@@ -284,26 +285,44 @@ export function buildEntityIndex(source: DiscoverySource, options: { isLive?: Li
     }
   }
 
+  // Keep organiser URLs resolvable for correction and verification, but only verified programmes
+  // contribute public relationships or make an organiser profile indexable.
   const providers = new Map<string, Opportunity[]>();
-  for (const o of publicCycles) {
+  for (const o of allCycles) {
     const p = providerOf(o);
     if (safeKey(p.slug)) providers.set(p.slug, [...(providers.get(p.slug) ?? []), o]);
   }
-  for (const [slug, opps] of [...providers.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-    const name = opps[0].provider;
+  for (const [slug, knownOpps] of [...providers.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const verifiedOpps = publicCycles.filter((o) => providerOf(o).slug === slug);
+    const first = verifiedOpps[0] ?? knownOpps[0];
+    const name = first.provider || "Unknown organiser";
+    const programmeCount = new Set(verifiedOpps.map(programmeIdOf)).size;
+    const knownProgrammeCount = new Set(knownOpps.map(programmeIdOf)).size;
+    const summary = programmeCount >= 2
+      ? `${name} has ${programmeCount} verified programmes listed on Providia, with official sources and current status information.`
+      : programmeCount === 1
+        ? `${name} has one verified programme listed on Providia. This organiser profile remains outside search until there is enough distinct verified inventory to be independently useful.`
+        : `${name} is an organiser identified in Providia’s opportunity records. No programme from this organiser has passed Providia’s strict publication checks yet; this page remains available for source review and corrections.`;
     const provider = make({
       type: "provider",
       key: slug,
       canonicalPath: canonicalPathFor("provider", slug),
       hasOwnPage: true,
       title: name,
-      summary: `${name}, as the organiser named on the official page of each listing below. Providia lists these opportunities for information; this page does not imply endorsement or accreditation.`,
-      updatedAt: maxDate(opps.map((o) => isoDate(o.lastVerified))),
-      updatedBasis: "latest date any of this organiser's listings was checked against its official page",
-      provenance: { basis: "derived", statement: "Derived from the organiser named on each listing's official page.", sources: [...new Map(opps.map((o) => [o.officialUrl, { url: o.officialUrl, role: "official" as const, label: "Official page" }])).values()].slice(0, 20) },
-      attributes: { programmeCount: new Set(opps.map(programmeIdOf)).size },
+      summary,
+      updatedAt: verifiedOpps.length ? maxDate(verifiedOpps.map((o) => isoDate(o.lastVerified))) : undefined,
+      updatedBasis: "latest date a strictly verified programme from this organiser was checked against its official page",
+      indexable: programmeCount >= 2,
+      provenance: {
+        basis: "derived",
+        statement: programmeCount
+          ? "Organiser identity and public programme links are based on strictly verified official opportunity records. Providia does not imply endorsement."
+          : "Organiser identity is retained for correction and verification. No unverified programme is published from this profile.",
+        sources: [...new Map(verifiedOpps.map((o) => [o.officialUrl, { url: o.officialUrl, role: "official" as const, label: "Official page" }])).values()].slice(0, 20),
+      },
+      attributes: { programmeCount, knownProgrammeCount },
     });
-    if (provider) for (const programmeId of [...new Set(opps.map(programmeIdOf))].sort()) {
+    if (provider) for (const programmeId of [...new Set(verifiedOpps.map(programmeIdOf))].sort()) {
       const current = currentByProgramme.get(programmeId);
       if (current) link(provider.id, "programme", entityId("programme", programmeSlugOf(current)));
     }
