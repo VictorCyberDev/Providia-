@@ -310,7 +310,7 @@ export function buildEntityIndex(source: DiscoverySource, options: { isLive?: Li
       hasOwnPage: true,
       title: name,
       summary,
-      updatedAt: verifiedOpps.length ? maxDate(verifiedOpps.map((o) => isoDate(o.lastVerified))) : undefined,
+      updatedAt: verifiedOpps.length ? maxDate(verifiedOpps.map((o) => isoDate(o.lastVerified))) : null,
       updatedBasis: "latest date a strictly verified programme from this organiser was checked against its official page",
       indexable: programmeCount >= 2,
       provenance: {
