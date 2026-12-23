@@ -79,7 +79,7 @@ export default async function OpportunitiesPage() {
           <Link href="/scholarships" className="inline-flex min-h-12 items-center rounded-md bg-accent px-6 text-[15px] font-semibold text-white hover:opacity-95">
             Browse every scholarship
           </Link>
-          <Link href="/signup?utm_source=organic&utm_medium=opportunities&utm_campaign=readiness" className="inline-flex min-h-12 items-center rounded-md border border-line bg-surface px-6 text-[15px] font-semibold text-ink hover:bg-surface-2">
+          <Link href="/signup" className="inline-flex min-h-12 items-center rounded-md border border-line bg-surface px-6 text-[15px] font-semibold text-ink hover:bg-surface-2">
             Create a free readiness workspace
           </Link>
         </div>
