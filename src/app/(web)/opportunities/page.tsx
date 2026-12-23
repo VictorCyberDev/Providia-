@@ -80,6 +80,9 @@ export default async function OpportunitiesPage() {
           <Link href="/scholarships" className="inline-flex min-h-12 items-center rounded-md bg-accent px-6 text-[15px] font-semibold text-white hover:opacity-95">
             Browse scholarships
           </Link>
+          <Link href="/opportunities/search" className="inline-flex min-h-12 items-center rounded-md border border-line bg-surface px-6 text-[15px] font-semibold text-ink hover:bg-surface-2">
+            Search all opportunities
+          </Link>
           <Link href="/signup" className="inline-flex min-h-12 items-center rounded-md border border-line bg-surface px-6 text-[15px] font-semibold text-ink hover:bg-surface-2">
             Create a free readiness workspace
           </Link>
@@ -108,8 +111,8 @@ export default async function OpportunitiesPage() {
             </h2>
             <p className="mt-1 text-[14px] text-ink-3">Listings are sorted by published deadline where available; opportunities without a published closing date appear last.</p>
           </div>
-          <Link href="/scholarships" className="text-[14px] font-semibold text-accent-soft-ink underline-offset-4 hover:underline">
-            See the full catalogue
+          <Link href="/opportunities/search" className="text-[14px] font-semibold text-accent-soft-ink underline-offset-4 hover:underline">
+            Search all opportunities
           </Link>
         </div>
         {featured.length ? (
@@ -128,9 +131,12 @@ export default async function OpportunitiesPage() {
         ) : (
           <p className="mt-5 text-[15px] text-ink-2">No verified open opportunities are currently available. Check the catalogue again for updates or explore application-preparation resources.</p>
         )}
-        <div className="mt-8 text-center">
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
+          <Link href="/opportunities/search" className="inline-flex min-h-12 items-center rounded-md bg-accent px-6 text-[15px] font-semibold text-white hover:opacity-95">
+            Search all opportunities
+          </Link>
           <Link href="/scholarships" className="inline-flex min-h-12 items-center rounded-md border border-line bg-surface px-6 text-[15px] font-semibold text-ink hover:bg-surface-2">
-            Explore scholarships
+            Browse scholarships
           </Link>
         </div>
       </section>
