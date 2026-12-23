@@ -121,7 +121,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
   const deadline = typeof record.deadline === "string" ? record.deadline : "";
   if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return null;
   if (deadline && deadline < now) return null;
-  if (!deadline && !record.deadlineUnconfirmed) return null;
+  if (!deadline && !record.deadlineUnconfirmed && record.rollingIntake !== true) return null;
 
   const levels = [...new Set((Array.isArray(record.levels) ? record.levels : []).map(normalizeLevel).filter((value): value is Level => Boolean(value)))];
   const fields = (Array.isArray(record.fields) ? record.fields : []).filter((value: unknown): value is Field => typeof value === "string" && FIELDS.has(value as Field));
@@ -130,7 +130,8 @@ function normalize(record: Record<string, any>): Opportunity | null {
   const requirements: Requirement[] = (Array.isArray(record.requirements) ? record.requirements : [])
     .filter((item: any) => item && DOCS.has(item.doc))
     .map((item: any) => ({ doc: item.doc, label: String(item.label ?? item.doc), status: item.status === "confirmed" ? "confirmed" : "verify", ...(item.min && typeof item.min === "object" ? { min: item.min } : {}) }));
-  const lastVerified = String(record.lastVerified || record.addedAt || now);
+  const recordedLastVerified = typeof record.lastVerified === "string" && /^\d{4}-\d{2}-\d{2}$/.test(record.lastVerified) ? record.lastVerified : "";
+  const lastVerified = String(recordedLastVerified || record.addedAt || now);
   const addedAt = String(record.addedAt || record.createdAt || lastVerified || now);
   const badges: Opportunity["badges"] = age(addedAt) <= 7 ? ["new"] : record.updatedAt && record.updatedAt !== addedAt && age(String(record.updatedAt)) <= 7 ? ["updated"] : [];
   const destinationNames = Array.isArray(record.destinationNames) ? record.destinationNames.filter((v: unknown): v is string => typeof v === "string" && v.trim().length > 0) : [];
@@ -165,7 +166,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
     shortTitle: String(record.shortTitle || record.title || slug),
     summary: String(record.summary ?? ""),
     provider: String(record.provider ?? ""),
-    trust: record.strictVerified === true && age(lastVerified) <= 21 ? "verified" : "unverified",
+    trust: record.strictVerified === true && Boolean(recordedLastVerified) && age(recordedLastVerified) <= 21 && sources.length >= 1 ? "verified" : "unverified",
     country: host,
     continent: continentOf(host),
     ...(destinationNames.length ? { destinationNames } : {}),
