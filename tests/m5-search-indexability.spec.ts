@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { getOpportunities, kindOfOpportunity, type Funding, type Opportunity } from "../src/data";
+import { getOpportunities, type Funding, type Opportunity } from "../src/data";
+import { kindOfOpportunity } from "../src/lib/search/taxonomy";
 import { searchOpportunities } from "../src/lib/search/opportunity-search";
 import { selectProgrammeCycle } from "../src/lib/search/taxonomy";
 
