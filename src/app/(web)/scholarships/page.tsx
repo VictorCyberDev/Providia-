@@ -8,12 +8,12 @@ import { AdSlot } from "@/components/web/AdSlot";
 import { DiscoveryAcquisition } from "@/components/web/DiscoveryAcquisition";
 import { PublicCard } from "@/components/web/HubList";
 import { BROWSE_COUNTRIES, countrySlug } from "@/components/web/countries";
-import { countryName, kindOfOpportunity, regionFor, toCardOpportunity, type Opportunity } from "@/data";
+import { countryName, regionFor, toCardOpportunity, type Opportunity } from "@/data";
 import { getRuntimeOpportunities } from "@/data/runtime";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { TOPICS, cycle } from "@/components/web/topics";
 import { NATIONALITY_OPTS, destinationsOf } from "@/data/global";
-import { normalizeSearchQuery, searchIndexability, searchOpportunities, type SearchParamsLike } from "@/lib/search";
+import { kindOfOpportunity, normalizeSearchQuery, searchIndexability, searchOpportunities, type SearchParamsLike } from "@/lib/search";
 import { JsonLd } from "@/components/web/JsonLd";
 import { collectionPageLd } from "@/lib/jsonld";
 
