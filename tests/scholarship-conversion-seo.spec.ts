@@ -49,7 +49,7 @@ test.describe("scholarship search-to-signup journey", () => {
         kind: "fellowship",
         legacySlug: "example-research-fellowship",
       },
-    } as Opportunity;
+    } as unknown as Opportunity;
     const result = opportunityIntentMetadata(fellowship, "/opportunities/example-research-fellowship");
     expect(String(result.title)).toMatch(/fellowship/i);
     expect(String(result.title)).not.toMatch(/scholarship/i);
