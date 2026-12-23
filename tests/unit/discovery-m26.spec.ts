@@ -346,7 +346,9 @@ test.describe("the real catalogue: machine surfaces agree with the pages", () =>
   test("every listed URL is one its page answers for, and every thin page is left out", async () => {
     const idx = await getPublicIndex();
     const verdicts = graphVerdicts();
-    for (const t of ["provider", "course", "lesson", "path", "career", "skill", "competency", "newsroom", "hub"] as const) expect(idx.byType(t).length, t).toBeGreaterThan(0);
+    for (const t of ["course", "lesson", "path", "career", "skill", "competency", "newsroom", "hub"] as const) expect(idx.byType(t).length, t).toBeGreaterThan(0);
+    // Provider profiles remain non-indexable until their organiser has at least two distinct strictly verified programmes.
+    expect(idx.byType("provider").every((provider) => !provider.indexable || Number(provider.attributes.programmeCount) >= 2)).toBe(true);
 
     for (const e of idx.entities.filter((x) => x.hasOwnPage)) {
       if (e.type === "course") expect(courseBySlug(e.key), e.id).toBeTruthy();
