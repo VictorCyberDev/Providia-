@@ -44,8 +44,8 @@ export const SEARCH_TAXONOMIES: SearchTaxonomy[] = [
   {
     slug: "internships",
     title: "Internships and graduate programmes",
-    description: "Internships, traineeships and graduate programmes open to students and early-career applicants.",
-    kinds: ["internship", "graduate_programme", "traineeship"],
+    description: "Internships, apprenticeships, traineeships and graduate programmes open to students and early-career applicants.",
+    kinds: ["internship", "apprenticeship", "graduate_programme", "traineeship"],
   },
   {
     slug: "accelerators",
@@ -66,7 +66,7 @@ export function taxonomyForKind(kind: SearchKind): SearchTaxonomySlug {
   if (["fellowship", "research_opportunity", "exchange", "training", "conference"].includes(kind)) return "fellowships";
   if (kind === "grant") return "grants";
   if (kind === "competition") return "competitions";
-  if (["internship", "graduate_programme", "traineeship"].includes(kind)) return "internships";
+  if (["internship", "apprenticeship", "graduate_programme", "traineeship"].includes(kind)) return "internships";
   if (kind === "accelerator") return "accelerators";
   return "opportunities";
 }
