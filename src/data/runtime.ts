@@ -58,33 +58,19 @@ function typeOf(record: Record<string, unknown>): { type: OpportunityType; typeS
   return pick("other");
 }
 
-function verificationOf(record: Record<string, any>, lastVerified: string): Verification {
-  const evidence = "Read from the official page by Providia’s collector";
-  const source = String(record.officialUrl ?? "");
-  const confirmed = (condition: boolean, why: string) => condition
-    ? { status: "confirmed" as const, checkedAt: lastVerified, source, method: "collector" as const, evidence }
-    : { status: "unconfirmed" as const, checkedAt: lastVerified, source, method: "collector" as const, evidence: why };
-  const amountText = String(record.amountText ?? "");
-  const funding = String(record.funding ?? "unknown");
-  const applicationUrl = String(record.applicationUrl ?? "");
-  const hasEligibility = Boolean(
-    record.eligibilityNote ||
-    (Array.isArray(record.eligibleCountries) && record.eligibleCountries.length) ||
-    (Array.isArray(record.eligibleNationalities) && record.eligibleNationalities.length) ||
-    (Array.isArray(record.eligibleResidencies) && record.eligibleResidencies.length) ||
-    (Array.isArray(record.eligibilityRegions) && record.eligibilityRegions.length)
-  );
-  const base: Verification = {
-    officialSource: confirmed(/^https:\/\//.test(source) && Array.isArray(record.sources) && record.sources.length >= (record.strictVerified === true ? 1 : 2), "No sufficient official source evidence recorded"),
-    applicationPortal: /^https:\/\//.test(applicationUrl) ? confirmed(true, "") : { status: "unchecked" },
-    deadline: confirmed(Boolean(record.deadline) && !record.deadlineUnconfirmed, "No fixed closing date is confirmed on the official page"),
-    funding: confirmed(funding !== "unknown" && Boolean(amountText) && !/not stated|not specified|not confirmed|check the official/i.test(amountText), "Funding details are not confirmed on the official page"),
-    eligibility: confirmed(hasEligibility, "Eligibility details are not fully stated on the official page"),
-    provider: confirmed(Boolean(record.provider), "The provider isn’t named on the official page"),
-  };
+function verificationOf(record: Record<string, any>, _lastVerified: string): Verification {
+  // A field is confirmed only when the source record carries an explicit reviewed check.
+  // Presence of a URL, amount, deadline, eligibility string or provider name is not proof
+  // that the corresponding claim was checked against the official source.
   const later = record.verification && typeof record.verification === "object" ? record.verification : {};
-  for (const key of Object.keys(base) as Array<keyof Verification>) if (later[key]?.status) base[key] = later[key];
-  return base;
+  const fields: Array<keyof Verification> = ["officialSource", "applicationPortal", "deadline", "funding", "eligibility", "provider"];
+  return Object.fromEntries(fields.map((field) => {
+    const check = later[field];
+    if (!check || typeof check !== "object" || !["confirmed", "changed", "unconfirmed", "unchecked"].includes(check.status)) {
+      return [field, { status: "unchecked" as const }];
+    }
+    return [field, check];
+  })) as Verification;
 }
 
 function countryCodesFromEligibilityNote(note: string): string[] {
