@@ -37,7 +37,8 @@ const rolling: Opportunity = {
   id: "test-rolling-cycle",
   slug: "test-rolling",
   deadline: "",
-  deadlineUnconfirmed: true,
+  deadlineUnconfirmed: false,
+  rollingIntake: true,
   domain: { ...verified.domain!, cycleId: "test-rolling-cycle", cycleKey: "rolling", legacySlug: "test-rolling" },
 };
 const unverifiedRolling: Opportunity = {
