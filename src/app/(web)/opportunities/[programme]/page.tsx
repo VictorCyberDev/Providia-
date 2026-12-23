@@ -81,7 +81,7 @@ export default async function ProgrammePage({ params }: Params) {
           <div className="mt-6 flex flex-wrap gap-3">
             {opportunity.officialUrl?.startsWith("https://") && (
               <a href={opportunity.officialUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-md bg-accent px-5 text-[14px] font-semibold text-white">
-                Check the provider&apos;s official page
+                Open the last recorded source
               </a>
             )}
             <Link href="/opportunities" className="inline-flex min-h-11 items-center rounded-md border border-line px-5 text-[14px] font-semibold text-ink">
