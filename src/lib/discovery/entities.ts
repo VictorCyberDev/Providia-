@@ -16,7 +16,7 @@ export { PATH_PREFIX, canonicalPathFor, entityId, parseEntityId, slugify, KEY_PA
  * Rules enforced here:
  *  - `updatedAt` is a date the source actually recorded. It is never "today" and never invented; unknown is `null`.
  *  - Relationships only point at entities that are live in this index, so a link never leads to a 404 page.
- *  - Listings flagged as a scam warning are never published on any machine surface.
+ *  - Listings that are unverified or flagged as a scam warning are never published on any machine surface.
  *  - Nothing here states accreditation, ratings, outcomes, provider relationships, scholarships won or credentials.
  */
 
@@ -191,7 +191,7 @@ export function buildEntityIndex(source: DiscoverySource, options: { isLive?: Li
   const link = (from: string, rel: string, to: string, attributes?: Relationship["attributes"]) => links.push([from, rel, to, attributes]);
 
   // ---- opportunities, programmes, providers, change records
-  const publicCycles = source.opportunities.filter((o) => o.trust !== "warning" && safeKey(o.id) && safeKey(programmeSlugOf(o)));
+  const publicCycles = source.opportunities.filter((o) => o.trust === "verified" && safeKey(o.id) && safeKey(programmeSlugOf(o)));
   const currentByProgramme = new Map(currentProgrammeOpportunities(publicCycles, today).map((o) => [programmeIdOf(o), o]));
   const cyclesByProgramme = new Map<string, Opportunity[]>();
   for (const o of publicCycles) cyclesByProgramme.set(programmeIdOf(o), [...(cyclesByProgramme.get(programmeIdOf(o)) ?? []), o]);
