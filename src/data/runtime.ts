@@ -130,7 +130,8 @@ function normalize(record: Record<string, any>): Opportunity | null {
   const officialUrl = typeof record.officialUrl === "string" ? record.officialUrl : "";
   if (!/^https:\/\//.test(officialUrl)) return null;
   const sources = Array.isArray(record.sources) ? record.sources.filter((value: unknown): value is string => typeof value === "string" && /^https?:\/\//.test(value)) : [];
-  // Unverified records remain renderable as noindex pages; publication is controlled by the strict trust gate.\n  // Do not turn a missing second source into a 404 or silently erase an existing URL.
+  // Unverified records remain renderable as noindex pages; publication is controlled by the strict trust gate.
+  // Do not turn a missing second source into a 404 or silently erase an existing URL.
   const deadline = typeof record.deadline === "string" ? record.deadline : "";
   if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return null;
   if (deadline && deadline < now) return null;
