@@ -24,7 +24,7 @@ const topics = [
 ];
 
 function dateLabel(item: Opportunity) {
-  if (!item.deadline) return item.rollingIntake ? "Rolling intake" : "Deadline not confirmed";
+  if (!item.deadline) return item.rollingIntake ? "Rolling intake · no fixed deadline" : item.deadlineUnconfirmed ? "Deadline not confirmed" : "Deadline not published";
   return new Date(item.deadline + "T12:00:00Z").toLocaleDateString("en-GB", {
     day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
   });
