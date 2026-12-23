@@ -190,7 +190,7 @@ export function bestMatches(profile: Profile, personalise: boolean, hidden: stri
 
 /** Similar open opportunities for closed/404 pages and Related. This is contextual similarity, not private priority. */
 export function similarOpen(o: Opportunity | null, limit = 3): Opportunity[] {
-  const open = getOpportunities().filter((x) => !isWarning(x) && isOpen(x) && x.id !== o?.id);
+  const open = getOpportunities().filter((x) => x.trust === "verified" && !isWarning(x) && isOpen(x) && x.id !== o?.id);
   const score = (x: Opportunity) => {
     let n = x.trust === "verified" ? 2 : 0;
     if (!o) return n + (daysLeft(x.deadline) >= 7 ? 1 : 0);
