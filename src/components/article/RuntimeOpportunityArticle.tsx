@@ -3,10 +3,10 @@ import { DeadlineChip } from "@/components/opportunity/DeadlineChip";
 import { ScholarshipPageActions } from "@/components/article/ScholarshipPageActions";
 import { OpportunityViewTracker } from "@/components/article/OpportunityViewTracker";
 import { countryName, type Opportunity } from "@/data";
-import { programmeCanonicalPath } from "@/lib/search";
+import { kindOfOpportunity, opportunityKindLabel, programmeCanonicalPath, taxonomyBySlug, taxonomyForKind } from "@/lib/search";
 
 const fundingLabel: Record<Opportunity["funding"], string> = {
-  full: "Full scholarships available",
+  full: "Full funding / support",
   partial: "Partial or conditional funding",
   stipend: "Stipend support",
   travel: "Travel support",
@@ -35,6 +35,11 @@ export function RuntimeOpportunityArticle({
   related?: Opportunity[];
 }) {
   const article = opportunity.article;
+  const kind = kindOfOpportunity(opportunity);
+  const kindLabel = opportunityKindLabel(kind);
+  const taxonomy = taxonomyBySlug(taxonomyForKind(kind));
+  const categoryHref = taxonomy ? `/${taxonomy.slug}` : "/opportunities";
+  const categoryTitle = taxonomy?.title ?? "Opportunities";
   const label = opportunity.shortTitle || opportunity.title;
   const deadline = opportunity.deadline ? dateLabel(opportunity.deadline) : opportunity.deadlineUnconfirmed ? "No fixed deadline confirmed" : "Check the official call";
   const sourceHost = (() => {
@@ -49,7 +54,7 @@ export function RuntimeOpportunityArticle({
     <article className="mx-auto max-w-[1080px] px-5 pb-14 pt-7 lg:px-10 lg:pt-12">
       <OpportunityViewTracker slug={opportunity.slug} />
       <nav aria-label="Breadcrumb" className="mb-5 text-[14px] text-ink-3">
-        <Link href="/scholarships" className="hover:text-ink">Scholarships</Link>
+        <Link href={categoryHref} className="hover:text-ink">{categoryTitle}</Link>
         {" / "}<span aria-current="page">{label}</span>
       </nav>
 
@@ -89,11 +94,11 @@ export function RuntimeOpportunityArticle({
             {opportunity.deadlineNote ? <dd className="mt-1 text-[12px] text-ink-3">{opportunity.deadlineNote}</dd> : null}
           </div>
           <div className="rounded-lg border border-line bg-surface p-4">
-            <dt className="text-[12px] font-semibold uppercase tracking-wide text-ink-3">Study destination</dt>
+            <dt className="text-[12px] font-semibold uppercase tracking-wide text-ink-3">Location / destination</dt>
             <dd className="mt-1 text-[16px] font-semibold text-ink">{opportunity.destinationNames?.length ? opportunity.destinationNames.join(", ") : countryName(opportunity.country)}</dd>
           </div>
           <div className="rounded-lg border border-line bg-surface p-4">
-            <dt className="text-[12px] font-semibold uppercase tracking-wide text-ink-3">Funding opportunity</dt>
+            <dt className="text-[12px] font-semibold uppercase tracking-wide text-ink-3">Funding / support</dt>
             <dd className="mt-1 text-[16px] font-semibold text-ink">{fundingLabel[opportunity.funding]}</dd>
             {funding === "unconfirmed" || funding === "unchecked" ? (
               <dd className="mt-1 text-[12px] text-ink-3">Verify exact benefits with the provider</dd>
@@ -102,11 +107,11 @@ export function RuntimeOpportunityArticle({
         </dl>
 
         <div className="rounded-xl border border-line bg-surface-2 p-5">
-          <h2 className="mb-1 text-[18px] font-bold">Interested in this scholarship?</h2>
+          <h2 className="mb-1 text-[18px] font-bold">Interested in this {kindLabel}?</h2>
           <p className="mb-4 text-[14px] leading-6 text-ink-2">
             Check your eligibility, collect your documents and plan around the deadline. Providia helps you get organised; the provider decides who receives funding.
           </p>
-          <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} applicationUrl={opportunity.applicationUrl} title={opportunity.title} canonicalPath={programmeCanonicalPath(opportunity)} placement="hero" />
+          <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} applicationUrl={opportunity.applicationUrl} title={opportunity.title} canonicalPath={programmeCanonicalPath(opportunity)} opportunityKind={kind} placement="hero" />
         </div>
       </header>
 
@@ -183,7 +188,7 @@ export function RuntimeOpportunityArticle({
               </ul>
             ) : null}
             <p className="mt-3 text-[13px] leading-5 text-ink-3">
-              Funding is competitive. Admission to a course does not guarantee a scholarship, and individual award terms can vary.
+              Support and selection are determined by the provider. Confirm the published benefits, eligibility rules and conditions with the official source.
             </p>
           </section>
 
@@ -193,13 +198,13 @@ export function RuntimeOpportunityArticle({
             </h2>
             <ol className="list-decimal space-y-3 pl-6 text-[16px] leading-7 text-ink-2">
               {(article?.howToApply?.length ? article.howToApply : [
-                "Confirm the current award and academic requirements on the official scholarship page.",
+                "Confirm the current eligibility and application requirements on the official programme page.",
                 "Prepare the documents requested by the provider.",
                 "Submit through the official provider's application channel before the deadline.",
               ]).map((item, index) => <li key={index}>{item}</li>)}
             </ol>
             <div className="mt-5">
-              <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} applicationUrl={opportunity.applicationUrl} title={opportunity.title} canonicalPath={programmeCanonicalPath(opportunity)} placement="checklist" />
+              <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} applicationUrl={opportunity.applicationUrl} title={opportunity.title} canonicalPath={programmeCanonicalPath(opportunity)} opportunityKind={kind} placement="checklist" />
             </div>
           </section>
 
@@ -254,8 +259,8 @@ export function RuntimeOpportunityArticle({
             </section>
           ) : null}
 
-          <section aria-labelledby="scholarship-questions">
-            <h2 id="scholarship-questions" className="mb-4 text-[23px] font-bold tracking-[-0.02em]">
+          <section aria-labelledby="opportunity-questions">
+            <h2 id="opportunity-questions" className="mb-4 text-[23px] font-bold tracking-[-0.02em]">
               Questions about {label}
             </h2>
             <div className="space-y-5">
@@ -266,9 +271,9 @@ export function RuntimeOpportunityArticle({
                 </p>
               </div>
               <div>
-                <h3 className="font-semibold text-ink">Is the award guaranteed if I am admitted?</h3>
+                <h3 className="font-semibold text-ink">Is selection guaranteed if I meet the criteria?</h3>
                 <p className="mt-1 text-[15px] leading-6 text-ink-2">
-                  No. Scholarship funding is decided by the provider and may be subject to separate selection or budget limits.
+                  No. The provider makes the final selection decision. Meeting published eligibility criteria does not guarantee an award, position or place.
                 </p>
               </div>
               <div>
@@ -301,15 +306,15 @@ export function RuntimeOpportunityArticle({
               Compare deadlines and get organised in one free workspace.
             </p>
             <div className="mt-3">
-              <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} applicationUrl={opportunity.applicationUrl} title={opportunity.title} canonicalPath={programmeCanonicalPath(opportunity)} placement="bottom" />
+              <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} applicationUrl={opportunity.applicationUrl} title={opportunity.title} canonicalPath={programmeCanonicalPath(opportunity)} opportunityKind={kind} placement="bottom" />
             </div>
           </div>
         </aside>
       </div>
 
       {related.length ? (
-        <section aria-labelledby="related-scholarships" className="mt-12 border-t border-line pt-8">
-          <h2 id="related-scholarships" className="mb-4 text-[23px] font-bold tracking-[-0.02em]">
+        <section aria-labelledby="related-opportunities" className="mt-12 border-t border-line pt-8">
+          <h2 id="related-opportunities" className="mb-4 text-[23px] font-bold tracking-[-0.02em]">
             Other opportunities worth comparing
           </h2>
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

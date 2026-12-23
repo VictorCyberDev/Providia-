@@ -4,7 +4,7 @@ import { ArticleView } from "@/components/article/ArticleView";
 import { getOpportunities } from "@/data";
 import { getRuntimeOpportunity } from "@/data/runtime";
 import { programmeCanonicalPath } from "@/lib/search";
-import { scholarshipMetadata } from "@/lib/seo";
+import { opportunityMetadata, scholarshipMetadata } from "@/lib/seo";
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const opportunity = await getRuntimeOpportunity(slug);
   if (!opportunity) return { title: "Opportunity not found", robots: { index: false, follow: true } };
   if (opportunity.trust === "warning") return scholarshipMetadata(opportunity, `/s/${opportunity.slug}`);
-  return { ...scholarshipMetadata(opportunity, programmeCanonicalPath(opportunity)), robots: { index: false, follow: true } };
+  return { ...opportunityMetadata(opportunity, programmeCanonicalPath(opportunity)), robots: { index: false, follow: true } };
 }
 
 /** Legacy cycle URLs resolve against the live catalogue and redirect to the evergreen programme URL. */

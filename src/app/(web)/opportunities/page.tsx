@@ -4,7 +4,7 @@ import { JsonLd } from "@/components/web/JsonLd";
 import { countryName, type Opportunity } from "@/data";
 import { getRuntimeOpportunities } from "@/data/runtime";
 import { SITE_URL } from "@/lib/config";
-import { kindOfOpportunity, programmeCanonicalPath, programmeSlugOf } from "@/lib/search";
+import { currentProgrammeOpportunities, kindOfOpportunity, programmeCanonicalPath, programmeSlugOf } from "@/lib/search";
 
 export const dynamic = "force-dynamic";
 
@@ -42,8 +42,8 @@ function topOpportunityList(opportunities: Opportunity[]) {
 /** Dynamic discovery hub: new verified Supabase programmes are discoverable without a Vercel rebuild. */
 export default async function OpportunitiesPage() {
   const today = new Date().toISOString().slice(0, 10);
-  const open = (await getRuntimeOpportunities())
-    .filter((item) => item.trust !== "warning" && item.deadline >= today)
+  const open = currentProgrammeOpportunities((await getRuntimeOpportunities()).filter((item) => item.trust === "verified"), today)
+    .filter((item) => item.trust === "verified" && item.deadline >= today)
     .sort((a, b) => a.deadline.localeCompare(b.deadline));
   const featured = topOpportunityList(open);
   const scholarships = open.filter((item) => ["scholarship", "bursary", "award"].includes(kindOfOpportunity(item)));
@@ -79,7 +79,7 @@ export default async function OpportunitiesPage() {
           <Link href="/scholarships" className="inline-flex min-h-12 items-center rounded-md bg-accent px-6 text-[15px] font-semibold text-white hover:opacity-95">
             Browse every scholarship
           </Link>
-          <Link href="/signup?utm_source=organic&utm_medium=opportunities&utm_campaign=readiness" className="inline-flex min-h-12 items-center rounded-md border border-line bg-surface px-6 text-[15px] font-semibold text-ink hover:bg-surface-2">
+          <Link href="/signup" className="inline-flex min-h-12 items-center rounded-md border border-line bg-surface px-6 text-[15px] font-semibold text-ink hover:bg-surface-2">
             Create a free readiness workspace
           </Link>
         </div>
