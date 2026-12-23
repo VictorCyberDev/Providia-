@@ -101,7 +101,7 @@ export function OpportunityCard({
       )}
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-3">
         <motion.span layoutId={calm ? undefined : `opp-deadline-${o.slug}`}>
-          <DeadlineText deadline={o.deadline} deadlineUnconfirmed={o.deadlineUnconfirmed} locale={locale} />
+          <DeadlineText deadline={o.deadline} rollingIntake={o.rollingIntake} locale={locale} />
         </motion.span>
         <span>{place}</span>
         {o.sponsored && <span className="font-semibold text-warning">{locale === "fr" ? "Sponsorisé" : locale === "es" ? "Patrocinado" : locale === "pt" ? "Patrocinado" : "Sponsored"}</span>}
