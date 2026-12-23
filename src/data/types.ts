@@ -7,7 +7,7 @@
  */
 
 export type Level = "secondary" | "undergraduate" | "postgraduate";
-export type Funding = "full" | "partial" | "stipend" | "travel";
+export type Funding = "full" | "partial" | "stipend" | "travel" | "non_monetary" | "unknown";
 export type Field = "engineering" | "medicine" | "law" | "business" | "science" | "computing" | "arts" | "any";
 
 /** Academic GPA scales currently represented by verified opportunity sources. */
@@ -45,7 +45,7 @@ export interface Requirement {
 }
 
 /** What kind of opportunity it is. "other" when the official title/page doesn't say. */
-export type OpportunityType = "scholarship" | "fellowship" | "internship" | "competition" | "research" | "graduate_program" | "grant" | "apprenticeship" | "traineeship" | "accelerator" | "job" | "other";
+export type OpportunityType = "scholarship" | "bursary" | "fellowship" | "grant" | "award" | "competition" | "internship" | "graduate_programme" | "graduate_program" | "traineeship" | "apprenticeship" | "job" | "accelerator" | "research_opportunity" | "research" | "exchange" | "training" | "conference" | "other";
 
 /**
  * Permanent domain identity beneath the legacy/public listing slug.
