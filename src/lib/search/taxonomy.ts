@@ -63,11 +63,12 @@ export function kindOfOpportunity(o: Opportunity): SearchKind {
 
 export function taxonomyForKind(kind: SearchKind): SearchTaxonomySlug {
   if (["scholarship", "bursary", "award"].includes(kind)) return "scholarships";
-  if (["fellowship", "research_opportunity", "exchange", "training", "conference"].includes(kind)) return "fellowships";
+  if (kind === "fellowship") return "fellowships";
   if (kind === "grant") return "grants";
   if (kind === "competition") return "competitions";
-  if (["internship", "apprenticeship", "graduate_programme", "traineeship"].includes(kind)) return "internships";
+  if (["internship", "apprenticeship", "traineeship"].includes(kind)) return "internships";
   if (kind === "accelerator") return "accelerators";
+  // Training, research positions, exchanges, conferences and jobs are not scholarships or fellowships.
   return "opportunities";
 }
 
