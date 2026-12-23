@@ -178,6 +178,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
     ...(record.opens ? { opens: String(record.opens) } : {}),
     deadline,
     ...(record.deadlineUnconfirmed === true ? { deadlineUnconfirmed: true } : {}),
+    ...(record.rollingIntake === true ? { rollingIntake: true } : {}),
     ...(record.deadlineNote ? { deadlineNote: String(record.deadlineNote) } : {}),
     badges,
     ...(record.minCgpa?.value && record.minCgpa?.scale ? { minCgpa: record.minCgpa } : {}),
