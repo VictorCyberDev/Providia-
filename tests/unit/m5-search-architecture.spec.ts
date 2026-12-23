@@ -10,7 +10,7 @@ function opportunity(over: Partial<Opportunity> = {}): Opportunity {
     shortTitle: "Global Engineering Award",
     summary: "Funding for engineering students.",
     provider: "Example Foundation",
-    trust: "unverified",
+    trust: "verified",
     country: "GB",
     continent: "europe",
     levels: ["postgraduate"],
