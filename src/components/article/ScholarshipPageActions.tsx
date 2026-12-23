@@ -31,7 +31,7 @@ export function ScholarshipPageActions({
   const user = useStore(selectUser);
   const signedIn = hydrated && Boolean(user);
   const destination = canonicalPath || `/opportunities/${slug}`;
-  const save = useSave(slug, destination);
+  const save = useSave(slug, destination, opportunityKind);
   const nextPath = `/app/s/${slug}#why`;
   const signup = `/signup?programme=${encodeURIComponent(slug)}&next=${encodeURIComponent(nextPath)}`;
   const applicationHref = applicationUrl || officialUrl;
