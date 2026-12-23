@@ -259,8 +259,8 @@ export function RuntimeOpportunityArticle({
             </section>
           ) : null}
 
-          <section aria-labelledby="scholarship-questions">
-            <h2 id="scholarship-questions" className="mb-4 text-[23px] font-bold tracking-[-0.02em]">
+          <section aria-labelledby="opportunity-questions">
+            <h2 id="opportunity-questions" className="mb-4 text-[23px] font-bold tracking-[-0.02em]">
               Questions about {label}
             </h2>
             <div className="space-y-5">
