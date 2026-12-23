@@ -29,6 +29,7 @@ const KINDS = new Set<SearchKind>([
   "exchange",
   "training",
   "conference",
+  "job",
   "other",
 ]);
 
