@@ -108,7 +108,7 @@ export function providerProgrammes(provider: DiscoveryEntity, index: EntityIndex
   return out.sort((a, b) => rank[a.status] - rank[b.status] || (a.deadline ?? "9999").localeCompare(b.deadline ?? "9999") || a.title.localeCompare(b.title, "en"));
 }
 
-/** The page model, or null for the thin-page rule (no listed programme) and for an unknown slug. */
+/** The page model, including noindex review pages with zero verified programmes; null only for an unknown organiser slug. */
 export function providerFor(index: EntityIndex, slug: string): { entity: DiscoveryEntity; programmes: ProviderProgramme[] } | null {
   const entity = index.byId.get(`provider:${slug}`);
   if (!entity || entity.type !== "provider") return null;
