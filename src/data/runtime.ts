@@ -251,8 +251,18 @@ async function collected(): Promise<Opportunity[]> {
     } else {
       console.error("Legacy collected-opportunity feed unavailable", collectedResponse.status);
     }
+    // The strict view is authoritative for current facts, while the collected record carries
+    // field-level review checks. Merge those checks by cycle ID instead of losing them when
+    // the published row replaces its legacy counterpart.
+    const legacyByCycle = new Map(
+      legacy.filter((item) => item.domain?.cycleId).map((item) => [item.domain!.cycleId, item]),
+    );
+    const publishedWithVerification = published.map((item) => {
+      const legacyItem = item.domain?.cycleId ? legacyByCycle.get(item.domain.cycleId) : undefined;
+      return legacyItem ? { ...item, verification: legacyItem.verification } : item;
+    });
     const bySlug = new Map<string, Opportunity>();
-    for (const item of [...legacy, ...published]) bySlug.set(item.slug, item);
+    for (const item of [...legacy, ...publishedWithVerification]) bySlug.set(item.slug, item);
     return [...bySlug.values()];
   } catch (error) {
     console.error("Runtime opportunity catalogue failed; serving editorial catalogue only", error);
