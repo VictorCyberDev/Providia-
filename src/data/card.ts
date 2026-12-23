@@ -17,6 +17,7 @@ export function toCardOpportunity(o: Opportunity): CardOpportunity {
     funding: o.funding,
     deadline: o.deadline,
     deadlineUnconfirmed: o.deadlineUnconfirmed,
+    rollingIntake: o.rollingIntake,
     badges: o.badges,
     eligibility: o.eligibility,
     lastVerified: o.lastVerified,
