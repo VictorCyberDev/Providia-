@@ -114,7 +114,9 @@ export function programmeCycles(opportunities: Opportunity[], programmeSlug: str
 
 /** Prefer an open cycle, then an announced/upcoming cycle, then the most recently closed cycle. */
 export function selectProgrammeCycle(cycles: Opportunity[], today = DEMO_TODAY): Opportunity | undefined {
-  const publicCycles = cycles.filter((o) => o.trust !== "warning");
+  const visibleCycles = cycles.filter((o) => o.trust !== "warning");
+  const verifiedCycles = visibleCycles.filter((o) => o.trust === "verified");
+  const publicCycles = verifiedCycles.length ? verifiedCycles : visibleCycles;
   const open = publicCycles
     .filter((o) => o.deadline >= today && (!o.opens || o.opens <= today))
     .sort((a, b) => a.deadline.localeCompare(b.deadline) || (b.domain?.cycleKey ?? "").localeCompare(a.domain?.cycleKey ?? ""));
