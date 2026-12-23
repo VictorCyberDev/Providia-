@@ -33,21 +33,21 @@ const verified: Opportunity = {
 test.describe("M5 scholarship search indexability", () => {
   test("keeps the curated scholarship hub indexable", async ({ page }) => {
     await page.goto("/scholarships");
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\\/scholarships$/);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/scholarships$/);
     await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
   });
 
   test("keeps internal text search out of the index and collapses its canonical", async ({ page }) => {
     await page.goto("/scholarships?q=engineering");
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/i);
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\\/scholarships$/);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/scholarships$/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("engineering", { ignoreCase: true });
   });
 
   test("keeps parameter combinations out of the index instead of creating combinatorial SEO pages", async ({ page }) => {
     await page.goto("/scholarships?nationality=NG&study=GB");
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/i);
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\\/scholarships$/);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/scholarships$/);
   });
 
   test("public search returns verified programmes and excludes unverified records", () => {
@@ -60,7 +60,7 @@ test.describe("M5 scholarship search indexability", () => {
     const response = await request.get("/sitemaps/programmes-1.xml");
     expect(response.ok()).toBe(true);
     const body = await response.text();
-    const paths = [...body.matchAll(/<loc>https?:\\/\\/[^<]+(\\/opportunities\\/[^<]+)<\\/loc>/g)].map((m) => m[1]!);
+    const paths = [...body.matchAll(/<loc>https?:\/\/[^<]+(\/opportunities\/[^<]+)<\/loc>/g)].map((m) => m[1]!);
     if (!paths.length) test.skip(true, "No verified programme URLs in the current test inventory");
     let found = false;
     for (const path of paths.slice(0, 30)) {
