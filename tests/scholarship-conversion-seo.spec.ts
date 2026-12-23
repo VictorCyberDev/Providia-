@@ -95,6 +95,9 @@ test.describe("scholarship search-to-signup journey", () => {
     const article = readFileSync("src/components/article/RuntimeOpportunityArticle.tsx", "utf8");
     const actions = readFileSync("src/components/article/ScholarshipPageActions.tsx", "utf8");
     const opportunitiesHub = readFileSync("src/app/(web)/opportunities/page.tsx", "utf8");
+    const runtimeArticle = readFileSync("src/components/article/RuntimeOpportunityArticle.tsx", "utf8");
+    const saveHook = readFileSync("src/components/article/useSave.ts", "utf8");
+    const funnelMigration = readFileSync("supabase/migrations/0143_opportunity_save_funnel_events.sql", "utf8");
     expect(article).toContain("ScholarshipPageActions");
     expect(actions).toContain("You can open the official programme and application pages without a Providia account.");
     expect(actions).toContain('track("scholarship_official_click"');
@@ -102,5 +105,9 @@ test.describe("scholarship search-to-signup journey", () => {
     expect(actions).toContain('track("scholarship_signup_intent"');
     expect(actions).not.toContain("utm_source=organic");
     expect(opportunitiesHub).not.toContain("utm_source=organic");
+    expect(runtimeArticle).toContain("Interested in this {kindLabel}?");
+    expect(runtimeArticle).not.toContain("Interested in this scholarship?");
+    expect(saveHook).toContain("save_opportunity");
+    expect(funnelMigration).toContain("save_opportunity");
   });
 });
