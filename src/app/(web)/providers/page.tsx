@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { Pager } from "@/components/web/graph/lists";
 import { GraphShell, PageHeader, linkClass } from "@/components/web/graph/ui";
 import { listProviders, paginateProviders, parsePageParam } from "@/lib/sources/providers";
