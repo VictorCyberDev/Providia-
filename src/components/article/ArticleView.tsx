@@ -15,6 +15,7 @@ import { dayMonth, similarOpen } from "@/components/home/derive";
 import { ReportSheet } from "@/components/scam/ReportSheet";
 import { WarningListing } from "@/components/scam/WarningListing";
 import { getOpportunity, type Opportunity } from "@/data";
+import { kindOfOpportunity } from "@/lib/search/taxonomy";
 import { cn } from "@/lib/cn";
 import { useCalmMotion } from "@/lib/motion";
 import { actions, useHydrated, useStore, type State } from "@/lib/store";
@@ -59,7 +60,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
   const phone = useMedia("(max-width: 1023px)", true);
   const intel = useOpportunityIntel(o);
   const match = intel.match;
-  const { saved, toggle } = useSave(o.slug);
+  const { saved, toggle } = useSave(o.slug, undefined, kindOfOpportunity(o));
   const c = useMemo(() => articleContent(o), [o]);
   const days = daysLeft(o.deadline);
   const closed = days < 0;
