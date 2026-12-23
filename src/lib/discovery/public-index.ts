@@ -1,4 +1,5 @@
 import { DEMO_TODAY } from "@/data";
+import { getRuntimeOpportunities } from "@/data/runtime";
 import type { CareerFramework } from "@/domain/career/types";
 import { getEdition } from "@/lib/today/public";
 import { loadEditionInputs, loadNewsroomInputs } from "./dynamic-source";
@@ -10,7 +11,7 @@ import { graphVerdicts } from "./verdicts";
 /**
  * The index used by every MACHINE surface: sitemaps, feeds, the public API and IndexNow. Server only.
  *
- * It is the synchronous curriculum/opportunity index plus the things that need the database or a live compile (newsroom items,
+ * It is the live runtime opportunity catalogue plus the things that need the database or a live compile (newsroom items,
  * archived editions, index pages), plus the page verdicts of the graph pages, so a type is listed only for URLs whose page really
  * renders, and a noindex page is never advertised. Memoised for a short time because the newsroom changes daily; the catalogues
  * only change on deploy.
@@ -41,8 +42,8 @@ export function hubInputs(args: { courses: CourseInput[]; paths: PathInput[]; fr
 }
 
 async function build(today: string, isLive: LiveSwitch): Promise<EntityIndex> {
-  const base = loadDiscoverySource(today);
-  const [newsroom, editions, edition] = await Promise.all([
+  const [opportunities, newsroom, editions, edition] = await Promise.all([
+    getRuntimeOpportunities(),
     loadNewsroomInputs(today),
     loadEditionInputs(today),
     getEdition(today).catch(() => null),
@@ -53,6 +54,7 @@ async function build(today: string, isLive: LiveSwitch): Promise<EntityIndex> {
   } catch {
     pageVerdicts = undefined; // verdicts unavailable: the synchronous rules still hold, nothing is dropped
   }
+  const base = loadDiscoverySource(today, opportunities);
   const hubs = hubInputs({ courses: base.courses, paths: base.paths, frameworks: base.frameworks, newsroom, todayUpdatedOn: edition?.view.updatedOn ?? null });
   return buildEntityIndex({ ...base, newsroom, editions, hubs, pageVerdicts }, { isLive });
 }
