@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { countryName, type Opportunity } from "@/data";
-import { kindOfOpportunity, opportunityKindLabel } from "@/lib/search";
+import { kindOfOpportunity, opportunityKindLabel } from "@/lib/search/taxonomy";
 import { audienceOf } from "@/data/global";
 import { formatDate } from "@/lib/format";
 import type { Guide } from "@/content/guides";
