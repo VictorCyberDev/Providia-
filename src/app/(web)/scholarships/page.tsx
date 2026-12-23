@@ -86,7 +86,7 @@ export default async function ScholarshipsHub({ searchParams }: { searchParams: 
   const needle = q.trim().toLowerCase();
   const catalogue = await getRuntimeOpportunities();
 
-  const allOpen = catalogue.filter((o) => o.trust === "verified" && SCHOLARSHIP_KINDS.has(kindOfOpportunity(o)) && (o.deadline ? daysLeft(o.deadline) >= 0 : o.deadlineUnconfirmed === true));
+  const allOpen = catalogue.filter((o) => o.trust === "verified" && SCHOLARSHIP_KINDS.has(kindOfOpportunity(o)) && (o.deadline ? daysLeft(o.deadline) >= 0 : o.rollingIntake === true));
   const destinations = destinationsOf(allOpen);
   const searchResult = searchOpportunities(catalogue, raw);
   const open = searchResult.items.filter((o) => SCHOLARSHIP_KINDS.has(kindOfOpportunity(o)));
