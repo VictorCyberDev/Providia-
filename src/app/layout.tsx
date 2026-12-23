@@ -12,6 +12,9 @@ import { ConsentBanner } from "@/components/consent/ConsentBanner";
 import { SITE_URL } from "@/lib/config";
 import { DEMO_TODAY } from "@/data";
 
+// Refresh the shared date injected into the client so deadline labels do not remain frozen at build time.
+export const revalidate = 3600;
+
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 const deploymentId = process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_GIT_COMMIT_SHA || "dev";
 
