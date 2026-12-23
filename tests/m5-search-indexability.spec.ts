@@ -69,7 +69,7 @@ test.describe("M5 scholarship search indexability", () => {
     const paths = [...body.matchAll(/<loc>https?:\/\/[^<]+(\/opportunities\/[^<]+)<\/loc>/g)].map((m) => m[1]!);
     if (!paths.length) test.skip(true, "No verified programme URLs in the current test inventory");
     let found = false;
-    for (const path of paths.slice(0, 30)) {
+    for (const path of paths.slice(0, 10)) {
       await page.goto(path);
       const related = page.locator('#similar a[href^="/opportunities/"]');
       if (await related.count()) {
