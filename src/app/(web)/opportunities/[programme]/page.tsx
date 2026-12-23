@@ -106,7 +106,7 @@ export default async function ProgrammePage({ params }: Params) {
       candidate.slug !== opportunity.slug &&
       programmeSlugOf(candidate) !== programmeSlugOf(opportunity) &&
       candidate.trust === "verified" &&
-      (candidate.deadline ? candidate.deadline >= today : candidate.deadlineUnconfirmed === true) &&
+      (candidate.deadline ? candidate.deadline >= today : candidate.rollingIntake === true) &&
       relevance(candidate) > 0,
     )
     .sort((a, b) => relevance(b) - relevance(a) || (a.deadline || "9999-12-31").localeCompare(b.deadline || "9999-12-31"))
