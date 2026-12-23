@@ -27,7 +27,7 @@ export const SEARCH_TAXONOMIES: SearchTaxonomy[] = [
     slug: "fellowships",
     title: "Fellowships",
     description: "Open fellowships and funded professional or research programmes.",
-    kinds: ["fellowship", "research_opportunity", "exchange", "training", "conference"],
+    kinds: ["fellowship"],
   },
   {
     slug: "grants",
@@ -45,13 +45,19 @@ export const SEARCH_TAXONOMIES: SearchTaxonomy[] = [
     slug: "internships",
     title: "Internships and graduate programmes",
     description: "Internships, apprenticeships, traineeships and graduate programmes open to students and early-career applicants.",
-    kinds: ["internship", "apprenticeship", "graduate_programme", "traineeship"],
+    kinds: ["internship", "apprenticeship", "traineeship"],
   },
   {
     slug: "accelerators",
     title: "Accelerators",
     description: "Accelerators and founder programmes offering funding, support or structured growth opportunities.",
     kinds: ["accelerator"],
+  },
+  {
+    slug: "opportunities",
+    title: "Other opportunities",
+    description: "Training programmes, research positions, exchanges, conferences, graduate programmes and jobs that do not belong in scholarship or fellowship categories.",
+    kinds: ["research_opportunity", "exchange", "training", "conference", "graduate_programme", "job", "other"],
   },
 ];
 
