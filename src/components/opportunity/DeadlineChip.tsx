@@ -5,10 +5,10 @@ import { DEMO_TODAY } from "@/data";
 
 export type OpportunityLocale = "fr" | "es" | "pt";
 
-function deadlineText(deadline: string, locale?: OpportunityLocale, deadlineUnconfirmed = false) {
+function deadlineText(deadline: string, locale?: OpportunityLocale, rollingIntake = false) {
   if (!deadline) {
-    if (deadlineUnconfirmed) {
-      return locale === "fr" ? "Aucune date limite fixe publiée" : locale === "es" ? "No se ha publicado una fecha límite fija" : locale === "pt" ? "Nenhum prazo fixo publicado" : "No fixed deadline published";
+    if (rollingIntake) {
+      return locale === "fr" ? "Admissions en continu" : locale === "es" ? "Convocatoria continua" : locale === "pt" ? "Inscrições contínuas" : "Rolling intake";
     }
     return locale === "fr" ? "Date limite non confirmée" : locale === "es" ? "Fecha límite sin confirmar" : locale === "pt" ? "Prazo não confirmado" : "Deadline not confirmed";
   }
@@ -19,13 +19,13 @@ function deadlineText(deadline: string, locale?: OpportunityLocale, deadlineUnco
   return d < 0 ? "Closed" : d === 0 ? "Closes today" : d === 1 ? "1 day left" : `${d} days left`;
 }
 
-/** Factual deadline state. Missing dates are distinguished from an officially confirmed rolling intake. */
-export function DeadlineChip({ deadline, deadlineUnconfirmed = false, className, locale }: { deadline: string; deadlineUnconfirmed?: boolean; className?: string; locale?: OpportunityLocale }) {
-  if (!deadline) return <Badge tone="neutral" icon={<Clock aria-hidden />} className={className}>{deadlineText(deadline, locale, deadlineUnconfirmed)}</Badge>;
+/** Missing dates are not treated as rolling unless the source explicitly confirms a rolling intake. */
+export function DeadlineChip({ deadline, rollingIntake = false, className, locale }: { deadline: string; rollingIntake?: boolean; className?: string; locale?: OpportunityLocale }) {
+  if (!deadline) return <Badge tone="neutral" icon={<Clock aria-hidden />} className={className}>{deadlineText(deadline, locale, rollingIntake)}</Badge>;
   const d = daysUntil(deadline, new Date(DEMO_TODAY + "T00:00:00Z"));
   return (
     <Badge tone={d < 0 ? "neutral" : "warning"} icon={<Clock aria-hidden />} className={className}>
-      <span className="tabular">{deadlineText(deadline, locale, deadlineUnconfirmed)}</span>
+      <span className="tabular">{deadlineText(deadline, locale, rollingIntake)}</span>
     </Badge>
   );
 }
@@ -35,13 +35,13 @@ export function daysLeft(deadline: string): number {
 }
 
 /** Plain-text countdown for quiet meta lines. */
-export function DeadlineText({ deadline, deadlineUnconfirmed = false, className, locale }: { deadline: string; deadlineUnconfirmed?: boolean; className?: string; locale?: OpportunityLocale }) {
+export function DeadlineText({ deadline, rollingIntake = false, className, locale }: { deadline: string; rollingIntake?: boolean; className?: string; locale?: OpportunityLocale }) {
   const d = deadline ? daysLeft(deadline) : Number.POSITIVE_INFINITY;
   const soon = d >= 0 && d <= 14;
   return (
     <span className={`tabular inline-flex items-center gap-1 ${soon ? "font-[600] text-warning" : "text-ink-3"} ${className ?? ""}`}>
       {soon && <Clock aria-hidden className="size-3.5" strokeWidth={2.2} />}
-      {deadlineText(deadline, locale, deadlineUnconfirmed)}
+      {deadlineText(deadline, locale, rollingIntake)}
     </span>
   );
 }
