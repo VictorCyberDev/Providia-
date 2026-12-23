@@ -43,7 +43,7 @@ export function RuntimeOpportunityArticle({
   const categoryHref = taxonomy ? `/${taxonomy.slug}` : "/opportunities";
   const categoryTitle = taxonomy?.title ?? "Opportunities";
   const label = opportunity.shortTitle || opportunity.title;
-  const deadline = opportunity.deadline ? dateLabel(opportunity.deadline) : opportunity.deadlineUnconfirmed ? "No fixed deadline published" : "Deadline not confirmed";
+  const deadline = opportunity.deadline ? dateLabel(opportunity.deadline) : opportunity.rollingIntake ? "Rolling intake" : "Deadline not confirmed";
   const sourceHost = (() => {
     try { return new URL(opportunity.officialUrl).hostname.replace(/^www[.]/, ""); }
     catch { return "Official programme source"; }
@@ -81,7 +81,7 @@ export function RuntimeOpportunityArticle({
           <span className="rounded-full bg-accent-soft px-3 py-1 text-[12px] font-semibold text-accent-soft-ink">
             Official sources checked {dateLabel(opportunity.lastVerified)}
           </span>
-          <DeadlineChip deadline={opportunity.deadline} deadlineUnconfirmed={opportunity.deadlineUnconfirmed} />
+          <DeadlineChip deadline={opportunity.deadline} rollingIntake={opportunity.rollingIntake} />
         </div>
         <h1 className="max-w-[920px] text-[34px] font-[760] leading-[1.08] tracking-[-0.035em] lg:text-[50px]">
           {opportunity.title}
@@ -326,7 +326,7 @@ export function RuntimeOpportunityArticle({
                   {item.shortTitle || item.title}
                 </Link>
                 <p className="mt-2 text-[13px] leading-5 text-ink-3">
-                  {item.destinationNames?.length ? item.destinationNames.join(", ") : countryName(item.country)} · {item.deadline ? `Deadline ${dateLabel(item.deadline)}` : item.deadlineUnconfirmed ? "No fixed deadline published" : "Deadline not confirmed"}
+                  {item.destinationNames?.length ? item.destinationNames.join(", ") : countryName(item.country)} · {item.deadline ? `Deadline ${dateLabel(item.deadline)}` : item.rollingIntake ? "Rolling intake" : "Deadline not confirmed"}
                 </p>
               </li>
             ))}
