@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Legacy dynamic catalogue shape; tracked for typed schema migration. */
 import "server-only";
 import { OPPORTUNITIES } from "./opportunities";
+import { isTka2027Held } from "./opportunity-source-holds";
 import type { Field, Funding, Level, Opportunity, OpportunityType, Requirement, Verification } from "./types";
 
 const LEVELS = new Set<Level>(["secondary", "undergraduate", "postgraduate"]);
@@ -71,6 +72,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
   const slug = typeof record.slug === "string" ? record.slug : "";
   if (!slug || !/^[a-z0-9-]+$/.test(slug)) return null;
   const officialUrl = typeof record.officialUrl === "string" ? record.officialUrl : "";
+  if (isTka2027Held(slug, officialUrl)) return null;
   if (!/^https:\/\//.test(officialUrl)) return null;
   const sources = Array.isArray(record.sources) ? record.sources.filter((value: unknown): value is string => typeof value === "string" && /^https?:\/\//.test(value)) : [];
   if (sources.length < (record.strictVerified === true ? 1 : 2)) return null;
