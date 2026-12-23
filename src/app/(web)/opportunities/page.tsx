@@ -24,7 +24,7 @@ const topics = [
 ];
 
 function dateLabel(item: Opportunity) {
-  if (!item.deadline) return item.deadlineUnconfirmed ? "No fixed deadline published" : "Deadline not confirmed";
+  if (!item.deadline) return item.rollingIntake ? "Rolling intake" : "Deadline not confirmed";
   return new Date(item.deadline + "T12:00:00Z").toLocaleDateString("en-GB", {
     day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
   });
@@ -44,7 +44,7 @@ function topOpportunityList(opportunities: Opportunity[]) {
 export default async function OpportunitiesPage() {
   const today = new Date().toISOString().slice(0, 10);
   const open = currentProgrammeOpportunities((await getRuntimeOpportunities()).filter((item) => item.trust === "verified"), today)
-    .filter((item) => item.trust === "verified" && (item.deadline ? item.deadline >= today : item.deadlineUnconfirmed === true))
+    .filter((item) => item.trust === "verified" && (item.deadline ? item.deadline >= today : item.rollingIntake === true))
     .sort((a, b) => (a.deadline || "9999-12-31").localeCompare(b.deadline || "9999-12-31"));
   const featured = topOpportunityList(open);
   const scholarships = open.filter((item) => ["scholarship", "bursary", "award"].includes(kindOfOpportunity(item)));
