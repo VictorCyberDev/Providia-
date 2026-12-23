@@ -117,14 +117,15 @@ export function selectProgrammeCycle(cycles: Opportunity[], today = DEMO_TODAY):
   const visibleCycles = cycles.filter((o) => o.trust !== "warning");
   const verifiedCycles = visibleCycles.filter((o) => o.trust === "verified");
   const publicCycles = verifiedCycles.length ? verifiedCycles : visibleCycles;
+  const dateEligible = (o: Opportunity) => o.deadline ? o.deadline >= today : o.deadlineUnconfirmed === true;
   const open = publicCycles
-    .filter((o) => o.deadline >= today && (!o.opens || o.opens <= today))
-    .sort((a, b) => a.deadline.localeCompare(b.deadline) || (b.domain?.cycleKey ?? "").localeCompare(a.domain?.cycleKey ?? ""));
+    .filter((o) => dateEligible(o) && (!o.opens || o.opens <= today))
+    .sort((a, b) => (a.deadline || "9999-12-31").localeCompare(b.deadline || "9999-12-31") || (b.domain?.cycleKey ?? "").localeCompare(a.domain?.cycleKey ?? ""));
   if (open[0]) return open[0];
 
   const upcoming = publicCycles
-    .filter((o) => o.deadline >= today)
-    .sort((a, b) => (a.opens ?? a.deadline).localeCompare(b.opens ?? b.deadline) || a.deadline.localeCompare(b.deadline));
+    .filter((o) => dateEligible(o) && Boolean(o.opens) && (o.opens ?? "") > today)
+    .sort((a, b) => (a.opens ?? "9999-12-31").localeCompare(b.opens ?? "9999-12-31") || (a.deadline || "9999-12-31").localeCompare(b.deadline || "9999-12-31"));
   if (upcoming[0]) return upcoming[0];
 
   return publicCycles.sort((a, b) => b.deadline.localeCompare(a.deadline) || (b.domain?.cycleKey ?? "").localeCompare(a.domain?.cycleKey ?? ""))[0];
@@ -144,9 +145,9 @@ export function opportunitiesForTaxonomy(opportunities: Opportunity[], slug: Sea
   const taxonomy = taxonomyBySlug(slug);
   if (!taxonomy) return [];
   return currentProgrammeOpportunities(opportunities.filter((o) => o.trust === "verified"), today)
-    .filter((o) => !openOnly || !o.deadline || o.deadline >= today)
+    .filter((o) => !openOnly || (o.deadline ? o.deadline >= today : o.deadlineUnconfirmed === true))
     .filter((o) => !taxonomy.kinds || taxonomy.kinds.includes(kindOfOpportunity(o)))
-    .sort((a, b) => a.deadline.localeCompare(b.deadline) || programmeIdOf(a).localeCompare(programmeIdOf(b)));
+    .sort((a, b) => (a.deadline || "9999-12-31").localeCompare(b.deadline || "9999-12-31") || programmeIdOf(a).localeCompare(programmeIdOf(b)));
 }
 
 /** Demand-controlled index gate: thin taxonomy surfaces remain useful but noindex. */
