@@ -117,7 +117,7 @@ export function selectProgrammeCycle(cycles: Opportunity[], today = DEMO_TODAY):
   const visibleCycles = cycles.filter((o) => o.trust !== "warning");
   const verifiedCycles = visibleCycles.filter((o) => o.trust === "verified");
   const publicCycles = verifiedCycles.length ? verifiedCycles : visibleCycles;
-  const dateEligible = (o: Opportunity) => o.deadline ? o.deadline >= today : o.deadlineUnconfirmed === true;
+  const dateEligible = (o: Opportunity) => o.deadline ? o.deadline >= today : o.rollingIntake === true;
   const open = publicCycles
     .filter((o) => dateEligible(o) && (!o.opens || o.opens <= today))
     .sort((a, b) => (a.deadline || "9999-12-31").localeCompare(b.deadline || "9999-12-31") || (b.domain?.cycleKey ?? "").localeCompare(a.domain?.cycleKey ?? ""));
@@ -145,7 +145,7 @@ export function opportunitiesForTaxonomy(opportunities: Opportunity[], slug: Sea
   const taxonomy = taxonomyBySlug(slug);
   if (!taxonomy) return [];
   return currentProgrammeOpportunities(opportunities.filter((o) => o.trust === "verified"), today)
-    .filter((o) => !openOnly || (o.deadline ? o.deadline >= today : o.deadlineUnconfirmed === true))
+    .filter((o) => !openOnly || (o.deadline ? o.deadline >= today : o.rollingIntake === true))
     .filter((o) => !taxonomy.kinds || taxonomy.kinds.includes(kindOfOpportunity(o)))
     .sort((a, b) => (a.deadline || "9999-12-31").localeCompare(b.deadline || "9999-12-31") || programmeIdOf(a).localeCompare(programmeIdOf(b)));
 }
