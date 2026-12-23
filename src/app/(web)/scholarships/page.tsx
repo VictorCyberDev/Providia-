@@ -8,7 +8,7 @@ import { AdSlot } from "@/components/web/AdSlot";
 import { DiscoveryAcquisition } from "@/components/web/DiscoveryAcquisition";
 import { PublicCard } from "@/components/web/HubList";
 import { BROWSE_COUNTRIES, countrySlug } from "@/components/web/countries";
-import { countryName, regionFor, toCardOpportunity, type Opportunity } from "@/data";
+import { countryName, kindOfOpportunity, regionFor, toCardOpportunity, type Opportunity } from "@/data";
 import { getRuntimeOpportunities } from "@/data/runtime";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { TOPICS, cycle } from "@/components/web/topics";
@@ -65,19 +65,9 @@ const FUNDING_OPTIONS = [
 const KIND_OPTIONS = [
   { value: "scholarship", label: "Scholarship" },
   { value: "bursary", label: "Bursary" },
-  { value: "fellowship", label: "Fellowship" },
-  { value: "grant", label: "Grant" },
   { value: "award", label: "Award" },
-  { value: "competition", label: "Competition" },
-  { value: "internship", label: "Internship" },
-  { value: "graduate_programme", label: "Graduate programme" },
-  { value: "traineeship", label: "Traineeship" },
-  { value: "accelerator", label: "Accelerator" },
-  { value: "research_opportunity", label: "Research opportunity" },
-  { value: "exchange", label: "Exchange" },
-  { value: "training", label: "Training" },
-  { value: "conference", label: "Conference" },
 ] as const;
+const SCHOLARSHIP_KINDS = new Set(["scholarship", "bursary", "award"]);
 
 const labelFrom = (options: readonly { value: string; label: string }[], value: string) => options.find((option) => option.value === value)?.label ?? value;
 
@@ -96,10 +86,10 @@ export default async function ScholarshipsHub({ searchParams }: { searchParams: 
   const needle = q.trim().toLowerCase();
   const catalogue = await getRuntimeOpportunities();
 
-  const allOpen = catalogue.filter((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0);
+  const allOpen = catalogue.filter((o) => o.trust === "verified" && SCHOLARSHIP_KINDS.has(kindOfOpportunity(o)) && (o.deadline ? daysLeft(o.deadline) >= 0 : o.deadlineUnconfirmed === true));
   const destinations = destinationsOf(allOpen);
   const searchResult = searchOpportunities(catalogue, raw);
-  const open = searchResult.items;
+  const open = searchResult.items.filter((o) => SCHOLARSHIP_KINDS.has(kindOfOpportunity(o)));
   const grouped: Record<string, Opportunity[]> = { local: [], africa: [], global: [] };
   open.forEach((o) => grouped[regionFor(o, viewer)]!.push(o));
 
