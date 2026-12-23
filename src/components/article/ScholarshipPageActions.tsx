@@ -36,7 +36,7 @@ export function ScholarshipPageActions({
   const signup = `/signup?programme=${encodeURIComponent(slug)}&next=${encodeURIComponent(nextPath)}`;
   const applicationHref = applicationUrl || officialUrl;
   const hasSeparateApplication = Boolean(applicationUrl && applicationUrl !== officialUrl);
-  const isScholarship = ["scholarship", "bursary", "award"].includes(opportunityKind);
+  const isScholarship = opportunityKind === "scholarship";
 
   return (
     <div className="flex flex-col gap-3">
