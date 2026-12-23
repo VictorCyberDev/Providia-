@@ -160,7 +160,7 @@ export interface Opportunity {
  */
 export type CardOpportunity = Pick<
   Opportunity,
-  "id" | "slug" | "title" | "summary" | "trust" | "country" | "continent" | "levels" | "fields" | "funding" | "opens" | "deadline" | "deadlineUnconfirmed" | "badges" | "minCgpa" | "eligibility" | "lastVerified" | "type" | "sponsored" | "verification"
+  "id" | "slug" | "title" | "summary" | "trust" | "country" | "continent" | "levels" | "fields" | "funding" | "opens" | "deadline" | "deadlineUnconfirmed" | "rollingIntake" | "badges | "minCgpa" | "eligibility" | "lastVerified" | "type" | "sponsored" | "verification"
 > & { domain?: Pick<OpportunityDomainIdentity, "programmeSlug"> };
 
 export interface Article {
