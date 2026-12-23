@@ -79,6 +79,27 @@ test.describe("M5 scholarship search indexability", () => {
     expect(result.items[0]?.slug).toBe("test-verified");
   });
 
+  test("public search includes only explicitly confirmed rolling intakes without a deadline", () => {
+    const rolling: Opportunity = {
+      ...verified,
+      id: "test-rolling-cycle",
+      slug: "test-rolling",
+      deadline: "",
+      rollingIntake: true,
+      domain: { ...verified.domain!, programmeId: "test-rolling-programme", programmeSlug: "test-rolling", cycleId: "test-rolling-cycle" },
+    };
+    const missingDate: Opportunity = {
+      ...verified,
+      id: "test-missing-date-cycle",
+      slug: "test-missing-date",
+      deadline: "",
+      rollingIntake: false,
+      domain: { ...verified.domain!, programmeId: "test-missing-date-programme", programmeSlug: "test-missing-date", cycleId: "test-missing-date-cycle" },
+    };
+    const result = searchOpportunities([rolling, missingDate], {}, "2026-12-23");
+    expect(result.items.map((item) => item.slug)).toEqual(["test-rolling"]);
+  });
+
   test("a verified rolling opportunity remains open without an invented deadline", () => {
     const selected = selectProgrammeCycle([rolling], "2026-12-23");
     expect(selected?.slug).toBe("test-rolling");
