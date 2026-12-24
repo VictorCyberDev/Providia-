@@ -35,8 +35,12 @@ async function finishOnboarding(page: Page) {
   const intentChoice = page.getByRole("button", { name: /Tell me what matters today/ });
   if (await intentChoice.isVisible().catch(() => false)) await intentChoice.click();
   await page.getByTestId("onboarding-start").click();
-  const countryChange = page.getByTestId("country-change");
-  if (await countryChange.isVisible().catch(() => false)) await ensureCountry(page);
+  const nationalityField = page.getByLabel("Nationality / citizenship");
+  if (await nationalityField.isVisible().catch(() => false)) {
+    await nationalityField.selectOption({ index: 1 });
+    await page.getByLabel("Country of residence").selectOption({ index: 1 });
+    await page.getByTestId("step-continue").click();
+  }
   for (let i = 0; i < 20; i++) {
     if (await page.getByTestId("see-matches").isVisible().catch(() => false)) break;
     const level = page.getByRole("radio", { name: /Undergraduate/ }).first();
