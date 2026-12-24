@@ -58,7 +58,7 @@ export function HomeView({ server }: { server: TwinServerPayload }) {
         eyebrow={dateLine}
         title={`${greeting(country)}, ${first}`}
         actions={
-          <Link href="/app/notifications" aria-label={unread ? `Notifications, ${unread} new` : "Notifications"} className="pv-press relative grid size-11 place-items-center rounded-full text-ink hover:bg-surface-2 lg:hidden">
+          <Link href="/app/notifications" aria-label={unread ? `Notifications, ${unread} new` : "Notifications"} className="pv-press relative grid size-11 place-items-center rounded-full text-ink hover:bg-surface-2">
             <Bell aria-hidden className="size-[22px]" strokeWidth={1.8} />
             {unread > 0 && <span aria-hidden className="absolute right-[11px] top-[10px] size-2 rounded-full bg-danger ring-2 ring-bg" />}
           </Link>
@@ -93,6 +93,24 @@ export function HomeView({ server }: { server: TwinServerPayload }) {
         </section>
 
         {!blocked && radar.length > 3 && <UpgradeNudge surface="home_more_matches" context="radar" title={`Providia found ${radar.length} opportunities that fit you`} body="Plus keeps ranking and watching all of them for you and tells you when one changes." />}
+        <details data-testid="home-more" className="rounded-xl border border-line bg-surface px-4 py-3">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-[14px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+            <span>More in Providia</span>
+            <span className="text-[12px] font-medium text-ink-3">Applications, documents, learning and career tools</span>
+          </summary>
+          <nav aria-label="More workspace links" className="pt-3">
+            <ul data-testid="workspace-links" className="grid gap-2 sm:grid-cols-2">
+              {HOME_LINKS.map((item) => (
+                <li key={item.href}>
+                  <Link href={item.href} className="flex min-h-12 flex-col justify-center rounded-lg bg-surface-2 px-3 py-2 hover:bg-surface-3">
+                    <span className="text-[14px] font-semibold text-ink">{item.label}</span>
+                    <span className="text-[12px] text-ink-3">{item.hint}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </details>
       </div>
     </div>
   );
