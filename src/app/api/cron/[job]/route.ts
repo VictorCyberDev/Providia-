@@ -5,7 +5,6 @@ import { purgeDeletedAccounts } from "@/lib/accounts";
 import { sendReminderEmails } from "@/lib/reminders";
 import { purgeOldAnalytics } from "@/lib/analytics-server";
 import { cronSecretOk } from "@/lib/collector/cron-auth";
-import { runLifecycleCycle } from "@/lib/growth-os/lifecycle-delivery";
 
 /**
  * Collector jobs, called on a schedule by Supabase (pg_cron) with the CRON_SECRET bearer token.
@@ -15,7 +14,7 @@ import { runLifecycleCycle } from "@/lib/growth-os/lifecycle-delivery";
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
-const JOBS = ["discover", "process", "daily", "publish", "emails", "recheck", "career-ingest", "lifecycle"] as const;
+const JOBS = ["discover", "process", "daily", "publish", "emails", "recheck", "career-ingest"] as const;
 type Job = (typeof JOBS)[number];
 const runtimePublication = "runtime catalogue live; no rebuild required";
 
@@ -52,9 +51,6 @@ async function run(request: Request, { params }: { params: Promise<{ job: string
       break;
     case "recheck":
       result = await recheckBatch(8, 240_000);
-      break;
-    case "lifecycle":
-      result = await runLifecycleCycle();
       break;
   }
   return Response.json({ job, ms: Date.now() - t, result }, { headers: { "Cache-Control": "no-store" } });
