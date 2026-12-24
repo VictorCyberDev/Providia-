@@ -32,7 +32,7 @@ async function ensureCountry(page: Page) {
 
 async function finishOnboarding(page: Page) {
   await expect(page).toHaveURL(/\/onboarding/);
-  const intentChoice = page.getByRole("button", { name: /Find the right opportunities/ });
+  const intentChoice = page.getByRole("button", { name: /Tell me what matters today/ });
   if (await intentChoice.isVisible().catch(() => false)) await intentChoice.click();
   await page.getByTestId("onboarding-start").click();
   const countryChange = page.getByTestId("country-change");
