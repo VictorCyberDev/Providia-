@@ -102,7 +102,10 @@ test.describe("journeys", () => {
     await seed(page, "signedout");
     if (LIVE.trust !== "verified") {
       const response = await page.goto(`/s/${LIVE.slug}`);
-      expect(response?.status()).toBe(404);
+      expect(response?.status()).toBe(200);
+      await expect(page).toHaveURL(/\/opportunities\//);
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/i);
+      await expect(page.locator("[data-ad-slot]")).toHaveCount(0);
       return;
     }
     await page.goto(`/s/${LIVE.slug}`);
