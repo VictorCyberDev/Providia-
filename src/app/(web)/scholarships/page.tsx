@@ -88,6 +88,11 @@ export default async function ScholarshipsHub({ searchParams }: { searchParams: 
 
   const allOpen = catalogue.filter((o) => o.trust === "verified" && SCHOLARSHIP_KINDS.has(kindOfOpportunity(o)) && (o.deadline ? daysLeft(o.deadline) >= 0 : o.rollingIntake === true));
   const destinations = destinationsOf(allOpen);
+  const destinationCounts = new Set(destinations.map((option) => option.value));
+  for (const option of NATIONALITY_OPTS) {
+    if (!destinationCounts.has(option.value)) destinations.push({ ...option, n: 0 });
+  }
+  destinations.sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
   const searchResult = searchOpportunities(catalogue, raw);
   const open = searchResult.items.filter((o) => SCHOLARSHIP_KINDS.has(kindOfOpportunity(o)));
   const grouped: Record<string, Opportunity[]> = { local: [], africa: [], global: [] };
