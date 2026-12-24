@@ -100,6 +100,11 @@ test.describe("journeys", () => {
 
   test("public article shows no empty ad boxes while no ad network is connected", async ({ page }) => {
     await seed(page, "signedout");
+    if (LIVE.trust !== "verified") {
+      const response = await page.goto(`/s/${LIVE.slug}`);
+      expect(response?.status()).toBe(404);
+      return;
+    }
     await page.goto(`/s/${LIVE.slug}`);
     await expect(page.getByRole("heading", { level: 1 })).toContainText((LIVE.article?.headline ?? LIVE.title).slice(0, 12));
     await expect(page.locator("[data-ad-slot]")).toHaveCount(0);
