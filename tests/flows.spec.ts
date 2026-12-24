@@ -7,7 +7,7 @@ import { chideraState } from "./fixtures/chidera";
 
 /** Tests use whichever live listing has an article, since real listings change daily. */
 const SOON = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
-const LIVE = OPPORTUNITIES.find((o) => o.article && (!o.deadline || o.deadline > SOON)) ?? OPPORTUNITIES[0]!;
+const LIVE = OPPORTUNITIES.find((o) => o.trust === "verified" && o.article && (!o.deadline || o.deadline > SOON)) ?? OPPORTUNITIES[0]!;
 
 /** Core user journeys (Phase 1 smoke): both sign-up paths, onboarding, opportunity → article, closed 404. */
 
@@ -35,6 +35,8 @@ async function finishOnboarding(page: Page) {
   const intentChoice = page.getByRole("button", { name: /Find the right opportunities/ });
   if (await intentChoice.isVisible().catch(() => false)) await intentChoice.click();
   await page.getByTestId("onboarding-start").click();
+  const countryChange = page.getByTestId("country-change");
+  if (await countryChange.isVisible().catch(() => false)) await ensureCountry(page);
   for (let i = 0; i < 20; i++) {
     if (await page.getByTestId("see-matches").isVisible().catch(() => false)) break;
     const level = page.getByRole("radio", { name: /Undergraduate/ }).first();
