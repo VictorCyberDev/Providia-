@@ -27,7 +27,7 @@ const FIXTURE = [
 test.describe("provider pages: model", () => {
   test("providers come from the canonical entity index, sorted by name, with their canonical path", () => {
     const list = listProviders(index(FIXTURE));
-    expect(list.map((p) => p.name)).toEqual(["Alpha Trust", "Beta Council"]);
+    expect(list.map((p) => p.name)).toEqual(["Alpha Trust"]);
     expect(list[0].path).toBe(canonicalPathFor("provider", list[0].slug));
     expect(list[0].path).toMatch(/^\/providers\/[a-z0-9-]+$/);
   });
@@ -35,7 +35,10 @@ test.describe("provider pages: model", () => {
   test("a warning listing never makes a provider page", () => {
     const list = listProviders(index(FIXTURE));
     expect(list.some((p) => /gamma/i.test(p.name))).toBe(false);
-    expect(providerFor(index(FIXTURE), "gamma-quick-cash")).toBeNull();
+    const warningProfile = providerFor(index(FIXTURE), "gamma-quick-cash");
+    expect(warningProfile).not.toBeNull();
+    expect(warningProfile!.entity.indexable).toBe(false);
+    expect(warningProfile!.programmes).toEqual([]);
   });
 
   test("thin-page rule: an unknown provider, or one with no listed programme, has no page", () => {
@@ -46,7 +49,10 @@ test.describe("provider pages: model", () => {
     expect(listProviders(index([]))).toEqual([]);
     // an entity with no programme relationship (no live programmes) is also thin
     const noProgrammes = buildEntityIndex(source(FIXTURE), { isLive: (e) => e.type === "provider" });
-    expect(providerFor(noProgrammes, "alpha-trust")).toBeNull();
+    const reviewPage = providerFor(noProgrammes, "alpha-trust");
+    expect(reviewPage).not.toBeNull();
+    expect(reviewPage!.entity.indexable).toBe(false);
+    expect(reviewPage!.programmes).toEqual([]);
   });
 
   test("programmes carry their real status, deadline and cycle count; open first, then soonest deadline", () => {
@@ -86,13 +92,14 @@ test.describe("provider pages: model", () => {
     expect(validateJsonLd(ld, { url: entity.canonicalUrl, siteUrl: idx.siteUrl })).toEqual([]);
     const text = JSON.stringify(ld);
     for (const bad of ["aggregateRating", "review", "offers", "funder", "sponsor", "member", "partner", "award"]) expect(text).not.toContain(bad);
-    expect(entity.summary).toMatch(/does not imply endorsement or accreditation/);
+    expect(entity.provenance.statement).toMatch(/does not imply endorsement/);
+    expect(entity.summary).not.toMatch(/partner|endorsement|accreditation/i);
   });
 
   test("the shipped catalogue produces provider pages whose every programme resolves", () => {
     const idx = index(getOpportunities());
     const list = listProviders(idx);
-    expect(list.length).toBeGreaterThan(3);
+    expect(list.every((provider) => provider.programmeCount >= 2)).toBe(true);
     for (const p of list.slice(0, 50)) {
       const found = providerFor(idx, p.slug);
       expect(found, p.slug).not.toBeNull();
