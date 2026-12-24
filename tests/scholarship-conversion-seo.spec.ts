@@ -110,7 +110,7 @@ test.describe("scholarship search-to-signup journey", () => {
     expect(runtimeArticle).not.toContain("Interested in this scholarship?");
     expect(saveHook).toContain("save_opportunity");
     expect(funnelMigration).toContain("save_opportunity");
-    expect(opportunitiesHub).toContain('o.trust === "verified"');
+    expect(opportunitiesHub).toContain('(await getRuntimeOpportunities()).filter((item) => item.trust === "verified")');
     expect(opportunityRoute).toContain('opportunity.trust === "unverified"');
     expect(opportunityRoute).toContain("robots: { index: false, follow: true }");
   });
