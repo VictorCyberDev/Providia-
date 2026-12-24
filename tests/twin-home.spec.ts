@@ -155,15 +155,17 @@ test.describe("navigation shell", () => {
   test.describe("desktop", () => {
     test.use({ viewport: { width: 1280, height: 900 }, isMobile: false, hasTouch: false });
 
-    test("the sidebar highlights the most specific item", async ({ page }) => {
+    test("the five primary destinations stay stable across contextual workspace pages", async ({ page }) => {
       await seed(page, "chidera");
-      await page.goto("/app/applications");
       const side = page.locator("aside[aria-label='Primary']");
-      await expect(side.getByRole("link", { name: "Applications" })).toHaveAttribute("aria-current", "page");
-      await expect(side.getByRole("link", { name: "Home", exact: true })).not.toHaveAttribute("aria-current", "page");
-      for (const t of ["Home", "Explore", "Learn", "Career", "Me", "Applications", "Vault", "Passport", "Today", "Career Twin"]) await expect(side.getByRole("link", { name: t, exact: true }), t).toBeVisible();
-      await page.goto("/app/twin");
-      await expect(side.getByRole("link", { name: "Career Twin" })).toHaveAttribute("aria-current", "page");
+      for (const path of ["/app/applications", "/app/twin", "/app/vault"]) {
+        await page.goto(path);
+        for (const label of ["Home", "Opportunities", "Learn", "Career", "Me"]) {
+          await expect(side.getByRole("link", { name: label, exact: true }), label).toBeVisible();
+        }
+        await expect(side.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
+        await expect(side.getByRole("link", { name: "Applications", exact: true })).toHaveCount(0);
+      }
     });
   });
 });
