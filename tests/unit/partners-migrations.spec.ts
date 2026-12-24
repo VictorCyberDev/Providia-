@@ -21,7 +21,7 @@ function walk(dir: string): string[] {
 /** name -> full definition text for every function this workstream creates */
 function functions(): Map<string, string> {
   const out = new Map<string, string>();
-  const re = /create or replace function public\.(\w+)\(([^)]*)\)[\s\S]*?as (\$\$|\$[a-z_][a-z0-9_]*\$)[\s\S]*?end \3;/gi;
+  const re = /create or replace function public\.(\w+)\(([^)]*)\)[\s\S]*?as (\$\$|\$[a-z_][a-z0-9_]*\$)[\s\S]*?\3;/gi;
   for (const m of fnCode.matchAll(re)) out.set(m[1]!, m[0]);
   return out;
 }
@@ -97,7 +97,7 @@ test.describe("migrations 0075-0079: shape and safety", () => {
   });
 
   test("every SECURITY DEFINER function pins its search_path", () => {
-    for (const [name, def] of functions()) if (/security definer/i.test(def)) expect(def, name).toMatch(/set search_path = (public|public, pg_temp)\b/);
+    for (const [name, def] of functions()) if (/security definer/i.test(def)) expect(def, name).toMatch(/set search_path(?:\s*=\s*|\s+to\s+)[\'\"]?(public|public, pg_temp)[\'\"]?\b/);
   });
 
   test("the operator role gets no table privilege from this workstream, only execute on the three gate helpers", () => {
