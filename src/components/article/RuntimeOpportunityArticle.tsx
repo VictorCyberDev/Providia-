@@ -297,7 +297,7 @@ export function RuntimeOpportunityArticle({
               <div><dt className="text-ink-3">Deadline</dt><dd className="mt-1 font-semibold text-ink">{deadline}</dd></div>
               {opportunity.levels.length ? <div><dt className="text-ink-3">Academic levels</dt><dd className="mt-1 font-semibold text-ink">{opportunity.levels.join(", ")}</dd></div> : null}
               <div><dt className="text-ink-3">Fields</dt><dd className="mt-1 font-semibold text-ink">{opportunity.subjectTags?.length ? opportunity.subjectTags.join(", ") : opportunity.fields.join(", ")}</dd></div>
-              <div><dt className="text-ink-3">Last checked</dt><dd className="mt-1 font-semibold text-ink">{dateLabel(opportunity.lastVerified)}</dd></div>
+              <div><dt className="text-ink-3">Last checked</dt><dd className="mt-1 font-semibold text-ink">{dateLabel(lastChecked)}</dd></div>
             </dl>
             <p className="mt-5 text-[12px] leading-5 text-ink-3">
               Providia summarizes published official sources. The provider&apos;s current rules always take precedence.
