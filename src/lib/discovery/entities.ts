@@ -288,7 +288,7 @@ export function buildEntityIndex(source: DiscoverySource, options: { isLive?: Li
   // Keep organiser URLs resolvable for correction and verification, but only verified programmes
   // contribute public relationships or make an organiser profile indexable.
   const providers = new Map<string, Opportunity[]>();
-  for (const o of allCycles) {
+  for (const o of allCycles.filter((item) => item.trust !== "warning")) {
     const p = providerOf(o);
     if (safeKey(p.slug)) providers.set(p.slug, [...(providers.get(p.slug) ?? []), o]);
   }
