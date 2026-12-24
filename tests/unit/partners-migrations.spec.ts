@@ -8,7 +8,7 @@ const raw = FILES.map((f) => readFileSync(`supabase/migrations/${f}`, "utf8")).j
 const code = raw.replace(/--[^\n]*/g, "");
 // Later additive migrations that redefine or add functions of this workstream (security review PUB-01: 0110 outreach send claim). Used only to
 // know which functions exist and that each is revoked from clients and granted to service_role; the table and range checks above stay on 0075-0079.
-const LATER = ["0110_outreach_send_claim.sql", "0137_ambassador_application_identity.sql"];
+const LATER = ["0110_outreach_send_claim.sql", "0124_ambassador_funnel_v2.sql", "0133_ambassador_progression_and_leadership_os.sql", "0135_ambassador_progressive_mission_engine.sql", "0136_ambassador_mission_live_progress.sql", "0137_ambassador_application_identity.sql"];
 const fnCode = [raw, ...LATER.map((f) => readFileSync(`supabase/migrations/${f}`, "utf8"))].join("\n").replace(/--[^\n]*/g, "");
 
 function walk(dir: string): string[] {
