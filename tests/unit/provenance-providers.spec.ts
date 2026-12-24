@@ -35,10 +35,7 @@ test.describe("provider pages: model", () => {
   test("a warning listing never makes a provider page", () => {
     const list = listProviders(index(FIXTURE));
     expect(list.some((p) => /gamma/i.test(p.name))).toBe(false);
-    const warningProfile = providerFor(index(FIXTURE), "gamma-quick-cash");
-    expect(warningProfile).not.toBeNull();
-    expect(warningProfile!.entity.indexable).toBe(false);
-    expect(warningProfile!.programmes).toEqual([]);
+    expect(providerFor(index(FIXTURE), "gamma-quick-cash")).toBeNull();
   });
 
   test("thin-page rule: an unknown provider, or one with no listed programme, has no page", () => {
