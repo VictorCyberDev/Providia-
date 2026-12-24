@@ -62,7 +62,7 @@ test.describe("scholarship search-to-signup journey", () => {
     const response = await page.goto("/opportunities", { waitUntil: "domcontentloaded" });
     expect(response?.status()).toBe(200);
     await expect(page.getByRole("heading", { name: "Find an opportunity worth preparing for" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Browse every scholarship" })).toHaveAttribute("href", "/scholarships");
+    await expect(page.getByRole("link", { name: "Browse scholarships" })).toHaveAttribute("href", "/scholarships");
     await expect(page.getByRole("link", { name: "Create a free readiness workspace" })).toHaveAttribute("href", /\/signup\?/);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/opportunities$/);
   });
@@ -110,7 +110,7 @@ test.describe("scholarship search-to-signup journey", () => {
     expect(runtimeArticle).not.toContain("Interested in this scholarship?");
     expect(saveHook).toContain("save_opportunity");
     expect(funnelMigration).toContain("save_opportunity");
-    expect(opportunitiesHub).toContain('item.trust === "verified"');
+    expect(opportunitiesHub).toContain('o.trust === "verified"');
     expect(opportunityRoute).toContain('opportunity.trust === "unverified"');
     expect(opportunityRoute).toContain("robots: { index: false, follow: true }");
   });
