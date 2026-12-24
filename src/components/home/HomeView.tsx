@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Bell } from "lucide-react";
 import { InstallCard } from "@/components/shell/InstallApp";
 import { TrialCard, useTrialCardWanted } from "@/components/plan/TrialOffer";
+import { HOME_LINKS } from "@/components/shell/nav";
 import { RadarCard } from "@/components/intel/RadarCard";
 import { useRadar } from "@/components/intel/useIntel";
 import { DeadlineList, FitsList } from "@/components/twin/modules";
