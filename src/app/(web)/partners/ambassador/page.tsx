@@ -33,7 +33,7 @@ export default function AmbassadorPage() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
               <div className="rounded-2xl bg-ink p-5 text-ink-inverse"><div className="text-[12px] opacity-70">What matters</div><div className="mt-2 text-[21px] font-[680]">Qualified impact</div><p className="mt-2 text-[13px] leading-5 opacity-80">We reward people who help users actually activate, learn, explore careers and move toward applications.</p></div>
-              <div className="rounded-2xl bg-accent-soft p-5 text-accent-soft-ink"><div className="text-[12px] opacity-70">What grows with you</div><div className="mt-2 text-[21px] font-[680]">Access + responsibility</div><p className="mt-2 text-[13px] leading-5">Higher levels unlock advanced resources, earning eligibility, leadership tracks and priority consideration for matching partner opportunities.</p></div>
+              <div className="rounded-2xl bg-accent-soft p-5 text-accent-soft-ink"><div className="text-[12px]">What grows with you</div><div className="mt-2 text-[21px] font-[680]">Access + responsibility</div><p className="mt-2 text-[13px] leading-5">Higher levels unlock advanced resources, earning eligibility, leadership tracks and priority consideration for matching partner opportunities.</p></div>
             </div>
           </div>
         </section>
