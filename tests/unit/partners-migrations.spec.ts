@@ -21,7 +21,7 @@ function walk(dir: string): string[] {
 /** name -> full definition text for every function this workstream creates */
 function functions(): Map<string, string> {
   const out = new Map<string, string>();
-  const re = /create or replace function public\.(\w+)\(([^)]*)\)[\s\S]*?(?:\$\$;|\$\$\s*;)/g;
+  const re = /create or replace function public\.(\w+)\(([^)]*)\)[\s\S]*?as (\$\$|\$[a-z_][a-z0-9_]*\$)[\s\S]*?end \3;/gi;
   for (const m of fnCode.matchAll(re)) out.set(m[1]!, m[0]);
   return out;
 }
