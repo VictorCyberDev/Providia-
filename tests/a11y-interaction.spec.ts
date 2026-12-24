@@ -18,7 +18,7 @@ const PUBLIC = [
 const APP = ["/app", "/app/twin", "/app/career", "/app/career/roles", "/app/career/goals", "/app/career/progress", "/app/learn", "/app/launch", "/app/launch/interviews", "/app/proof", "/app/today"];
 
 async function ready(page: Page) {
-  await page.waitForLoadState("networkidle");
+  await page.locator("main, [role=main]").first().waitFor({ state: "visible", timeout: 20_000 });
   await page.locator('[aria-busy="true"]').first().waitFor({ state: "detached", timeout: 10_000 }).catch(() => {});
 }
 
