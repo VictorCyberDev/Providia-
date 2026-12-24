@@ -9,7 +9,7 @@ import { currentProgrammeOpportunities, kindOfOpportunity, programmeCanonicalPat
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Verified open opportunities: scholarships, grants and training | Providia",
+  title: "Open opportunities: scholarships, grants and training | Providia",
   description: "Discover verified scholarships, fellowships, research grants, internships, training programmes, competitions and other opportunities. Review eligibility, support and published deadlines before applying.",
   alternates: { canonical: "/opportunities" },
 };
@@ -54,7 +54,7 @@ export default async function OpportunitiesPage() {
       <JsonLd data={{
         "@context": "https://schema.org",
         "@type": "CollectionPage",
-        name: "Verified open opportunities on Providia",
+        name: "Open opportunities on Providia",
         url: SITE_URL + "/opportunities",
         mainEntity: {
           "@type": "ItemList",
@@ -71,7 +71,7 @@ export default async function OpportunitiesPage() {
           Find an opportunity worth preparing for
         </h1>
         <p className="mt-4 text-[17px] leading-7 text-ink-2">
-          Explore verified scholarships, fellowships, research grants, internships, training programmes, competitions and other opportunities. Check eligibility, support and any published deadline before investing time in an application.
+          Explore current scholarships, fellowships, research grants, internships, training programmes, competitions and other opportunities. Check eligibility, support and any published deadline before investing time in an application.
         </p>
         <p className="mt-3 text-[14px] text-ink-3">
           {open.length} open opportunities · {scholarships.length} scholarships and education awards in the current catalogue
