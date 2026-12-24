@@ -135,9 +135,6 @@ export default async function OpportunitiesPage() {
           <Link href="/opportunities/search" className="inline-flex min-h-12 items-center rounded-md bg-accent px-6 text-[15px] font-semibold text-white hover:opacity-95">
             Search all opportunities
           </Link>
-          <Link href="/scholarships" className="inline-flex min-h-12 items-center rounded-md border border-line bg-surface px-6 text-[15px] font-semibold text-ink hover:bg-surface-2">
-            Browse scholarships
-          </Link>
         </div>
       </section>
     </div>
