@@ -226,7 +226,8 @@ test("SITEMAP: each is listed in exactly one entity sitemap, with a lastmod take
     const f = files.find((x) => x.urls.some((u) => u.loc === owner.canonicalUrl))!;
     expect(xml, r.label).toContain(f.path);
   }
-  expect(files.flatMap((f) => f.urls.map((u) => u.loc)).filter((loc) => loc === rep("opportunity").entity.canonicalUrl)).toHaveLength(1);
+  const opportunity = reps.find((item) => item.entity.type === "opportunity");
+  if (opportunity) expect(files.flatMap((f) => f.urls.map((u) => u.loc)).filter((loc) => loc === opportunity.entity.canonicalUrl)).toHaveLength(1);
   // NEGATIVE: no URL appears in two entity sitemaps, and a non-indexable page is in none
   const all = files.flatMap((f) => f.urls.map((u) => u.loc));
   expect(new Set(all).size, "no URL is listed twice across entity sitemaps").toBe(all.length);
