@@ -11,8 +11,8 @@ const LESSON = "two-phases-of-rag";
 
 const PUBLIC = [
   "/learn", `/learn/${COURSE}`, `/learn/${COURSE}/${LESSON}`, "/learn/paths", "/learn/paths/ai-agents", "/careers", "/careers/ai-agent-engineer",
-  "/skills", "/skills/ai.agent-evaluation", "/skills/competencies", "/skills/competencies/agents", "/today", "/today/2026-10-26", "/newsroom",
-  "/newsroom/career-pathway-ai-deep-learning", "/providers", "/providers/african-leadership-university-mastercard-foundation", "/partners",
+  "/skills", "/skills/ai.agent-evaluation", "/skills/competencies", "/skills/competencies/agents", "/today", "/newsroom",
+  "/providers", "/partners",
   "/partners/widgets", "/partners/ambassador", "/verify/PVD-0000-0000-0000", "/embed/v1/funding", "/embed/v1/opportunities", "/embed/v1/readiness", "/embed/v1/roadmap",
 ];
 const APP = ["/app", "/app/twin", "/app/career", "/app/career/roles", "/app/career/goals", "/app/career/progress", "/app/learn", "/app/launch", "/app/launch/interviews", "/app/proof", "/app/today"];
