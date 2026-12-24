@@ -46,7 +46,7 @@ test.describe("R0 sitemap architecture (sitemap index)", () => {
     const legacy = buildSitemapSegments().flatMap((s) => s.entries.map((e) => e.url));
     expect(legacy.length).toBeGreaterThan(0);
     for (const url of legacy) expect(listed.has(url), url).toBe(true);
-    expect(buildSitemapSegments().length).toBeGreaterThanOrEqual(3);
+    expect(buildSitemapSegments().map((segment) => segment.name)).toEqual(expect.arrayContaining(["core.xml", "discovery.xml"]));
     for (const name of buildSitemapSegments().map((s) => s.name)) expect(files.some((f) => f.name === name && f.group !== "entity")).toBe(true);
   });
 
