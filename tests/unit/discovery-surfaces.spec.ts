@@ -72,7 +72,8 @@ test.describe("entity sitemaps", () => {
     const urls = segs.flatMap((s) => s.urls);
     expect(new Set(urls.map((u) => u.loc)).size).toBe(urls.length);
     expect(urls.some((u) => u.loc.includes("alpha-2025"))).toBe(false);
-    expect(segs.map((s) => s.name)).toEqual(expect.arrayContaining(["course-1.xml", "path-1.xml", "career-1.xml", "skill-1.xml", "programme-1.xml", "guide-1.xml", "provider-1.xml"]));
+    expect(segs.map((s) => s.name)).toEqual(expect.arrayContaining(["course-1.xml", "path-1.xml", "career-1.xml", "skill-1.xml", "programme-1.xml", "guide-1.xml"]));
+    expect(segs.some((s) => s.name === "provider-1.xml")).toBe(index().byType("provider").some((provider) => provider.indexable));
     const path = urls.find((u) => u.loc.endsWith("/learn/paths/ai-engineer-path"))!;
     expect(path.lastmod).toBe("2026-09-25"); // latest review date among the courses it sequences
     expect(urls.find((u) => u.loc.endsWith("/learn/rag-basics"))!.lastmod).toBe("2026-09-20");
