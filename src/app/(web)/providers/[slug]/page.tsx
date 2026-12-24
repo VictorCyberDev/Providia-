@@ -57,7 +57,7 @@ export default async function ProviderPage({ params }: Params) {
     <GraphShell crumbs={[{ name: "Organisers", path: "/providers" }, { name: entity.title, path }]} entityLd={jsonLdFor(entity, index)}>
       <PageHeader eyebrow="Organiser" title={entity.title} lede={entity.summary} />
 
-      <Section id="programmes" title="Opportunities from this organiser" intro={programmes.length ? "Verified programmes currently listed by Providia, with their status and official source links." : "No programmes from this organiser have passed Providia’s strict publication checks yet."}>
+      <Section id="programmes" title="Opportunities from this organiser" intro={programmes.length ? "Programmes with official-source checks currently listed by Providia, with their status and source links." : "No programmes from this organiser have passed Providia’s strict publication checks yet."}>
         {programmeLinks.length ? (
           <ul className="m-0 flex flex-col gap-2 p-0">
             {programmeLinks.map((l) => {
