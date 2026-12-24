@@ -53,7 +53,6 @@ const KNOWN_FINDINGS: Array<{ match: RegExp; owner: string; why: string }> = [
   { match: /^\/about \[page\]: JSON-LD: .*AboutPage name is not visible/, owner: "src/app/(web)/about/page.tsx", why: "AboutPage name differs from every visible heading" },
   { match: /^\/(careers|skills|learn\/paths) \[hub\]: JSON-LD: .*CollectionPage name is not visible/, owner: "src/components/web/graph/lists.tsx", why: "CollectionPage.name ('Career roles on Providia', 'Skills on Providia, by competency', 'Providia learning paths') is not the page title or h1" },
   { match: /^\/partners \[hub\]: description is \d+ characters/, owner: "src/app/(web)/partners/page.tsx", why: "meta description is longer than search results show" },
-  { match: /\[programme\]: JSON-LD: .*crumb ".*" is missing or not visible/, owner: "src/app/(web)/opportunities/[programme]/page.tsx", why: "BreadcrumbList (Opportunities, category, programme) differs from the visible breadcrumb (Scholarships, country, programme)" },
 ];
 const kindOf = (path: string) => KINDS.find(([, test]) => test(path))?.[0] ?? "page";
 
