@@ -43,6 +43,7 @@ export function RuntimeOpportunityArticle({
   const categoryHref = taxonomy ? `/${taxonomy.slug}` : "/opportunities";
   const categoryTitle = taxonomy?.title ?? "Opportunities";
   const label = opportunity.shortTitle || opportunity.title;
+  const lastChecked = opportunity.lastVerified;
   const deadline = opportunity.deadline ? dateLabel(opportunity.deadline) : opportunity.rollingIntake ? "Rolling intake · no fixed deadline" : opportunity.deadlineUnconfirmed ? "Deadline not confirmed" : "Deadline not published";
   const sourceHost = (() => {
     try { return new URL(opportunity.officialUrl).hostname.replace(/^www[.]/, ""); }
@@ -65,13 +66,13 @@ export function RuntimeOpportunityArticle({
         <div aria-hidden="true" className="absolute -bottom-20 right-24 size-56 rounded-full border border-white/10" />
         <div className="relative flex flex-wrap items-end justify-between gap-5">
           <div className="max-w-[680px]">
-            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-blue-100">Providia · Verified opportunity intelligence</p>
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-blue-100">Providia · Official-source opportunity intelligence</p>
             <p className="mt-3 text-[22px] font-semibold leading-tight sm:text-[28px]">Make your next application a better-informed decision.</p>
             <p className="mt-2 max-w-[560px] text-[14px] leading-6 text-blue-100">Compare the official eligibility, funding terms, destination and application route before you commit your time.</p>
           </div>
           <div className="rounded-xl border border-white/20 bg-white/10 px-4 py-3 backdrop-blur">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-blue-100">Record status</p>
-            <p className="mt-1 text-[16px] font-bold">Official source verified</p>
+            <p className="mt-1 text-[16px] font-bold">Official source checked</p>
           </div>
         </div>
       </div>
@@ -79,7 +80,7 @@ export function RuntimeOpportunityArticle({
       <header className="flex flex-col gap-4 border-b border-line pb-8">
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-full bg-accent-soft px-3 py-1 text-[12px] font-semibold text-accent-soft-ink">
-            Official sources checked {dateLabel(opportunity.lastVerified)}
+            Official sources checked {dateLabel(lastChecked)}
           </span>
           <DeadlineChip deadline={opportunity.deadline} rollingIntake={opportunity.rollingIntake} deadlineUnconfirmed={opportunity.deadlineUnconfirmed} />
         </div>
