@@ -13,15 +13,19 @@ import { levelLabelOf, schoolLabel } from "@/lib/learn/catalogue";
 import { roleName, skillName } from "@/lib/learn/labels";
 import { viewerFor } from "@/lib/learn/page-data";
 import { allSummaries, courseBySlug } from "@/lib/learn/source";
+import { clip } from "@/lib/seo";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const c = courseBySlug((await params).slug);
   if (!c) return { title: "Course not found" };
+  // Capped at 60 chars: with the root layout's " · Providia" template appended, this keeps the final <title>
+  // within Google's ~60-char display width. "Providia Learn" is dropped here since the template already
+  // appends "· Providia" — the old title doubled the brand name and still ran to 70-110+ characters.
   return {
-    title: `${c.title}: lessons, assessment and project | Providia Learn`,
-    description: c.summary.length > 158 ? `${c.summary.slice(0, 157).replace(/\s+\S*$/, "")}…` : c.summary,
+    title: clip(`${c.title}: lessons, assessment and project`, 60),
+    description: clip(c.summary, 158),
     alternates: { canonical: `/learn/${c.slug}` },
   };
 }

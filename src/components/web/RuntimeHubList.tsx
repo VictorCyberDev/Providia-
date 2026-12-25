@@ -8,7 +8,7 @@ import { StateView } from "@/components/ui/States";
 import { Button } from "@/components/ui/Button";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { PublicCard } from "@/components/web/HubList";
-import type { Level, Opportunity } from "@/data";
+import type { CardOpportunity, Level } from "@/data";
 import { useOnline } from "@/lib/useOnline";
 import { AdSlot } from "./AdSlot";
 
@@ -18,8 +18,12 @@ const LEVELS: Array<{ value: Level; label: string }> = [
   { value: "postgraduate", label: "Postgraduate" },
 ];
 
-/** Runtime-backed public hub list. Full opportunity records arrive from the server so DB-only rows never need a static client lookup. */
-export function RuntimeHubList({ opportunities, countryLabel }: { opportunities: Opportunity[]; countryLabel: string }) {
+/**
+ * Runtime-backed public hub list. Takes CardOpportunity (not the full Opportunity) so this client component's
+ * hydration payload doesn't serialize every listing's full article/requirements/evidence text — on topics with
+ * hundreds of matches (e.g. masters-and-phd) that was ~1.1MB of page weight for data the cards never render.
+ */
+export function RuntimeHubList({ opportunities, countryLabel }: { opportunities: CardOpportunity[]; countryLabel: string }) {
   const online = useOnline();
   const [level, setLevel] = useState<Level | null>(null);
   const list = useMemo(() => (level ? opportunities.filter((o) => o.levels.includes(level)) : opportunities), [opportunities, level]);

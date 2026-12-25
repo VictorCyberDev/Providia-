@@ -7,7 +7,7 @@ import { JsonLd } from "@/components/web/JsonLd";
 import { TOPICS, cycle, topicBySlug } from "@/components/web/topics";
 import { GUIDES } from "@/content/guides";
 import { getRuntimeOpportunities } from "@/data/runtime";
-import type { Opportunity } from "@/data";
+import { toCardOpportunity, type Opportunity } from "@/data";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { SITE_URL } from "@/lib/config";
 import { programmeCanonicalPath } from "@/lib/search";
@@ -84,7 +84,7 @@ export default async function TopicHub({ params }: { params: Promise<{ topic: st
       {t.slug === "closing-soon" && (
         <h2 className="mb-4 text-[24px] font-[700] tracking-[-0.02em] text-ink">Live scholarship opportunities closing within 14 days</h2>
       )}
-      <RuntimeHubList opportunities={listings} countryLabel={t.title.toLowerCase()} />
+      <RuntimeHubList opportunities={listings.map(toCardOpportunity)} countryLabel={t.title.toLowerCase()} />
 
       <section aria-labelledby="faq" className="mt-12 max-w-[760px]">
         <h2 id="faq" className="mb-4 text-[24px] font-[700] tracking-[-0.02em]">Questions students ask</h2>

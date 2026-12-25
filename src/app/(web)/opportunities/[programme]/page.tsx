@@ -39,9 +39,16 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const opportunity = await resolveRuntimeProgramme(programme);
   if (!opportunity) return { title: "Opportunity not found", robots: { index: false, follow: true } };
   const canonical = programmeCanonicalPath(opportunity);
-  return opportunity.article?.authorship === "automated"
-    ? scholarshipIntentMetadata(opportunity, canonical)
-    : scholarshipMetadata(opportunity, canonical);
+  try {
+    return opportunity.article?.authorship === "automated"
+      ? scholarshipIntentMetadata(opportunity, canonical)
+      : scholarshipMetadata(opportunity, canonical);
+  } catch {
+    // Belt-and-braces: an uncaught error here used to drop the whole <head> (no title, no canonical, no OG
+    // tags) for the page, which Google then shows as a bare, unranked URL. Always return something real instead.
+    const title = (opportunity.shortTitle || opportunity.title || "Opportunity").slice(0, 60);
+    return { title, alternates: { canonical }, openGraph: { type: "article", title, url: canonical }, twitter: { card: "summary_large_image", title } };
+  }
 }
 
 /** Evergreen programme page. Runtime collector cycles publish here without a rebuild. */

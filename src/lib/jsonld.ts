@@ -45,6 +45,22 @@ export function webPageLd({ path, name, description, dateModified, type = "WebPa
   };
 }
 
+/** For /pricing: Rampify/Google expect Product, Offer, PriceSpecification or SoftwareApplication on a pricing page, not plain WebPage.
+ * Price is per-market/currency and fetched server-side at checkout time (see src/lib/pricing/server.ts), so it is deliberately left
+ * out of this markup rather than risking a stale or wrong-currency price in search results. */
+export function softwareApplicationLd({ path, name, description }: { path: string; name: string; description: string }) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name,
+    description,
+    url: abs(path),
+    applicationCategory: "EducationApplication",
+    operatingSystem: "Any",
+    isPartOf: { "@type": "WebSite", name: "Providia", url: SITE_URL },
+  };
+}
+
 export function aboutPageLd({ path, name, description, legalName }: { path: string; name: string; description: string; legalName: string }) {
   return {
     ...webPageLd({ path, name, description, type: "AboutPage" }),
