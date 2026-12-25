@@ -129,7 +129,7 @@ test.describe("cron and scheduled routes: no secret, no job", () => {
     expect(migration).toContain("private.call_collector(''intelligence'')");
     const workflow = readFileSync(".github/workflows/growth-intelligence.yml", "utf8");
     expect(workflow).toContain("workflow_dispatch");
-    expect(workflow).not.toMatch(/^\\s*schedule:/m);
+    expect(workflow).not.toMatch(/^\s*schedule:/m);
     expect(existsSync("vercel.json")).toBe(false);
   });
 
