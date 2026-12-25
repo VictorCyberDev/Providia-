@@ -83,7 +83,7 @@ test.describe("migrations 0075-0079: shape and safety", () => {
     for (const [name] of fns) {
       if (pureHelpers.has(name)) continue;
       if (name === "handle_new_user" || name === "claim_referral" || name === "confirm_referral" || name === "my_referral_progress") continue; // replaced existing functions, grants handled below
-      const revoked = new RegExp(`revoke all on function public\\.${name}\\(`).test(fnCode);
+      const revoked = new RegExp(`revoke (?:all|execute) on function public\\.${name}\\(`).test(fnCode);
       expect(revoked, `${name} revoke`).toBe(true);
       if (!triggerFns.has(name)) expect(new RegExp(`grant execute on function public\\.${name}\\([^)]*\\) to [^;]*service_role`).test(fnCode), `${name} grant service_role`).toBe(true);
     }
