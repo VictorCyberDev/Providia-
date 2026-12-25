@@ -93,7 +93,7 @@ export function ScholarshipPageActions({
       )}
 
       <p className="text-[12px] leading-5 text-ink-3">
-        You can open official information and application pages without a Providia account. Eligibility, funding, benefits and selection decisions belong to the provider, not Providia.
+        You can open the official programme and application pages without a Providia account. Eligibility, funding, benefits and selection decisions belong to the provider, not Providia.
       </p>
     </div>
   );

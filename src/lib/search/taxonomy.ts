@@ -27,7 +27,7 @@ export const SEARCH_TAXONOMIES: SearchTaxonomy[] = [
     slug: "fellowships",
     title: "Fellowships",
     description: "Open fellowships and funded professional or research programmes.",
-    kinds: ["fellowship", "research_opportunity", "exchange", "training", "conference"],
+    kinds: ["fellowship"],
   },
   {
     slug: "grants",
@@ -45,13 +45,19 @@ export const SEARCH_TAXONOMIES: SearchTaxonomy[] = [
     slug: "internships",
     title: "Internships and graduate programmes",
     description: "Internships, apprenticeships, traineeships and graduate programmes open to students and early-career applicants.",
-    kinds: ["internship", "apprenticeship", "graduate_programme", "traineeship"],
+    kinds: ["internship", "apprenticeship", "traineeship"],
   },
   {
     slug: "accelerators",
     title: "Accelerators",
     description: "Accelerators and founder programmes offering funding, support or structured growth opportunities.",
     kinds: ["accelerator"],
+  },
+  {
+    slug: "opportunities",
+    title: "Other opportunities",
+    description: "Training programmes, research positions, exchanges, conferences, graduate programmes and jobs that do not belong in scholarship or fellowship categories.",
+    kinds: ["research_opportunity", "exchange", "training", "conference", "graduate_programme", "job", "other"],
   },
 ];
 
@@ -63,11 +69,12 @@ export function kindOfOpportunity(o: Opportunity): SearchKind {
 
 export function taxonomyForKind(kind: SearchKind): SearchTaxonomySlug {
   if (["scholarship", "bursary", "award"].includes(kind)) return "scholarships";
-  if (["fellowship", "research_opportunity", "exchange", "training", "conference"].includes(kind)) return "fellowships";
+  if (kind === "fellowship") return "fellowships";
   if (kind === "grant") return "grants";
   if (kind === "competition") return "competitions";
-  if (["internship", "apprenticeship", "graduate_programme", "traineeship"].includes(kind)) return "internships";
+  if (["internship", "apprenticeship", "traineeship"].includes(kind)) return "internships";
   if (kind === "accelerator") return "accelerators";
+  // Training, research positions, exchanges, conferences and jobs are not scholarships or fellowships.
   return "opportunities";
 }
 
@@ -117,14 +124,15 @@ export function selectProgrammeCycle(cycles: Opportunity[], today = DEMO_TODAY):
   const visibleCycles = cycles.filter((o) => o.trust !== "warning");
   const verifiedCycles = visibleCycles.filter((o) => o.trust === "verified");
   const publicCycles = verifiedCycles.length ? verifiedCycles : visibleCycles;
+  const dateEligible = (o: Opportunity) => o.deadline ? o.deadline >= today : o.rollingIntake === true;
   const open = publicCycles
-    .filter((o) => o.deadline >= today && (!o.opens || o.opens <= today))
-    .sort((a, b) => a.deadline.localeCompare(b.deadline) || (b.domain?.cycleKey ?? "").localeCompare(a.domain?.cycleKey ?? ""));
+    .filter((o) => dateEligible(o) && (!o.opens || o.opens <= today))
+    .sort((a, b) => (a.deadline || "9999-12-31").localeCompare(b.deadline || "9999-12-31") || (b.domain?.cycleKey ?? "").localeCompare(a.domain?.cycleKey ?? ""));
   if (open[0]) return open[0];
 
   const upcoming = publicCycles
-    .filter((o) => o.deadline >= today)
-    .sort((a, b) => (a.opens ?? a.deadline).localeCompare(b.opens ?? b.deadline) || a.deadline.localeCompare(b.deadline));
+    .filter((o) => dateEligible(o) && Boolean(o.opens) && (o.opens ?? "") > today)
+    .sort((a, b) => (a.opens ?? "9999-12-31").localeCompare(b.opens ?? "9999-12-31") || (a.deadline || "9999-12-31").localeCompare(b.deadline || "9999-12-31"));
   if (upcoming[0]) return upcoming[0];
 
   return publicCycles.sort((a, b) => b.deadline.localeCompare(a.deadline) || (b.domain?.cycleKey ?? "").localeCompare(a.domain?.cycleKey ?? ""))[0];
@@ -144,9 +152,9 @@ export function opportunitiesForTaxonomy(opportunities: Opportunity[], slug: Sea
   const taxonomy = taxonomyBySlug(slug);
   if (!taxonomy) return [];
   return currentProgrammeOpportunities(opportunities.filter((o) => o.trust === "verified"), today)
-    .filter((o) => !openOnly || !o.deadline || o.deadline >= today)
+    .filter((o) => !openOnly || (o.deadline ? o.deadline >= today : o.rollingIntake === true))
     .filter((o) => !taxonomy.kinds || taxonomy.kinds.includes(kindOfOpportunity(o)))
-    .sort((a, b) => a.deadline.localeCompare(b.deadline) || programmeIdOf(a).localeCompare(programmeIdOf(b)));
+    .sort((a, b) => (a.deadline || "9999-12-31").localeCompare(b.deadline || "9999-12-31") || programmeIdOf(a).localeCompare(programmeIdOf(b)));
 }
 
 /** Demand-controlled index gate: thin taxonomy surfaces remain useful but noindex. */

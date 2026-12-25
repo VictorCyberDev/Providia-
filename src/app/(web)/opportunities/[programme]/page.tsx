@@ -98,7 +98,7 @@ export default async function ProgrammePage({ params }: Params) {
     const sameDestination = candidate.country !== "XX" && candidate.country === opportunity.country;
     const destinationOverlap = Boolean(candidate.destinationNames?.some((name) => opportunity.destinationNames?.includes(name)));
     const sharedSubjects = candidate.fields.some((field) => field !== "any" && opportunity.fields.includes(field));
-    const sameType = candidate.type === opportunity.type && opportunity.type !== "other";
+    const sameType = kindOfOpportunity(candidate) === kindOfOpportunity(opportunity) && kindOfOpportunity(opportunity) !== "other";
     return Number(sameDestination || destinationOverlap) * 2 + Number(sharedSubjects) * 3 + Number(sameType);
   };
   const related = runtimeOpportunities
@@ -106,7 +106,7 @@ export default async function ProgrammePage({ params }: Params) {
       candidate.slug !== opportunity.slug &&
       programmeSlugOf(candidate) !== programmeSlugOf(opportunity) &&
       candidate.trust === "verified" &&
-      (!candidate.deadline || candidate.deadline >= today) &&
+      (candidate.deadline ? candidate.deadline >= today : candidate.rollingIntake === true) &&
       relevance(candidate) > 0,
     )
     .sort((a, b) => relevance(b) - relevance(a) || (a.deadline || "9999-12-31").localeCompare(b.deadline || "9999-12-31"))

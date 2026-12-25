@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { cronSecretOk } from "../../src/lib/growth/auth";
 import * as collectorCron from "../../src/app/api/cron/[job]/route";
@@ -122,4 +122,15 @@ test.describe("cron and scheduled routes: no secret, no job", () => {
       if (/CRON_SECRET|cronSecretOk/.test(src)) expect(src, f).toContain("cronSecretOk");
     }
   });
+  test("Hostinger migration keeps daily growth intelligence on Supabase pg_cron, not Vercel Cron", () => {
+    const migration = readFileSync("supabase/migrations/20261225140254_growth_intelligence_cron_hostinger.sql", "utf8");
+    expect(migration).toContain("growth-intelligence");
+    expect(migration).toContain("30 5 * * *");
+    expect(migration).toContain("private.call_collector(''intelligence'')");
+    const workflow = readFileSync(".github/workflows/growth-intelligence.yml", "utf8");
+    expect(workflow).toContain("workflow_dispatch");
+    expect(workflow).not.toMatch(/^\s*schedule:/m);
+    expect(existsSync("vercel.json")).toBe(false);
+  });
+
 });

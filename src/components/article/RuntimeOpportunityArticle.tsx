@@ -10,6 +10,8 @@ const fundingLabel: Record<Opportunity["funding"], string> = {
   partial: "Partial or conditional funding",
   stipend: "Stipend support",
   travel: "Travel support",
+  non_monetary: "Non-monetary support",
+  unknown: "Funding not confirmed",
 };
 
 function dateLabel(iso: string) {
@@ -41,7 +43,8 @@ export function RuntimeOpportunityArticle({
   const categoryHref = taxonomy ? `/${taxonomy.slug}` : "/opportunities";
   const categoryTitle = taxonomy?.title ?? "Opportunities";
   const label = opportunity.shortTitle || opportunity.title;
-  const deadline = opportunity.deadline ? dateLabel(opportunity.deadline) : opportunity.deadlineUnconfirmed ? "No fixed deadline confirmed" : "Check the official call";
+  const lastChecked = opportunity.lastVerified;
+  const deadline = opportunity.deadline ? dateLabel(opportunity.deadline) : opportunity.rollingIntake ? "Rolling intake · no fixed deadline" : opportunity.deadlineUnconfirmed ? "Deadline not confirmed" : "Deadline not published";
   const sourceHost = (() => {
     try { return new URL(opportunity.officialUrl).hostname.replace(/^www[.]/, ""); }
     catch { return "Official programme source"; }
@@ -63,13 +66,13 @@ export function RuntimeOpportunityArticle({
         <div aria-hidden="true" className="absolute -bottom-20 right-24 size-56 rounded-full border border-white/10" />
         <div className="relative flex flex-wrap items-end justify-between gap-5">
           <div className="max-w-[680px]">
-            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-blue-100">Providia · Verified opportunity intelligence</p>
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-blue-100">Providia · Official-source opportunity intelligence</p>
             <p className="mt-3 text-[22px] font-semibold leading-tight sm:text-[28px]">Make your next application a better-informed decision.</p>
             <p className="mt-2 max-w-[560px] text-[14px] leading-6 text-blue-100">Compare the official eligibility, funding terms, destination and application route before you commit your time.</p>
           </div>
           <div className="rounded-xl border border-white/20 bg-white/10 px-4 py-3 backdrop-blur">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-blue-100">Record status</p>
-            <p className="mt-1 text-[16px] font-bold">Official source verified</p>
+            <p className="mt-1 text-[16px] font-bold">Official source checked</p>
           </div>
         </div>
       </div>
@@ -77,9 +80,9 @@ export function RuntimeOpportunityArticle({
       <header className="flex flex-col gap-4 border-b border-line pb-8">
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-full bg-accent-soft px-3 py-1 text-[12px] font-semibold text-accent-soft-ink">
-            Official sources checked {dateLabel(opportunity.lastVerified)}
+            Official sources checked {dateLabel(lastChecked)}
           </span>
-          {opportunity.deadline ? <DeadlineChip deadline={opportunity.deadline} /> : <span className="rounded-full border border-line bg-surface px-3 py-1 text-[12px] font-semibold text-ink-2">Deadline not confirmed</span>}
+          <DeadlineChip deadline={opportunity.deadline} rollingIntake={opportunity.rollingIntake} deadlineUnconfirmed={opportunity.deadlineUnconfirmed} />
         </div>
         <h1 className="max-w-[920px] text-[34px] font-[760] leading-[1.08] tracking-[-0.035em] lg:text-[50px]">
           {opportunity.title}
@@ -109,7 +112,7 @@ export function RuntimeOpportunityArticle({
         <div className="rounded-xl border border-line bg-surface-2 p-5">
           <h2 className="mb-1 text-[18px] font-bold">Interested in this {kindLabel}?</h2>
           <p className="mb-4 text-[14px] leading-6 text-ink-2">
-            Check your eligibility, collect your documents and plan around the deadline. Providia helps you get organised; the provider decides who receives funding.
+            Check your eligibility, understand the support on offer and prepare the steps the provider requires. Providia helps you get organised; the provider makes the final selection and placement decisions.
           </p>
           <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} applicationUrl={opportunity.applicationUrl} title={opportunity.title} canonicalPath={programmeCanonicalPath(opportunity)} opportunityKind={kind} placement="hero" />
         </div>
@@ -163,7 +166,7 @@ export function RuntimeOpportunityArticle({
                 {article.whoFor.map((item, index) => <li key={index}>{item}</li>)}
               </ul>
             ) : (
-              <p className="text-[16px] leading-7 text-ink-2">Review the official provider&apos;s academic and nationality conditions before applying.</p>
+              <p className="text-[16px] leading-7 text-ink-2">Review the provider&apos;s programme-specific eligibility, location and participation conditions before applying.</p>
             )}
             <p className="mt-3 text-[13px] leading-5 text-ink-3">
               Eligibility is programme-specific. Country of study does not automatically establish citizenship eligibility.
@@ -198,9 +201,9 @@ export function RuntimeOpportunityArticle({
             </h2>
             <ol className="list-decimal space-y-3 pl-6 text-[16px] leading-7 text-ink-2">
               {(article?.howToApply?.length ? article.howToApply : [
-                "Confirm the current eligibility and application requirements on the official programme page.",
-                "Prepare the documents requested by the provider.",
-                "Submit through the official provider's application channel before the deadline.",
+                "Confirm the current eligibility and application status on the official programme page.",
+                "Follow the provider's official application route and complete the steps it requests.",
+                opportunity.deadline ? "Submit before the published deadline and check the applicable time zone." : "Check the official source for any cohort-specific dates; no fixed closing date is confirmed on this record.",
               ]).map((item, index) => <li key={index}>{item}</li>)}
             </ol>
             <div className="mt-5">
@@ -233,9 +236,9 @@ export function RuntimeOpportunityArticle({
                 What documents should you prepare?
               </h2>
               <p className="text-[16px] leading-7 text-ink-2">
-                The programme record does not contain a fully confirmed document list.
-                Review the official application for the exact transcript, reference, language,
-                identification and research-proposal requirements before uploading anything.
+                The sources reviewed do not publish a separate supporting-document checklist.
+                Follow the official application portal for any information or documents it requests.
+                Do not assume academic transcripts, language tests or research proposals are required unless the provider says so.
               </p>
             </section>
           )}
@@ -292,9 +295,9 @@ export function RuntimeOpportunityArticle({
             <dl className="mt-4 space-y-4 text-[14px]">
               <div><dt className="text-ink-3">Provider</dt><dd className="mt-1 font-semibold text-ink">{opportunity.provider || "See official programme source"}</dd></div>
               <div><dt className="text-ink-3">Deadline</dt><dd className="mt-1 font-semibold text-ink">{deadline}</dd></div>
-              <div><dt className="text-ink-3">Levels</dt><dd className="mt-1 font-semibold text-ink">{opportunity.levels.length ? opportunity.levels.join(", ") : "Not specified"}</dd></div>
+              {opportunity.levels.length ? <div><dt className="text-ink-3">Academic levels</dt><dd className="mt-1 font-semibold text-ink">{opportunity.levels.join(", ")}</dd></div> : null}
               <div><dt className="text-ink-3">Fields</dt><dd className="mt-1 font-semibold text-ink">{opportunity.subjectTags?.length ? opportunity.subjectTags.join(", ") : opportunity.fields.join(", ")}</dd></div>
-              <div><dt className="text-ink-3">Last checked</dt><dd className="mt-1 font-semibold text-ink">{dateLabel(opportunity.lastVerified)}</dd></div>
+              <div><dt className="text-ink-3">Last checked</dt><dd className="mt-1 font-semibold text-ink">{dateLabel(lastChecked)}</dd></div>
             </dl>
             <p className="mt-5 text-[12px] leading-5 text-ink-3">
               Providia summarizes published official sources. The provider&apos;s current rules always take precedence.
@@ -324,19 +327,25 @@ export function RuntimeOpportunityArticle({
                   {item.shortTitle || item.title}
                 </Link>
                 <p className="mt-2 text-[13px] leading-5 text-ink-3">
-                  {item.destinationNames?.length ? item.destinationNames.join(", ") : countryName(item.country)} · Deadline {item.deadline ? dateLabel(item.deadline) : "Check official call"}
+                  {item.destinationNames?.length ? item.destinationNames.join(", ") : countryName(item.country)} · {item.deadline ? `Deadline ${dateLabel(item.deadline)}` : item.rollingIntake ? "Rolling intake · no fixed deadline" : item.deadlineUnconfirmed ? "Deadline not confirmed" : "Deadline not published"}
                 </p>
               </li>
             ))}
           </ul>
           <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 border-t border-line pt-5">
-            <Link href="/scholarships/for/international-students" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">International student scholarships</Link>
-            <Link href="/scholarships/for/open-to-all-nationalities" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">Open to all nationalities</Link>
-            <Link href="/scholarships/for/fully-funded" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">Fully funded awards</Link>
-            <Link href="/scholarships/for/phd-funding" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">PhD funding</Link>
-            <Link href="/fellowships" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">Fellowships</Link>
-            <Link href="/grants" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">Research grants</Link>
-            <Link href="/scholarships" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">All scholarships</Link>
+            <Link href="/opportunities" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">All opportunities</Link>
+            {["scholarship", "bursary", "award"].includes(kind) ? (
+              <>
+                <Link href="/scholarships/for/international-students" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">International student scholarships</Link>
+                <Link href="/scholarships/for/open-to-all-nationalities" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">Open to all nationalities</Link>
+                <Link href="/scholarships/for/fully-funded" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">Fully funded awards</Link>
+                <Link href="/scholarships/for/phd-funding" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">PhD funding</Link>
+              </>
+            ) : null}
+            {kind === "fellowship" ? <Link href="/fellowships" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">Fellowships</Link> : null}
+            {["grant", "research_opportunity"].includes(kind) ? <Link href="/grants" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">Research grants</Link> : null}
+            {kind === "training" ? <Link href="/learn" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">Learning resources</Link> : null}
+            {["internship", "job", "apprenticeship", "traineeship"].includes(kind) ? <Link href="/careers" className="text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">Career opportunities</Link> : null}
           </div>
         </section>
       ) : null}

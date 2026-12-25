@@ -59,8 +59,8 @@ export function RefereePrepTool({initialSchool=""}:{initialSchool?:string}){
       <h2 id="tool-title" className="text-xl font-bold">Create your own preparation materials</h2>
       <p className="mt-2 text-sm leading-6 text-ink-2">Works without signup. Information stays in this page until you choose to copy or print it. We do not submit your recommendation to any institution.</p>
       <fieldset className="mt-5"><legend className="mb-2 text-sm font-semibold">Choose document type</legend><div className="flex flex-wrap gap-3">
-        <label className="flex min-h-11 items-center gap-2"><input type="radio" name="referee-tool-mode" checked={kind==="request"} onChange={()=>{setKind("request");track("seo_reference_mode",{mode:"request"});}}/> Request email</label>
-        <label className="flex min-h-11 items-center gap-2"><input type="radio" name="referee-tool-mode" checked={kind==="brief"} onChange={()=>{setKind("brief");track("seo_reference_mode",{mode:"brief"});}}/> Evidence briefing</label>
+        <label htmlFor="referee-tool-request" className="flex min-h-11 items-center gap-2"><input id="referee-tool-request" type="radio" name="referee-tool-mode" checked={kind==="request"} onChange={()=>{setKind("request");track("seo_reference_mode",{mode:"request"});}}/> Request email</label>
+        <label htmlFor="referee-tool-brief" className="flex min-h-11 items-center gap-2"><input id="referee-tool-brief" type="radio" name="referee-tool-mode" checked={kind==="brief"} onChange={()=>{setKind("brief");track("seo_reference_mode",{mode:"brief"});}}/> Evidence briefing</label>
       </div></fieldset>
       <div className="mt-5 grid gap-4">
         {[

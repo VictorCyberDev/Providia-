@@ -7,7 +7,7 @@
  */
 
 export type Level = "secondary" | "undergraduate" | "postgraduate";
-export type Funding = "full" | "partial" | "stipend" | "travel";
+export type Funding = "full" | "partial" | "stipend" | "travel" | "non_monetary" | "unknown";
 export type Field = "engineering" | "medicine" | "law" | "business" | "science" | "computing" | "arts" | "any";
 
 /** Academic GPA scales currently represented by verified opportunity sources. */
@@ -45,7 +45,7 @@ export interface Requirement {
 }
 
 /** What kind of opportunity it is. "other" when the official title/page doesn't say. */
-export type OpportunityType = "scholarship" | "fellowship" | "internship" | "competition" | "research" | "graduate_program" | "grant" | "apprenticeship" | "traineeship" | "accelerator" | "job" | "other";
+export type OpportunityType = "scholarship" | "bursary" | "fellowship" | "grant" | "award" | "competition" | "internship" | "graduate_programme" | "graduate_program" | "traineeship" | "apprenticeship" | "job" | "accelerator" | "research_opportunity" | "research" | "exchange" | "training" | "conference" | "other";
 
 /**
  * Permanent domain identity beneath the legacy/public listing slug.
@@ -121,6 +121,8 @@ export interface Opportunity {
   opens?: string; // ISO date
   deadline: string; // ISO date (empty when the official call has no fixed date)
   deadlineUnconfirmed?: boolean;
+  /** Explicitly confirmed rolling intake; do not infer this from a missing or unconfirmed deadline. */
+  rollingIntake?: boolean;
   deadlineNote?: string; // "11:59 pm WAT"
   badges: Array<"new" | "updated">;
   minCgpa?: { value: number; scale: GpaScale };
@@ -158,7 +160,7 @@ export interface Opportunity {
  */
 export type CardOpportunity = Pick<
   Opportunity,
-  "id" | "slug" | "title" | "summary" | "trust" | "country" | "continent" | "levels" | "fields" | "funding" | "opens" | "deadline" | "badges" | "minCgpa" | "eligibility" | "lastVerified" | "type" | "sponsored" | "verification"
+  "id" | "slug" | "title" | "summary" | "trust" | "country" | "continent" | "levels" | "fields" | "funding" | "opens" | "deadline" | "deadlineUnconfirmed" | "rollingIntake" | "badges" | "minCgpa" | "eligibility" | "lastVerified" | "type" | "sponsored" | "verification"
 > & { domain?: Pick<OpportunityDomainIdentity, "programmeSlug"> };
 
 export interface Article {

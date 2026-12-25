@@ -20,6 +20,10 @@ test("ten featured universities are indexable; non-featured profiles have noinde
 });
 test("free referee tool has functional request and evidence modes with no official impersonation",async({page})=>{
  await page.goto("/tools/scholarship-recommendation-letter?school=University%20of%20Ghana");
+ const cookieChoices=page.getByRole("region",{name:"Cookie choices"});
+ const rejectCookies=cookieChoices.getByRole("button",{name:"Reject all"});
+ await rejectCookies.waitFor({state:"visible",timeout:10000}).catch(()=>{});
+ if(await rejectCookies.isVisible().catch(()=>false)) await rejectCookies.click();
  await expect(page.getByRole("heading",{name:/Scholarship recommendation request & referee brief generator/i})).toBeVisible();
  const school=page.getByLabel("University or organisation");await expect(school).toHaveValue("University of Ghana");
  await page.getByLabel("Your name").fill("Ama Boateng");
@@ -35,13 +39,18 @@ test("free referee tool has functional request and evidence modes with no offici
 test("indexed recommendations are discoverable in canonical sitemap without noindex duplicates",async({request})=>{
  const core=await request.get("/sitemaps/core.xml");expect(core.ok()).toBeTruthy();
  const xml=await core.text();
- expect(xml).toContain("https://providia.app/recommendation-letters");
- expect(xml).toContain("/universities/gh/university-of-ghana/recommendation-letter");
- expect(xml).not.toContain("/universities/gh/kwame-nkrumah-university-of-science-and-technology/recommendation-letter");
+ const paths=[...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match)=>new URL(match[1]!).pathname);
+ expect(paths).toContain("/recommendation-letters");
+ expect(paths).toContain("/universities/gh/university-of-ghana/recommendation-letter");
+ expect(paths).not.toContain("/universities/gh/kwame-nkrumah-university-of-science-and-technology/recommendation-letter");
 });
 test("print-to-PDF keeps unofficial referee note, desktop only",async({page,isMobile})=>{
  test.skip(isMobile,"Chromium mobile screenshot path separately validated; PDF is desktop browser print");
  await page.goto("/tools/scholarship-recommendation-letter");
+ const cookieChoices=page.getByRole("region",{name:"Cookie choices"});
+ const rejectCookies=cookieChoices.getByRole("button",{name:"Reject all"});
+ await rejectCookies.waitFor({state:"visible",timeout:10000}).catch(()=>{});
+ if(await rejectCookies.isVisible().catch(()=>false)) await rejectCookies.click();
  await page.getByLabel("Evidence briefing").check();
  await page.getByLabel("Your name").fill("Student Test");
  await page.emulateMedia({media:"print"});

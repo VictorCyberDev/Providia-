@@ -6,9 +6,9 @@ import type { Field, Funding, Level, Opportunity, OpportunityType, Requirement, 
 
 const LEVELS = new Set<Level>(["secondary", "undergraduate", "postgraduate"]);
 const FIELDS = new Set<Field>(["engineering", "medicine", "law", "business", "science", "computing", "arts", "any"]);
-const FUNDING = new Set<Funding>(["full", "partial", "stipend", "travel"]);
+const FUNDING = new Set<Funding>(["full", "partial", "stipend", "travel", "non_monetary", "unknown"]);
 const DOCS = new Set(["waec", "jamb", "cgpa-slip", "transcript", "student-id", "passport", "english-test", "cv", "recommendation", "statement", "proof-of-funds", "admission-letter", "research-proposal", "state-of-origin", "other"]);
-const TYPES = new Set<OpportunityType>(["scholarship", "fellowship", "internship", "competition", "research", "graduate_program", "grant", "apprenticeship", "traineeship", "accelerator", "job", "other"]);
+const TYPES = new Set<OpportunityType>(["scholarship", "bursary", "fellowship", "grant", "award", "competition", "internship", "graduate_programme", "graduate_program", "traineeship", "apprenticeship", "job", "accelerator", "research_opportunity", "research", "exchange", "training", "conference", "other"]);
 const AFRICA = "DZ AO BJ BW BF BI CV CM CF TD KM CG CD CI DJ EG GQ ER SZ ET GA GM GH GN GW KE LS LR LY MG MW ML MR MU MA MZ NA NE NG RW ST SN SC SL SO ZA SS SD TZ TG TN UG ZM ZW".split(" ");
 const EUROPE = "AL AD AT BY BE BA BG HR CY CZ DK EE FI FR DE GR HU IS IE IT LV LI LT LU MT MD MC ME NL MK NO PL PT RO RU SM RS SK SI ES SE CH UA GB VA".split(" ");
 const AMERICAS = "AR BS BB BZ BO BR CA CL CO CR CU DM DO EC SV GD GT GY HT HN JM MX NI PA PY PE KN LC VC SR TT US UY VE".split(" ");
@@ -43,6 +43,8 @@ const offKey = (url?: string) => {
 };
 
 function typeOf(record: Record<string, unknown>): { type: OpportunityType; typeSource: "official" | "title" } {
+  const domainKind = record.domain && typeof record.domain === "object" ? (record.domain as Record<string, unknown>).kind : undefined;
+  if (typeof domainKind === "string" && TYPES.has(domainKind as OpportunityType)) return { type: domainKind as OpportunityType, typeSource: "official" };
   if (typeof record.type === "string" && TYPES.has(record.type as OpportunityType)) return { type: record.type as OpportunityType, typeSource: "official" };
   const title = `${record.title ?? ""} ${record.shortTitle ?? ""}`.toLowerCase();
   const pick = (type: OpportunityType) => ({ type, typeSource: "title" as const });
@@ -56,25 +58,20 @@ function typeOf(record: Record<string, unknown>): { type: OpportunityType; typeS
   return pick("other");
 }
 
-function verificationOf(record: Record<string, any>, lastVerified: string): Verification {
-  const evidence = "Read from the official page by Providia’s collector";
-  const confirmed = (condition: boolean, why: string) => condition
-    ? { status: "confirmed" as const, checkedAt: lastVerified, source: String(record.officialUrl ?? ""), method: "collector" as const, evidence }
-    : { status: "unconfirmed" as const, checkedAt: lastVerified, source: String(record.officialUrl ?? ""), method: "collector" as const, evidence: why };
-  const amountText = String(record.amountText ?? "");
-  const base: Verification = {
-    officialSource: confirmed(/^https:\/\//.test(String(record.officialUrl ?? "")) && Array.isArray(record.sources) && record.sources.length >= (record.strictVerified === true ? 1 : 2), "No sufficient official source evidence recorded"),
-    applicationPortal: record.strictVerified === true && /^https:\/\//.test(String(record.applicationUrl ?? "")) ? confirmed(true, "") : { status: "unchecked" },
-    deadline: record.strictVerified === true ? confirmed(true, "") : confirmed(Boolean(record.deadline) && !record.deadlineUnconfirmed, "The deadline isn’t confirmed on the official page"),
-    funding: record.strictVerified === true ? confirmed(true, "") : confirmed(Boolean(amountText) && !/not stated|not specified|no cash stated|check the official/i.test(amountText), "The official page doesn’t state the amount"),
-    eligibility: record.strictVerified === true ? confirmed(true, "") : confirmed(Boolean(record.eligibleCountries) && (record.levels ?? []).length > 0, "Eligibility isn’t fully stated on the official page"),
-    provider: confirmed(Boolean(record.provider), "The provider isn’t named on the official page"),
-  };
+function verificationOf(record: Record<string, any>, _lastVerified: string): Verification {
+  // A field is confirmed only when the source record carries an explicit reviewed check.
+  // Presence of a URL, amount, deadline, eligibility string or provider name is not proof
+  // that the corresponding claim was checked against the official source.
   const later = record.verification && typeof record.verification === "object" ? record.verification : {};
-  for (const key of Object.keys(base) as Array<keyof Verification>) if (later[key]?.status) base[key] = later[key];
-  return base;
+  const fields: Array<keyof Verification> = ["officialSource", "applicationPortal", "deadline", "funding", "eligibility", "provider"];
+  return Object.fromEntries(fields.map((field) => {
+    const check = later[field];
+    if (!check || typeof check !== "object" || !["confirmed", "changed", "unconfirmed", "unchecked"].includes(check.status)) {
+      return [field, { status: "unchecked" as const }];
+    }
+    return [field, check];
+  })) as Verification;
 }
-
 
 function countryCodesFromEligibilityNote(note: string): string[] {
   const found = new Set<string>();
@@ -119,20 +116,22 @@ function normalize(record: Record<string, any>): Opportunity | null {
   const officialUrl = typeof record.officialUrl === "string" ? record.officialUrl : "";
   if (!/^https:\/\//.test(officialUrl)) return null;
   const sources = Array.isArray(record.sources) ? record.sources.filter((value: unknown): value is string => typeof value === "string" && /^https?:\/\//.test(value)) : [];
-  if (sources.length < (record.strictVerified === true ? 1 : 2)) return null;
+  // Unverified records remain renderable as noindex pages; publication is controlled by the strict trust gate.
+  // Do not turn a missing second source into a 404 or silently erase an existing URL.
   const deadline = typeof record.deadline === "string" ? record.deadline : "";
   if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return null;
   if (deadline && deadline < now) return null;
-  if (!deadline && !record.deadlineUnconfirmed) return null;
+  if (!deadline && !record.deadlineUnconfirmed && record.rollingIntake !== true) return null;
 
   const levels = [...new Set((Array.isArray(record.levels) ? record.levels : []).map(normalizeLevel).filter((value): value is Level => Boolean(value)))];
   const fields = (Array.isArray(record.fields) ? record.fields : []).filter((value: unknown): value is Field => typeof value === "string" && FIELDS.has(value as Field));
 
-  const funding: Funding = FUNDING.has(record.funding as Funding) ? record.funding as Funding : "partial";
+  const funding: Funding = FUNDING.has(record.funding as Funding) ? record.funding as Funding : "unknown";
   const requirements: Requirement[] = (Array.isArray(record.requirements) ? record.requirements : [])
     .filter((item: any) => item && DOCS.has(item.doc))
     .map((item: any) => ({ doc: item.doc, label: String(item.label ?? item.doc), status: item.status === "confirmed" ? "confirmed" : "verify", ...(item.min && typeof item.min === "object" ? { min: item.min } : {}) }));
-  const lastVerified = String(record.lastVerified || record.addedAt || now);
+  const recordedLastVerified = typeof record.lastVerified === "string" && /^\d{4}-\d{2}-\d{2}$/.test(record.lastVerified) ? record.lastVerified : "";
+  const lastVerified = String(recordedLastVerified || record.addedAt || now);
   const addedAt = String(record.addedAt || record.createdAt || lastVerified || now);
   const badges: Opportunity["badges"] = age(addedAt) <= 7 ? ["new"] : record.updatedAt && record.updatedAt !== addedAt && age(String(record.updatedAt)) <= 7 ? ["updated"] : [];
   const destinationNames = Array.isArray(record.destinationNames) ? record.destinationNames.filter((v: unknown): v is string => typeof v === "string" && v.trim().length > 0) : [];
@@ -167,7 +166,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
     shortTitle: String(record.shortTitle || record.title || slug),
     summary: String(record.summary ?? ""),
     provider: String(record.provider ?? ""),
-    trust: record.strictVerified === true && age(lastVerified) <= 21 ? "verified" : record.verification && typeof record.verification === "object" && record.verification.officialSource?.status !== "confirmed" ? "unverified" : age(lastVerified) <= 21 ? "verified" : "unverified",
+    trust: record.strictVerified === true && Boolean(recordedLastVerified) && age(recordedLastVerified) <= 21 && sources.length >= 1 ? "verified" : "unverified",
     country: host,
     continent: continentOf(host),
     ...(destinationNames.length ? { destinationNames } : {}),
@@ -180,6 +179,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
     ...(record.opens ? { opens: String(record.opens) } : {}),
     deadline,
     ...(record.deadlineUnconfirmed === true ? { deadlineUnconfirmed: true } : {}),
+    ...(record.rollingIntake === true ? { rollingIntake: true } : {}),
     ...(record.deadlineNote ? { deadlineNote: String(record.deadlineNote) } : {}),
     badges,
     ...(record.minCgpa?.value && record.minCgpa?.scale ? { minCgpa: record.minCgpa } : {}),
@@ -251,8 +251,18 @@ async function collected(): Promise<Opportunity[]> {
     } else {
       console.error("Legacy collected-opportunity feed unavailable", collectedResponse.status);
     }
+    // The strict view is authoritative for current facts, while the collected record carries
+    // field-level review checks. Merge those checks by cycle ID instead of losing them when
+    // the published row replaces its legacy counterpart.
+    const legacyByCycle = new Map(
+      legacy.filter((item) => item.domain?.cycleId).map((item) => [item.domain!.cycleId, item]),
+    );
+    const publishedWithVerification = published.map((item) => {
+      const legacyItem = item.domain?.cycleId ? legacyByCycle.get(item.domain.cycleId) : undefined;
+      return legacyItem ? { ...item, verification: legacyItem.verification } : item;
+    });
     const bySlug = new Map<string, Opportunity>();
-    for (const item of [...legacy, ...published]) bySlug.set(item.slug, item);
+    for (const item of [...legacy, ...publishedWithVerification]) bySlug.set(item.slug, item);
     return [...bySlug.values()];
   } catch (error) {
     console.error("Runtime opportunity catalogue failed; serving editorial catalogue only", error);

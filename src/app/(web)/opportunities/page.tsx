@@ -9,8 +9,8 @@ import { currentProgrammeOpportunities, kindOfOpportunity, programmeCanonicalPat
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Open scholarships, fellowships and funding deadlines",
-  description: "Explore current scholarships, fellowships and funded opportunities with official application deadlines and eligibility. Compare programmes and prepare for your next application on Providia.",
+  title: "Open opportunities: scholarships, grants and training | Providia",
+  description: "Discover verified scholarships, fellowships, research grants, internships, training programmes, competitions and other opportunities. Review eligibility, support and published deadlines before applying.",
   alternates: { canonical: "/opportunities" },
 };
 
@@ -23,8 +23,9 @@ const topics = [
   { href: "/grants", title: "Research grants", detail: "Research and project funding opportunities" },
 ];
 
-function dateLabel(iso: string) {
-  return new Date(iso + "T12:00:00Z").toLocaleDateString("en-GB", {
+function dateLabel(item: Opportunity) {
+  if (!item.deadline) return item.rollingIntake ? "Rolling intake · no fixed deadline" : item.deadlineUnconfirmed ? "Deadline not confirmed" : "Deadline not published";
+  return new Date(item.deadline + "T12:00:00Z").toLocaleDateString("en-GB", {
     day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
   });
 }
@@ -43,8 +44,8 @@ function topOpportunityList(opportunities: Opportunity[]) {
 export default async function OpportunitiesPage() {
   const today = new Date().toISOString().slice(0, 10);
   const open = currentProgrammeOpportunities((await getRuntimeOpportunities()).filter((item) => item.trust === "verified"), today)
-    .filter((item) => item.trust === "verified" && item.deadline >= today)
-    .sort((a, b) => a.deadline.localeCompare(b.deadline));
+    .filter((item) => item.trust === "verified" && (item.deadline ? item.deadline >= today : item.rollingIntake === true))
+    .sort((a, b) => (a.deadline || "9999-12-31").localeCompare(b.deadline || "9999-12-31"));
   const featured = topOpportunityList(open);
   const scholarships = open.filter((item) => ["scholarship", "bursary", "award"].includes(kindOfOpportunity(item)));
 
@@ -53,7 +54,7 @@ export default async function OpportunitiesPage() {
       <JsonLd data={{
         "@context": "https://schema.org",
         "@type": "CollectionPage",
-        name: "Open scholarships and funding opportunities",
+        name: "Open opportunities on Providia",
         url: SITE_URL + "/opportunities",
         mainEntity: {
           "@type": "ItemList",
@@ -70,16 +71,19 @@ export default async function OpportunitiesPage() {
           Find an opportunity worth preparing for
         </h1>
         <p className="mt-4 text-[17px] leading-7 text-ink-2">
-          Explore real scholarship, fellowship and funding deadlines. Each programme links to the provider&apos;s official source, so you can check whether you qualify before investing time in an application.
+          Explore current scholarships, fellowships, research grants, internships, training programmes, competitions and other opportunities. Check eligibility, support and any published deadline before investing time in an application.
         </p>
         <p className="mt-3 text-[14px] text-ink-3">
           {open.length} open opportunities · {scholarships.length} scholarships and education awards in the current catalogue
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
           <Link href="/scholarships" className="inline-flex min-h-12 items-center rounded-md bg-accent px-6 text-[15px] font-semibold text-white hover:opacity-95">
-            Browse every scholarship
+            Browse scholarships
           </Link>
-          <Link href="/signup" className="inline-flex min-h-12 items-center rounded-md border border-line bg-surface px-6 text-[15px] font-semibold text-ink hover:bg-surface-2">
+          <Link href="/opportunities/search" className="inline-flex min-h-12 items-center rounded-md border border-line bg-surface px-6 text-[15px] font-semibold text-ink hover:bg-surface-2">
+            Search all opportunities
+          </Link>
+          <Link href="/signup?utm_source=opportunities&utm_medium=organic&utm_campaign=opportunities_hub&utm_content=hero" className="inline-flex min-h-12 items-center rounded-md border border-line bg-surface px-6 text-[15px] font-semibold text-ink hover:bg-surface-2">
             Create a free readiness workspace
           </Link>
         </div>
@@ -103,12 +107,12 @@ export default async function OpportunitiesPage() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 id="upcoming-deadlines" className="text-[24px] font-bold tracking-[-0.02em]">
-              Upcoming application deadlines
+              Verified open opportunities
             </h2>
-            <p className="mt-1 text-[14px] text-ink-3">Open programme pages, sorted by nearest deadline.</p>
+            <p className="mt-1 text-[14px] text-ink-3">Listings are sorted by published deadline where available; opportunities without a published closing date appear last.</p>
           </div>
-          <Link href="/scholarships" className="text-[14px] font-semibold text-accent-soft-ink underline-offset-4 hover:underline">
-            See the full catalogue
+          <Link href="/opportunities/search" className="text-[14px] font-semibold text-accent-soft-ink underline-offset-4 hover:underline">
+            Search all opportunities
           </Link>
         </div>
         {featured.length ? (
@@ -119,17 +123,17 @@ export default async function OpportunitiesPage() {
                   <span className="text-[12px] font-semibold text-accent-soft-ink">{kindOfOpportunity(item).replaceAll("_", " ")}</span>
                   <h3 className="mt-2 text-[16px] font-semibold leading-[23px] text-ink">{item.shortTitle || item.title}</h3>
                   <p className="mt-2 line-clamp-2 text-[14px] leading-5 text-ink-2">{item.summary}</p>
-                  <p className="mt-auto pt-4 text-[13px] text-ink-3">{countryName(item.country)} · Deadline {dateLabel(item.deadline)}</p>
+                  <p className="mt-auto pt-4 text-[13px] text-ink-3">{countryName(item.country)} · {dateLabel(item)}</p>
                 </Link>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="mt-5 text-[15px] text-ink-2">No open programmes are available in the catalogue right now. Check the full scholarship directory for updates.</p>
+          <p className="mt-5 text-[15px] text-ink-2">No verified open opportunities are currently available. Check the catalogue again for updates or explore application-preparation resources.</p>
         )}
-        <div className="mt-8 text-center">
-          <Link href="/scholarships" className="inline-flex min-h-12 items-center rounded-md border border-line bg-surface px-6 text-[15px] font-semibold text-ink hover:bg-surface-2">
-            Explore the entire live scholarship catalogue
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
+          <Link href="/opportunities/search" className="inline-flex min-h-12 items-center rounded-md bg-accent px-6 text-[15px] font-semibold text-white hover:opacity-95">
+            Search all opportunities
           </Link>
         </div>
       </section>

@@ -106,7 +106,14 @@ test.describe("growth: safety boundary (SQL grants and code reach)", () => {
   });
 
   test("the cron route is a new file and the existing cron route is untouched by growth", () => {
-    expect(statSync("src/app/api/cron/growth/[job]/route.ts").isFile()).toBe(true);
+    const growthCron = "src/app/api/cron/growth/[job]/route.ts";
+    expect(statSync(growthCron).isFile()).toBe(true);
+    expect(readFileSync(growthCron, "utf8")).toMatch(/"lifecycle"/);
+    expect(readFileSync(growthCron, "utf8")).toMatch(/runLifecycleCycle/);
+    const lifecycleCron = "src/app/api/cron/lifecycle/route.ts";
+    expect(statSync(lifecycleCron).isFile()).toBe(true);
+    expect(readFileSync(lifecycleCron, "utf8")).toMatch(/cronSecretOk/);
+    expect(readFileSync(lifecycleCron, "utf8")).toMatch(/runLifecycleCycle/);
     expect(readFileSync("src/app/api/cron/[job]/route.ts", "utf8")).not.toMatch(/growth/i);
   });
 

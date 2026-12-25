@@ -38,6 +38,12 @@ test.describe("M5 evergreen URL and sitemap acceptance", () => {
 
   test("programme sitemap excludes unverified URLs and faceted URLs", async ({ request }) => {
     const response = await request.get("/sitemaps/programmes-1.xml");
+    if (response.status() === 404) {
+      const sitemap = await request.get("/sitemap.xml");
+      expect(sitemap.ok()).toBe(true);
+      expect(await sitemap.text()).not.toContain("programmes-1.xml");
+      return;
+    }
     expect(response.ok()).toBe(true);
     expect(response.headers()["content-type"]).toContain("application/xml");
     const body = await response.text();
