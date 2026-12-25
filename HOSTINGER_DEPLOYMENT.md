@@ -54,9 +54,10 @@ Add the server-side Supabase service-role key only if deployed server-side route
 
 ## Scheduled jobs after the Hostinger move
 
-- The 22 active Supabase pg_cron jobs remain in place. Their shared `private.call_collector` dispatcher calls `https://providia.app/api/cron/<job>` with the vaulted `collector_cron_secret`; the latest recorded run for all 22 jobs succeeded on 25 December 2026.
-- The former Vercel-only `/api/cron/intelligence` schedule has been moved to `.github/workflows/growth-intelligence.yml`, scheduled daily at 05:30 UTC (06:30 Africa/Lagos). It uses the GitHub Actions repository secret `CRON_SECRET` and posts to `https://providia.app/api/cron/intelligence`. Keep the manual `workflow_dispatch` option for controlled reruns.
-- Ensure the repository has a valid `CRON_SECRET` Actions secret before relying on the daily workflow. Do not print or commit the secret. The old `vercel.json` Vercel Cron declaration has been removed to avoid a dead or duplicate scheduler.
+- The 22 existing Supabase pg_cron jobs remain active. Their shared `private.call_collector` dispatcher calls `https://providia.app/api/cron/<job>` with the vaulted `collector_cron_secret`; their latest recorded runs all succeeded on 25 December 2026.
+- Added a 23rd job, `growth-intelligence`, at 05:30 UTC daily (06:30 Africa/Lagos), preserving the former Vercel Cron cadence. It calls `private.call_collector('intelligence')`, which targets `https://providia.app/api/cron/intelligence` and reuses the existing Vault secret. The first scheduled execution is the runtime verification; no manual LLM run was triggered during the migration.
+- `.github/workflows/growth-intelligence.yml` is retained as a manual `workflow_dispatch` fallback only. Do not add a GitHub schedule while Supabase pg_cron owns the production schedule.
+- The obsolete `vercel.json` Vercel Cron declaration has been removed so the Hostinger production stack has one owner for this schedule.
 
 ## Operational notes
 
