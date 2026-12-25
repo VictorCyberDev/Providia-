@@ -31,10 +31,14 @@ const DEMONYM: Record<string, string> = {
   IN: "Indian", PK: "Pakistani", BD: "Bangladeshi", US: "American", GB: "British", CA: "Canadian", DE: "German", FR: "French", AU: "Australian", CN: "Chinese",
 };
 
-/** "Nigerian Students", "International Students" etc. for titles. */
+/**
+ * "Nigerian Students", "International Students" etc. for titles.
+ * Collector-sourced records occasionally arrive with eligibility.countries missing or malformed; fall back to
+ * "International Students" instead of throwing, so generateMetadata always returns a real title (never a blank one).
+ */
 export function audienceOf(o: Opportunity): string {
-  const c = o.eligibility.countries;
-  if (c === "any" || c.length > 6) return "International Students";
+  const c = o?.eligibility?.countries;
+  if (!c || c === "any" || !Array.isArray(c) || c.length > 6 || c.length === 0) return "International Students";
   if (c.length === 1) return DEMONYM[c[0]!] ? `${DEMONYM[c[0]!]} Students` : `Students from ${countryName(c[0]!)}`;
   return "International Students";
 }
