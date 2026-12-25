@@ -26,7 +26,7 @@ Set production environment variables in hPanel. Use the actual project values fr
 - `NEXT_PUBLIC_SITE_URL=https://providia.app`
 - `NEXT_PUBLIC_DEMO_MODE=0`
 - `NEXT_PUBLIC_SUPABASE_URL=https://lspjcibznfeqvwoqpquz.supabase.co`
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` or the project's current Supabase publishable key
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 - `DISCOVERY_AI_TRAINING=disallow`
 - Keep outreach/briefing features disabled unless their production credentials and authorization are configured.
 
