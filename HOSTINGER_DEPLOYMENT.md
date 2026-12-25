@@ -33,6 +33,7 @@ Set production environment variables in hPanel. Use the actual project values fr
 
 Other variables defined by `.env.example` and their purpose:
 - `NEXT_PUBLIC_CONTACT_DOMAIN`, `NEXT_PUBLIC_COMPANY_LEGAL_NAME`, `NEXT_PUBLIC_COMPANY_ADDRESS`: public company and policy details.
+- `GROQ_API_KEY`: server-side Groq API key required by the daily `/api/cron/intelligence` growth-intelligence job. Keep it private; the job returns a `not_configured` failure if it is missing. `GROWTH_GROQ_MODEL` is optional and defaults to `openai/gpt-oss-20b`.
 - `GROWTH_OPERATOR_TOKEN`: long random server-side token (at least 32 characters) for the external growth operator; leave unset if that operator is not configured.
 - `CRON_SECRET`: long random server-side secret (at least 32 characters) for scheduled endpoints and unsubscribe-link signing. Configure the matching secret in the scheduler that calls the app.
 - `INDEXNOW_KEY`: optional 8–128 character key; leave unset if IndexNow is not configured.
