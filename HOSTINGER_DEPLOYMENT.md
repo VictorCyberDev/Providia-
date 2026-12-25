@@ -28,9 +28,18 @@ Set production environment variables in hPanel. Use the actual project values fr
 - `NEXT_PUBLIC_SUPABASE_URL=https://lspjcibznfeqvwoqpquz.supabase.co`
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 - `DISCOVERY_AI_TRAINING=disallow`
-- Keep outreach/briefing features disabled unless their production credentials and authorization are configured.
+- `PARTNER_OUTREACH_SEND=0`
+- `BRIEFING_SEND=0`
 
-Add the server-side Supabase service-role key only if deployed server-side routes require it. Store it as a secret in hPanel; never expose it through a `NEXT_PUBLIC_*` variable. Configure payment, email, OAuth, storage, and scheduled-job secrets only when the corresponding integration is enabled and verified.
+Other variables defined by `.env.example` and their purpose:
+- `NEXT_PUBLIC_CONTACT_DOMAIN`, `NEXT_PUBLIC_COMPANY_LEGAL_NAME`, `NEXT_PUBLIC_COMPANY_ADDRESS`: public company and policy details.
+- `GROWTH_OPERATOR_TOKEN`: long random server-side token (at least 32 characters) for the external growth operator; leave unset if that operator is not configured.
+- `CRON_SECRET`: long random server-side secret (at least 32 characters) for scheduled endpoints and unsubscribe-link signing. Configure the matching secret in the scheduler that calls the app.
+- `INDEXNOW_KEY`: optional 8–128 character key; leave unset if IndexNow is not configured.
+- `DISCOVERY_ENTITIES`: optional public discovery entity-type allowlist; leave unset to use the application's default.
+- `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`: optional distribution integration credentials; leave unset unless intentionally enabled.
+
+Add the server-side Supabase service-role key only if deployed server-side routes require it. Store it as a secret in hPanel; never expose it through a `NEXT_PUBLIC_*` variable. Configure payment, email, OAuth, storage, and other integration secrets only when the corresponding integration is enabled and verified. Never enable outreach or briefing sends without approved credentials, consent/suppression handling, and a verified sender.
 
 ## Git deployment and release
 
