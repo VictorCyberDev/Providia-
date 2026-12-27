@@ -15,12 +15,8 @@ export async function persistConfirmedCountry(country: string): Promise<void> {
   const { data: auth, error: authError } = await client.auth.getUser();
   if (authError || !auth.user) throw new Error("Please sign in again to save your country.");
 
-  const { data, error } = await client
-    .from("profiles")
-    .update({ country: code })
-    .eq("id", auth.user.id)
-    .select("id")
-    .maybeSingle();
-
-  if (error || !data) throw new Error("The confirmed country could not be saved.");
+  // Authenticated users intentionally have no direct UPDATE grant on profiles.
+  // This narrow RPC checks auth.uid() server-side and writes only that user's country.
+  const { error } = await client.rpc("profile_set_confirmed_country", { p_country: code });
+  if (error) throw new Error("The confirmed country could not be saved.");
 }
