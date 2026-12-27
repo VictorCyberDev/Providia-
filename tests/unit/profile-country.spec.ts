@@ -19,7 +19,8 @@ test.describe("legacy country confirmation", () => {
     expect(normalizeProfile({ country: "NG", countrySource: "ip", countryConfirmed: true }).countryConfirmed).toBe(true);
   });
 
-  test("an empty country is never confirmed", () => {
+  test("an empty country is never confirmed, even if a stale flag says true", () => {
     expect(normalizeProfile({ country: "", countrySource: "manual" }).countryConfirmed).toBe(false);
+    expect(normalizeProfile({ country: "", countrySource: "ip", countryConfirmed: true }).countryConfirmed).toBe(false);
   });
 });
