@@ -1,5 +1,5 @@
 "use client";
-import { getState, setState, subscribeStore, type State } from "@/lib/store";
+import { getState, normalizeProfile, setState, subscribeStore, type State } from "@/lib/store";
 import { authHeader, supabase } from "@/lib/supabase/client";
 
 /**
@@ -89,7 +89,7 @@ async function begin(uid: string) {
   if (data && serverAt >= (meta.localAt || 0)) {
     // The server copy is newer (or this device has never synced): take it.
     const remote = data.state as Partial<Synced>;
-    setState((s) => ({ ...s, ...remote, profile: { ...s.profile, ...(remote.profile ?? {}) } }));
+    setState((s) => ({ ...s, ...remote, profile: normalizeProfile({ ...s.profile, ...(remote.profile ?? {}) }) }));
     writeMeta(uid, serverAt);
     lastSent = JSON.stringify(pick(getState()));
     readyFor = uid;
