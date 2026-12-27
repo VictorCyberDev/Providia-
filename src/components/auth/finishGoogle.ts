@@ -1,11 +1,9 @@
 "use client";
 import type { User } from "@supabase/supabase-js";
-import { completeSignup, safeNext, signInAccount } from "@/components/auth/session";
-import { clearDraft, emptyDraft, getDraft } from "@/components/auth/signupDraft";
-import { getState } from "@/lib/store";
+import { safeNext, signInAccount } from "@/components/auth/session";
+import { getDraft, setDraft } from "@/components/auth/signupDraft";
 import { supabase } from "@/lib/supabase/client";
 import { services } from "@/services";
-import { rememberAccount } from "@/services/supabase/auth";
 
 /**
  * After Google sign-in (button on providia.app or the redirect flow): create the account on first use
@@ -22,12 +20,18 @@ export async function finishGoogleSignIn(u: User, next: string | null): Promise<
 
   if (isNew) {
     const d = getDraft();
-    await completeSignup({ ...emptyDraft, ...d, method: "google", email, fullName: d.fullName || googleName, terms: true, googleVerified: true, passwordHash: null });
-    clearDraft();
-    const ref = getState().referral?.referredBy;
-    if (ref) await sb.rpc("claim_referral", { p_code: ref });
-    rememberAccount(email, d.fullName || googleName);
-    return "/onboarding";
+    // A new Google identity is not a completed Providia account. Send it through the same
+    // country, phone, level and Terms confirmation screen as every other signup.
+    setDraft({
+      ...d,
+      method: "google",
+      email,
+      fullName: d.fullName || googleName,
+      terms: false,
+      googleVerified: true,
+      passwordHash: null,
+    });
+    return "/signup/google";
   }
   const rec = await services.auth.account(email);
   if (!rec) return null;
