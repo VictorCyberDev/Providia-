@@ -67,7 +67,14 @@ export function SignupGoogle() {
       await completeSignup(draft);
       const sb = supabase();
       const ref = getState().referral?.referredBy;
-      if (sb && ref) await sb.rpc("claim_referral", { p_code: ref });
+      if (sb && ref) {
+        // Referral attribution is best-effort and must not block a verified account.
+        try {
+          await sb.rpc("claim_referral", { p_code: ref });
+        } catch {
+          // The account is already complete; attribution can be reconciled separately.
+        }
+      }
       clearDraft();
       haptic("success");
       router.push(afterSignupHref(isAdult));
