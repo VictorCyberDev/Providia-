@@ -18,6 +18,7 @@ import { DeletionBanner } from "@/components/account/DeletionBanner";
 
 const selUser = (s: State) => s.user;
 const selOnboarded = (s: State) => s.profile.onboarded;
+const selCountryConfirmed = (s: State) => s.profile.countryConfirmed === true;
 const selUnread = (s: State) => s.notices.reduce((n, x) => n + (x.read ? 0 : 1), 0);
 const selMaint = (s: State) => s.admin.maintenance;
 
@@ -32,6 +33,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const hydrated = useHydrated();
   const user = useStore(selUser);
   const onboarded = useStore(selOnboarded);
+  const countryConfirmed = useStore(selCountryConfirmed);
   const unread = useStore(selUnread);
   const maintenance = useStore(selMaint);
   const [quick, setQuick] = useState(false);
@@ -47,11 +49,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     if (!user) router.replace(`/login?next=${encodeURIComponent(path)}`);
+    else if (!countryConfirmed) router.replace("/onboarding?step=country");
     else if (!onboarded) router.replace("/onboarding");
     else if (maintenance) router.replace("/maintenance");
-  }, [hydrated, user, onboarded, maintenance, path, router]);
+  }, [hydrated, user, countryConfirmed, onboarded, maintenance, path, router]);
 
-  const ready = hydrated && user && onboarded;
+  const ready = hydrated && user && onboarded && countryConfirmed;
 
   return (
     <div className="min-h-dvh lg:pl-[var(--pv-sidebar-w)]">
