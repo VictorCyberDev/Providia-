@@ -9,6 +9,7 @@ import type { AccountRecord } from "@/services/types";
 import type { SignupDraft } from "./signupDraft";
 import { track } from "@/lib/analytics";
 import { safeNextPath } from "@/lib/safe-next";
+import { persistConfirmedCountry } from "@/lib/profile-country";
 
 const OWNER = "pv:auth:owner";
 
@@ -68,6 +69,10 @@ export function signInAccount(rec: AccountRecord, opts: { staySignedIn?: boolean
  * Records the Terms acceptance and each optional choice in the consent log.
  */
 export async function completeSignup(d: SignupDraft) {
+  if (!d.country || !d.countryConfirmed) {
+    throw new Error("A person-confirmed country is required to create an account.");
+  }
+  await persistConfirmedCountry(d.country);
   track(d.method === "google" ? "signup_google" : "signup_email");
   const s = getState();
   const now = Date.now();
@@ -89,6 +94,7 @@ export async function completeSignup(d: SignupDraft) {
       ...defaultProfile,
       country: d.country,
       countrySource: d.countrySource,
+      countryConfirmed: true,
       phone: d.phone,
       level: d.level,
       isAdult: true,
