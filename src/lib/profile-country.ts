@@ -1,0 +1,26 @@
+import { supabase } from "@/lib/supabase/client";
+
+/**
+ * Persist the country the person explicitly confirmed. The profile row is created
+ * by the auth.users trigger; its own-profile UPDATE policy is the only write path.
+ * Demo mode has no remote profile row and continues to use the local store.
+ */
+export async function persistConfirmedCountry(country: string): Promise<void> {
+  const code = country.trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code)) throw new Error("Choose a valid country.");
+
+  const client = supabase();
+  if (!client) return;
+
+  const { data: auth, error: authError } = await client.auth.getUser();
+  if (authError || !auth.user) throw new Error("Please sign in again to save your country.");
+
+  const { data, error } = await client
+    .from("profiles")
+    .update({ country: code })
+    .eq("id", auth.user.id)
+    .select("id")
+    .maybeSingle();
+
+  if (error || !data) throw new Error("The confirmed country could not be saved.");
+}
