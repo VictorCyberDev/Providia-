@@ -77,18 +77,21 @@ export function Onboarding() {
     if (!user) router.replace("/login?next=/onboarding");
   }, [user, router]);
 
-  // Legacy IP-derived countries were suggestions, not consent. Confirm them before app access.
+  // Existing onboarded members are redirected only if they explicitly enter onboarding
+  // after confirming; the app shell itself preserves their access and shows a notice.
   useEffect(() => {
-    if (!user) return;
-    if (profile.countryConfirmed !== true) {
-      if (screen !== "country") setScreen("country");
-      return;
+    if (user && profile.onboarded && profile.countryConfirmed === true && screen === "country") {
+      router.replace("/app");
     }
-    if (screen === "country") {
-      if (profile.onboarded) router.replace("/app");
-      else setScreen(intent ? "plan" : "intent");
-    }
-  }, [user, profile.countryConfirmed, profile.onboarded, screen, intent, router]);
+  }, [user, profile.countryConfirmed, profile.onboarded, screen, router]);
+
+  // Derive the required country screen from profile state rather than synchronously
+  // setting React state inside an effect when remote profile data hydrates.
+  const activeScreen = profile.countryConfirmed !== true
+    ? "country"
+    : screen === "country"
+      ? (profile.onboarded ? "done" : intent ? "plan" : "intent")
+      : screen;
 
   useEffect(() => {
     if (!user || intent) return;
@@ -149,7 +152,7 @@ export function Onboarding() {
 
   if (!user) return null;
 
-  if (screen === "country") return (
+  if (activeScreen === "country") return (
     <AuthPage
       back={false}
       title="Confirm your country"
@@ -178,7 +181,7 @@ export function Onboarding() {
     </AuthPage>
   );
 
-  if (screen === "intent") return (
+  if (activeScreen === "intent") return (
     <AuthPage back={false} title="What do you want Providia to help you do first?" subtitle="Choose the outcome that matters most right now. This changes where Providia takes you after setup; it does not lock you into one part of the product.">
       <div className="grid gap-3">
         {INTENTS.map((x) => (
@@ -191,7 +194,7 @@ export function Onboarding() {
     </AuthPage>
   );
 
-  if (screen === "plan")
+  if (activeScreen === "plan")
     return (
       <AuthPage
         back={false}
@@ -221,9 +224,9 @@ export function Onboarding() {
       </AuthPage>
     );
 
-  if (screen === "done") return <Done plan={plan} profile={profile} vault={vault} hasDoc={hasDoc} name={firstName(user.fullName)} intent={intent} onJump={(i) => go(i)} onFinish={finish} />;
+  if (activeScreen === "done") return <Done plan={plan} profile={profile} vault={vault} hasDoc={hasDoc} name={firstName(user.fullName)} intent={intent} onJump={(i) => go(i)} onFinish={finish} />;
 
-  const i = Math.min(screen, plan.length - 1);
+  const i = Math.min(activeScreen, plan.length - 1);
   const step = plan[i]!;
   const frame: Frame = {
     back: () => go(i === 0 ? "plan" : i - 1),
