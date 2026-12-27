@@ -3,6 +3,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { haptic } from "@/lib/haptics";
+import { getState } from "@/lib/store";
+import { supabase } from "@/lib/supabase/client";
 import { AuthPage } from "../AuthPage";
 import { CountryChip, CountrySheet, useSignupCountry } from "../Country";
 import { LockedField, PhoneField, WhyWeAskSheet } from "../Fields";
@@ -25,6 +27,7 @@ export function SignupGoogle() {
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [why, setWhy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!d.googleVerified || !d.email) router.replace("/signup?chooser=1");
@@ -34,17 +37,45 @@ export function SignupGoogle() {
 
   async function submit() {
     setTried(true);
+    setError(null);
+    if (!country.confirmed) {
+      setError("Confirm or choose your country before continuing.");
+      haptic("error");
+      document.querySelector<HTMLElement>('[data-testid="country-confirm"], [data-testid="country-change"]')?.focus();
+      return;
+    }
     if (phoneErr || !terms) {
       haptic("error");
       return;
     }
     setBusy(true);
-    const draft = { ...getDraft(), method: "google" as const, phone: toE164(phone, country.code) ?? "", level, isAdult, terms, optional, passwordHash: null };
+    const draft = {
+      ...getDraft(),
+      method: "google" as const,
+      country: country.code,
+      countrySource: country.source,
+      countryConfirmed: country.confirmed,
+      phone: toE164(phone, country.code) ?? "",
+      level,
+      isAdult,
+      terms,
+      optional,
+      passwordHash: null,
+    };
     setDraft(draft);
-    await completeSignup(draft);
-    clearDraft();
-    haptic("success");
-    router.push(afterSignupHref(isAdult));
+    try {
+      await completeSignup(draft);
+      const sb = supabase();
+      const ref = getState().referral?.referredBy;
+      if (sb && ref) await sb.rpc("claim_referral", { p_code: ref });
+      clearDraft();
+      haptic("success");
+      router.push(afterSignupHref(isAdult));
+    } catch {
+      setBusy(false);
+      setError("We couldn’t save your profile yet. Check your connection and try again.");
+      haptic("error");
+    }
   }
 
   if (!d.email) return null;
@@ -65,8 +96,9 @@ export function SignupGoogle() {
       <PhoneField value={phone} onChange={(v) => setPhone(formatPhoneInput(v, country.code))} country={country.code} onPickCountry={() => setSheet(true)} error={tried ? phoneErr : null} onWhy={() => setWhy(true)} />
       <div className="flex flex-col gap-2">
         <span className="text-sm font-[560] text-ink-2">Country</span>
-        <CountryChip status={country.status} code={country.code} source={country.source} onChange={() => setSheet(true)} />
+        <CountryChip status={country.status} code={country.code} source={country.source} confirmed={country.confirmed} onChange={() => setSheet(true)} onConfirm={country.confirm} />
       </div>
+      {tried && error && <p role="alert" className="text-[13px] leading-[18px] text-danger">{error}</p>}
       <LevelPicker value={level} onChange={setLevel} />
       <RequiredChecks isAdult={isAdult} onAdult={setAdult} terms={terms} onTerms={setTerms} termsError={tried && !terms} />
       <OptionalChoicesBox value={optional} onChange={setOptional} isAdult={isAdult} />
