@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { toast } from "@/components/ui/Toast";
 import { spring, useCalmMotion } from "@/lib/motion";
 import { AuthPage } from "../AuthPage";
 import { CodeVerify } from "../CodeVerify";
@@ -17,13 +16,46 @@ export function Verify() {
   const router = useRouter();
   const [d] = useState(getDraft);
   const [done, setDone] = useState<{ first: string; isAdult: boolean } | null>(null);
+  const [verified, setVerified] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
   const calm = useCalmMotion();
 
   useEffect(() => {
     if (!d.email || !d.terms) router.replace(d.email ? "/signup/checks" : "/signup");
   }, [d, router]);
 
+  async function finishProfile() {
+    setSaving(true);
+    setSaveError(false);
+    try {
+      const user = await completeSignup(d);
+      clearDraft();
+      setDone({ first: firstName(user.fullName), isAdult: d.isAdult });
+    } catch {
+      setSaveError(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   if (!d.email) return null;
+
+  if (verified && !done)
+    return (
+      <AuthPage
+        back={false}
+        title={saveError ? "Your email is verified" : "Finishing your profile"}
+        subtitle={saveError ? "Your email is secure. We couldn’t save your confirmed country just yet." : "Saving your confirmed country and setting up your account…"}
+        footer={
+          <Button block loading={saving} onClick={() => void finishProfile()} data-testid="retry-profile-save">
+            {saveError ? "Try again" : "Continue"}
+          </Button>
+        }
+      >
+        {saveError && <p role="alert" className="text-[14px] leading-[20px] text-danger">Your details are still saved. Check your connection and retry; you do not need another verification code.</p>}
+      </AuthPage>
+    );
 
   if (done)
     return (
@@ -62,14 +94,9 @@ export function Verify() {
       purpose="signup"
       back="/signup/checks"
       editHref="/signup/email"
-      onVerified={async () => {
-        try {
-          const user = await completeSignup(d);
-          clearDraft();
-          setDone({ first: firstName(user.fullName), isAdult: d.isAdult });
-        } catch {
-          toast("We couldn’t save your confirmed country. Please try again.", { tone: "error" });
-        }
+      onVerified={() => {
+        setVerified(true);
+        void finishProfile();
       }}
     />
   );
