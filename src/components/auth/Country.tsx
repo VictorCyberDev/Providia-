@@ -92,11 +92,11 @@ export function CountryChip({
       </div>
     );
   }
-  if (source === "ip" && !confirmed) {
+  if (!confirmed) {
     return (
       <div className="flex flex-wrap items-center gap-2 self-start rounded-full bg-surface py-1 pl-3 pr-1.5 text-sm text-ink-2 shadow-[inset_0_0_0_1px_var(--pv-line)]">
         <MapPin aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />
-        <span className="truncate">Suggested: <b className="font-semibold text-ink">{c.name}</b></span>
+        <span className="truncate">{source === "ip" ? "Suggested:" : "Selected:"} <b className="font-semibold text-ink">{c.name}</b></span>
         <button type="button" onClick={onConfirm} aria-label={`Confirm country ${c.name}`} aria-invalid="true" className="h-8 shrink-0 rounded-full bg-accent px-3 text-[13px] font-[650] text-accent-ink" data-testid="country-confirm">
           Confirm
         </button>
