@@ -1,8 +1,9 @@
 /**
  * Providia/Brevo: explicit operator-controlled contact sync.
- * Dry run by default; never sends email or schedules campaigns.
+ * Dry run by default; this imports contacts only and never calls send/campaign endpoints.
+ * APPLY=1 requires an explicitly consented, email-verified user and a dedicated list
+ * whose automations the operator has verified are disabled.
  * Requires SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
- * APPLY=1 also requires BREVO_API_KEY and BREVO_LIST_ID.
  */
 import {createClient} from '@supabase/supabase-js';
 const env=process.env;
@@ -19,11 +20,11 @@ const optouts=new Set((await all('email_optouts','user_id,kind')).filter(r=>r.ki
 const seen=new Set();
 const eligible=users.filter(u=>{
  const email=u.email?.trim().toLowerCase();
- if(!email||seen.has(email)||optouts.has(u.id)||u.banned_until)return false;
+ if(!email||seen.has(email)||optouts.has(u.id)||u.banned_until||!u.email_confirmed_at)return false;
  const state=states.get(u.id)||{};
  const digest=state.consents?.digest;
- // A legacy false default is not proof of an explicit unsubscribe.
- // But an explicit unsubscribe/opt-out always wins.
+ // Missing/false is not consent. Only a recorded positive opt-in with version and timestamp qualifies.
+ if(digest?.on!==true||!digest?.version||!digest?.since)return false;
  if(digest?.explicitOptOut===true||digest?.unsubscribed===true||state.emailUnsubscribed===true)return false;
  seen.add(email);return true;
 }).sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))||a.id.localeCompare(b.id));
@@ -38,6 +39,7 @@ if(apply){
  // Never mutate a global list: caller must supply a dedicated list for this batch.
  const list=await brevo('/contacts/lists/'+env.BREVO_LIST_ID,'GET');
  if(!list.ok)throw Error('Brevo list validation failed: '+list.status);
+ if(String(list.data.name||'')!==env.BREVO_LIST_NAME)throw Error('Brevo list name does not match BREVO_LIST_NAME');
  if(!selected.length)throw Error('Empty batch');
  for(const u of selected){
   const p=states.get(u.id)?.profile||{};
