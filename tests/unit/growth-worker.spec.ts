@@ -170,12 +170,12 @@ test.describe("growth worker, end to end with fakes", () => {
     expect(inserts.filter((i) => i.table === "growth_prospects")).toHaveLength(0);
     expect(r.stats?.summary).toMatch(/No search provider/);
   });
-  test("malformed model output and an ungrounded prospect are skipped without failing the run", async () => {
+  test("malformed model output is surfaced as a failed run; ungrounded prospects are not saved", async () => {
     const { db, inserts } = fakeDb();
     const badModel = (async (u: string) => (u.startsWith("https://api.groq") ? new Response(JSON.stringify({ choices: [{ message: { content: "sorry I cannot" } }] }), { status: 200 }) : page(text))) as unknown as typeof fetch;
     const llm = { provider: "groq" as const, key: "k", url: "https://api.groq.com/x", model: "m" };
     const r1 = await runGrowthIntelligence(db, { trigger: "manual", llm, search, fetchImpl: badModel, quotas: { ...COMMISSIONING_QUOTAS, maxLlmCalls: 1, maxSearches: 1 }, allowed: async () => true });
-    expect(r1.error).toBeNull();
+    expect(r1.error).toMatch(/organization: bad_json/);
     expect(r1.stats?.errors).toBeGreaterThan(0);
     const r2 = await runGrowthIntelligence(db, { trigger: "manual", llm, search, fetchImpl: fetchOk, quotas: { ...COMMISSIONING_QUOTAS, maxLlmCalls: 1, maxSearches: 1 }, ground: async () => null, allowed: async () => true });
     expect(r2.stats?.created).toBe(0);

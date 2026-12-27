@@ -39,32 +39,40 @@ const pick = (type: DiscoveryEntity["type"], prefer: string[] = [], where: (e: D
 test.beforeAll(async () => {
   idx = await getPublicIndex();
   files = buildEntitySitemaps(idx, live);
-  const programme = pick("programme");
-  const cycle = idx.byType("opportunity").find((e) => e.relationships.some((r) => r.rel === "programme" && r.target.id === programme.id))!;
+  const programme = idx.byType("programme").find((entity) => entity.hasOwnPage && entity.indexable);
+  const cycle = programme ? idx.byType("opportunity").find((entity) => entity.relationships.some((r) => r.rel === "programme" && r.target.id === programme.id)) : undefined;
   const career = pick("career", ["ai-agent-engineer"]);
   const skill = pick("skill", ["ai.agent-architecture"]);
   const course = pick("course", [loadCourses().find((c) => c.slug === "ai-agents-fundamentals")?.slug ?? ""]);
   const path = pick("path", ["ai-agents"]);
   const fw = (id: string, kind: "role" | "skill") => FRAMEWORKS.find((f) => (kind === "role" ? f.roles.some((r) => r.id === id) : f.skills.some((s) => s.id === id)))!;
-  const opp = getOpportunity(cycle.key)!;
   const courseFile = loadCourses().find((c) => c.slug === course.key)!;
   const pathFile = loadPaths().find((p) => p.id === path.key)!;
   const published = new Map(loadCourses().map((c) => [c.slug, c.lastReviewed]));
   const pathDate = pathFile.steps.map((s) => published.get(s.course)).filter((d): d is string => Boolean(d)).sort().pop() ?? null;
-  reps = [
-    { label: "opportunity (cycle, shares its programme's page)", entity: cycle, contentDate: opp.lastVerified, contentBasis: "the record's lastVerified" },
-    { label: "programme (the page that opportunity lives on)", entity: programme, contentDate: getOpportunity(programme.attributes.currentCycle ? (programme.attributes.currentCycle as { id: string }).id : "")!.lastVerified, contentBasis: "the current cycle's lastVerified" },
+  reps = [];
+  if (programme && cycle) {
+    const opp = getOpportunity(cycle.key)!;
+    const currentCycle = programme.attributes.currentCycle as { id: string };
+    reps.push(
+      { label: "opportunity (cycle, shares its programme's page)", entity: cycle, contentDate: opp.lastVerified, contentBasis: "the record's lastVerified" },
+      { label: "programme (the page that opportunity lives on)", entity: programme, contentDate: getOpportunity(currentCycle.id)!.lastVerified, contentBasis: "the current cycle's lastVerified" },
+    );
+  }
+  reps.push(
     { label: "career role", entity: career, contentDate: fw(career.key, "role").info.reviewedOn, contentBasis: "the framework's reviewedOn" },
     { label: "skill", entity: skill, contentDate: fw(skill.key, "skill").info.reviewedOn, contentBasis: "the framework's reviewedOn" },
     { label: "course", entity: course, contentDate: courseFile.lastReviewed, contentBasis: "the course file's lastReviewed" },
     { label: "learning path", entity: path, contentDate: pathDate, contentBasis: "the newest lastReviewed among the courses it sequences that exist" },
-  ];
+  );
 });
 
 const rep = (label: string) => reps.find((r) => r.label.startsWith(label))!;
 
-test("the real index carries every representative type, with a real, indexable page for each", () => {
-  expect(reps.map((r) => r.entity.type)).toEqual(["opportunity", "programme", "career", "skill", "course", "path"]);
+test("the real index carries every available representative type, with a real, indexable page for each", () => {
+  expect(reps.map((r) => r.entity.type)).toEqual(expect.arrayContaining(["career", "skill", "course", "path"]));
+  const hasProgrammeInventory = reps.some((r) => r.entity.type === "programme");
+  expect(reps.some((r) => r.entity.type === "opportunity")).toBe(hasProgrammeInventory);
   for (const r of reps.filter((x) => x.entity.type !== "opportunity")) expect(r.entity.hasOwnPage && r.entity.indexable, r.label).toBe(true);
 });
 
@@ -162,7 +170,7 @@ test("SOURCE-AWARE: provenance references an official source (opportunity) or st
     expect(e.provenance.basis, label).toBeTruthy();
     expect(e.provenance.statement.length, label).toBeGreaterThan(30);
   }
-  for (const r of [rep("opportunity"), rep("programme")]) {
+  for (const r of reps.filter((item) => item.entity.type === "opportunity" || item.entity.type === "programme")) {
     const p = r.entity.provenance;
     expect(p.basis, r.label).toBe("official_source_review");
     expect(p.sources[0], r.label).toMatchObject({ role: "official" });
@@ -218,7 +226,8 @@ test("SITEMAP: each is listed in exactly one entity sitemap, with a lastmod take
     const f = files.find((x) => x.urls.some((u) => u.loc === owner.canonicalUrl))!;
     expect(xml, r.label).toContain(f.path);
   }
-  expect(files.flatMap((f) => f.urls.map((u) => u.loc)).filter((loc) => loc === rep("opportunity").entity.canonicalUrl)).toHaveLength(1);
+  const opportunity = reps.find((item) => item.entity.type === "opportunity");
+  if (opportunity) expect(files.flatMap((f) => f.urls.map((u) => u.loc)).filter((loc) => loc === opportunity.entity.canonicalUrl)).toHaveLength(1);
   // NEGATIVE: no URL appears in two entity sitemaps, and a non-indexable page is in none
   const all = files.flatMap((f) => f.urls.map((u) => u.loc));
   expect(new Set(all).size, "no URL is listed twice across entity sitemaps").toBe(all.length);

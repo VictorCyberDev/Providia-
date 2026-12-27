@@ -7,7 +7,7 @@ type Placement = "intro" | "mid" | "end";
 
 export function GuideConversion({ slug, placement, label }: { slug: string; placement: Placement; label?: string }) {
   // Preserve the original acquisition source. A click from an internal guide is not a new SEO referral.
-  const href = "/signup";
+  const href = `/signup?utm_source=seo&utm_medium=organic&utm_campaign=scholarships-2027-${encodeURIComponent(slug)}&utm_content=${encodeURIComponent(slug)}`;
   return (
     <aside aria-label="Personalize your scholarship search" className="rounded-xl border border-line bg-surface p-5 shadow-1 sm:p-6">
       <p className="text-[12px] font-semibold uppercase tracking-wide text-accent-soft-ink">Your next step on Providia</p>

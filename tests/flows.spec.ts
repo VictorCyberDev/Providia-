@@ -7,7 +7,7 @@ import { chideraState } from "./fixtures/chidera";
 
 /** Tests use whichever live listing has an article, since real listings change daily. */
 const SOON = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
-const LIVE = OPPORTUNITIES.find((o) => o.article && (!o.deadline || o.deadline > SOON)) ?? OPPORTUNITIES[0]!;
+const LIVE = OPPORTUNITIES.find((o) => o.trust === "verified" && o.article && (!o.deadline || o.deadline > SOON)) ?? OPPORTUNITIES[0]!;
 
 /** Core user journeys (Phase 1 smoke): both sign-up paths, onboarding, opportunity → article, closed 404. */
 
@@ -32,7 +32,15 @@ async function ensureCountry(page: Page) {
 
 async function finishOnboarding(page: Page) {
   await expect(page).toHaveURL(/\/onboarding/);
+  const intentChoice = page.getByRole("button", { name: /Tell me what matters today/ });
+  if (await intentChoice.isVisible().catch(() => false)) await intentChoice.click();
   await page.getByTestId("onboarding-start").click();
+  const nationalityField = page.getByLabel("Nationality / citizenship");
+  if (await nationalityField.isVisible().catch(() => false)) {
+    await nationalityField.selectOption({ index: 1 });
+    await page.getByLabel("Country of residence").selectOption({ index: 1 });
+    await page.getByTestId("step-continue").click();
+  }
   for (let i = 0; i < 20; i++) {
     if (await page.getByTestId("see-matches").isVisible().catch(() => false)) break;
     const level = page.getByRole("radio", { name: /Undergraduate/ }).first();
@@ -96,6 +104,14 @@ test.describe("journeys", () => {
 
   test("public article shows no empty ad boxes while no ad network is connected", async ({ page }) => {
     await seed(page, "signedout");
+    if (LIVE.trust !== "verified") {
+      const response = await page.goto(`/s/${LIVE.slug}`);
+      expect(response?.status()).toBe(200);
+      await expect(page).toHaveURL(/\/opportunities\//);
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/i);
+      await expect(page.locator("[data-ad-slot]")).toHaveCount(0);
+      return;
+    }
     await page.goto(`/s/${LIVE.slug}`);
     await expect(page.getByRole("heading", { level: 1 })).toContainText((LIVE.article?.headline ?? LIVE.title).slice(0, 12));
     await expect(page.locator("[data-ad-slot]")).toHaveCount(0);
@@ -115,7 +131,7 @@ test.describe("letters", () => {
     await seed(page, "chidera-plus");
     await page.goto("/app/letters/new?app=app_delta");
     await page.getByRole("button", { name: "Continue" }).click();
-    await expect(page.getByRole("heading", { name: "Put it on official letterhead" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Prepare your recommendation letter" })).toBeVisible();
   }
 
   test("referee link: the referee edits, approves and can download the letter", async ({ page }) => {

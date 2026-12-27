@@ -53,7 +53,7 @@ test.describe("eligibility", () => {
   test("not eligible only with evidence: listed countries exclude the student's", () => {
     const r = assessEligibility(opp(), person({ country: "IN" }));
     expect(r.state).toBe("not-eligible");
-    expect(r.rules.find((x) => x.dimension === "country")?.reason).toMatch(/Not open to applicants from India/);
+    expect(r.rules.find((x) => x.dimension === "country")?.reason).toMatch(/The nationality criteria do not include India/);
   });
 
   test("nationality and residence are checked as separate eligibility dimensions", () => {

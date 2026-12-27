@@ -51,18 +51,20 @@ test.describe("SEO 2027 browser release acceptance", () => {
     await expect(page.getByText(/2027\/28 call not yet published/i)).toBeVisible();
   });
 
-  test("canonical closing-soon page retains sitemap eligibility and a real deadline calendar", async ({ page }) => {
+  test("canonical closing-soon page stays truthful when the selected milestones have passed", async ({ page }) => {
     const res = await page.goto("/scholarships/for/closing-soon", { waitUntil: "domcontentloaded" });
     expect(res?.status()).toBe(200);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Scholarship deadlines");
-    await expect(page.getByRole("heading", { name: "Verified 2027-entry application milestones" })).toBeVisible();
-    await expect(page.getByRole("table").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "2027-entry application milestones" })).toBeVisible();
+    const calendar = page.getByRole("table").first();
+    if (await calendar.count()) {
+      await expect(calendar).toBeVisible();
+    } else {
+      await expect(page.getByText(/selected milestones from November–December 2026 have passed/i)).toBeVisible();
+    }
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/scholarships\/for\/closing-soon$/);
     const robots = page.locator('meta[name="robots"]');
-    // When metadata is indexable, Next.js may omit the robots meta tag entirely.
-    if (await robots.count()) {
-      await expect(robots).not.toHaveAttribute("content", /noindex/i);
-    }
+    if (await robots.count()) await expect(robots).toHaveAttribute("content", /noindex/i);
   });
 
   test("guides are discoverable from the index and the XML sitemap", async ({ page, request }) => {

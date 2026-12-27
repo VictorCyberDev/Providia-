@@ -390,7 +390,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
       >
         <div className="flex shrink-0 flex-col items-start gap-1">
           <motion.span layoutId={!calm && phone ? `opp-deadline-${o.slug}` : undefined} transition={SHARED}>
-            <DeadlineChip deadline={o.deadline} />
+            <DeadlineChip deadline={o.deadline} rollingIntake={o.rollingIntake} />
           </motion.span>
           {signedIn && !closed && (
             <a href="#why" className="tabular text-[13px] font-[650] text-accent-soft-ink" aria-label={`${fitLabel(match)}. Why?`}>

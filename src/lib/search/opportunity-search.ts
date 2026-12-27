@@ -12,7 +12,7 @@ import type {
 
 const LEVELS = new Set<Level>(["secondary", "undergraduate", "postgraduate"]);
 const FIELDS = new Set<Field>(["engineering", "medicine", "law", "business", "science", "computing", "arts", "any"]);
-const FUNDING = new Set<Funding>(["full", "partial", "stipend", "travel"]);
+const FUNDING = new Set<Funding>(["full", "partial", "stipend", "travel", "non_monetary"]);
 const KINDS = new Set<SearchKind>([
   "scholarship",
   "bursary",
@@ -29,6 +29,7 @@ const KINDS = new Set<SearchKind>([
   "exchange",
   "training",
   "conference",
+  "job",
   "other",
 ]);
 
@@ -84,6 +85,7 @@ export function toSearchDocument(o: Opportunity): OpportunitySearchDocument {
     ...o.levels,
     ...o.fields,
     o.funding,
+    ...(o.subjectTags ?? []),
     kind,
   ].join(" "));
 
@@ -154,7 +156,7 @@ function facets(rows: OpportunitySearchDocument[]): OpportunitySearchFacets {
     study: facet(rows, (doc) => (doc.country === "XX" ? [] : [doc.country])),
     levels: facet(rows, (doc) => doc.levels),
     fields: facet(rows, (doc) => doc.fields),
-    funding: facet(rows, (doc) => [doc.funding]),
+    funding: facet(rows, (doc) => doc.funding === "unknown" ? [] : [doc.funding]),
     kinds: facet(rows, (doc) => [doc.kind]),
   };
 }
@@ -168,7 +170,7 @@ const eligibleFor = (doc: OpportunitySearchDocument, nationality: string) => !na
 export function searchOpportunities(opportunities: Opportunity[], params: SearchParamsLike, today = DEMO_TODAY): OpportunitySearchResult {
   const query = normalizeSearchQuery(params);
   const indexed = currentProgrammeOpportunities(opportunities.filter((o) => o.trust === "verified"), today)
-    .filter((o) => o.trust === "verified" && o.deadline >= today)
+    .filter((o) => o.trust === "verified" && (o.deadline ? o.deadline >= today : o.rollingIntake === true))
     .map((opportunity) => ({ opportunity, document: toSearchDocument(opportunity) }))
     .filter(({ document }) => eligibleFor(document, query.nationality))
     .filter(({ document }) => !query.study || document.country === query.study)
@@ -180,7 +182,7 @@ export function searchOpportunities(opportunities: Opportunity[], params: Search
     .filter(({ score }) => !query.q || score > 0)
     .sort((a, b) => {
       if (query.q && b.score !== a.score) return b.score - a.score;
-      const deadline = a.document.deadline.localeCompare(b.document.deadline);
+      const deadline = (a.document.deadline || "9999-12-31").localeCompare(b.document.deadline || "9999-12-31");
       return deadline || a.document.programmeId.localeCompare(b.document.programmeId);
     });
 

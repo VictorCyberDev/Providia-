@@ -17,6 +17,8 @@ const raw = (over: Partial<RawDashboard> = {}): RawDashboard => ({
   ...over,
 });
 const application = (over: Partial<AmbassadorApplicationInput> = {}): AmbassadorApplicationInput => ({
+  name: "Chidera Okafor",
+  email: "chidera@example.com",
   institution: "University of Lagos",
   role: "Student leader",
   primaryChannel: "WhatsApp",

@@ -184,7 +184,9 @@ test.describe("real catalogue", () => {
     const source = loadDiscoverySource("2026-10-25");
     for (const isLive of [liveSwitch(undefined), liveSwitch("programme,guide"), all]) {
       const idx = buildEntityIndex(source, { isLive, siteUrl: SITE });
-      expect(idx.byType("programme").length).toBeGreaterThan(0);
+      expect(idx.byType("programme")).toHaveLength(0);
+      expect(idx.byType("opportunity")).toHaveLength(0);
+      expect(idx.byType("provider").every((provider) => !provider.indexable)).toBe(true);
       expect(new Set(idx.entities.map((e) => e.id)).size).toBe(idx.entities.length);
       for (const e of idx.entities) for (const r of e.relationships) expect(idx.byId.has(r.target.id)).toBe(true);
       const urls = idx.entities.filter((e) => e.hasOwnPage).map((e) => e.canonicalUrl);

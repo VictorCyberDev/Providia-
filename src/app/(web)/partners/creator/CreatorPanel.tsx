@@ -174,7 +174,7 @@ export function CreatorPanel() {
       {dashboard && (
         <section className="grid gap-4 rounded-lg bg-surface p-5 shadow-1">
           <h2 className="text-[19px] font-[650]">Your results</h2>
-          <div className="grid gap-3 sm:grid-cols-2"><p className="rounded-md bg-surface-2 p-3"><strong className="block text-[24px]">{dashboard.signups}</strong><span className="text-[13px] text-ink-3">Attributed signups</span></p><p className="rounded-md bg-surface-2 p-3"><strong className="block text-[24px]">{dashboard.paidReferrals}</strong><span className="text-[13px] text-ink-3">Verified paying referrals</span></p></div>
+          <div className="grid gap-3 sm:grid-cols-2"><p className="rounded-md bg-surface-2 p-3"><strong className="block text-[24px]">{dashboard.signups}</strong><span className="text-[13px] text-ink-3">Attributed signups</span></p><p className="rounded-md bg-surface-2 p-3"><strong className="block text-[24px]">{dashboard.paidReferrals}</strong><span className="text-[13px] text-ink-3">Confirmed paying referrals</span></p></div>
           <div>
             <h3 className="font-semibold">Commissions</h3>
             {Object.keys(dashboard.commissions).length ? (

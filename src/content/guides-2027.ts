@@ -500,7 +500,7 @@ export const GUIDES_2027: Guide[] = [
         "heading": "What previous cycles covered—and what must be rechecked",
         "paras": [
           "Past programme guidance has described a tuition-fee waiver, monthly stipend, accommodation support or contribution, and medical-insurance arrangements. The size of these benefits and who qualifies can differ across levels and programme rules. Treat prior-year amounts as background only; do not budget your move to Hungary using a 2026 figure that has not been reaffirmed for 2027/28.",
-          "Students should also verify whether the package will cover their real living costs in the destination city. 'Funded' does not guarantee unlimited housing, flights or every personal expense."
+          "Students should also verify whether the package will cover their real living costs in the destination city. 'Funded' does not automatically cover housing, flights or every personal expense."
         ]
       },
       {

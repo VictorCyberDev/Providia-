@@ -6,6 +6,7 @@ import { runExternalAdapters } from "@/lib/growth/external";
 import { scoreAndStore } from "@/lib/growth/scoring";
 import { runSense } from "@/lib/growth/sensing";
 import { SITE_URL } from "@/lib/config";
+import { runLifecycleCycle } from "@/lib/growth-os/lifecycle-delivery";
 
 /**
  * Growth sensing jobs (M19), called by Supabase pg_cron (or any scheduler) with the CRON_SECRET bearer, the same convention as
@@ -19,7 +20,7 @@ import { SITE_URL } from "@/lib/config";
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
-const JOBS = ["sense", "score", "purge"] as const;
+const JOBS = ["sense", "score", "purge", "lifecycle"] as const;
 type Job = (typeof JOBS)[number];
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -71,6 +72,9 @@ async function run(request: Request, { params }: { params: Promise<{ job: string
       }
       case "purge":
         result = { searchTermsPurged: await call<number>(rpc, "growth_purge_search_terms", { p_days: 395 }) };
+        break;
+      case "lifecycle":
+        result = await runLifecycleCycle();
         break;
     }
     await call(rpc, "growth_api_audit", { p: { verb: `cron:${job}`, outcome: "ok", http_status: 200, detail: { date } } }).catch(() => undefined);

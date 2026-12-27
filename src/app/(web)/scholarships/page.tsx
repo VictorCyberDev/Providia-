@@ -13,7 +13,7 @@ import { getRuntimeOpportunities } from "@/data/runtime";
 import { daysLeft } from "@/components/opportunity/DeadlineChip";
 import { TOPICS, cycle } from "@/components/web/topics";
 import { NATIONALITY_OPTS, destinationsOf } from "@/data/global";
-import { normalizeSearchQuery, searchIndexability, searchOpportunities, type SearchParamsLike } from "@/lib/search";
+import { kindOfOpportunity, normalizeSearchQuery, searchIndexability, searchOpportunities, type SearchParamsLike } from "@/lib/search";
 import { JsonLd } from "@/components/web/JsonLd";
 import { collectionPageLd } from "@/lib/jsonld";
 
@@ -65,19 +65,9 @@ const FUNDING_OPTIONS = [
 const KIND_OPTIONS = [
   { value: "scholarship", label: "Scholarship" },
   { value: "bursary", label: "Bursary" },
-  { value: "fellowship", label: "Fellowship" },
-  { value: "grant", label: "Grant" },
   { value: "award", label: "Award" },
-  { value: "competition", label: "Competition" },
-  { value: "internship", label: "Internship" },
-  { value: "graduate_programme", label: "Graduate programme" },
-  { value: "traineeship", label: "Traineeship" },
-  { value: "accelerator", label: "Accelerator" },
-  { value: "research_opportunity", label: "Research opportunity" },
-  { value: "exchange", label: "Exchange" },
-  { value: "training", label: "Training" },
-  { value: "conference", label: "Conference" },
 ] as const;
+const SCHOLARSHIP_KINDS = new Set(["scholarship", "bursary", "award"]);
 
 const labelFrom = (options: readonly { value: string; label: string }[], value: string) => options.find((option) => option.value === value)?.label ?? value;
 
@@ -96,10 +86,15 @@ export default async function ScholarshipsHub({ searchParams }: { searchParams: 
   const needle = q.trim().toLowerCase();
   const catalogue = await getRuntimeOpportunities();
 
-  const allOpen = catalogue.filter((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0);
+  const allOpen = catalogue.filter((o) => o.trust === "verified" && SCHOLARSHIP_KINDS.has(kindOfOpportunity(o)) && (o.deadline ? daysLeft(o.deadline) >= 0 : o.rollingIntake === true));
   const destinations = destinationsOf(allOpen);
+  const destinationCounts = new Set(destinations.map((option) => option.value));
+  for (const option of NATIONALITY_OPTS) {
+    if (!destinationCounts.has(option.value)) destinations.push({ ...option, n: 0 });
+  }
+  destinations.sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
   const searchResult = searchOpportunities(catalogue, raw);
-  const open = searchResult.items;
+  const open = searchResult.items.filter((o) => SCHOLARSHIP_KINDS.has(kindOfOpportunity(o)));
   const grouped: Record<string, Opportunity[]> = { local: [], africa: [], global: [] };
   open.forEach((o) => grouped[regionFor(o, viewer)]!.push(o));
 

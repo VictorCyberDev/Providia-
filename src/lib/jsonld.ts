@@ -29,7 +29,7 @@ export function collectionPageLd({ path, name, description, items }: { path: str
     description,
     url: abs(path),
     isPartOf: { "@type": "WebSite", name: "Providia", url: SITE_URL },
-    mainEntity: itemListNode(items, name),
+    ...(items.length ? { mainEntity: itemListNode(items, name) } : {}),
   };
 }
 

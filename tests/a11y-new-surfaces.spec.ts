@@ -30,7 +30,6 @@ const PUBLIC = [
   "/today",
   "/newsroom",
   "/providers",
-  "/providers/african-leadership-university-mastercard-foundation",
   "/partners",
   "/partners/widgets",
   "/partners/ambassador",
@@ -79,7 +78,7 @@ async function audit(page: Page, label: string) {
 }
 
 async function settle(page: Page) {
-  await page.waitForLoadState("networkidle");
+  await page.locator("main, [role=main]").first().waitFor({ state: "visible", timeout: 20_000 });
   await page.locator('[aria-busy="true"]').first().waitFor({ state: "detached", timeout: 10_000 }).catch(() => {});
 }
 

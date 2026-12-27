@@ -4,6 +4,8 @@ import { GUIDES_2027 } from "../../src/content/guides-2027";
 import { guideMetadata } from "../../src/lib/seo";
 import { buildSitemapSegments } from "../../src/lib/search/sitemaps";
 import { topicBySlug } from "../../src/components/web/topics";
+import { getOpportunities } from "../../src/data";
+import { daysLeft } from "../../src/components/opportunity/DeadlineChip";
 
 const expected = [
   "commonwealth-shared-scholarship-2027",
@@ -27,8 +29,10 @@ test.describe("2027 research-led SEO campaign", () => {
       expect(guideMetadata(guideBySlug(slug)!).alternates?.canonical).toBe(`/guides/${slug}`);
       expect(paths.has(`/guides/${slug}`), slug).toBe(true);
     }
-    expect(paths.has("/scholarships/for/closing-soon")).toBe(true);
-    expect(topicBySlug("closing-soon")).toBeTruthy();
+    const closingSoon = topicBySlug("closing-soon");
+    expect(closingSoon).toBeTruthy();
+    const closingSoonInventory = getOpportunities().filter((opportunity) => opportunity.trust === "verified" && (!opportunity.deadline || daysLeft(opportunity.deadline) >= 0) && closingSoon!.filter(opportunity)).length;
+    expect(paths.has("/scholarships/for/closing-soon")).toBe(closingSoonInventory >= 3);
   });
 
   test("every guide has useful original material, source links, a CTA, and no mismatched table cells", () => {
