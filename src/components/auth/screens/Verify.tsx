@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { toast } from "@/components/ui/Toast";
 import { spring, useCalmMotion } from "@/lib/motion";
 import { AuthPage } from "../AuthPage";
 import { CodeVerify } from "../CodeVerify";
@@ -62,9 +63,13 @@ export function Verify() {
       back="/signup/checks"
       editHref="/signup/email"
       onVerified={async () => {
-        const user = await completeSignup(d);
-        clearDraft();
-        setDone({ first: firstName(user.fullName), isAdult: d.isAdult });
+        try {
+          const user = await completeSignup(d);
+          clearDraft();
+          setDone({ first: firstName(user.fullName), isAdult: d.isAdult });
+        } catch {
+          toast("We couldn’t save your confirmed country. Please try again.", { tone: "error" });
+        }
       }}
     />
   );
