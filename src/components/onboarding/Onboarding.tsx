@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { Check } from "lucide-react";
 import { AuthPage } from "@/components/auth/AuthPage";
+import { CountryChip, CountrySheet } from "@/components/auth/Country";
 import { profileStrength } from "@/components/home/derive";
 import { firstName } from "@/components/auth/validation";
 import type { Scale } from "@/components/cgpa/cgpa";
@@ -14,6 +15,7 @@ import { onboardingPlan, type PlanStep } from "@/data/matrix";
 const planFor = (country: string, level: Level): OnbStep[] => withCourse(onboardingPlan(country, level), level);
 import { cn } from "@/lib/cn";
 import { haptic } from "@/lib/haptics";
+import { persistConfirmedCountry } from "@/lib/profile-country";
 import { useCalmMotion } from "@/lib/motion";
 import { getState, setState, useStore, type Level, type Profile, type State } from "@/lib/store";
 import { GradesStep, UploadStep, type Frame } from "./Documents";
@@ -60,7 +62,11 @@ export function Onboarding() {
     const saved = window.localStorage.getItem(INTENT_KEY);
     return isIntent(saved) ? saved : null;
   });
-  const [screen, setScreen] = useState<"intent" | "plan" | "done" | number>(() => {
+  const [countrySheet, setCountrySheet] = useState(false);
+  const [countrySaving, setCountrySaving] = useState(false);
+  const [countryError, setCountryError] = useState<string | null>(null);
+  const [screen, setScreen] = useState<"country" | "intent" | "plan" | "done" | number>(() => {
+    if (getState().profile.countryConfirmed !== true) return "country";
     const st = getState().profile.onboardingStep;
     if (st > 0 && st < plan.length) return st;
     if (typeof window !== "undefined" && isIntent(window.localStorage.getItem(INTENT_KEY))) return "plan";
@@ -70,6 +76,19 @@ export function Onboarding() {
   useEffect(() => {
     if (!user) router.replace("/login?next=/onboarding");
   }, [user, router]);
+
+  // Legacy IP-derived countries were suggestions, not consent. Confirm them before app access.
+  useEffect(() => {
+    if (!user) return;
+    if (profile.countryConfirmed !== true) {
+      if (screen !== "country") setScreen("country");
+      return;
+    }
+    if (screen === "country") {
+      if (profile.onboarded) router.replace("/app");
+      else setScreen(intent ? "plan" : "intent");
+    }
+  }, [user, profile.countryConfirmed, profile.onboarded, screen, intent, router]);
 
   useEffect(() => {
     if (!user || intent) return;
@@ -83,11 +102,29 @@ export function Onboarding() {
 
   const hasDoc = (t: string) => vault.some((d) => d.type === t);
 
-  const go = (next: "intent" | "plan" | "done" | number) => {
+  const go = (next: "country" | "intent" | "plan" | "done" | number) => {
     setScreen(next);
     if (typeof next === "number") patchProfile({ onboardingStep: next });
     if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" });
   };
+  const confirmCountry = async (code: string, source: "ip" | "manual") => {
+    if (countrySaving) return;
+    setCountryError(null);
+    setCountrySaving(true);
+    try {
+      await persistConfirmedCountry(code);
+      patchProfile({ country: code, countrySource: source, countryConfirmed: true });
+      haptic("success");
+      if (profile.onboarded) router.replace("/app");
+      else setScreen(intent ? "plan" : "intent");
+    } catch {
+      setCountryError("We couldn’t save your country. Check your connection and try again.");
+      haptic("error");
+    } finally {
+      setCountrySaving(false);
+    }
+  };
+
   const chooseIntent = (next: OnboardingIntent) => {
     setIntent(next);
     window.localStorage.setItem(INTENT_KEY, next);
@@ -111,6 +148,35 @@ export function Onboarding() {
     setState((s) => ({ ...s, profile: { ...s.profile, exams: { ...s.profile.exams, [id]: { ...s.profile.exams[id], ...v } }, skipped: s.profile.skipped.filter((x) => x !== id) } }));
 
   if (!user) return null;
+
+  if (screen === "country") return (
+    <AuthPage
+      back={false}
+      title="Confirm your country"
+      subtitle="We use this to set your phone code and prioritize relevant opportunities. Your country is not your nationality, and each opportunity’s official eligibility rules still apply."
+    >
+      <div className="flex flex-col gap-3">
+        <CountryChip
+          status={profile.country ? "ready" : "failed"}
+          code={profile.country}
+          source={profile.countrySource}
+          confirmed={profile.countryConfirmed === true}
+          onChange={() => setCountrySheet(true)}
+          onConfirm={() => void confirmCountry(profile.country, profile.countrySource)}
+        />
+        {countrySaving && <p role="status" className="text-[13px] text-ink-3">Saving your confirmed country…</p>}
+        {countryError && <p role="alert" className="text-[13px] leading-[18px] text-danger">{countryError}</p>}
+        <p className="text-[13px] leading-[18px] text-ink-3">You can change this later. We never store your IP address as your country.</p>
+      </div>
+      <CountrySheet
+        open={countrySheet}
+        onClose={() => setCountrySheet(false)}
+        value={profile.country}
+        failed={!profile.country}
+        onPick={(c) => void confirmCountry(c.code, "manual")}
+      />
+    </AuthPage>
+  );
 
   if (screen === "intent") return (
     <AuthPage back={false} title="What do you want Providia to help you do first?" subtitle="Choose the outcome that matters most right now. This changes where Providia takes you after setup; it does not lock you into one part of the product.">
