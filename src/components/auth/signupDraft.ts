@@ -19,6 +19,8 @@ export interface SignupDraft {
   method: "email" | "google";
   country: string;
   countrySource: "ip" | "manual";
+  /** True only after the person confirms the detected suggestion or chooses a country. */
+  countryConfirmed: boolean;
   fullName: string;
   email: string;
   phone: string; // E.164
@@ -35,6 +37,7 @@ export const emptyDraft: SignupDraft = {
   method: "email",
   country: "",
   countrySource: "manual",
+  countryConfirmed: false,
   fullName: "",
   email: "",
   phone: "",
@@ -54,7 +57,16 @@ function load(): SignupDraft {
   if (typeof window === "undefined") return emptyDraft;
   try {
     const raw = window.sessionStorage.getItem(KEY);
-    cache = raw ? { ...emptyDraft, ...(JSON.parse(raw) as Partial<SignupDraft>) } : emptyDraft;
+    const parsed = raw ? (JSON.parse(raw) as Partial<SignupDraft>) : {};
+    const merged = { ...emptyDraft, ...parsed };
+    // Backward compatibility: an older manual choice was an explicit action; an IP suggestion was not.
+    cache = {
+      ...merged,
+      countryConfirmed:
+        typeof parsed.countryConfirmed === "boolean"
+          ? parsed.countryConfirmed
+          : Boolean(merged.country && merged.countrySource === "manual"),
+    };
   } catch {
     cache = emptyDraft;
   }
