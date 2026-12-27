@@ -2,7 +2,7 @@ import { supabase } from "@/lib/supabase/client";
 
 /**
  * Persist the country the person explicitly confirmed. The profile row is created
- * by the auth.users trigger; its own-profile UPDATE policy is the only write path.
+ * by the auth.users trigger; a narrow auth.uid()-bound RPC is the only remote write path.
  * Demo mode has no remote profile row and continues to use the local store.
  */
 export async function persistConfirmedCountry(country: string): Promise<void> {
