@@ -75,10 +75,10 @@ test.describe("migrations 0075-0079: shape and safety", () => {
     expect(code).not.toMatch(/grant (all|insert|update|delete)[^;]* to (anon|authenticated|public)/i);
   });
 
-  test("every function is revoked from clients and granted to service_role, except the two private triggers' helpers", () => {
+  test("every function is revoked from clients; trigger helpers are not directly executable", () => {
     const fns = functions();
     expect(fns.size).toBeGreaterThan(30);
-    const triggerFns = new Set(["growth_outreach_gate", "growth_outreach_after", "ambassador_status_guard", "ambassador_resource_version_guard"]);
+    const triggerFns = new Set(["growth_outreach_gate", "growth_outreach_after", "ambassador_status_guard", "ambassador_resource_version_guard", "ambassador_mission_unlock_trigger"]);
     const pureHelpers = new Set(["referral_payload_keys_ok", "widget_origins_ok"]);
     for (const [name] of fns) {
       if (pureHelpers.has(name)) continue;
