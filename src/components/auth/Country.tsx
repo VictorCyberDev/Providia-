@@ -110,8 +110,8 @@ export function CountryChip({
     <div className="inline-flex h-9 max-w-full items-center gap-2 self-start rounded-full bg-surface pl-3 pr-1.5 text-sm text-ink-2 shadow-[inset_0_0_0_1px_var(--pv-line)]">
       <MapPin aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />
       <span className="truncate">
+        <span className="text-ink-3">Studying from </span>
         <b className="font-semibold text-ink">{c.name}</b>
-        <span className="ml-1 text-ink-3">· Studying from</span>
       </span>
       <button type="button" onClick={onChange} aria-label={`Change country, currently ${c.name}`} className="h-7 shrink-0 rounded-full bg-accent-soft px-2.5 text-[13px] font-[650] text-accent-soft-ink" data-testid="country-change">
         Change
