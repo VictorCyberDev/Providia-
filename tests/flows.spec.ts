@@ -21,6 +21,11 @@ async function freshSignedOut(page: Page) {
 }
 
 async function ensureCountry(page: Page) {
+  const confirm = page.getByTestId("country-confirm");
+  if (await confirm.isVisible().catch(() => false)) {
+    await confirm.click();
+    return;
+  }
   const change = page.getByTestId("country-change");
   await change.waitFor();
   if (/choose/i.test((await change.textContent()) ?? "")) {
