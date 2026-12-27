@@ -314,10 +314,12 @@ export const defaultProfile: Profile = {
 export function normalizeProfile(profile: Partial<Profile> = {}): Profile {
   const merged = { ...defaultProfile, ...profile };
   const country = typeof merged.country === "string" ? merged.country.trim().toUpperCase() : "";
-  const countryConfirmed =
-    typeof profile.countryConfirmed === "boolean"
-      ? profile.countryConfirmed
-      : Boolean(country && merged.countrySource === "manual");
+  const countryConfirmed = Boolean(
+    country &&
+      (typeof profile.countryConfirmed === "boolean"
+        ? profile.countryConfirmed
+        : merged.countrySource === "manual"),
+  );
   return { ...merged, country, countryConfirmed };
 }
 
