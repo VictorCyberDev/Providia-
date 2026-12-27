@@ -10,7 +10,7 @@ const env=process.env;
 for(const key of ['SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY']) if(!env[key]) throw Error('Missing '+key);
 const apply=env.APPLY==='1', batch=Number(env.BATCH_NUMBER||1), size=Number(env.BATCH_SIZE||100);
 if(!Number.isInteger(batch)||batch<1||!Number.isInteger(size)||size<1||size>100) throw Error('Invalid batch configuration');
-if(apply&&(!env.BREVO_API_KEY||!/^\\d+$/.test(env.BREVO_LIST_ID||''))) throw Error('APPLY requires BREVO_API_KEY and numeric BREVO_LIST_ID');
+if(apply&&(!env.BREVO_API_KEY||!/^\d+$/.test(env.BREVO_LIST_ID||'')||!env.BREVO_LIST_NAME||env.BREVO_AUTOMATIONS_DISABLED!=='1')) throw Error('APPLY requires BREVO_API_KEY, numeric BREVO_LIST_ID, exact BREVO_LIST_NAME, and BREVO_AUTOMATIONS_DISABLED=1');
 const db=createClient(env.SUPABASE_URL,env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
 const users=[];
 for(let page=1;;page++){const {data,error}=await db.auth.admin.listUsers({page,perPage:500});if(error)throw error;users.push(...data.users);if(data.users.length<500)break;}
@@ -44,7 +44,7 @@ if(apply){
  for(const u of selected){
   const p=states.get(u.id)?.profile||{};
   const fullName=String(p.fullName||u.user_metadata?.full_name||u.user_metadata?.name||'').trim();
-  const firstName=String(p.firstName||fullName.split(/\\s+/)[0]||'Student').slice(0,80);
+  const firstName=String(p.firstName||fullName.split(/\s+/)[0]||'Student').slice(0,80);
   const email=u.email.trim().toLowerCase();
   // Read existing suppression first. Do not reactivate blacklisted contacts.
   const existing=await brevo('/contacts/'+encodeURIComponent(email),'GET');
