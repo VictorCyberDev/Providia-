@@ -15,6 +15,7 @@ import { spring } from "@/lib/motion";
 import { useHydrated, useStore, type State } from "@/lib/store";
 import { OfflineBanner } from "./OfflineBanner";
 import { DeletionBanner } from "@/components/account/DeletionBanner";
+import { CountryConfirmationNotice } from "@/components/account/CountryConfirmationNotice";
 
 const selUser = (s: State) => s.user;
 const selOnboarded = (s: State) => s.profile.onboarded;
@@ -49,12 +50,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     if (!user) router.replace(`/login?next=${encodeURIComponent(path)}`);
-    else if (!countryConfirmed) router.replace("/onboarding?step=country");
     else if (!onboarded) router.replace("/onboarding");
     else if (maintenance) router.replace("/maintenance");
-  }, [hydrated, user, countryConfirmed, onboarded, maintenance, path, router]);
+  }, [hydrated, user, onboarded, maintenance, path, router]);
 
-  const ready = hydrated && user && onboarded && countryConfirmed;
+  const ready = hydrated && user && onboarded;
 
   return (
     <div className="min-h-dvh lg:pl-[var(--pv-sidebar-w)]">
@@ -82,6 +82,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       <OfflineBanner />
+      {ready && !countryConfirmed && <CountryConfirmationNotice />}
 
       <main id="main" className="mx-auto w-full max-w-[var(--pv-content-max)] px-5 pb-[calc(var(--pv-tabbar-h)+env(safe-area-inset-bottom)+120px)] pt-4 sm:px-6 lg:px-10 lg:pb-16 lg:pt-10">
         {ready && <DeletionBanner />}
