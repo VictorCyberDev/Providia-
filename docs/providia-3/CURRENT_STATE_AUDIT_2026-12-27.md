@@ -11,7 +11,7 @@
 | Default branch | `claude/modest-pascal-y5o1bu` |
 | Default-branch head used by the Dec 23–24 SEO stack | `f7cf57ca2e006b630a0b8243beca0390aec3ef99` |
 | Vercel project | `providia` |
-| Production deployment | Ready; commit `abfd049...`; deployment `dpl_4TYswkq7qYf8Vvxd1eQ8QfJ4k3mP` |
+| Production deployment | Ready (created 2026-11-24); commit `abfd04908cbb0bb26f54f30a75e99648efdb21ee`; deployment `dpl_4TYswbEmXA89oxo4GYEaQmVKX3xe` |
 | Public domain | `https://providia.app` |
 | Vercel runtime errors | No records returned for the preceding seven days |
 | PR #34 | Draft, 52 commits / 70 changed files, head `588888b...`, base `14b7d43...`, currently non-mergeable |
