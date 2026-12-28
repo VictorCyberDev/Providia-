@@ -49,7 +49,7 @@ export default function Partners() {
         </Block>
 
         <Block title="Cite, embed and share">
-          <P>Universities, student unions, libraries, NGOs and career offices can link directly to a programme page, cite our methodology when explaining how listings are checked, or embed one of the free public widgets in a scholarship or careers bulletin. Each widget includes a visible, standard “Powered by Providia” link back to the site.</P>
+          <P>Universities, student unions, libraries, NGOs and career offices can link directly to a programme page, cite our methodology when explaining how listings are checked, or embed one of the free public widgets in a scholarship or careers bulletin. Each widget includes a visible “Powered by Providia” link inside the embedded frame. If you want a direct citation link from your own website, the widget guide provides optional HTML to place beside the iframe.</P>
           <P>We do not buy links, require reciprocal links, or pay for rankings. Partners should link only where the resource is useful to their readers and should describe the relationship accurately. A widget or link does not imply that a university or provider endorses Providia.</P>
           <P><Link href="/partners/widgets">Preview the widgets and copy the embed code</Link> · <Link href="/methodology">Read the methodology</Link> · <Link href="/editorial">Read the editorial policy</Link>.</P>
         </Block>
