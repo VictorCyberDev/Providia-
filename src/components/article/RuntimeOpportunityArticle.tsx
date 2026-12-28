@@ -131,7 +131,7 @@ export function RuntimeOpportunityArticle({
       <div className="mt-9 grid gap-9 lg:grid-cols-[minmax(0,1fr)_285px]">
         <div className="flex min-w-0 flex-col gap-9">
           <section aria-labelledby="eligibility">
-            <h2 id="eligibility" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">Who can apply?</h2>
+            <h2 id="eligibility" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">Eligibility for {label}</h2>
             {article?.whoFor?.length ? (
               <ul className="list-disc space-y-2 pl-6 text-[16px] leading-7 text-ink-2">
                 {article.whoFor.map((item, index) => <li key={index}>{item}</li>)}
@@ -147,7 +147,7 @@ export function RuntimeOpportunityArticle({
           </section>
 
           <section aria-labelledby="benefits">
-            <h2 id="benefits" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">{archived ? "What did the programme offer?" : "What does the programme offer?"}</h2>
+            <h2 id="benefits" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">{archived ? `What did ${label} offer?` : `What does ${label} offer?`}</h2>
             <p className="text-[16px] leading-7 text-ink-2">
               {article?.whatYouGet || (fundingConfirmed ? opportunity.amountText : "The current source record does not confirm a funding amount or complete benefit package. Check the provider’s published terms.")}
             </p>
@@ -159,7 +159,7 @@ export function RuntimeOpportunityArticle({
           </section>
 
           <section aria-labelledby="application-steps">
-            <h2 id="application-steps" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">{archived ? "How the past cycle worked" : `How to ${editorial.action}`}</h2>
+            <h2 id="application-steps" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">{archived ? `How the ${label} cycle worked` : `Application instructions for ${label}`}</h2>
             {applicationSteps.length ? (
               <ol className="list-decimal space-y-3 pl-6 text-[16px] leading-7 text-ink-2">
                 {applicationSteps.map((item, index) => <li key={index}>{item.replace(/^\d+\.\s*/, "")}</li>)}
