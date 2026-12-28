@@ -90,7 +90,7 @@ export function RuntimeOpportunityArticle({
   const benefitsText = articleBenefits && (fundingConfirmed || !unconfirmedFinancialClaim)
     ? articleBenefits
     : fundingConfirmed ? opportunity.amountText : "The current source record does not confirm a funding amount or complete financial benefit package. Check the provider’s published terms.";
-    const confirmedRequirements = opportunity.requirements.filter((item) => item.status === "confirmed");
+  const confirmedRequirements = opportunity.requirements.filter((item) => item.status === "confirmed");
   const requirementsToCheck = opportunity.requirements.filter((item) => item.status === "verify");
   const courses = courseRecommendations(kind);
   const applicationSteps = (article?.howToApply ?? []).filter((step) => !/review current eligibility, funding and deadline on the official programme page|submit through the official application route before the deadline|confirm the current award and academic requirements on the official scholarship page|prepare the documents requested by the provider|submit through the official provider.s application channel before the deadline/i.test(step));
@@ -155,7 +155,7 @@ export function RuntimeOpportunityArticle({
               </p>
             )}
             <p className="mt-3 text-[13px] leading-5 text-ink-3">
-              The host country is not necessarily the nationality or residence restriction. Use the provider's eligibility rules for the final decision.
+              The host country is not necessarily the nationality or residence restriction. Use the provider&apos;s eligibility rules for the final decision.
             </p>
           </section>
 
@@ -260,10 +260,10 @@ export function RuntimeOpportunityArticle({
 
           <section aria-labelledby="sources">
             <h2 id="sources" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">Official sources and verification</h2>
-            <p className="mb-3 text-[14px] leading-6 text-ink-2">This page is a guide to the published call, not a substitute for it. If a provider updates its rules, the provider's current notice takes precedence.</p>
+            <p className="mb-3 text-[14px] leading-6 text-ink-2">This page is a guide to the published call, not a substitute for it. If a provider updates its rules, the provider&apos;s current notice takes precedence.</p>
             <ul className="space-y-2">
               {sourceLinks.map((source, index) => (
-                <li key={source}><a href={source} target="_blank" rel="noopener noreferrer" className="break-all text-[14px] font-semibold text-accent-soft-ink underline underline-offset-2">{index === 0 ? "Official provider · " + new URL(source).hostname : "Further source · " + new URL(source).hostname}</a></li>
+                <li key={source}><a href={source} target="_blank" rel="noopener noreferrer" className="break-all text-[14px] font-semibold text-accent-soft-ink underline underline-offset-2">{index === 0 ? "Official provider · " + sourceHost(source) : "Further source · " + sourceHost(source)}</a></li>
               ))}
             </ul>
             <p className="mt-3 text-[12px] leading-5 text-ink-3">Last source check: {dateLabel(opportunity.lastVerified)}. <Link href="/methodology" className="underline underline-offset-2">How Providia verifies listings</Link> · <Link href="/editorial" className="underline underline-offset-2">Editorial standards and corrections</Link>.</p>
@@ -281,7 +281,7 @@ export function RuntimeOpportunityArticle({
               <div><dt className="text-ink-3">Fields</dt><dd className="mt-1 font-semibold text-ink">{opportunity.fields.join(", ")}</dd></div>
               <div><dt className="text-ink-3">Last checked</dt><dd className="mt-1 font-semibold text-ink">{dateLabel(opportunity.lastVerified)}</dd></div>
             </dl>
-            <p className="mt-5 text-[12px] leading-5 text-ink-3">Providia summarises information in published sources. The provider's current terms always take precedence.</p>
+            <p className="mt-5 text-[12px] leading-5 text-ink-3">Providia summarises information in published sources. The provider&apos;s current terms always take precedence.</p>
           </div>
           <div className="rounded-xl border border-line bg-surface-2 p-5">
             <h2 className="text-[16px] font-semibold">Managing several applications?</h2>
