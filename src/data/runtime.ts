@@ -177,22 +177,32 @@ async function collected(): Promise<Opportunity[]> {
     // The strict-verification view is the authoritative, deployment-free publication feed.
     // It exposes only currently open cycles whose M3 editorial state is strictly verified.
     const [publishedResponse, collectedResponse] = await Promise.all([
-      request("public_verified_opportunity_catalogue"),
+      request("public_verified_opportunity_catalogue").catch((error) => {
+        console.error("Verified opportunity view unavailable; using the live collected feed", error);
+        return null;
+      }),
       fetch(`${url}/rest/v1/collected_opportunities?select=record&status=eq.live&limit=2000`, {
         headers, cache: "no-store", signal: AbortSignal.timeout(20_000),
+      }).catch((error) => {
+        console.error("Live collected-opportunity feed unavailable", error);
+        return null;
       }),
     ]);
-    if (!publishedResponse.ok) throw new Error(`Verified catalogue HTTP ${publishedResponse.status}`);
-    const publishedRows = await publishedResponse.json() as Array<{ record?: Record<string, any> }>;
-    const published = publishedRows.map((row) => row.record ? normalize(row.record) : null)
-      .filter((item): item is Opportunity => Boolean(item));
+    let published: Opportunity[] = [];
+    if (publishedResponse?.ok) {
+      const publishedRows = await publishedResponse.json() as Array<{ record?: Record<string, any> }>;
+      published = publishedRows.map((row) => row.record ? normalize(row.record) : null)
+        .filter((item): item is Opportunity => Boolean(item));
+    } else {
+      console.error("Verified opportunity view returned no usable response", publishedResponse?.status ?? "network error");
+    }
     let legacy: Opportunity[] = [];
-    if (collectedResponse.ok) {
+    if (collectedResponse?.ok) {
       const rows = await collectedResponse.json() as Array<{ record?: Record<string, any> }>;
       legacy = rows.map((row) => row.record ? normalize(row.record) : null)
         .filter((item): item is Opportunity => Boolean(item));
     } else {
-      console.error("Legacy collected-opportunity feed unavailable", collectedResponse.status);
+      console.error("Legacy collected-opportunity feed returned no usable response", collectedResponse?.status ?? "network error");
     }
     const bySlug = new Map<string, Opportunity>();
     for (const item of [...legacy, ...published]) bySlug.set(item.slug, item);
