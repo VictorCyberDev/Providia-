@@ -49,7 +49,7 @@ const COURSES_BY_KIND: Record<string, string[]> = {
 
 function sourceHost(source: string) {
   try {
-    return sourceHost(source);
+    return new URL(source).hostname;
   } catch {
     return "provider website";
   }
