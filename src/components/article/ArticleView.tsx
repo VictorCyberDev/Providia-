@@ -16,7 +16,7 @@ import { ReportSheet } from "@/components/scam/ReportSheet";
 import { WarningListing } from "@/components/scam/WarningListing";
 import { getOpportunity, type Opportunity } from "@/data";
 import { cn } from "@/lib/cn";
-import { kindOfOpportunity, taxonomyBySlug, taxonomyForKind, programmeCanonicalPath } from "@/lib/search";
+import { kindOfOpportunity, taxonomyBySlug, taxonomyForKind, programmeCanonicalPath } from "@/lib/search/taxonomy";
 import { useCalmMotion } from "@/lib/motion";
 import { actions, useHydrated, useStore, type State } from "@/lib/store";
 import { useMedia } from "@/lib/useMedia";
