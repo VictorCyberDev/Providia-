@@ -7,7 +7,7 @@
  */
 
 export type Level = "secondary" | "undergraduate" | "postgraduate";
-export type Funding = "full" | "partial" | "stipend" | "travel";
+export type Funding = "full" | "partial" | "stipend" | "travel" | "unspecified";
 export type Field = "engineering" | "medicine" | "law" | "business" | "science" | "computing" | "arts" | "any";
 
 /** Academic GPA scales currently represented by verified opportunity sources. */
