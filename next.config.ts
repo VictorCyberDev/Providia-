@@ -19,6 +19,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     // Keys are picomatch route globs, so wildcards (not [param] segments) are used.
     "/learn/**": [...courseFiles, ...planFiles],
+    "/opportunities/**": courseFiles,
     "/learn": courseFiles,
     "/careers/**": [...courseFiles, ...planFiles, ...simulationFiles],
     "/careers": [...courseFiles, ...planFiles, ...simulationFiles],
