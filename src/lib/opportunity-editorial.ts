@@ -40,7 +40,7 @@ export function opportunitySearchTerms(opportunity: Opportunity): string[] {
   const profile = editorialProfile(opportunity);
   const country = opportunity.country && opportunity.country !== "XX" ? countryName(opportunity.country) : "";
   const audience = audienceOf(opportunity);
-  const deadlineYear = /^\\d{4}-/.test(opportunity.deadline) ? opportunity.deadline.slice(0, 4) : "";
+  const deadlineYear = /^\d{4}-/.test(opportunity.deadline) ? opportunity.deadline.slice(0, 4) : "";
   return [...new Set([
     opportunity.title,
     opportunity.shortTitle,
