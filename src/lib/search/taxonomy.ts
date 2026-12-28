@@ -29,6 +29,10 @@ export const taxonomyBySlug = (slug: string) => SEARCH_TAXONOMIES.find((taxonomy
  * are retained as redirects, not separate indexable articles.
  */
 const PROGRAMME_URL_ALIASES: Record<string, string> = {
+  "tiktok-youth-council-2027": "tiktok-youth-council",
+  "tpacolloquium-national-essay-competition-2026": "tpacolloquium-national-essay-competition",
+  "knust-educational-pathways-international-2027": "knust-educational-pathways-international",
+  "knust-fondazione-edu-2027": "knust-fondazione-edu",
   "bridging-divides-graduate-student-stipend-program-2027": "bridging-divides-graduate-student-stipend-program",
   "research-intake-200-033-globe-erasmus-mundus-global-change-ecology-2027": "globe-global-change-ecology",
   "research-intake-200-030-glodep-erasmus-mundus-global-development-policy-2027": "glodep-global-development-policy",
