@@ -2,30 +2,65 @@ import Link from "next/link";
 import { DeadlineChip } from "@/components/opportunity/DeadlineChip";
 import { ScholarshipPageActions } from "@/components/article/ScholarshipPageActions";
 import { countryName, type Opportunity } from "@/data";
-import { programmeCanonicalPath } from "@/lib/search";
+import { programmeCanonicalPath, kindOfOpportunity } from "@/lib/search";
+import { getCourse } from "@/lib/learn/catalog";
 
-const fundingLabel: Record<Opportunity["funding"], string> = {
-  full: "Full scholarships available",
-  partial: "Partial or conditional funding",
-  stipend: "Stipend support",
-  travel: "Travel support",
+const KIND_LABEL: Record<string, { singular: string; plural: string; action: string; benefit: string }> = {
+  scholarship: { singular: "scholarship", plural: "scholarships", action: "apply", benefit: "Funding and award" },
+  bursary: { singular: "bursary", plural: "bursaries", action: "apply", benefit: "Financial support" },
+  award: { singular: "award", plural: "awards", action: "apply", benefit: "Award and benefits" },
+  fellowship: { singular: "fellowship", plural: "fellowships", action: "apply", benefit: "Fellowship support" },
+  grant: { singular: "grant", plural: "grants", action: "apply", benefit: "Grant funding" },
+  competition: { singular: "competition", plural: "competitions", action: "enter", benefit: "Prizes and recognition" },
+  internship: { singular: "internship", plural: "internships", action: "apply", benefit: "Placement and benefits" },
+  graduate_programme: { singular: "graduate programme", plural: "graduate programmes", action: "apply", benefit: "Programme benefits" },
+  traineeship: { singular: "traineeship", plural: "traineeships", action: "apply", benefit: "Training and placement" },
+  apprenticeship: { singular: "apprenticeship", plural: "apprenticeships", action: "apply", benefit: "Training and placement" },
+  job: { singular: "role", plural: "roles", action: "apply", benefit: "Role details" },
+  accelerator: { singular: "accelerator", plural: "accelerators", action: "apply", benefit: "Founder support" },
+  research_opportunity: { singular: "research opportunity", plural: "research opportunities", action: "apply", benefit: "Research support" },
+  research: { singular: "research opportunity", plural: "research opportunities", action: "apply", benefit: "Research support" },
+  exchange: { singular: "exchange programme", plural: "exchange programmes", action: "apply", benefit: "Programme support" },
+  training: { singular: "training programme", plural: "training programmes", action: "apply", benefit: "Training and certification" },
+  conference: { singular: "conference", plural: "conferences", action: "apply", benefit: "Participation details" },
+  other: { singular: "opportunity", plural: "opportunities", action: "apply", benefit: "Programme details" },
+};
+
+const COURSES_BY_KIND: Record<string, string[]> = {
+  scholarship: ["how-to-find-scholarships", "scholarship-application-mastery", "personal-statements", "cv-and-resume-mastery"],
+  bursary: ["how-to-find-scholarships", "scholarship-application-mastery", "personal-statements"],
+  award: ["scholarship-application-mastery", "personal-statements", "cv-and-resume-mastery"],
+  fellowship: ["fellowship-applications", "personal-statements", "research-proposals", "recommendation-letters"],
+  grant: ["grant-applications", "research-proposals", "financial-literacy-for-founders"],
+  competition: ["startup-ideation", "startup-validation", "pitch-deck-design", "technical-portfolio"],
+  internship: ["cv-and-resume-mastery", "behavioral-interviews", "technical-interview-preparation"],
+  graduate_programme: ["cv-and-resume-mastery", "behavioral-interviews", "international-study-applications"],
+  traineeship: ["cv-and-resume-mastery", "behavioral-interviews", "remote-work-readiness"],
+  apprenticeship: ["cv-and-resume-mastery", "job-search-systems", "technical-interview-preparation"],
+  job: ["cv-and-resume-mastery", "job-search-systems", "behavioral-interviews"],
+  accelerator: ["entrepreneurship-fundamentals", "startup-validation", "go-to-market-strategy"],
+  research_opportunity: ["research-proposals", "advanced-python", "python-fundamentals"],
+  research: ["research-proposals", "advanced-python", "python-fundamentals"],
+  exchange: ["international-study-applications", "personal-statements", "cv-and-resume-mastery"],
+  training: ["career-strategy-in-the-ai-age", "cv-and-resume-mastery", "remote-work-readiness"],
+  conference: ["executive-communication", "research-proposals", "linkedin-profile-strategy"],
+  other: ["cv-and-resume-mastery", "personal-statements", "job-search-systems"],
 };
 
 function dateLabel(iso: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "Check the official call";
   return new Date(iso + "T12:00:00Z").toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
+    day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
   });
 }
 
-/**
- * Indexable, original-source-led programme page for runtime catalogue entries.
- * Every programme receives its own facts, award eligibility, application plan and
- * related opportunities; generic programme copies or fake acceptance claims are avoided.
- */
+function courseRecommendations(kind: string) {
+  return (COURSES_BY_KIND[kind] ?? COURSES_BY_KIND.other)
+    .map((slug) => getCourse(slug))
+    .filter((course): course is NonNullable<typeof course> => Boolean(course))
+    .slice(0, 3);
+}
+
 export function RuntimeOpportunityArticle({
   opportunity,
   related = [],
@@ -35,22 +70,30 @@ export function RuntimeOpportunityArticle({
 }) {
   const article = opportunity.article;
   const label = opportunity.shortTitle || opportunity.title;
+  const kind = kindOfOpportunity(opportunity);
+  const editorial = KIND_LABEL[kind] ?? KIND_LABEL.other;
   const deadline = dateLabel(opportunity.deadline);
-  const funding = opportunity.verification?.funding?.status;
+  const fundingStatus = opportunity.verification?.funding?.status;
+  const fundingConfirmed = fundingStatus === "confirmed" || (!opportunity.verification && Boolean(opportunity.amountText));
+  const benefitText = fundingConfirmed && opportunity.amountText.trim()
+    ? opportunity.amountText
+    : "The current source record does not confirm a funding amount or complete benefit package. Check the provider's published terms.";
   const confirmedRequirements = opportunity.requirements.filter((item) => item.status === "confirmed");
   const requirementsToCheck = opportunity.requirements.filter((item) => item.status === "verify");
+  const courses = courseRecommendations(kind);
+  const sourceLinks = [...new Set([opportunity.officialUrl, ...(opportunity.sources ?? [])])].filter((url) => /^https:\/\//.test(url)).slice(0, 4);
 
   return (
     <article className="mx-auto max-w-[1080px] px-5 pb-14 pt-7 lg:px-10 lg:pt-12">
       <nav aria-label="Breadcrumb" className="mb-5 text-[14px] text-ink-3">
-        <Link href="/scholarships" className="hover:text-ink">Scholarships</Link>
+        <Link href={`/${kind === "other" ? "opportunities" : editorial.plural}`} className="hover:text-ink">{editorial.plural}</Link>
         {" / "}<span aria-current="page">{label}</span>
       </nav>
 
       <header className="flex flex-col gap-4 border-b border-line pb-8">
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-full bg-accent-soft px-3 py-1 text-[12px] font-semibold text-accent-soft-ink">
-            Official sources checked {dateLabel(opportunity.lastVerified)}
+            Provider information checked {dateLabel(opportunity.lastVerified)}
           </span>
           {opportunity.deadline ? <DeadlineChip deadline={opportunity.deadline} /> : null}
         </div>
@@ -67,22 +110,19 @@ export function RuntimeOpportunityArticle({
             {opportunity.deadlineNote ? <dd className="mt-1 text-[12px] text-ink-3">{opportunity.deadlineNote}</dd> : null}
           </div>
           <div className="rounded-lg border border-line bg-surface p-4">
-            <dt className="text-[12px] font-semibold uppercase tracking-wide text-ink-3">Study destination</dt>
+            <dt className="text-[12px] font-semibold uppercase tracking-wide text-ink-3">Location</dt>
             <dd className="mt-1 text-[16px] font-semibold text-ink">{countryName(opportunity.country)}</dd>
           </div>
           <div className="rounded-lg border border-line bg-surface p-4">
-            <dt className="text-[12px] font-semibold uppercase tracking-wide text-ink-3">Funding opportunity</dt>
-            <dd className="mt-1 text-[16px] font-semibold text-ink">{fundingLabel[opportunity.funding]}</dd>
-            {funding === "unconfirmed" || funding === "unchecked" ? (
-              <dd className="mt-1 text-[12px] text-ink-3">Verify exact benefits with the provider</dd>
-            ) : null}
+            <dt className="text-[12px] font-semibold uppercase tracking-wide text-ink-3">{editorial.benefit}</dt>
+            <dd className="mt-1 text-[14px] leading-6 font-semibold text-ink">{fundingConfirmed ? opportunity.amountText : "Not confirmed in the current source record"}</dd>
           </div>
         </dl>
 
         <div className="rounded-xl border border-line bg-surface-2 p-5">
-          <h2 className="mb-1 text-[18px] font-bold">Interested in this scholarship?</h2>
+          <h2 className="mb-1 text-[18px] font-bold">Considering this {editorial.singular}?</h2>
           <p className="mb-4 text-[14px] leading-6 text-ink-2">
-            Check your eligibility, collect your documents and plan around the deadline. Providia helps you get organised; the provider decides who receives funding.
+            Check the eligibility rules, prepare the evidence requested by the provider and work backwards from the deadline. The provider makes the final selection.
           </p>
           <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="hero" />
         </div>
@@ -91,45 +131,41 @@ export function RuntimeOpportunityArticle({
       <div className="mt-9 grid gap-9 lg:grid-cols-[minmax(0,1fr)_285px]">
         <div className="flex min-w-0 flex-col gap-9">
           <section aria-labelledby="eligibility">
-            <h2 id="eligibility" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">
-              Who can apply for {label}?
-            </h2>
+            <h2 id="eligibility" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">Who can apply?</h2>
             {article?.whoFor?.length ? (
               <ul className="list-disc space-y-2 pl-6 text-[16px] leading-7 text-ink-2">
                 {article.whoFor.map((item, index) => <li key={index}>{item}</li>)}
               </ul>
             ) : (
               <p className="text-[16px] leading-7 text-ink-2">
-                {opportunity.eligibility.note || "Review the official provider's academic and nationality conditions before applying."}
+                {opportunity.eligibility.note || "The available record does not contain a complete eligibility statement. Check nationality, age, study level, field and enrolment conditions in the provider's current call."}
               </p>
             )}
             <p className="mt-3 text-[13px] leading-5 text-ink-3">
-              Eligibility is programme-specific. Country of study does not automatically establish citizenship eligibility.
+              The host country is not necessarily the nationality or residence restriction. Use the provider's eligibility rules for the final decision.
             </p>
           </section>
 
-          <section aria-labelledby="award">
-            <h2 id="award" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">
-              What does {label} cover?
-            </h2>
+          <section aria-labelledby="benefits">
+            <h2 id="benefits" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">What does the programme offer?</h2>
             <p className="text-[16px] leading-7 text-ink-2">
-              {article?.whatYouGet || opportunity.amountText || "Check the current funding conditions on the official page."}
+              {article?.whatYouGet || benefitText}
             </p>
-            <p className="mt-3 text-[13px] leading-5 text-ink-3">
-              Funding is competitive. Admission to a course does not guarantee a scholarship, and individual award terms can vary.
-            </p>
+            {!fundingConfirmed ? (
+              <p className="mt-3 text-[13px] leading-5 text-ink-3">
+                Providia has not treated an unspecified amount as partial or full funding. Confirm fees, stipends, travel, accommodation and other conditions with the provider.
+              </p>
+            ) : null}
           </section>
 
           <section aria-labelledby="application-steps">
-            <h2 id="application-steps" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">
-              How to apply for {label}
-            </h2>
+            <h2 id="application-steps" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">How to {editorial.action}</h2>
             <ol className="list-decimal space-y-3 pl-6 text-[16px] leading-7 text-ink-2">
               {(article?.howToApply?.length ? article.howToApply : [
-                "Confirm the current award and academic requirements on the official scholarship page.",
-                "Prepare the documents requested by the provider.",
-                "Submit through the official provider's application channel before the deadline.",
-              ]).map((item, index) => <li key={index}>{item}</li>)}
+                `Read the current ${editorial.singular} call on the official provider website and note every eligibility condition.`,
+                "Prepare only the documents and evidence requested in the provider's instructions.",
+                `Submit through the official application channel before ${deadline} and keep the confirmation.`,
+              ]).map((item, index) => <li key={index}>{item.replace(/^\d+\.\s*/, "")}</li>)}
             </ol>
             <div className="mt-5">
               <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="checklist" />
@@ -138,79 +174,84 @@ export function RuntimeOpportunityArticle({
 
           {confirmedRequirements.length || requirementsToCheck.length ? (
             <section aria-labelledby="required-docs">
-              <h2 id="required-docs" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">
-                Documents and preparation checklist
-              </h2>
+              <h2 id="required-docs" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">Documents and preparation checklist</h2>
               <ul className="space-y-3">
                 {confirmedRequirements.map((req, index) => (
                   <li key={"confirmed-" + index} className="flex gap-3 text-[15px] leading-6 text-ink-2">
-                    <span aria-hidden="true" className="text-accent-soft-ink">✓</span>
-                    <span>{req.label}</span>
+                    <span aria-hidden="true" className="text-accent-soft-ink">✓</span><span>{req.label}</span>
                   </li>
                 ))}
                 {requirementsToCheck.map((req, index) => (
                   <li key={"verify-" + index} className="text-[15px] leading-6 text-ink-2">
-                    <span className="font-semibold">Check with provider:</span> {req.label}
+                    <span className="font-semibold">Confirm with provider:</span> {req.label}
                   </li>
                 ))}
               </ul>
             </section>
           ) : (
             <section aria-labelledby="documents">
-              <h2 id="documents" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">
-                What documents should you prepare?
-              </h2>
+              <h2 id="documents" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">What should applicants prepare?</h2>
               <p className="text-[16px] leading-7 text-ink-2">
-                The programme record does not contain a fully confirmed document list.
-                Review the official application for the exact transcript, reference, language,
-                identification and research-proposal requirements before uploading anything.
+                The available record does not establish a definitive document list. Check the official call for transcripts, identification, references, statements, portfolios, proposals or other materials before uploading anything.
               </p>
             </section>
           )}
 
           {article?.insight?.commonMistake || article?.tips ? (
             <section aria-labelledby="application-notes">
-              <h2 id="application-notes" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">
-                Application advice and mistakes to avoid
-              </h2>
-              {article?.insight?.commonMistake ? (
-                <p className="mb-3 text-[16px] leading-7 text-ink-2">
-                  <strong>Common mistake:</strong> {article.insight.commonMistake}
-                </p>
-              ) : null}
+              <h2 id="application-notes" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">Preparation notes</h2>
+              {article?.insight?.commonMistake ? <p className="mb-3 text-[16px] leading-7 text-ink-2"><strong>Point to check:</strong> {article.insight.commonMistake}</p> : null}
               {article?.tips ? <p className="text-[16px] leading-7 text-ink-2">{article.tips}</p> : null}
-              {article?.insight?.typicalTimeline ? (
-                <p className="mt-3 text-[15px] leading-6 text-ink-3">
-                  <strong>Timeline:</strong> {article.insight.typicalTimeline}
-                </p>
-              ) : null}
+              {article?.insight?.typicalTimeline ? <p className="mt-3 text-[15px] leading-6 text-ink-3"><strong>Timing:</strong> {article.insight.typicalTimeline}</p> : null}
             </section>
           ) : null}
 
-          <section aria-labelledby="scholarship-questions">
-            <h2 id="scholarship-questions" className="mb-4 text-[23px] font-bold tracking-[-0.02em]">
-              Questions about {label}
-            </h2>
+          {courses.length ? (
+            <section aria-labelledby="study-material">
+              <h2 id="study-material" className="mb-2 text-[23px] font-bold tracking-[-0.02em]">Prepare before you apply</h2>
+              <p className="mb-4 text-[15px] leading-6 text-ink-2">
+                These free Providia learning modules cover skills that may help with this application. They are preparation resources, not provider requirements or endorsements.
+              </p>
+              <ul className="grid gap-3 sm:grid-cols-2">
+                {courses.map((course) => (
+                  <li key={course.slug} className="rounded-lg border border-line bg-surface p-4">
+                    <Link href={`/learn/${course.slug}`} className="font-semibold text-ink hover:text-accent-soft-ink">{course.title}</Link>
+                    <p className="mt-2 text-[13px] leading-5 text-ink-3">{course.summary}</p>
+                    <p className="mt-3 text-[12px] font-semibold text-accent-soft-ink">{course.estimatedHours} hours · {course.modules.length} modules</p>
+                  </li>
+                ))}
+              </ul>
+              <Link href="/learn" className="mt-4 inline-block text-[14px] font-semibold text-accent-soft-ink underline underline-offset-2">Explore all learning resources</Link>
+            </section>
+          ) : null}
+
+          <section aria-labelledby="questions">
+            <h2 id="questions" className="mb-4 text-[23px] font-bold tracking-[-0.02em]">Questions applicants should check</h2>
             <div className="space-y-5">
               <div>
-                <h3 className="font-semibold text-ink">When is the application deadline?</h3>
-                <p className="mt-1 text-[15px] leading-6 text-ink-2">
-                  The listed deadline is {deadline}{opportunity.deadlineNote ? " (" + opportunity.deadlineNote + ")" : ""}. Check the official page for the applicable time zone and any later changes.
-                </p>
+                <h3 className="font-semibold text-ink">When is the deadline?</h3>
+                <p className="mt-1 text-[15px] leading-6 text-ink-2">The listed date is {deadline}{opportunity.deadlineNote ? ` (${opportunity.deadlineNote})` : ""}. Confirm the time zone and any amendments on the official page.</p>
               </div>
               <div>
-                <h3 className="font-semibold text-ink">Is the award guaranteed if I am admitted?</h3>
-                <p className="mt-1 text-[15px] leading-6 text-ink-2">
-                  No. Scholarship funding is decided by the provider and may be subject to separate selection or budget limits.
-                </p>
+                <h3 className="font-semibold text-ink">Is the opportunity open internationally?</h3>
+                <p className="mt-1 text-[15px] leading-6 text-ink-2">{opportunity.eligibility.countries === "any" ? "The current record indicates broad international eligibility; check the provider's exclusions and residency rules." : Array.isArray(opportunity.eligibility.countries) ? `The recorded eligible countries include: ${opportunity.eligibility.countries.join(", ")}. Check the current provider list before applying.` : "The available record does not establish a complete nationality list. Check the official eligibility rules."}</p>
               </div>
               <div>
-                <h3 className="font-semibold text-ink">Where should I submit my application?</h3>
-                <p className="mt-1 text-[15px] leading-6 text-ink-2">
-                  Use the official {opportunity.provider} application channel, linked above. Providia does not accept submissions or charge to access the provider link.
-                </p>
+                <h3 className="font-semibold text-ink">Where should I submit?</h3>
+                <p className="mt-1 text-[15px] leading-6 text-ink-2">Use the provider's official application route. Providia does not accept applications or decide who is selected.</p>
               </div>
             </div>
+          </section>
+
+          <section aria-labelledby="sources">
+            <h2 id="sources" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">Official sources and verification</h2>
+            <p className="mb-3 text-[14px] leading-6 text-ink-2">This page is a guide to the published call, not a substitute for it. If a provider updates its rules, the provider's current notice takes precedence.</p>
+            <ul className="space-y-2">
+              {sourceLinks.map((source, index) => (
+                <li key={source}><a href={source} target="_blank" rel="noopener noreferrer" className="break-all text-[14px] font-semibold text-accent-soft-ink underline underline-offset-2">{index === 0 ? "Official provider page" : `Additional source ${index}`}</a></li>
+              ))}
+            </ul>
+            <p className="mt-3 text-[12px] leading-5 text-ink-3">Last source check: {dateLabel(opportunity.lastVerified)}. <Link href="/methodology" className="underline underline-offset-2">How Providia verifies listings</Link> · <Link href="/editorial" className="underline underline-offset-2">Editorial standards and corrections</Link>.</p>
           </section>
         </div>
 
@@ -219,47 +260,35 @@ export function RuntimeOpportunityArticle({
             <h2 className="text-[17px] font-bold">At a glance</h2>
             <dl className="mt-4 space-y-4 text-[14px]">
               <div><dt className="text-ink-3">Provider</dt><dd className="mt-1 font-semibold text-ink">{opportunity.provider}</dd></div>
+              <div><dt className="text-ink-3">Opportunity type</dt><dd className="mt-1 font-semibold text-ink">{editorial.singular}</dd></div>
               <div><dt className="text-ink-3">Deadline</dt><dd className="mt-1 font-semibold text-ink">{deadline}</dd></div>
               <div><dt className="text-ink-3">Levels</dt><dd className="mt-1 font-semibold text-ink">{opportunity.levels.join(", ")}</dd></div>
               <div><dt className="text-ink-3">Fields</dt><dd className="mt-1 font-semibold text-ink">{opportunity.fields.join(", ")}</dd></div>
               <div><dt className="text-ink-3">Last checked</dt><dd className="mt-1 font-semibold text-ink">{dateLabel(opportunity.lastVerified)}</dd></div>
             </dl>
-            <p className="mt-5 text-[12px] leading-5 text-ink-3">
-              Providia summarizes published official sources. The provider's current rules always take precedence.
-            </p>
+            <p className="mt-5 text-[12px] leading-5 text-ink-3">Providia summarises information in published sources. The provider's current terms always take precedence.</p>
           </div>
           <div className="rounded-xl border border-line bg-surface-2 p-5">
-            <h2 className="text-[16px] font-semibold">Preparing more than one application?</h2>
-            <p className="mt-2 text-[14px] leading-6 text-ink-2">
-              Compare deadlines and get organised in one free workspace.
-            </p>
-            <div className="mt-3">
-              <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="bottom" />
-            </div>
+            <h2 className="text-[16px] font-semibold">Managing several applications?</h2>
+            <p className="mt-2 text-[14px] leading-6 text-ink-2">Keep deadlines, documents and next steps organised in one workspace.</p>
+            <div className="mt-3"><ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="bottom" /></div>
           </div>
         </aside>
       </div>
 
       {related.length ? (
-        <section aria-labelledby="related-scholarships" className="mt-12 border-t border-line pt-8">
-          <h2 id="related-scholarships" className="mb-4 text-[23px] font-bold tracking-[-0.02em]">
-            Other open scholarships worth comparing
-          </h2>
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <section aria-labelledby="related-opportunities" className="mt-12 border-t border-line pt-8">
+          <h2 id="related-opportunities" className="mb-4 text-[23px] font-bold tracking-[-0.02em]">Related opportunities to compare</h2>
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {related.map((item) => (
               <li key={item.id} className="rounded-lg border border-line bg-surface p-4">
-                <Link href={programmeCanonicalPath(item)} className="text-[16px] font-semibold text-ink hover:text-accent-soft-ink">
-                  {item.shortTitle || item.title}
-                </Link>
-                <p className="mt-2 text-[13px] leading-5 text-ink-3">
-                  {countryName(item.country)} · Deadline {dateLabel(item.deadline)}
-                </p>
+                <Link href={programmeCanonicalPath(item)} className="text-[16px] font-semibold text-ink hover:text-accent-soft-ink">{item.shortTitle || item.title}</Link>
+                <p className="mt-2 text-[13px] leading-5 text-ink-3">{countryName(item.country)} · {dateLabel(item.deadline)}</p>
+                <p className="mt-2 text-[12px] font-semibold uppercase tracking-wide text-ink-3">{KIND_LABEL[kindOfOpportunity(item)]?.singular ?? "Opportunity"}</p>
               </li>
             ))}
           </ul>
-          <Link href="/scholarships" className="mt-5 inline-block text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">
-            Compare all current scholarships
-          </Link>
+          <Link href="/opportunities" className="mt-5 inline-block text-[14px] font-semibold text-accent-soft-ink underline underline-offset-[3px]">Browse all current opportunities</Link>
         </section>
       ) : null}
     </article>
