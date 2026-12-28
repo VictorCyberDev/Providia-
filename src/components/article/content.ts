@@ -61,7 +61,7 @@ export function articleContent(o: Opportunity): ArticleContent {
       whoFor: a.whoFor,
       whatYouGet: a.whatYouGet,
       pullQuote: a.pullQuote,
-      howToApply: a.howToApply,
+      howToApply: a.howToApply.filter((step) => !/review current eligibility, funding and deadline on the official programme page|submit through the official application route before the deadline|confirm the current award and academic requirements on the official scholarship page|prepare the documents requested by the provider|submit through the official provider.s application channel before the deadline/i.test(step)),
       timeline: timeline.map((t) => ({ ...t, key: t.label === "Closes" })),
       tips: a.tips,
       insight: a.insight,
