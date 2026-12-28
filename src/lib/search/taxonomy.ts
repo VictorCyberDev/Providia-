@@ -113,7 +113,7 @@ export function programmeSlugOf(o: Pick<Opportunity, "slug"> & { domain?: { prog
 /** Duplicate historical identities map to one stable programme identity before sitemap grouping. */
 export function programmeIdOf(o: Opportunity): string {
   const canonicalSlug = programmeSlugOf(o);
-  if (canonicalSlug !== (o.domain?.programmeSlug ?? o.slug)) return `canonical-programme:${canonicalSlug}`;
+  if (canonicalProgrammeAlias(o)) return `canonical-programme:${canonicalSlug}`;
   return o.domain?.programmeId ?? `legacy-programme:${o.id}`;
 }
 
