@@ -1,8 +1,9 @@
 import Link from "next/link";
+import Link from "next/link";
 import { DeadlineChip } from "@/components/opportunity/DeadlineChip";
 import { ScholarshipPageActions } from "@/components/article/ScholarshipPageActions";
 import { countryName, type Opportunity } from "@/data";
-import { programmeCanonicalPath, kindOfOpportunity } from "@/lib/search";
+import { programmeCanonicalPath, kindOfOpportunity, taxonomyForKind } from "@/lib/search";
 import { getCourse } from "@/lib/learn/catalog";
 
 const KIND_LABEL: Record<string, { singular: string; plural: string; action: string; benefit: string }> = {
@@ -32,7 +33,7 @@ const COURSES_BY_KIND: Record<string, string[]> = {
   award: ["scholarship-application-mastery", "personal-statements", "cv-and-resume-mastery"],
   fellowship: ["fellowship-applications", "personal-statements", "research-proposals", "recommendation-letters"],
   grant: ["grant-applications", "research-proposals", "financial-literacy-for-founders"],
-  competition: ["startup-ideation", "startup-validation", "pitch-deck-design", "technical-portfolio"],
+  competition: ["startup-ideation", "startup-validation", "build-a-technical-portfolio", "entrepreneurship-fundamentals"],
   internship: ["cv-and-resume-mastery", "behavioral-interviews", "technical-interview-preparation"],
   graduate_programme: ["cv-and-resume-mastery", "behavioral-interviews", "international-study-applications"],
   traineeship: ["cv-and-resume-mastery", "behavioral-interviews", "remote-work-readiness"],
@@ -57,7 +58,7 @@ function dateLabel(iso: string) {
 function courseRecommendations(kind: string) {
   return (COURSES_BY_KIND[kind] ?? COURSES_BY_KIND.other)
     .map((slug) => getCourse(slug))
-    .filter((course): course is NonNullable<typeof course> => Boolean(course))
+    .filter((course) => course !== undefined)
     .slice(0, 3);
 }
 
@@ -74,11 +75,8 @@ export function RuntimeOpportunityArticle({
   const editorial = KIND_LABEL[kind] ?? KIND_LABEL.other;
   const deadline = dateLabel(opportunity.deadline);
   const fundingStatus = opportunity.verification?.funding?.status;
-  const fundingConfirmed = fundingStatus === "confirmed" || (!opportunity.verification && Boolean(opportunity.amountText));
-  const benefitText = fundingConfirmed && opportunity.amountText.trim()
-    ? opportunity.amountText
-    : "The current source record does not confirm a funding amount or complete benefit package. Check the provider's published terms.";
-  const confirmedRequirements = opportunity.requirements.filter((item) => item.status === "confirmed");
+  const fundingConfirmed = (fundingStatus === "confirmed" && Boolean(opportunity.amountText.trim())) || (!opportunity.verification && Boolean(opportunity.amountText.trim()));
+    const confirmedRequirements = opportunity.requirements.filter((item) => item.status === "confirmed");
   const requirementsToCheck = opportunity.requirements.filter((item) => item.status === "verify");
   const courses = courseRecommendations(kind);
   const sourceLinks = [...new Set([opportunity.officialUrl, ...(opportunity.sources ?? [])])].filter((url) => /^https:\/\//.test(url)).slice(0, 4);
@@ -86,7 +84,7 @@ export function RuntimeOpportunityArticle({
   return (
     <article className="mx-auto max-w-[1080px] px-5 pb-14 pt-7 lg:px-10 lg:pt-12">
       <nav aria-label="Breadcrumb" className="mb-5 text-[14px] text-ink-3">
-        <Link href={`/${kind === "other" ? "opportunities" : editorial.plural}`} className="hover:text-ink">{editorial.plural}</Link>
+        <Link href={`/${taxonomyForKind(kind)}`} className="hover:text-ink">{editorial.plural}</Link>
         {" / "}<span aria-current="page">{label}</span>
       </nav>
 
