@@ -13,8 +13,8 @@ import { isConfirmedAdmin } from "@/lib/security/admin-identity";
  * - providia.vercel.app redirects to the real domain, so Google sees one site.
  */
 export async function proxy(request: NextRequest) {
-  const host = request.headers.get("host") ?? "";
-  if (host === "providia.vercel.app") {
+  const host = (request.headers.get("host") ?? "").toLowerCase().split(":")[0];
+  if (host === "www.providia.app" || host === "providia.vercel.app") {
     const to = new URL(request.nextUrl.pathname + request.nextUrl.search, "https://providia.app");
     return NextResponse.redirect(to, 308);
   }
