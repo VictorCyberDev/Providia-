@@ -8,6 +8,7 @@ export {
   programmeCanonicalPath,
   programmeCycles,
   programmeIdOf,
+  programmeSlugForRequest,
   programmeSlugOf,
   selectProgrammeCycle,
   taxonomyBySlug,

@@ -1,17 +1,20 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import Link from "next/link";
+import { notFound, permanentRedirect } from "next/navigation";
 import { ArticleView } from "@/components/article/ArticleView";
 import { RuntimeOpportunityArticle } from "@/components/article/RuntimeOpportunityArticle";
 import { OpportunityProvenance } from "@/components/provenance/OpportunityProvenance";
 import { JsonLd } from "@/components/web/JsonLd";
 import { getOpportunities, type Opportunity } from "@/data";
-import { getRuntimeOpportunities } from "@/data/runtime";
+import { getRuntimeOpportunityArchive, getRuntimeOpportunities, isIndexableOpportunityArchive } from "@/data/runtime";
 import { SITE_URL } from "@/lib/config";
-import { scholarshipIntentMetadata, scholarshipMetadata } from "@/lib/seo";
+import { opportunityMetadata } from "@/lib/seo";
 import {
+  currentProgrammeOpportunities,
   kindOfOpportunity,
   programmeCanonicalPath,
   programmeCycles,
+  programmeSlugForRequest,
   programmeSlugOf,
   selectProgrammeCycle,
   taxonomyBySlug,
@@ -23,7 +26,7 @@ type Params = { params: Promise<{ programme: string }> };
 export const dynamic = "force-dynamic";
 
 export function generateStaticParams() {
-  return [...new Set(getOpportunities().filter((o) => o.trust !== "warning").map(programmeSlugOf))].map((programme) => ({ programme }));
+  return [...new Set(getOpportunities().filter((o) => o.trust === "verified").map(programmeSlugOf))].map((programme) => ({ programme }));
 }
 
 function resolveProgramme(programme: string, opportunities: Opportunity[]) {
@@ -31,82 +34,173 @@ function resolveProgramme(programme: string, opportunities: Opportunity[]) {
 }
 
 async function resolveRuntimeProgramme(programme: string) {
-  return resolveProgramme(programme, await getRuntimeOpportunities());
+  const canonicalProgramme = programmeSlugForRequest(programme);
+  const candidate = resolveProgramme(canonicalProgramme, await getRuntimeOpportunities());
+  const today = new Date().toISOString().slice(0, 10);
+  if (!candidate || candidate.deadline < today) {
+    const archive = await getRuntimeOpportunityArchive(canonicalProgramme);
+    if (archive) return archive;
+  }
+  return candidate;
+}
+
+function relatedFor(opportunity: Opportunity, opportunities: Opportunity[], today: string) {
+  const programme = programmeSlugOf(opportunity);
+  const kind = kindOfOpportunity(opportunity);
+  return currentProgrammeOpportunities(opportunities, today)
+    .filter((candidate) => programmeSlugOf(candidate) !== programme && candidate.trust === "verified" && candidate.deadline >= today)
+    .map((candidate) => {
+      const sameKind = kindOfOpportunity(candidate) === kind;
+      const sameCountry = candidate.country !== "XX" && candidate.country === opportunity.country;
+      const sharedFields = candidate.fields.filter((field) => field !== "any" && opportunity.fields.includes(field)).length;
+      const sharedLevels = candidate.levels.filter((level) => opportunity.levels.includes(level)).length;
+      const score = Number(sameKind) * 5 + Number(sameCountry) * 3 + sharedFields * 2 + sharedLevels;
+      return { candidate, score };
+    })
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score || a.candidate.deadline.localeCompare(b.candidate.deadline))
+    .slice(0, 4)
+    .map((item) => item.candidate);
+}
+
+function structuredData(opportunity: Opportunity) {
+  const canonicalPath = programmeCanonicalPath(opportunity);
+  const url = `${SITE_URL}${canonicalPath}`;
+  const taxonomySlug = taxonomyForKind(kindOfOpportunity(opportunity));
+  const taxonomy = taxonomyBySlug(taxonomySlug);
+  const title = opportunity.shortTitle || opportunity.title;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Article",
+        headline: title,
+        description: opportunity.article?.dek || opportunity.summary,
+        dateModified: opportunity.lastVerified,
+        mainEntityOfPage: { "@type": "WebPage", "@id": url },
+        about: {
+          "@type": "Thing",
+          name: title,
+          url: opportunity.officialUrl,
+          description: opportunity.article?.dek || opportunity.summary,
+        },
+        publisher: { "@type": "Organization", name: "Providia", url: SITE_URL },
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
+          { "@type": "ListItem", position: 2, name: taxonomy?.title ?? "Opportunities", item: `${SITE_URL}/${taxonomySlug}` },
+          { "@type": "ListItem", position: 3, name: title, item: url },
+        ],
+      },
+    ],
+  };
 }
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { programme } = await params;
-  const opportunity = await resolveRuntimeProgramme(programme);
-  if (!opportunity) return { title: "Opportunity not found", robots: { index: false, follow: true } };
-  const canonical = programmeCanonicalPath(opportunity);
-  return opportunity.article?.authorship === "automated"
-    ? scholarshipIntentMetadata(opportunity, canonical)
-    : scholarshipMetadata(opportunity, canonical);
+  const canonicalProgramme = programmeSlugForRequest(programme);
+  const opportunity = await resolveRuntimeProgramme(canonicalProgramme);
+  if (opportunity) {
+    const base = opportunityMetadata(opportunity, programmeCanonicalPath(opportunity));
+    if (isIndexableOpportunityArchive(opportunity)) {
+      return {
+        ...base,
+        title: `Closed cycle: ${opportunity.shortTitle || opportunity.title} — archive | Providia`,
+        description: `The ${opportunity.shortTitle || opportunity.title} cycle closed on ${opportunity.deadline}. This historical record is retained for reference; check the provider for any later cycle.`,
+        robots: { index: true, follow: true },
+      };
+    }
+    if (opportunity.trust !== "verified" || opportunity.deadline < new Date().toISOString().slice(0, 10)) {
+      return {
+        ...base,
+        title: `${opportunity.shortTitle || opportunity.title} — closed or verification pending | Providia`,
+        description: "This opportunity is not currently presented as a verified active cycle. Check the provider's official information for a current announcement.",
+        robots: { index: false, follow: true },
+      };
+    }
+    return base;
+  }
+
+  const archive = await getRuntimeOpportunityArchive(canonicalProgramme);
+  if (!archive) return { title: "Opportunity not found", robots: { index: false, follow: true } };
+  const base = opportunityMetadata(archive, programmeCanonicalPath(archive));
+  const title = `Closed cycle: ${archive.shortTitle || archive.title} — archive`;
+  const description = `The ${archive.shortTitle || archive.title} cycle closed on ${archive.deadline}. This historical record is retained for reference; check the provider for any later cycle.`;
+  return {
+    ...base,
+    title,
+    description,
+    robots: isIndexableOpportunityArchive(archive) ? { index: true, follow: true } : { index: false, follow: true },
+  };
 }
 
-/** Evergreen programme page. Runtime collector cycles publish here without a rebuild. */
+/** One evergreen URL per programme; high-value closed cycles remain useful historical archives. */
 export default async function ProgrammePage({ params }: Params) {
   const { programme } = await params;
+  const canonicalProgramme = programmeSlugForRequest(programme);
+  if (canonicalProgramme !== programme) permanentRedirect(`/opportunities/${canonicalProgramme}`);
+
   const runtimeOpportunities = await getRuntimeOpportunities();
-  const opportunity = resolveProgramme(programme, runtimeOpportunities);
-  if (!opportunity || programmeSlugOf(opportunity) !== programme) notFound();
-
   const today = new Date().toISOString().slice(0, 10);
-  const relevance = (candidate: Opportunity) =>
-    Number(candidate.country === opportunity.country) * 2 +
-    Number(candidate.fields.some((field) => opportunity.fields.includes(field))) * 3;
-  const related = runtimeOpportunities
-    .filter((candidate) =>
-      candidate.slug !== opportunity.slug &&
-      programmeSlugOf(candidate) !== programme &&
-      candidate.trust === "verified" &&
-      candidate.deadline >= today &&
-      candidate.type === "scholarship" &&
-      relevance(candidate) > 0,
-    )
-    .sort((a, b) => relevance(b) - relevance(a) || a.deadline.localeCompare(b.deadline))
-    .slice(0, 3);
+  const candidate = resolveProgramme(canonicalProgramme, runtimeOpportunities);
+  const archive = !candidate || candidate.deadline < today
+    ? await getRuntimeOpportunityArchive(canonicalProgramme)
+    : undefined;
+  const opportunity = archive ?? candidate;
 
-  const editorial = resolveProgramme(programme, getOpportunities());
-  const canonicalPath = programmeCanonicalPath(opportunity);
-  const url = `${SITE_URL}${canonicalPath}`;
-  const taxonomySlug = taxonomyForKind(kindOfOpportunity(opportunity));
-  const taxonomy = taxonomyBySlug(taxonomySlug)!;
+  if (!opportunity || programmeSlugOf(opportunity) !== canonicalProgramme) notFound();
+
+  if (isIndexableOpportunityArchive(opportunity)) {
+    const related = relatedFor(opportunity, runtimeOpportunities, today);
+    return (
+      <>
+        <JsonLd data={structuredData(opportunity)} />
+        <RuntimeOpportunityArticle opportunity={opportunity} related={related} archived />
+        <OpportunityProvenance opportunity={opportunity} />
+      </>
+    );
+  }
+
+  if (opportunity.trust !== "verified") {
+    return (
+      <main className="mx-auto max-w-[850px] px-5 pb-16 pt-10 lg:pt-16">
+        <nav aria-label="Breadcrumb" className="text-[14px] text-ink-3">
+          <Link href="/opportunities" className="hover:text-ink">Opportunities</Link>
+          <span aria-hidden="true"> / </span>
+          <span>{opportunity.shortTitle || opportunity.title}</span>
+        </nav>
+        <section className="mt-8 rounded-xl border border-line bg-surface p-6 shadow-1">
+          <p className="text-[12px] font-bold uppercase tracking-[0.1em] text-ink-3">Verification pending</p>
+          <h1 className="mt-3 text-[30px] font-bold tracking-[-0.03em]">We are rechecking this opportunity</h1>
+          <p className="mt-3 text-[16px] leading-7 text-ink-2">
+            Providia has not recently confirmed this listing against the provider&apos;s official information. Do not rely on its previous deadline, funding or eligibility details as current.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            {opportunity.officialUrl?.startsWith("https://") && (
+              <a href={opportunity.officialUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-md bg-accent px-5 text-[14px] font-semibold text-white">
+                Open the last recorded source
+              </a>
+            )}
+            <Link href="/opportunities" className="inline-flex min-h-11 items-center rounded-md border border-line px-5 text-[14px] font-semibold text-ink">
+              Browse verified opportunities
+            </Link>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  const related = relatedFor(opportunity, runtimeOpportunities, today);
+  const editorial = resolveProgramme(canonicalProgramme, getOpportunities());
 
   return (
     <>
-      <JsonLd
-        data={{
-          "@context": "https://schema.org",
-          "@graph": [
-            {
-              "@type": "Article",
-              headline: opportunity.title,
-              description: opportunity.summary,
-              dateModified: opportunity.lastVerified,
-              mainEntityOfPage: url,
-              about: {
-                "@type": "MonetaryGrant",
-                name: opportunity.shortTitle || opportunity.title,
-                url: opportunity.officialUrl,
-                ...(opportunity.amountText ? { description: opportunity.amountText } : {}),
-              },
-              publisher: { "@type": "Organization", name: "Providia", url: SITE_URL },
-            },
-            {
-              "@type": "BreadcrumbList",
-              itemListElement: [
-                { name: "Opportunities", item: `${SITE_URL}/opportunities` },
-                { name: taxonomy.title, item: `${SITE_URL}/${taxonomy.slug}` },
-                { name: opportunity.shortTitle, item: url },
-              ]
-                .filter((c, i, all) => all.findIndex((x) => x.item === c.item) === i)
-                .map((c, i) => ({ "@type": "ListItem", position: i + 1, ...c })),
-            },
-          ],
-        }}
-      />
-      {editorial?.slug === opportunity.slug ? <ArticleView slug={opportunity.slug} mode="public" /> : <RuntimeOpportunityArticle opportunity={opportunity} related={related} />}
+      <JsonLd data={structuredData(opportunity)} />
+      {editorial?.slug === opportunity.slug
+        ? <ArticleView slug={opportunity.slug} mode="public" opportunity={opportunity} related={related} />
+        : <RuntimeOpportunityArticle opportunity={opportunity} related={related} />}
       <OpportunityProvenance opportunity={opportunity} />
     </>
   );

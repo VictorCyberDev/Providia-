@@ -7,7 +7,7 @@
  */
 
 export type Level = "secondary" | "undergraduate" | "postgraduate";
-export type Funding = "full" | "partial" | "stipend" | "travel";
+export type Funding = "full" | "partial" | "stipend" | "travel" | "unspecified";
 export type Field = "engineering" | "medicine" | "law" | "business" | "science" | "computing" | "arts" | "any";
 
 /** Academic GPA scales currently represented by verified opportunity sources. */
@@ -131,6 +131,8 @@ export interface Opportunity {
   sources?: string[];
   /** Present when a full editorial article exists. */
   article?: Article;
+  /** True for a historical cycle retained as an archive, never an open application. */
+  archived?: boolean;
   /** Kind of opportunity, and whether it came from the official source or was read from the official title. */
   type?: OpportunityType;
   typeSource?: "official" | "title";

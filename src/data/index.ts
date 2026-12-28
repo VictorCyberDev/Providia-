@@ -47,8 +47,8 @@ export function regionFor(o: Pick<Opportunity, "country" | "eligibility" | "cont
 }
 
 export function countryName(code: string): string {
-  if (!code) return "Unknown";
-  if (code === "XX") return "Several countries";
+  if (!code) return "Location not specified";
+  if (code === "XX") return "Location not specified";
   try {
     return COUNTRY_NAMES[code] ?? new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code;
   } catch {

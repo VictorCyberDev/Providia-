@@ -10,11 +10,11 @@ import { isConfirmedAdmin } from "@/lib/security/admin-identity";
  *   falls back to a manual country selector.
  * - noindex on private areas (the app, admin, sign-up flow and invite links).
  * - /admin only for the accounts in ADMIN_EMAILS (checked against the Supabase session on the server).
- * - providia.vercel.app redirects to the real domain, so Google sees one site.
+ * - The Vercel alias and www host redirect to the preferred non-www domain, so Google sees one site.
  */
 export async function proxy(request: NextRequest) {
-  const host = request.headers.get("host") ?? "";
-  if (host === "providia.vercel.app") {
+  const host = (request.headers.get("host") ?? "").toLowerCase().split(":")[0];
+  if (host === "providia.vercel.app" || host === "www.providia.app") {
     const to = new URL(request.nextUrl.pathname + request.nextUrl.search, "https://providia.app");
     return NextResponse.redirect(to, 308);
   }

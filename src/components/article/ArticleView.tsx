@@ -16,6 +16,7 @@ import { ReportSheet } from "@/components/scam/ReportSheet";
 import { WarningListing } from "@/components/scam/WarningListing";
 import { getOpportunity, type Opportunity } from "@/data";
 import { cn } from "@/lib/cn";
+import { kindOfOpportunity, taxonomyBySlug, taxonomyForKind, programmeCanonicalPath } from "@/lib/search/taxonomy";
 import { useCalmMotion } from "@/lib/motion";
 import { actions, useHydrated, useStore, type State } from "@/lib/store";
 import { useMedia } from "@/lib/useMedia";
@@ -35,6 +36,28 @@ const selUser = (s: State) => s.user;
 const selApps = (s: State) => s.applications;
 /** Motion board: shared element card → article, spring 380/32. */
 const SHARED = { layout: { type: "spring" as const, stiffness: 380, damping: 32 } };
+const TYPE_LABEL: Record<string, string> = { scholarship: "scholarship", bursary: "bursary", award: "award", fellowship: "fellowship", grant: "grant", competition: "competition", internship: "internship", graduate_programme: "graduate programme", traineeship: "traineeship", apprenticeship: "apprenticeship", job: "role", accelerator: "accelerator", research_opportunity: "research opportunity", research: "research opportunity", exchange: "exchange programme", training: "training programme", conference: "conference", other: "opportunity" };
+
+const LEARNING_LINKS: Record<string, Array<{ slug: string; title: string }>> = {
+  scholarship: [{ slug: "how-to-find-scholarships", title: "How to Find Scholarships" }, { slug: "scholarship-application-mastery", title: "Scholarship Application Mastery" }, { slug: "personal-statements", title: "Personal Statements" }],
+  bursary: [{ slug: "how-to-find-scholarships", title: "How to Find Scholarships" }, { slug: "scholarship-application-mastery", title: "Scholarship Application Mastery" }, { slug: "personal-statements", title: "Personal Statements" }],
+  award: [{ slug: "scholarship-application-mastery", title: "Scholarship Application Mastery" }, { slug: "personal-statements", title: "Personal Statements" }, { slug: "cv-and-resume-mastery", title: "CV and Résumé Mastery" }],
+  fellowship: [{ slug: "fellowship-applications", title: "Fellowship Applications" }, { slug: "research-proposals", title: "Research Proposals" }, { slug: "personal-statements", title: "Personal Statements" }],
+  grant: [{ slug: "grant-applications", title: "Grant Applications" }, { slug: "research-proposals", title: "Research Proposals" }, { slug: "entrepreneurship-fundamentals", title: "Entrepreneurship Fundamentals" }],
+  competition: [{ slug: "startup-ideation", title: "Startup Ideation" }, { slug: "startup-validation", title: "Startup Validation" }, { slug: "build-a-technical-portfolio", title: "Build a Technical Portfolio" }],
+  internship: [{ slug: "cv-and-resume-mastery", title: "CV and Résumé Mastery" }, { slug: "behavioral-interviews", title: "Behavioural Interviews" }, { slug: "technical-interview-preparation", title: "Technical Interview Preparation" }],
+  graduate_programme: [{ slug: "international-study-applications", title: "International Study Applications" }, { slug: "personal-statements", title: "Personal Statements" }, { slug: "cv-and-resume-mastery", title: "CV and Résumé Mastery" }],
+  traineeship: [{ slug: "cv-and-resume-mastery", title: "CV and Résumé Mastery" }, { slug: "job-search-systems", title: "Job Search Systems" }, { slug: "remote-work-readiness", title: "Remote Work Readiness" }],
+  apprenticeship: [{ slug: "cv-and-resume-mastery", title: "CV and Résumé Mastery" }, { slug: "job-search-systems", title: "Job Search Systems" }, { slug: "technical-interview-preparation", title: "Technical Interview Preparation" }],
+  job: [{ slug: "cv-and-resume-mastery", title: "CV and Résumé Mastery" }, { slug: "job-search-systems", title: "Job Search Systems" }, { slug: "behavioral-interviews", title: "Behavioural Interviews" }],
+  accelerator: [{ slug: "entrepreneurship-fundamentals", title: "Entrepreneurship Fundamentals" }, { slug: "startup-validation", title: "Startup Validation" }, { slug: "go-to-market-strategy", title: "Go-to-Market Strategy" }],
+  research_opportunity: [{ slug: "research-proposals", title: "Research Proposals" }, { slug: "advanced-python", title: "Advanced Python" }, { slug: "python-fundamentals", title: "Python Fundamentals" }],
+  research: [{ slug: "research-proposals", title: "Research Proposals" }, { slug: "advanced-python", title: "Advanced Python" }, { slug: "python-fundamentals", title: "Python Fundamentals" }],
+  exchange: [{ slug: "international-study-applications", title: "International Study Applications" }, { slug: "personal-statements", title: "Personal Statements" }, { slug: "cv-and-resume-mastery", title: "CV and Résumé Mastery" }],
+  training: [{ slug: "career-strategy-in-the-ai-age", title: "Career Strategy in the AI Age" }, { slug: "remote-work-readiness", title: "Remote Work Readiness" }, { slug: "cv-and-resume-mastery", title: "CV and Résumé Mastery" }],
+  conference: [{ slug: "executive-communication", title: "Executive Communication" }, { slug: "research-proposals", title: "Research Proposals" }, { slug: "linkedin-profile-strategy", title: "LinkedIn Profile Strategy" }],
+  other: [{ slug: "cv-and-resume-mastery", title: "CV and Résumé Mastery" }, { slug: "personal-statements", title: "Personal Statements" }, { slug: "job-search-systems", title: "Job Search Systems" }],
+};
 
 /**
  * One article template for both surfaces (ArticleDesktop / ArticleMobile boards):
@@ -42,15 +65,20 @@ const SHARED = { layout: { type: "spring" as const, stiffness: 380, damping: 32 
  *  - in-app `/app/s/[slug]`: NO ads, Insight mapped to the Vault, "Why 94%".
  * Warning listings render the Scam Shield page instead (no Apply, no ads).
  */
-export function ArticleView({ slug, mode, opportunity }: { slug: string; mode: ArticleMode; opportunity?: Opportunity }) {
+export function ArticleView({ slug, mode, opportunity, related }: { slug: string; mode: ArticleMode; opportunity?: Opportunity; related?: Opportunity[] }) {
   const o = opportunity ?? getOpportunity(slug);
   if (!o) return null; // pages call notFound() before rendering
   if (o.trust === "warning") return <WarningListing o={o} mode={mode} />;
-  return <Article o={o} mode={mode} />;
+  return <Article o={o} mode={mode} related={related} />;
 }
 
-function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
+function Article({ o, mode, related: relatedProp }: { o: Opportunity; mode: ArticleMode; related?: Opportunity[] }) {
   const router = useRouter();
+  const taxonomySlug = taxonomyForKind(kindOfOpportunity(o));
+  const taxonomyLabel = taxonomyBySlug(taxonomySlug)?.title ?? "Opportunities";
+  const opportunityKind = kindOfOpportunity(o);
+  const typeLabel = TYPE_LABEL[opportunityKind] ?? "opportunity";
+  const learningLinks = LEARNING_LINKS[opportunityKind] ?? LEARNING_LINKS.other;
   const hydrated = useHydrated();
   const user = useStore(selUser);
   const apps = useStore(selApps);
@@ -62,14 +90,14 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
   const { saved, toggle } = useSave(o.slug);
   const c = useMemo(() => articleContent(o), [o]);
   const days = daysLeft(o.deadline);
+  const hasMoney = /(?:[$₦€£¥₹]\s*\d|\b(?:USD|NGN|EUR|GBP)\s*\d)/i.test(c.whatYouGet);
   const closed = days < 0;
-  const related = useMemo(() => similarOpen(o, closed ? 3 : 2), [o, closed]);
+  const related = useMemo(() => relatedProp ?? similarOpen(o, closed ? 3 : 2), [relatedProp, o, closed]);
   const existing = apps.find((a) => a.oppId === o.id);
   const [leave, setLeave] = useState(false);
   const [report, setReport] = useState<{ kind: "scam" | "error"; n: number; open: boolean }>({ kind: "scam", n: 0, open: false });
   const showAds = mode === "public";
-  const base = mode === "app" ? "/app/s" : "/s";
-  const path = `/s/${o.slug}`;
+  const path = programmeCanonicalPath(o);
 
   const start = () => {
     if (signedIn) {
@@ -88,11 +116,11 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
         <nav aria-label="Breadcrumb" className="hidden pt-5 text-[14px] text-ink-3 lg:block">
           <ol className="flex flex-wrap items-center gap-2">
             <li>
-              <Link href="/scholarships" className="hover:text-ink">
-                Scholarships
+              <Link href={`/${taxonomySlug}`} className="hover:text-ink">
+                {taxonomyLabel}
               </Link>
             </li>
-            {o.country !== "XX" && (
+            {taxonomySlug === "scholarships" && o.country !== "XX" && (
               <>
                 <li aria-hidden>›</li>
                 <li>
@@ -135,10 +163,10 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
             <div role="status" className="flex flex-col gap-2 rounded-lg bg-surface-2 p-4">
               <span className="flex items-center gap-2 text-[16px] font-bold text-ink">
                 <CalendarX2 aria-hidden className="size-5 text-ink-2" />
-                This scholarship has closed
+                This {typeLabel} has closed
               </span>
               <span className="text-[15px] leading-[21px] text-ink-2">
-                The deadline was {dayMonth(o.deadline, true)}. It may open again next year.{" "}
+                The deadline was {dayMonth(o.deadline, true)}. The provider may announce another cycle, but no future opening is guaranteed.{" "}
                 <a href="#similar" className="font-semibold text-accent-soft-ink underline underline-offset-2">
                   See similar ones still open
                 </a>
@@ -224,7 +252,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
           <Insight o={o} c={c} signedIn={signedIn} />
           {signedIn && <WhyPanel intel={intel} />}
 
-          <Section id="who" title="Who it’s for">
+          <Section id="who" title={`Eligibility for ${o.shortTitle || o.title}`}>
             <ul className="flex list-disc flex-col gap-2.5 pl-6 marker:text-ink-3">
               {c.whoFor.map((w) => (
                 <li key={w}>{w}</li>
@@ -243,14 +271,16 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
             </>
           )}
 
-          <Section id="get" title="What you get">
+          <Section id="get" title={`What does ${o.shortTitle || o.title} offer?`}>
             <p>
               <MoneyText text={c.whatYouGet} />
             </p>
-            <div className="flex items-center gap-2 text-[13px] text-ink-3">
-              <CurrencySwitch />
-              <span>Converted at today’s rate; the original amount is in brackets.</span>
-            </div>
+            {hasMoney ? (
+              <div className="flex items-center gap-2 text-[13px] text-ink-3">
+                <CurrencySwitch />
+                <span>Converted at today’s rate; the original amount is in brackets.</span>
+              </div>
+            ) : null}
           </Section>
 
           {c.pullQuote && (
@@ -278,12 +308,14 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
             )}
           </Section>
 
-          <Section id="apply" title="How to apply">
-            <ol className="flex list-decimal flex-col gap-2.5 pl-6 marker:font-semibold marker:text-ink-3">
-              {c.howToApply.map((s) => (
-                <li key={s}>{s}</li>
-              ))}
-            </ol>
+          <Section id="apply" title={`Application instructions for ${o.shortTitle || o.title}`}>
+            {c.howToApply.length ? (
+              <ol className="flex list-decimal flex-col gap-2.5 pl-6 marker:font-semibold marker:text-ink-3">
+                {c.howToApply.map((s) => <li key={s}>{s}</li>)}
+              </ol>
+            ) : (
+              <p>The available record does not contain a sufficiently specific step-by-step application sequence. Use the provider’s current application guide for the exact order, required documents and submission method.</p>
+            )}
           </Section>
 
           <Section id="timeline" title="Timeline">
@@ -297,8 +329,20 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
             </ol>
           </Section>
 
+          <Section id="preparation" title="Study resources to prepare">
+            <p>These free learning modules can help you build the skills behind a stronger application. They are preparation resources, not provider requirements.</p>
+            <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+              {learningLinks.map((course) => (
+                <li key={course.slug}>
+                  <Link href={"/learn/" + course.slug} className="font-semibold text-accent-soft-ink underline underline-offset-2">{course.title}</Link>
+                </li>
+              ))}
+            </ul>
+            <Link href="/learn" className="mt-3 inline-block text-[13px] font-semibold text-accent-soft-ink underline underline-offset-2">Explore the full learning catalogue</Link>
+          </Section>
+
           {c.tips && (
-            <Section id="tips" title="Tips from past applicants">
+            <Section id="tips" title="Preparation notes">
               <p>{c.tips}</p>
             </Section>
           )}
@@ -306,7 +350,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
           <p className="flex items-start gap-2.5 rounded-[14px] bg-surface-2 px-3.5 py-3 text-[14px] leading-5 text-ink-2">
             <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
             <span>
-              Providia is not affiliated with this scholarship unless stated. We never charge to apply, and neither should they.{" "}
+              Providia is not affiliated with this opportunity unless stated. We do not charge applicants to access the provider’s official application route.{" "}
               <Link href="/disclaimer" className="font-semibold text-accent-soft-ink underline underline-offset-2">
                 Disclaimer
               </Link>{" "}
@@ -329,11 +373,11 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
           {related.length > 0 && (
             <section id="similar" aria-labelledby="related-h" className="flex scroll-mt-24 flex-col gap-3.5">
               <h2 id="related-h" className="text-[22px] font-[720] leading-[28px] tracking-[-0.02em] text-ink lg:text-[30px] lg:leading-[36px]">
-                {closed ? "Similar scholarships still open" : "Related opportunities"}
+                {closed ? "Similar opportunities still open" : "Related opportunities"}
               </h2>
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 {related.map((r) => (
-                  <OpportunityCard key={r.id} o={r} href={`${base}/${r.slug}`} compact showMatch={signedIn} />
+                  <OpportunityCard key={r.id} o={r} href={programmeCanonicalPath(r)} compact showMatch={signedIn} />
                 ))}
               </div>
             </section>

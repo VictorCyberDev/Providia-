@@ -41,6 +41,14 @@ export default function WidgetsPage() {
         );
       })}
 
+      <Block title="Optional: cite Providia on your page">
+        <p className="mb-2">The widget footer includes a Providia link inside the embedded frame. If you want a direct citation link from your own website, add a normal anchor beside the iframe. This is the link search engines can associate with your page:</p>
+        <pre tabIndex={0} aria-label="Optional Providia citation link" className="mb-3 overflow-x-auto rounded-md bg-surface-2 p-3 text-[12.5px] leading-5 text-ink">
+          <code>{"<p>Opportunity listings by <a href=\"" + SITE_URL + "/\" rel=\"noopener\">Providia</a>.</p>"}</code>
+        </pre>
+        <p>Use the link only where the widget or source is useful to your readers. Keep the anchor natural; do not add sitewide keyword-rich links or imply that Providia endorses your organisation.</p>
+      </Block>
+
       <Block title="Optional: resize automatically">
         <p className="mb-2">The iframe above has a fixed height and needs no script. If you want it to fit its content, add <code>resize=1</code> to the URL, mark the iframe with <code>data-providia</code>, and add one script tag:</p>
         <pre tabIndex={0} aria-label="Code to copy" className="mb-3 overflow-x-auto rounded-md bg-surface-2 p-3 text-[12.5px] leading-5 text-ink">
