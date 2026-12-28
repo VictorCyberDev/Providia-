@@ -96,7 +96,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
     youth: "undergraduate",
   };
   const rawLevels: string[] = Array.isArray(record.levels) ? record.levels.filter((value: unknown): value is string => typeof value === "string") : [];
-  const levels = [...new Set(rawLevels.map((value) => levelAliases[value.toLowerCase().replace(/[\\s-]+/g, "_")] ?? levelAliases[value.toLowerCase()]).filter((value): value is Level => Boolean(value)))];
+  const levels = [...new Set(rawLevels.map((value) => levelAliases[value.toLowerCase()] ?? levelAliases[value.toLowerCase().replace(/-/g, "_")]).filter((value): value is Level => Boolean(value)))];
   // Preserve discoverability for a published, strictly verified record with a newer level label.
   if (!levels.length && rawLevels.length && record.strictVerified === true) levels.push("postgraduate");
   const fields = (Array.isArray(record.fields) ? record.fields : []).filter((value: unknown): value is Field => typeof value === "string" && FIELDS.has(value as Field));
