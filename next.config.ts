@@ -53,6 +53,24 @@ const nextConfig: NextConfig = {
     "/partners/**": courseFiles,
     "/competencies/**": [...courseFiles, ...planFiles, ...simulationFiles],
   },
+  async redirects() {
+    return [
+      { source: "/opportunities/research-intake-200-033-globe-erasmus-mundus-global-change-ecology-2027", destination: "/opportunities/globe-global-change-ecology", permanent: true },
+      { source: "/opportunities/research-intake-200-030-glodep-erasmus-mundus-global-development-policy-2027", destination: "/opportunities/glodep-global-development-policy", permanent: true },
+      { source: "/opportunities/densys-erasmus-mundus-smart-energy-systems-2027", destination: "/opportunities/densys-smart-energy-systems", permanent: true },
+      { source: "/opportunities/emildai-erasmus-mundus-law-data-and-ai-2027", destination: "/opportunities/emildai-law-data-ai", permanent: true },
+      { source: "/opportunities/research-intake-200-047-replay-erasmus-mundus-game-design-2027", destination: "/opportunities/replay-erasmus-mundus-game-design-2027", permanent: true },
+      { source: "/opportunities/research-intake-200-044-euroculture-erasmus-mundus-cultural-studies-2027", destination: "/opportunities/euroculture", permanent: true },
+      { source: "/opportunities/european-master-in-law-and-economics-2027-28", destination: "/opportunities/emle-law-economics", permanent: true },
+      { source: "/opportunities/research-intake-200-042-docnomadsplus-erasmus-mundus-documentary-film-2027", destination: "/opportunities/docnomadsplus-documentary-film", permanent: true },
+      { source: "/opportunities/research-intake-200-045-resound-erasmus-mundus-sound-and-media-2027", destination: "/opportunities/resound-sound-media", permanent: true },
+      { source: "/opportunities/research-intake-200-028-europubhealth-european-public-health-master-scholarship-2027", destination: "/opportunities/europubhealth-plus", permanent: true },
+      { source: "/opportunities/research-intake-200-037-clmce-erasmus-mundus-children-s-literature-media-and-culture-2027", destination: "/opportunities/clmce-childrens-literature-media", permanent: true },
+      { source: "/opportunities/research-intake-200-039-biopham-erasmus-mundus-pharmaceutical-materials-2027", destination: "/opportunities/biopham-pharmaceutical-materials-science", permanent: true },
+      { source: "/opportunities/swedish-institute-scholarships-2027-for-global-professionals-for-masters-level-s", destination: "/opportunities/swedish-institute-scholarship-for-global-professionals-2027", permanent: true },
+      { source: "/opportunities/bridging-divides-graduate-student-stipend-program-2027", destination: "/opportunities/bridging-divides-graduate-student-stipend-program", permanent: true },
+    ];
+  },
   // IndexNow needs its key file at the site root; the route answers 404 unless the key matches INDEXNOW_KEY.
   async rewrites() {
     return [{ source: "/:key([A-Za-z0-9-]{8,128}).txt", destination: "/api/indexnow/key/:key" }];
