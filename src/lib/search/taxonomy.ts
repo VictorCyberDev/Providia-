@@ -126,20 +126,24 @@ export function programmeCycles(opportunities: Opportunity[], programmeSlug: str
   return opportunities.filter((o) => o.trust !== "warning" && programmeSlugOf(o) === programmeSlug);
 }
 
-/** Prefer an open cycle, then an announced/upcoming cycle, then the most recently closed cycle. */
+/** Prefer the canonical legacy record within a merged cycle, then open, upcoming and newest closed cycles. */
+function canonicalRecordPreference(opportunity: Opportunity): number {
+  return opportunity.slug === programmeSlugOf(opportunity) ? 1 : 0;
+}
+
 export function selectProgrammeCycle(cycles: Opportunity[], today = DEMO_TODAY): Opportunity | undefined {
   const publicCycles = cycles.filter((o) => o.trust !== "warning");
   const open = publicCycles
     .filter((o) => o.deadline >= today && (!o.opens || o.opens <= today))
-    .sort((a, b) => a.deadline.localeCompare(b.deadline) || (b.domain?.cycleKey ?? "").localeCompare(a.domain?.cycleKey ?? ""));
+    .sort((a, b) => a.deadline.localeCompare(b.deadline) || canonicalRecordPreference(b) - canonicalRecordPreference(a) || (b.domain?.cycleKey ?? "").localeCompare(a.domain?.cycleKey ?? ""));
   if (open[0]) return open[0];
 
   const upcoming = publicCycles
     .filter((o) => o.deadline >= today)
-    .sort((a, b) => (a.opens ?? a.deadline).localeCompare(b.opens ?? b.deadline) || a.deadline.localeCompare(b.deadline));
+    .sort((a, b) => (a.opens ?? a.deadline).localeCompare(b.opens ?? b.deadline) || a.deadline.localeCompare(b.deadline) || canonicalRecordPreference(b) - canonicalRecordPreference(a));
   if (upcoming[0]) return upcoming[0];
 
-  return publicCycles.sort((a, b) => b.deadline.localeCompare(a.deadline) || (b.domain?.cycleKey ?? "").localeCompare(a.domain?.cycleKey ?? ""))[0];
+  return publicCycles.sort((a, b) => b.deadline.localeCompare(a.deadline) || canonicalRecordPreference(b) - canonicalRecordPreference(a) || (b.domain?.cycleKey ?? "").localeCompare(a.domain?.cycleKey ?? ""))[0];
 }
 
 export function currentProgrammeOpportunities(opportunities: Opportunity[], today = DEMO_TODAY): Opportunity[] {
