@@ -236,6 +236,18 @@ const INDEXABLE_ARCHIVE_PROGRAMMES = new Set([
   "knust-fondazione-edu",
   "writeability-fellows-program-20272028",
 ]);
+const ARCHIVE_LOOKUP_SLUGS = new Set([
+  ...INDEXABLE_ARCHIVE_PROGRAMMES,
+  "tiktok-youth-council-2027",
+  "tpacolloquium-national-essay-competition-2026",
+  "knust-educational-pathways-international-2027",
+  "knust-fondazione-edu-2027",
+]);
+
+export function isKnownOpportunityArchiveSlug(slug: string): boolean {
+  return ARCHIVE_LOOKUP_SLUGS.has(slug);
+}
+
 
 export function isIndexableOpportunityArchive(opportunity: Opportunity): boolean {
   const programme = opportunity.domain?.programmeSlug ?? opportunity.slug;
@@ -246,7 +258,7 @@ export function isIndexableOpportunityArchive(opportunity: Opportunity): boolean
 export async function getRuntimeOpportunityArchive(programmeSlug: string): Promise<Opportunity | undefined> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return undefined;
+  if (!url || !key || !isKnownOpportunityArchiveSlug(programmeSlug)) return undefined;
   try {
     const response = await fetch(`${url}/rest/v1/collected_opportunities?select=record,status&status=eq.expired&limit=2000`, {
       headers: { apikey: key, Authorization: `Bearer ${key}` },
