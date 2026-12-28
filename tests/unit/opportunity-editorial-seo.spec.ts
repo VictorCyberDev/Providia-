@@ -17,6 +17,7 @@ const aliases: Record<string, string> = {
   "milliman-opportunity-us-2027": "milliman-opportunity-us",
   "university-of-vienna-faculty-of-law-fellowship-programme-2027": "university-of-vienna-faculty-of-law-fellowship-programme",
   "purdue-university-summer-undergraduate-research-fellowship-2027": "purdue-university-summer-undergraduate-research-fellowship",
+  "internet-society-fellowship-2027": "internet-society-fellowship",
   "research-intake-200-033-globe-erasmus-mundus-global-change-ecology-2027": "globe-global-change-ecology",
   "research-intake-200-030-glodep-erasmus-mundus-global-development-policy-2027": "glodep-global-development-policy",
   "densys-erasmus-mundus-smart-energy-systems-2027": "densys-smart-energy-systems",
