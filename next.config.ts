@@ -75,6 +75,11 @@ const nextConfig: NextConfig = {
       { source: "/opportunities/knust-fondazione-edu-2027", destination: "/opportunities/knust-fondazione-edu", permanent: true },
       { source: "/opportunities/finnish-dinner-date-2027", destination: "/opportunities/finnish-dinner-date", permanent: true },
       { source: "/opportunities/the-human-thread-grant-2026", destination: "/opportunities/the-human-thread-grant", permanent: true },
+      { source: "/opportunities/better-futures-fellowship-2027", destination: "/opportunities/better-futures-fellowship", permanent: true },
+      { source: "/opportunities/epfl-summer-internship-2027", destination: "/opportunities/epfl-summer-internship", permanent: true },
+      { source: "/opportunities/milliman-opportunity-non-us-2027", destination: "/opportunities/milliman-opportunity-non-us", permanent: true },
+      { source: "/opportunities/milliman-opportunity-us-2027", destination: "/opportunities/milliman-opportunity-us", permanent: true },
+      { source: "/opportunities/university-of-vienna-faculty-of-law-fellowship-programme-2027", destination: "/opportunities/university-of-vienna-faculty-of-law-fellowship-programme", permanent: true },
     ];
   },
   // IndexNow needs its key file at the site root; the route answers 404 unless the key matches INDEXNOW_KEY.
