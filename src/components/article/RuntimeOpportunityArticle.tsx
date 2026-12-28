@@ -47,6 +47,14 @@ const COURSES_BY_KIND: Record<string, string[]> = {
   other: ["cv-and-resume-mastery", "personal-statements", "job-search-systems"],
 };
 
+function sourceHost(source: string) {
+  try {
+    return sourceHost(source);
+  } catch {
+    return "provider website";
+  }
+}
+
 function dateLabel(iso: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "Check the official call";
   return new Date(iso + "T12:00:00Z").toLocaleDateString("en-GB", {
