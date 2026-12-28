@@ -16,6 +16,7 @@ import { ReportSheet } from "@/components/scam/ReportSheet";
 import { WarningListing } from "@/components/scam/WarningListing";
 import { getOpportunity, type Opportunity } from "@/data";
 import { cn } from "@/lib/cn";
+import { kindOfOpportunity, taxonomyBySlug, taxonomyForKind, programmeCanonicalPath } from "@/lib/search";
 import { useCalmMotion } from "@/lib/motion";
 import { actions, useHydrated, useStore, type State } from "@/lib/store";
 import { useMedia } from "@/lib/useMedia";
@@ -51,6 +52,8 @@ export function ArticleView({ slug, mode, opportunity }: { slug: string; mode: A
 
 function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
   const router = useRouter();
+  const taxonomySlug = taxonomyForKind(kindOfOpportunity(o));
+  const taxonomyLabel = taxonomyBySlug(taxonomySlug)?.title ?? "Opportunities";
   const hydrated = useHydrated();
   const user = useStore(selUser);
   const apps = useStore(selApps);
@@ -68,8 +71,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
   const [leave, setLeave] = useState(false);
   const [report, setReport] = useState<{ kind: "scam" | "error"; n: number; open: boolean }>({ kind: "scam", n: 0, open: false });
   const showAds = mode === "public";
-  const base = mode === "app" ? "/app/s" : "/s";
-  const path = `/s/${o.slug}`;
+  const path = programmeCanonicalPath(o);
 
   const start = () => {
     if (signedIn) {
@@ -88,11 +90,11 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
         <nav aria-label="Breadcrumb" className="hidden pt-5 text-[14px] text-ink-3 lg:block">
           <ol className="flex flex-wrap items-center gap-2">
             <li>
-              <Link href="/scholarships" className="hover:text-ink">
-                Scholarships
+              <Link href={`/${taxonomySlug}`} className="hover:text-ink">
+                {taxonomyLabel}
               </Link>
             </li>
-            {o.country !== "XX" && (
+            {taxonomySlug === "scholarships" && o.country !== "XX" && (
               <>
                 <li aria-hidden>›</li>
                 <li>
@@ -135,10 +137,10 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
             <div role="status" className="flex flex-col gap-2 rounded-lg bg-surface-2 p-4">
               <span className="flex items-center gap-2 text-[16px] font-bold text-ink">
                 <CalendarX2 aria-hidden className="size-5 text-ink-2" />
-                This scholarship has closed
+                This {taxonomyLabel.toLowerCase().replace(/s$/, "")} has closed
               </span>
               <span className="text-[15px] leading-[21px] text-ink-2">
-                The deadline was {dayMonth(o.deadline, true)}. It may open again next year.{" "}
+                The deadline was {dayMonth(o.deadline, true)}. The provider may announce another cycle, but no future opening is guaranteed.{" "}
                 <a href="#similar" className="font-semibold text-accent-soft-ink underline underline-offset-2">
                   See similar ones still open
                 </a>
@@ -298,7 +300,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
           </Section>
 
           {c.tips && (
-            <Section id="tips" title="Tips from past applicants">
+            <Section id="tips" title="Preparation notes">
               <p>{c.tips}</p>
             </Section>
           )}
@@ -306,7 +308,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
           <p className="flex items-start gap-2.5 rounded-[14px] bg-surface-2 px-3.5 py-3 text-[14px] leading-5 text-ink-2">
             <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
             <span>
-              Providia is not affiliated with this scholarship unless stated. We never charge to apply, and neither should they.{" "}
+              Providia is not affiliated with this opportunity unless stated. We do not charge applicants to access the provider’s official application route.{" "}
               <Link href="/disclaimer" className="font-semibold text-accent-soft-ink underline underline-offset-2">
                 Disclaimer
               </Link>{" "}
@@ -329,11 +331,11 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
           {related.length > 0 && (
             <section id="similar" aria-labelledby="related-h" className="flex scroll-mt-24 flex-col gap-3.5">
               <h2 id="related-h" className="text-[22px] font-[720] leading-[28px] tracking-[-0.02em] text-ink lg:text-[30px] lg:leading-[36px]">
-                {closed ? "Similar scholarships still open" : "Related opportunities"}
+                {closed ? "Similar opportunities still open" : "Related opportunities"}
               </h2>
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 {related.map((r) => (
-                  <OpportunityCard key={r.id} o={r} href={`${base}/${r.slug}`} compact showMatch={signedIn} />
+                  <OpportunityCard key={r.id} o={r} href={programmeCanonicalPath(r)} compact showMatch={signedIn} />
                 ))}
               </div>
             </section>
