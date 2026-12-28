@@ -194,7 +194,7 @@ async function collected(): Promise<Opportunity[]> {
       fetch(`${url}/rest/v1/collected_opportunities?select=record&status=eq.live&limit=2000`, {
         headers, cache: "no-store", signal: AbortSignal.timeout(20_000),
       }),
-      fetch(`${url}/rest/v1/collected_opportunities?select=slug,status,record&status=eq.expired&limit=2000`, {
+      fetch(`${url}/rest/v1/collected_opportunities?select=slug,status,record&status=eq.expired&slug=in.(${[...ARCHIVE_SLUGS].join(",")})&limit=10`, {
         headers, cache: "no-store", signal: AbortSignal.timeout(20_000),
       }),
     ]);
@@ -211,10 +211,16 @@ async function collected(): Promise<Opportunity[]> {
       console.error("Legacy collected-opportunity feed unavailable", collectedResponse.status);
     }
     if (archiveResponse.ok) {
-      const rows = await archiveResponse.json() as Array<{ slug?: string; record?: Record<string, any> }>;
+      const rows = await archiveResponse.json() as Array<{ slug?: string; status?: string; record?: Record<string, any> }>;
       const archives = rows
         .filter((row) => typeof row.slug === "string" && ARCHIVE_SLUGS.has(row.slug))
-        .map((row) => row.record ? normalize({ ...row.record, slug: row.slug }, true) : null)
+         .map((row) => {
+          if (!row.record) return null;
+          const record = row.slug === "global-frontline-leaders-2027-mental-health-and-psychosocial-support-for-childre"
+            ? { ...row.record, type: "fellowship", domain: { ...row.record.domain, kind: "fellowship" } }
+            : row.record;
+          return normalize({ ...record, slug: row.slug, status: row.status }, true);
+        })
         .filter((item): item is Opportunity => Boolean(item));
       legacy.push(...archives);
     } else {
