@@ -69,7 +69,7 @@ export function buildSitemapSegments(today = new Date().toISOString().slice(0, 1
       priority: surface.type === "topic" ? 0.9 : surface.type === "country" ? 0.8 : 0.75,
     }));
 
-  const programmes = currentProgrammeOpportunities(opportunities.filter((opportunity) => opportunity.trust === "verified"), today)
+  const programmes = currentProgrammeOpportunities(opportunities.filter((opportunity) => opportunity.trust === "verified" && opportunity.deadline >= today), today)
     .filter((opportunity) => opportunity.trust === "verified")
     .sort((a, b) => programmeCanonicalPath(a).localeCompare(programmeCanonicalPath(b)))
     .map((opportunity) => ({
