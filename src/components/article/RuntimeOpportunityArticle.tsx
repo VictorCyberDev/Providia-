@@ -105,7 +105,7 @@ export function RuntimeOpportunityArticle({
         </p>
         <dl className="grid gap-3 sm:grid-cols-3">
           <div className="rounded-lg border border-line bg-surface p-4">
-            <dt className="text-[12px] font-semibold uppercase tracking-wide text-ink-3">Application deadline</dt>
+            <dt className="text-[12px] font-semibold uppercase tracking-wide text-ink-3">{archived ? "Past deadline" : "Application deadline"}</dt>
             <dd className="mt-1 text-[16px] font-semibold text-ink">{deadline}</dd>
             {opportunity.deadlineNote ? <dd className="mt-1 text-[12px] text-ink-3">{opportunity.deadlineNote}</dd> : null}
           </div>
@@ -192,7 +192,7 @@ export function RuntimeOpportunityArticle({
             </section>
           ) : (
             <section aria-labelledby="documents">
-              <h2 id="documents" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">What should applicants prepare?</h2>
+              <h2 id="documents" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">{archived ? "What did applicants need to prepare?" : "What should applicants prepare?"}</h2>
               <p className="text-[16px] leading-7 text-ink-2">
                 The available record does not establish a definitive document list. Check the official call for transcripts, identification, references, statements, portfolios, proposals or other materials before uploading anything.
               </p>
@@ -231,16 +231,16 @@ export function RuntimeOpportunityArticle({
             <h2 id="questions" className="mb-4 text-[23px] font-bold tracking-[-0.02em]">Questions applicants should check</h2>
             <div className="space-y-5">
               <div>
-                <h3 className="font-semibold text-ink">When is the deadline?</h3>
-                <p className="mt-1 text-[15px] leading-6 text-ink-2">The listed date is {deadline}{opportunity.deadlineNote ? ` (${opportunity.deadlineNote})` : ""}. Confirm the time zone and any amendments on the official page.</p>
+                <h3 className="font-semibold text-ink">{archived ? "When did the cycle close?" : "When is the deadline?"}</h3>
+                <p className="mt-1 text-[15px] leading-6 text-ink-2">{archived ? "The cycle closed on " : "The listed date is "}{deadline}{opportunity.deadlineNote ? ` (${opportunity.deadlineNote})` : ""}. Confirm the time zone and any amendments on the official page.</p>
               </div>
               <div>
-                <h3 className="font-semibold text-ink">Is the opportunity open internationally?</h3>
+                <h3 className="font-semibold text-ink">{archived ? "Was the opportunity open internationally?" : "Is the opportunity open internationally?"}</h3>
                 <p className="mt-1 text-[15px] leading-6 text-ink-2">{opportunity.eligibility.countries === "any" ? "The current record indicates broad international eligibility; check the provider's exclusions and residency rules." : Array.isArray(opportunity.eligibility.countries) ? `The recorded eligible countries include: ${opportunity.eligibility.countries.join(", ")}. Check the current provider list before applying.` : "The available record does not establish a complete nationality list. Check the official eligibility rules."}</p>
               </div>
               <div>
-                <h3 className="font-semibold text-ink">Where should I submit?</h3>
-                <p className="mt-1 text-[15px] leading-6 text-ink-2">Use the provider's official application route. Providia does not accept applications or decide who is selected.</p>
+                <h3 className="font-semibold text-ink">{archived ? "Where can I check for a later cycle?" : "Where should I submit?"}</h3>
+                <p className="mt-1 text-[15px] leading-6 text-ink-2">{archived ? "Check the provider’s official website for any later cycle; this historical application is closed." : "Use the provider’s official application route. Providia does not accept applications or decide who is selected."}</p>
               </div>
             </div>
           </section>
@@ -263,7 +263,7 @@ export function RuntimeOpportunityArticle({
             <dl className="mt-4 space-y-4 text-[14px]">
               <div><dt className="text-ink-3">Provider</dt><dd className="mt-1 font-semibold text-ink">{opportunity.provider}</dd></div>
               <div><dt className="text-ink-3">Opportunity type</dt><dd className="mt-1 font-semibold text-ink">{editorial.singular}</dd></div>
-              <div><dt className="text-ink-3">Deadline</dt><dd className="mt-1 font-semibold text-ink">{deadline}</dd></div>
+              <div><dt className="text-ink-3">{archived ? "Past deadline" : "Deadline"}</dt><dd className="mt-1 font-semibold text-ink">{deadline}</dd></div>
               <div><dt className="text-ink-3">Levels</dt><dd className="mt-1 font-semibold text-ink">{opportunity.levels.join(", ")}</dd></div>
               <div><dt className="text-ink-3">Fields</dt><dd className="mt-1 font-semibold text-ink">{opportunity.fields.join(", ")}</dd></div>
               <div><dt className="text-ink-3">Last checked</dt><dd className="mt-1 font-semibold text-ink">{dateLabel(opportunity.lastVerified)}</dd></div>
