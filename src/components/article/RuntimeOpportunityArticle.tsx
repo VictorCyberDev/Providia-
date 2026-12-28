@@ -14,7 +14,7 @@ function dateLabel(iso: string) {
 
 function hasProgrammeSpecificApplicationSteps(steps: string[] | undefined): steps is string[] {
   if (!steps?.length) return false;
-  const boilerplate = steps.map((step) => step.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\\s+/g, " ").trim());
+  const boilerplate = steps.map((step) => step.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim());
   const generic = boilerplate.every((step) =>
     /^(review|check|confirm) (the )?(current )?(eligibility|requirements|funding|deadline).*(official|provider|programme|program) page/.test(step) ||
     /^(submit|apply) through (the )?(official )?(application )?(route|portal|channel).*(deadline|provider)/.test(step) ||
