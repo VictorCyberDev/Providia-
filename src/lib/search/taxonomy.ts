@@ -110,6 +110,18 @@ export function programmeSlugOf(o: Pick<Opportunity, "slug"> & { domain?: { prog
   return o.domain?.programmeSlug ?? o.slug;
 }
 
+/** Duplicate historical identities map to one stable programme identity before sitemap grouping. */
+export function programmeIdOf(o: Opportunity): string {
+  const canonicalSlug = programmeSlugOf(o);
+  if (canonicalSlug !== (o.domain?.programmeSlug ?? o.slug)) return `canonical-programme:${canonicalSlug}`;
+  return o.domain?.programmeId ?? `legacy-programme:${o.id}`;
+}
+
+/** Evergreen public identity. Taxonomy and cycle changes do not change this URL. */
+export function programmeCanonicalPath(o: Pick<Opportunity, "slug"> & { domain?: { programmeSlug: string } }): string {
+  return `/opportunities/${programmeSlugOf(o)}`;
+}
+
 export function programmeCycles(opportunities: Opportunity[], programmeSlug: string): Opportunity[] {
   return opportunities.filter((o) => o.trust !== "warning" && programmeSlugOf(o) === programmeSlug);
 }
