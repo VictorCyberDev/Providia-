@@ -147,7 +147,7 @@ export function RuntimeOpportunityArticle({
           <section aria-labelledby="benefits">
             <h2 id="benefits" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">What does the programme offer?</h2>
             <p className="text-[16px] leading-7 text-ink-2">
-              {article?.whatYouGet || benefitText}
+              {article?.whatYouGet || (fundingConfirmed ? opportunity.amountText : "The current source record does not confirm a funding amount or complete benefit package. Check the provider’s published terms.")}
             </p>
             {!fundingConfirmed ? (
               <p className="mt-3 text-[13px] leading-5 text-ink-3">
