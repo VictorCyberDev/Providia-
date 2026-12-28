@@ -9,6 +9,9 @@ const THE = new Set(["GB", "US", "NL", "AE", "PH", "CZ", "DO", "BS", "GM"]);
 const place = (code: string) => (!code || code === "XX" ? "" : `${THE.has(code) ? "the " : ""}${countryName(code)}`);
 const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1).replace(/[\s,;:.-]+\S*$/, "")}…`);
 
+const TITLE_INTENT: Record<string, string> = { competition: "entry rules and how to enter", conference: "eligibility and registration", job: "requirements and how to apply", accelerator: "eligibility and how to apply", research_opportunity: "eligibility and application details", fellowship: "eligibility and how to apply", grant: "eligibility and how to apply" };
+const ACTION_LABEL: Record<string, string> = { competition: "how to enter", conference: "registration", job: "how to apply", accelerator: "how to apply" };
+
 const KIND_LABEL: Record<string, string> = {
   scholarship: "scholarship", bursary: "bursary", award: "award",
   fellowship: "fellowship", grant: "grant", competition: "competition",
@@ -34,7 +37,7 @@ export function opportunitySearchQueries(o: Opportunity): string[] {
     [name, year].filter(Boolean).join(" "),
     `${name} eligibility`,
     `${name} deadline`,
-    `${name} how to apply`,
+    `${name} ${ACTION_LABEL[kindOfOpportunity(o)] ?? "how to apply"}`,
     [name, country].filter(Boolean).join(" "),
     [kind, country, audience].filter(Boolean).join(" "),
     fields.length ? [name, ...fields].join(" ") : "",
@@ -47,7 +50,8 @@ export function opportunityTitle(o: Opportunity): string {
   const year = yearOf(o);
   const hasKind = name.toLowerCase().includes(kind.toLowerCase());
   const subject = hasKind ? name : `${name} ${kind}`;
-  return clip(`${subject}${year && !name.includes(year) ? ` ${year}` : ""} — eligibility and how to apply`, 72);
+  const intent = TITLE_INTENT[kindOfOpportunity(o)] ?? "eligibility and how to apply";
+  return clip(`${subject}${year && !name.includes(year) ? ` ${year}` : ""} — ${intent}`, 72);
 }
 
 export function opportunityDescription(o: Opportunity): string {
@@ -64,7 +68,7 @@ export function opportunityDescription(o: Opportunity): string {
     audience ? `Eligibility: ${audience}.` : "",
     confirmedFunding ? `Award: ${confirmedFunding}.` : "",
     deadline ? `Deadline: ${deadline}.` : "",
-    "Read the provider's official rules before applying.",
+    kindOfOpportunity(o) === "competition" ? "Read the provider’s official rules before entering." : kindOfOpportunity(o) === "conference" ? "Check the provider’s official registration instructions." : "Read the provider’s official rules before applying.",
   ].filter(Boolean);
   return clip(parts.join(" ").replace(/\s+/g, " "), 158);
 }
