@@ -99,7 +99,8 @@ function normalize(record: Record<string, any>, includeExpired = false): Opportu
   // Preserve discoverability for a published, strictly verified record with a newer level label.
   if (!levels.length && rawLevels.length && record.strictVerified === true) levels.push("postgraduate");
   const fields = (Array.isArray(record.fields) ? record.fields : []).filter((value: unknown): value is Field => typeof value === "string" && FIELDS.has(value as Field));
-  // A verified competition, grant or other non-degree opportunity can legitimately omit academic level.\n  if (!levels.length && !record.career && record.strictVerified !== true) return null;
+  // A verified competition, grant or other non-degree opportunity can legitimately omit academic level.
+  if (!levels.length && !record.career && record.strictVerified !== true) return null;
   const funding: Funding = FUNDING.has(record.funding as Funding) ? record.funding as Funding : "unspecified";
   const requirements: Requirement[] = (Array.isArray(record.requirements) ? record.requirements : [])
     .filter((item: any) => item && DOCS.has(item.doc))
