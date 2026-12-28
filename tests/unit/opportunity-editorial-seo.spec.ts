@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { getOpportunities, type Opportunity } from "@/data";
+import { countryName, getOpportunities, type Opportunity } from "@/data";
 import { isIndexableOpportunityArchive } from "@/data/runtime";
 import { opportunityDescription, opportunityMetadata, opportunitySearchQueries, opportunityTitle } from "@/lib/seo";
 import { currentProgrammeOpportunities, programmeSlugForRequest, programmeSlugOf } from "@/lib/search";
@@ -35,6 +35,11 @@ const aliases: Record<string, string> = {
 };
 
 test.describe("opportunity editorial SEO", () => {
+  test("missing host country is never described as several countries", () => {
+    expect(countryName("XX")).toBe("Location not specified");
+    expect(countryName("")).toBe("Location not specified");
+  });
+
   test("all audited duplicate and legacy programme aliases resolve to one canonical URL", () => {
     for (const [alias, canonical] of Object.entries(aliases)) {
       expect(programmeSlugForRequest(alias), alias).toBe(canonical);
