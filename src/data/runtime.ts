@@ -292,9 +292,20 @@ export async function getRuntimeOpportunityArchives(): Promise<Opportunity[]> {
       return [];
     }
     const rows = await response.json() as Array<{ record?: Record<string, any>; status?: string }>;
-    const archived = rows.map((row) => row.record ? normalize({ ...row.record, status: row.status }, true) : null)
-      .filter((item): item is Opportunity => Boolean(item && item.archived && isIndexableOpportunityArchive(item)));
-    return archived;
+    const byProgramme = new Map<string, Opportunity>();
+    for (const row of rows) {
+      if (!row.record) continue;
+      // This call is a fellowship, not an unspecified generic opportunity.
+      const record = row.record.slug === "global-frontline-leaders-2027-mental-health-and-psychosocial-support-for-childre"
+        ? { ...row.record, type: "fellowship", domain: { ...row.record.domain, kind: "fellowship" } }
+        : row.record;
+      const item = normalize({ ...record, status: row.status }, true);
+      if (!item?.archived || !isIndexableOpportunityArchive(item)) continue;
+      const programme = item.domain?.programmeSlug ?? item.slug;
+      const previous = byProgramme.get(programme);
+      if (!previous || item.deadline > previous.deadline) byProgramme.set(programme, item);
+    }
+    return [...byProgramme.values()];
   } catch (error) {
     console.error("Historical opportunity archive request failed", error);
     return [];
