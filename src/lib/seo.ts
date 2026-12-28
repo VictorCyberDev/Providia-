@@ -28,6 +28,7 @@ const yearOf = (o: Opportunity) => /^\d{4}/.test(o.deadline) ? o.deadline.slice(
 export function opportunitySearchQueries(o: Opportunity): string[] {
   const name = clean(o.shortTitle || o.title);
   const kind = KIND_LABEL[kindOfOpportunity(o)] ?? "opportunity";
+  const provider = clean(o.provider);
   const year = yearOf(o);
   const country = place(o.country);
   const audience = clean(audienceOf(o)).toLowerCase();
@@ -35,6 +36,7 @@ export function opportunitySearchQueries(o: Opportunity): string[] {
   return [...new Set([
     name,
     [name, year].filter(Boolean).join(" "),
+    [provider, kind, year].filter(Boolean).join(" "),
     `${name} eligibility`,
     `${name} deadline`,
     `${name} ${ACTION_LABEL[kindOfOpportunity(o)] ?? "how to apply"}`,
@@ -57,6 +59,7 @@ export function opportunityTitle(o: Opportunity): string {
 export function opportunityDescription(o: Opportunity): string {
   const name = clean(o.shortTitle || o.title);
   const kind = KIND_LABEL[kindOfOpportunity(o)] ?? "opportunity";
+  const provider = clean(o.provider);
   const deadline = o.deadline ? formatDate(o.deadline, { day: "numeric", month: "short", year: "numeric" }) : "";
   const country = place(o.country);
   const confirmedFunding = o.verification?.funding?.status === "confirmed" && clean(o.amountText);
@@ -69,6 +72,7 @@ export function opportunityDescription(o: Opportunity): string {
       : "Read the provider’s official application rules.";
   const parts = [
     `${name} ${kind}.`,
+    provider ? `Provider: ${provider}.` : "",
     country ? `Location: ${country}.` : "",
     audience ? `Eligibility: ${audience}.` : "",
     confirmedFunding ? `Award: ${confirmedFunding}.` : "",
