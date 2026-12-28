@@ -7,7 +7,7 @@ import { kindOfOpportunity } from "@/lib/search";
 
 const THE = new Set(["GB", "US", "NL", "AE", "PH", "CZ", "DO", "BS", "GM"]);
 const place = (code: string) => (!code || code === "XX" ? "" : `${THE.has(code) ? "the " : ""}${countryName(code)}`);
-const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1).replace(/[\\s,;:.-]+\\S*$/, "")}…`);
+const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1).replace(/[\s,;:.-]+\S*$/, "")}…`);
 
 const KIND_LABEL: Record<string, string> = {
   scholarship: "scholarship", bursary: "bursary", award: "award",
@@ -19,8 +19,8 @@ const KIND_LABEL: Record<string, string> = {
   conference: "conference", other: "opportunity",
 };
 
-const clean = (value: string) => value.replace(/\\s+/g, " ").trim();
-const yearOf = (o: Opportunity) => /^\\d{4}/.test(o.deadline) ? o.deadline.slice(0, 4) : "";
+const clean = (value: string) => value.replace(/\s+/g, " ").trim();
+const yearOf = (o: Opportunity) => /^\d{4}/.test(o.deadline) ? o.deadline.slice(0, 4) : "";
 
 export function opportunitySearchQueries(o: Opportunity): string[] {
   const name = clean(o.shortTitle || o.title);
@@ -45,7 +45,7 @@ export function opportunityTitle(o: Opportunity): string {
   const name = clean(o.shortTitle || o.title);
   const kind = KIND_LABEL[kindOfOpportunity(o)] ?? "opportunity";
   const year = yearOf(o);
-  const hasKind = new RegExp(`\\\\b${kind.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")}s?\\\\b`, "i").test(name);
+  const hasKind = name.toLowerCase().includes(kind.toLowerCase());
   const subject = hasKind ? name : `${name} ${kind}`;
   return clip(`${subject}${year && !name.includes(year) ? ` ${year}` : ""} — eligibility and how to apply`, 72);
 }
@@ -66,7 +66,7 @@ export function opportunityDescription(o: Opportunity): string {
     deadline ? `Deadline: ${deadline}.` : "",
     "Read the provider's official rules before applying.",
   ].filter(Boolean);
-  return clip(parts.join(" ").replace(/\\s+/g, " "), 158);
+  return clip(parts.join(" ").replace(/\s+/g, " "), 158);
 }
 
 /** Compatibility exports retained for older editorial and guide call sites. */
