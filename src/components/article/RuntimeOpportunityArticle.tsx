@@ -212,6 +212,12 @@ export function RuntimeOpportunityArticle({ opportunity, related = [] }: { oppor
         </aside>
       </div>
 
+      <section className="mt-12 border-t border-line pt-6" aria-label="Editorial standards">
+        <p className="text-[13px] leading-6 text-ink-3">
+          Providia is an independent information service, not the awarding organisation. We summarise published sources and distinguish confirmed details from information that still needs checking. Read our <Link href="/methodology" className="font-semibold text-accent-soft-ink underline underline-offset-[3px]">verification methodology</Link> and <Link href="/editorial" className="font-semibold text-accent-soft-ink underline underline-offset-[3px]">editorial standards</Link>.
+        </p>
+      </section>
+
       {related.length ? (
         <section aria-labelledby="related-opportunities" className="mt-12 border-t border-line pt-8">
           <h2 id="related-opportunities" className="mb-4 text-[23px] font-bold tracking-[-0.02em]">{profile.related}</h2>
