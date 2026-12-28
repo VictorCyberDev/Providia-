@@ -3,7 +3,6 @@ import "server-only";
 import { OPPORTUNITIES } from "./opportunities";
 import type { Field, Funding, Level, Opportunity, OpportunityType, Requirement, Verification } from "./types";
 
-const LEVELS = new Set<Level>(["secondary", "undergraduate", "postgraduate"]);
 const FIELDS = new Set<Field>(["engineering", "medicine", "law", "business", "science", "computing", "arts", "any"]);
 const FUNDING = new Set<Funding>(["full", "partial", "stipend", "travel"]);
 const DOCS = new Set(["waec", "jamb", "cgpa-slip", "transcript", "student-id", "passport", "english-test", "cv", "recommendation", "statement", "proof-of-funds", "admission-letter", "research-proposal", "state-of-origin"]);
