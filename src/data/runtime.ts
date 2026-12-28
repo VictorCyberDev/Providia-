@@ -17,8 +17,14 @@ const LEVEL_LABEL: Record<Level, string> = { secondary: "Secondary school", unde
 const today = () => new Date().toISOString().slice(0, 10);
 const day = (iso: string) => Math.floor(new Date(`${iso}T00:00:00Z`).getTime() / 86_400_000);
 const age = (iso?: string) => (iso ? day(today()) - day(iso) : Infinity);
-const continentOf = (country: string): Opportunity["continent"] =>
-  AFRICA.includes(country) ? "africa" : EUROPE.includes(country) ? "europe" : AMERICAS.includes(country) ? "americas" : OCEANIA.includes(country) ? "oceania" : country && country !== "XX" ? "asia" : "unknown";
+const continentOf = (country: string): Opportunity["continent"] => {
+  const value = country.trim().toUpperCase();
+  if (value === "AFRICA" || value === "AFRICAN COUNTRIES") return "africa";
+  if (value === "EUROPE") return "europe";
+  if (value === "AMERICAS" || value === "NORTH AMERICA" || value === "SOUTH AMERICA") return "americas";
+  if (value === "OCEANIA") return "oceania";
+  return AFRICA.includes(value) ? "africa" : EUROPE.includes(value) ? "europe" : AMERICAS.includes(value) ? "americas" : OCEANIA.includes(value) ? "oceania" : value && value !== "XX" ? "asia" : "unknown";
+};
 const place = (country: string) => {
   if (!country || country === "XX") return "Online";
   try { return new Intl.DisplayNames(["en"], { type: "region" }).of(country) ?? country; } catch { return country; }
@@ -79,7 +85,20 @@ function normalize(record: Record<string, any>): Opportunity | null {
   if (deadline && deadline < now) return null;
   if (!deadline && !record.deadlineUnconfirmed) return null;
 
-  const levels = (Array.isArray(record.levels) ? record.levels : []).filter((value: unknown): value is Level => typeof value === "string" && LEVELS.has(value as Level));
+  // The editorial/M3 catalogue uses a broader taxonomy than the legacy Explore card model.
+  // Translate those valid audience levels instead of silently dropping otherwise-published records.
+  const levelAliases: Record<string, Level> = {
+    secondary: "secondary", secondary_school: "secondary", high_school: "secondary",
+    undergraduate: "undergraduate", bachelor: "undergraduate", bachelors: "undergraduate",
+    postgraduate: "postgraduate", post_graduate: "postgraduate", master: "postgraduate", masters: "postgraduate",
+    doctoral: "postgraduate", doctorate: "postgraduate", phd: "postgraduate", postdoctoral: "postgraduate",
+    research: "postgraduate", professional: "postgraduate", "early-career": "postgraduate", early_career: "postgraduate",
+    youth: "undergraduate",
+  };
+  const rawLevels: string[] = Array.isArray(record.levels) ? record.levels.filter((value: unknown): value is string => typeof value === "string") : [];
+  const levels = [...new Set(rawLevels.map((value) => levelAliases[value.toLowerCase().replace(/[\\s-]+/g, "_")] ?? levelAliases[value.toLowerCase()]).filter((value): value is Level => Boolean(value)))];
+  // Preserve discoverability for a published, strictly verified record with a newer level label.
+  if (!levels.length && rawLevels.length && record.strictVerified === true) levels.push("postgraduate");
   const fields = (Array.isArray(record.fields) ? record.fields : []).filter((value: unknown): value is Field => typeof value === "string" && FIELDS.has(value as Field));
   if (!levels.length && !record.career) return null;
   const funding: Funding = FUNDING.has(record.funding as Funding) ? record.funding as Funding : "partial";
@@ -89,7 +108,9 @@ function normalize(record: Record<string, any>): Opportunity | null {
   const lastVerified = String(record.lastVerified || record.addedAt || now);
   const addedAt = String(record.addedAt || now);
   const badges: Opportunity["badges"] = age(addedAt) <= 7 ? ["new"] : record.updatedAt && record.updatedAt !== addedAt && age(String(record.updatedAt)) <= 7 ? ["updated"] : [];
-  const host = String(record.hostCountry || "XX").toUpperCase();
+  const rawHost = String(record.hostCountry || "XX").trim();
+  const hostAliases: Record<string, string> = { "UNITED KINGDOM": "GB", "UNITED STATES": "US", "UNITED STATES OF AMERICA": "US", "CHINA": "CN", "SWITZERLAND": "CH", "SOUTH KOREA": "KR", "REPUBLIC OF KOREA": "KR" };
+  const host = hostAliases[rawHost.toUpperCase()] ?? rawHost.toUpperCase();
   const article = record.article && typeof record.article === "object" ? record.article : null;
   const words = article ? [article.dek, article.whatYouGet, article.tips, ...(article.whoFor ?? []), ...(article.howToApply ?? [])].join(" ").split(/\s+/).length : 0;
   const inferred = typeOf(record);
