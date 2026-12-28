@@ -71,9 +71,9 @@ function verificationOf(record: Record<string, any>, lastVerified: string): Veri
   return base;
 }
 
-function normalize(record: Record<string, any>): Opportunity | null {
+function normalize(record: Record<string, any>, includeExpired = false): Opportunity | null {
   const now = today();
-  if (record.status === "expired" || record.status === "rejected") return null;
+  if (record.status === "rejected" || (record.status === "expired" && !includeExpired)) return null;
   const slug = typeof record.slug === "string" ? record.slug : "";
   if (!slug || !/^[a-z0-9-]+$/.test(slug)) return null;
   const officialUrl = typeof record.officialUrl === "string" ? record.officialUrl : "";
@@ -82,7 +82,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
   if (sources.length < (record.strictVerified === true ? 1 : 2)) return null;
   const deadline = typeof record.deadline === "string" ? record.deadline : "";
   if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return null;
-  if (deadline && deadline < now) return null;
+  if (deadline && deadline < now && !includeExpired) return null;
   if (!deadline && !record.deadlineUnconfirmed) return null;
 
   // The editorial/M3 catalogue uses a broader taxonomy than the legacy Explore card model.
@@ -118,6 +118,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
   return {
     id: slug,
     slug,
+    ...(record.status === "expired" ? { archived: true } : {}),
     title: String(record.title ?? slug),
     shortTitle: String(record.shortTitle || record.title || slug),
     summary: String(record.summary ?? ""),
@@ -224,4 +225,46 @@ export async function getRuntimeOpportunities(): Promise<Opportunity[]> {
 
 export async function getRuntimeOpportunity(slug: string): Promise<Opportunity | undefined> {
   return (await getRuntimeOpportunities()).find((item) => item.slug === slug || item.id === slug);
+}
+
+/** A small, explicit archive set: historical pages with demonstrated organic demand and enough source material to remain useful. */
+const INDEXABLE_ARCHIVE_PROGRAMMES = new Set([
+  "tiktok-youth-council",
+  "tpacolloquium-national-essay-competition",
+  "global-frontline-leaders-2027-mental-health-and-psychosocial-support-for-childre",
+  "knust-educational-pathways-international",
+  "knust-fondazione-edu",
+  "writeability-fellows-program-20272028",
+]);
+
+export function isIndexableOpportunityArchive(opportunity: Opportunity): boolean {
+  const programme = opportunity.domain?.programmeSlug ?? opportunity.slug;
+  return opportunity.archived === true && INDEXABLE_ARCHIVE_PROGRAMMES.has(programme);
+}
+
+/** Fetch one expired cycle for a historical programme without putting it back in the live Explore feed. */
+export async function getRuntimeOpportunityArchive(programmeSlug: string): Promise<Opportunity | undefined> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) return undefined;
+  try {
+    const response = await fetch(`${url}/rest/v1/collected_opportunities?select=record&status=eq.expired&limit=2000`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!response.ok) {
+      console.error("Historical opportunity archive unavailable", response.status);
+      return undefined;
+    }
+    const rows = await response.json() as Array<{ record?: Record<string, any> }>;
+    const archived = rows.map((row) => row.record ? normalize(row.record, true) : null)
+      .filter((item): item is Opportunity => Boolean(item && item.archived));
+    return archived
+      .filter((item) => (item.domain?.programmeSlug ?? item.slug) === programmeSlug)
+      .sort((a, b) => b.deadline.localeCompare(a.deadline))[0];
+  } catch (error) {
+    console.error("Historical opportunity archive request failed", error);
+    return undefined;
+  }
 }
