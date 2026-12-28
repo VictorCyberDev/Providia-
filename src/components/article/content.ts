@@ -1,6 +1,6 @@
 import { countryName, type Opportunity, type Requirement } from "@/data";
 import { dayMonth } from "@/components/home/derive";
-import { kindOfOpportunity } from "@/lib/search";
+import { kindOfOpportunity } from "@/lib/search/taxonomy";
 
 export interface ArticleContent {
   full: boolean;
