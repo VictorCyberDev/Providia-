@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ArticleView } from "@/components/article/ArticleView";
 import { RuntimeOpportunityArticle } from "@/components/article/RuntimeOpportunityArticle";
 import { OpportunityProvenance } from "@/components/provenance/OpportunityProvenance";
 import { JsonLd } from "@/components/web/JsonLd";
 import { getOpportunities, type Opportunity } from "@/data";
 import { getRuntimeOpportunities } from "@/data/runtime";
 import { SITE_URL } from "@/lib/config";
-import { scholarshipIntentMetadata, scholarshipMetadata } from "@/lib/seo";
+import { opportunityMetadata } from "@/lib/seo";
+import { opportunitySearchTerms } from "@/lib/opportunity-editorial";
 import {
   kindOfOpportunity,
   programmeCanonicalPath,
@@ -38,13 +38,10 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { programme } = await params;
   const opportunity = await resolveRuntimeProgramme(programme);
   if (!opportunity) return { title: "Opportunity not found", robots: { index: false, follow: true } };
-  const canonical = programmeCanonicalPath(opportunity);
-  return opportunity.article?.authorship === "automated"
-    ? scholarshipIntentMetadata(opportunity, canonical)
-    : scholarshipMetadata(opportunity, canonical);
+  return opportunityMetadata(opportunity, programmeCanonicalPath(opportunity));
 }
 
-/** Evergreen programme page. Runtime collector cycles publish here without a rebuild. */
+/** One evergreen, type-aware editorial destination for every live programme and recurring cycle. */
 export default async function ProgrammePage({ params }: Params) {
   const { programme } = await params;
   const runtimeOpportunities = await getRuntimeOpportunities();
@@ -52,26 +49,29 @@ export default async function ProgrammePage({ params }: Params) {
   if (!opportunity || programmeSlugOf(opportunity) !== programme) notFound();
 
   const today = new Date().toISOString().slice(0, 10);
+  const kind = kindOfOpportunity(opportunity);
   const relevance = (candidate: Opportunity) =>
+    Number(kindOfOpportunity(candidate) === kind) * 5 +
     Number(candidate.country === opportunity.country) * 2 +
-    Number(candidate.fields.some((field) => opportunity.fields.includes(field))) * 3;
+    Number(candidate.fields.some((field) => opportunity.fields.includes(field))) * 3 +
+    Number(candidate.levels.some((level) => opportunity.levels.includes(level))) * 2;
   const related = runtimeOpportunities
     .filter((candidate) =>
       candidate.slug !== opportunity.slug &&
       programmeSlugOf(candidate) !== programme &&
       candidate.trust === "verified" &&
       candidate.deadline >= today &&
-      candidate.type === "scholarship" &&
+      kindOfOpportunity(candidate) === kind &&
       relevance(candidate) > 0,
     )
     .sort((a, b) => relevance(b) - relevance(a) || a.deadline.localeCompare(b.deadline))
     .slice(0, 3);
 
-  const editorial = resolveProgramme(programme, getOpportunities());
   const canonicalPath = programmeCanonicalPath(opportunity);
   const url = `${SITE_URL}${canonicalPath}`;
-  const taxonomySlug = taxonomyForKind(kindOfOpportunity(opportunity));
+  const taxonomySlug = taxonomyForKind(kind);
   const taxonomy = taxonomyBySlug(taxonomySlug)!;
+  const searchTerms = opportunitySearchTerms(opportunity);
 
   return (
     <>
@@ -84,13 +84,10 @@ export default async function ProgrammePage({ params }: Params) {
               headline: opportunity.title,
               description: opportunity.summary,
               dateModified: opportunity.lastVerified,
-              mainEntityOfPage: url,
-              about: {
-                "@type": "MonetaryGrant",
-                name: opportunity.shortTitle || opportunity.title,
-                url: opportunity.officialUrl,
-                ...(opportunity.amountText ? { description: opportunity.amountText } : {}),
-              },
+              mainEntityOfPage: { "@type": "WebPage", "@id": url },
+              articleSection: taxonomy.title,
+              keywords: searchTerms,
+              about: { "@type": "Thing", name: opportunity.shortTitle || opportunity.title, description: `${kind} opportunity from ${opportunity.provider}` },
               publisher: { "@type": "Organization", name: "Providia", url: SITE_URL },
             },
             {
@@ -98,15 +95,13 @@ export default async function ProgrammePage({ params }: Params) {
               itemListElement: [
                 { name: "Opportunities", item: `${SITE_URL}/opportunities` },
                 { name: taxonomy.title, item: `${SITE_URL}/${taxonomy.slug}` },
-                { name: opportunity.shortTitle, item: url },
-              ]
-                .filter((c, i, all) => all.findIndex((x) => x.item === c.item) === i)
-                .map((c, i) => ({ "@type": "ListItem", position: i + 1, ...c })),
+                { name: opportunity.shortTitle || opportunity.title, item: url },
+              ].map((crumb, index) => ({ "@type": "ListItem", position: index + 1, ...crumb })),
             },
           ],
         }}
       />
-      {editorial?.slug === opportunity.slug ? <ArticleView slug={opportunity.slug} mode="public" /> : <RuntimeOpportunityArticle opportunity={opportunity} related={related} />}
+      <RuntimeOpportunityArticle opportunity={opportunity} related={related} />
       <OpportunityProvenance opportunity={opportunity} />
     </>
   );
