@@ -1,5 +1,5 @@
 import type { Opportunity } from "@/data";
-import { kindOfOpportunity, taxonomyForKind } from "@/lib/search";
+import { kindOfOpportunity } from "@/lib/search";
 
 export interface EditorialProfile {
   singular: string;
