@@ -26,7 +26,7 @@ export function ScholarshipPageActions({
   const hydrated = useHydrated();
   const user = useStore(selectUser);
   const signedIn = hydrated && Boolean(user);
-  const signup = `/signup?programme=${encodeURIComponent(slug)}&utm_source=organic&utm_medium=scholarship_page&utm_campaign=readiness`;
+  const signup = `/signup?programme=${encodeURIComponent(slug)}&utm_source=organic&utm_medium=opportunity_page&utm_campaign=readiness`;
 
   return (
     <div className="flex flex-col gap-2">
@@ -54,7 +54,7 @@ export function ScholarshipPageActions({
         </a>
       </div>
       <p className="text-[12px] leading-5 text-ink-3">
-        No Providia account is needed to open the official provider page. Any fees or scholarship awards are determined by that provider, not Providia.
+        No Providia account is needed to open the official provider page. Any fees, awards or selection decisions are determined by that provider, not Providia.
       </p>
     </div>
   );
