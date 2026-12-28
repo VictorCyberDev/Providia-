@@ -22,7 +22,8 @@ export function opportunityTitle(o: Opportunity): string {
     ? "Fully funded "
     : "";
   const audience = audienceOf(o).replace(/^for\s+/i, "");
-  const parts = [`${funding}${name}`, location ? `in ${location}` : "", kind, audience].filter(Boolean);
+  const archived = o.archived ? "Archived: " : "";
+  const parts = [`${archived}${funding}${name}`, location ? `in ${location}` : "", kind, audience].filter(Boolean);
   return clip(parts.join(" · "), 70);
 }
 
@@ -30,13 +31,14 @@ export function opportunityDescription(o: Opportunity): string {
   const profile = editorialProfile(o);
   const audience = audienceOf(o).replace(/^for\s+/i, "");
   const deadline = o.deadline
-    ? `Deadline ${formatDate(o.deadline, { day: "numeric", month: "long", year: "numeric" })}.`
+    ? `${o.archived ? "This cycle closed" : "Deadline"} ${formatDate(o.deadline, { day: "numeric", month: "long", year: "numeric" })}.`
     : "Check the current application window with the provider.";
   const funding = o.verification?.funding?.status === "confirmed" && o.amountText?.trim()
     ? `${o.amountText.trim()}.`
     : "Funding or benefits: see the provider’s published terms.";
   const eligibility = o.eligibility.note || `For ${audience}.`;
-  return clip(`${profile.singular[0].toUpperCase() + profile.singular.slice(1)} from ${o.provider}. ${funding} ${eligibility} ${deadline} Eligibility, requirements and official application details.`, 158);
+  const status = o.archived ? "Historical cycle retained for reference." : "Eligibility, requirements and official application details.";
+  return clip(`${profile.singular[0].toUpperCase() + profile.singular.slice(1)} from ${o.provider}. ${funding} ${eligibility} ${deadline} ${status}`, 158);
 }
 
 export function opportunityMetadata(o: Opportunity, path: string): Metadata {
