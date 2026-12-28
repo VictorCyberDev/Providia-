@@ -9,8 +9,8 @@ import { kindOfOpportunity, programmeCanonicalPath, programmeSlugOf } from "@/li
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Open scholarships, fellowships and funding deadlines",
-  description: "Explore current scholarships, fellowships and funded opportunities with official application deadlines and eligibility. Compare programmes and prepare for your next application on Providia.",
+  title: "Open opportunities worldwide — scholarships, grants and more",
+  description: "Explore scholarships, fellowships, research opportunities, grants, competitions and internships. Compare eligibility, deadlines and official provider sources before applying.",
   alternates: { canonical: "/opportunities" },
 };
 
@@ -68,7 +68,7 @@ export default async function OpportunitiesPage() {
           Find an opportunity worth preparing for
         </h1>
         <p className="mt-4 text-[17px] leading-7 text-ink-2">
-          Explore real scholarship, fellowship and funding deadlines. Each programme links to the provider's official source, so you can check whether you qualify before investing time in an application.
+          Explore scholarships, fellowships, research opportunities, grants, competitions and internships. Each programme links to provider information so you can check eligibility and deadlines before investing time in an application.
         </p>
         <p className="mt-3 text-[14px] text-ink-3">
           {open.length} open opportunities · {scholarships.length} scholarships and education awards in the current catalogue
