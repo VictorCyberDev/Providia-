@@ -269,7 +269,7 @@ export async function getRuntimeOpportunityArchive(programmeSlug: string): Promi
       console.error("Historical opportunity archive unavailable", response.status);
       return undefined;
     }
-    const rows = await response.json() as Array<{ record?: Record<string, any> }>;
+    const rows = await response.json() as Array<{ record?: Record<string, any>; status?: string }>;
     const archived = rows.map((row) => row.record ? normalize({ ...row.record, status: row.status }, true) : null)
       .filter((item): item is Opportunity => Boolean(item && item.archived));
     return archived
