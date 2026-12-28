@@ -36,8 +36,10 @@ export interface User {
 }
 
 export interface Profile {
-  country: string; // ISO alpha-2, detected then confirmed
+  country: string; // ISO alpha-2, detected as a suggestion or selected manually
   countrySource: "ip" | "manual";
+  /** True only after the person confirms the IP suggestion or chooses a country. */
+  countryConfirmed?: boolean;
   phone: string; // E.164. REQUIRED but NEVER verified; never used to log in; no SMS/WhatsApp.
   level: Level | "";
   isAdult: boolean | null; // "I am 18 or older"
@@ -288,6 +290,7 @@ const emptyConsent = (version: string): AccountConsent => ({ on: false, since: n
 export const defaultProfile: Profile = {
   country: "",
   countrySource: "manual",
+  countryConfirmed: false,
   phone: "",
   level: "",
   isAdult: null,
@@ -303,6 +306,22 @@ export const defaultProfile: Profile = {
   onboarded: false,
   skipped: [],
 };
+
+/**
+ * Normalize older device/server profiles without treating an IP-derived value as consent.
+ * Before countryConfirmed existed, only a manually chosen country was an affirmative choice.
+ */
+export function normalizeProfile(profile: Partial<Profile> = {}): Profile {
+  const merged = { ...defaultProfile, ...profile };
+  const country = typeof merged.country === "string" ? merged.country.trim().toUpperCase() : "";
+  const countryConfirmed = Boolean(
+    country &&
+      (typeof profile.countryConfirmed === "boolean"
+        ? profile.countryConfirmed
+        : merged.countrySource === "manual"),
+  );
+  return { ...merged, country, countryConfirmed };
+}
 
 export const defaultState: State = {
   v: 2,
@@ -349,7 +368,7 @@ function merge(parsed: Partial<State>): State {
   return {
     ...defaultState,
     ...parsed,
-    profile: { ...defaultProfile, ...(parsed.profile ?? {}) },
+    profile: normalizeProfile(parsed.profile ?? {}),
     consents: { ...defaultState.consents, ...(parsed.consents ?? {}) },
     notifications: { ...defaultState.notifications, ...(parsed.notifications ?? {}) },
     security: { ...defaultState.security, ...(parsed.security ?? {}) },

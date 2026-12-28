@@ -36,9 +36,10 @@ export function SignupDetails() {
       name: n.success ? null : (n.error.issues[0]?.message ?? null),
       email: e.success ? null : (e.error.issues[0]?.message ?? null),
       phone: phoneError(phone, country.code),
+      country: country.confirmed ? null : "Confirm or choose your country before continuing.",
       password: !pw ? "Choose a password. You’ll use it to log in." : s.score < MIN_STRENGTH ? (s.advice ?? "Try a longer password.") : null,
     };
-  }, [name, email, phone, pw, country.code]);
+  }, [name, email, phone, pw, country.code, country.confirmed]);
 
   // Disposable inbox is shown as soon as it's typed (2.5), other errors after the first tap on Continue.
   const show = (k: keyof typeof errors) => (tried ? errors[k] : null);
@@ -50,7 +51,7 @@ export function SignupDetails() {
     if (Object.values(errors).some(Boolean)) {
       haptic("error");
       const first = document.querySelector<HTMLElement>('[aria-invalid="true"]');
-      first?.focus();
+      (first ?? document.querySelector<HTMLElement>('[data-testid="country-change"]'))?.focus();
       return;
     }
     setBusy(true);
@@ -89,7 +90,8 @@ export function SignupDetails() {
           void submit();
         }}
       >
-        <CountryChip status={country.status} code={country.code} source={country.source} onChange={() => setSheet(true)} />
+        <CountryChip status={country.status} code={country.code} source={country.source} confirmed={country.confirmed} onChange={() => setSheet(true)} onConfirm={country.confirm} />
+        {tried && errors.country && <p role="alert" className="-mt-3 text-[13px] leading-[18px] text-danger">{errors.country}</p>}
         <TextField label="Full name" name="name" autoComplete="name" autoCapitalize="words" value={name} onChange={(e) => setName(e.target.value)} error={show("name")} />
         <EmailField
           value={email}

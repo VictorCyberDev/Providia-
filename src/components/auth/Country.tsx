@@ -27,7 +27,7 @@ export function useSignupCountry() {
     let live = true;
     detectOnce().then((c) => {
       if (!live) return;
-      if (c && countryOption(c)) setDraft({ country: c, countrySource: "ip" });
+      if (c && countryOption(c)) setDraft({ country: c, countrySource: "ip", countryConfirmed: false });
       else setFailed(true);
     });
     return () => {
@@ -35,11 +35,34 @@ export function useSignupCountry() {
     };
   }, [draft.country]);
   const status: CountryStatus = draft.country ? "ready" : failed ? "failed" : "detecting";
-  return { status, code: draft.country, source: draft.countrySource, set: (code: string) => setDraft({ country: code, countrySource: "manual" }) };
+  return {
+    status,
+    code: draft.country,
+    source: draft.countrySource,
+    confirmed: draft.countryConfirmed,
+    confirm: () => {
+      if (draft.country) setDraft({ countryConfirmed: true });
+    },
+    set: (code: string) => setDraft({ country: code, countrySource: "manual", countryConfirmed: true }),
+  };
 }
 
-/** "We detected Nigeria · Change" chip (2.1 / 2.2 / 2.6). */
-export function CountryChip({ status, code, source, onChange }: { status: CountryStatus; code: string; source: "ip" | "manual"; onChange: () => void }) {
+/** Country chip: IP detection is a suggestion until the person explicitly confirms it. */
+export function CountryChip({
+  status,
+  code,
+  source,
+  confirmed,
+  onChange,
+  onConfirm,
+}: {
+  status: CountryStatus;
+  code: string;
+  source: "ip" | "manual";
+  confirmed: boolean;
+  onChange: () => void;
+  onConfirm: () => void;
+}) {
   const c = countryOption(code);
   if (status === "detecting") {
     return (
@@ -47,6 +70,9 @@ export function CountryChip({ status, code, source, onChange }: { status: Countr
         <div role="status" className="inline-flex h-9 items-center gap-2 self-start rounded-full bg-surface pl-3 pr-4 text-sm text-ink-2 shadow-[inset_0_0_0_1px_var(--pv-line)]">
           <Loader2 aria-hidden className="size-4 animate-spin text-accent" strokeWidth={1.8} />
           Finding your country…
+          <button type="button" onClick={onChange} className="ml-1 h-7 rounded-full bg-accent-soft px-2.5 text-[13px] font-[650] text-accent-soft-ink" data-testid="country-change">
+            Choose manually
+          </button>
         </div>
         <p className="text-[13px] leading-[18px] text-ink-3">We look up your country from your IP address once so the form is ready for you. We don’t store the IP.</p>
       </div>
@@ -66,11 +92,25 @@ export function CountryChip({ status, code, source, onChange }: { status: Countr
       </div>
     );
   }
+  if (!confirmed) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 self-start rounded-full bg-surface py-1 pl-3 pr-1.5 text-sm text-ink-2 shadow-[inset_0_0_0_1px_var(--pv-line)]">
+        <MapPin aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />
+        <span className="truncate">{source === "ip" ? "Suggested:" : "Selected:"} <b className="font-semibold text-ink">{c.name}</b></span>
+        <button type="button" onClick={onConfirm} aria-label={`Confirm country ${c.name}`} aria-invalid="true" className="h-8 shrink-0 rounded-full bg-accent px-3 text-[13px] font-[650] text-accent-ink" data-testid="country-confirm">
+          Confirm
+        </button>
+        <button type="button" onClick={onChange} aria-label={`Change country, currently ${c.name}`} className="h-8 shrink-0 rounded-full bg-accent-soft px-2.5 text-[13px] font-[650] text-accent-soft-ink" data-testid="country-change">
+          Change
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="inline-flex h-9 max-w-full items-center gap-2 self-start rounded-full bg-surface pl-3 pr-1.5 text-sm text-ink-2 shadow-[inset_0_0_0_1px_var(--pv-line)]">
       <MapPin aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />
       <span className="truncate">
-        {source === "ip" ? "We detected " : "Studying from "}
+        <span className="text-ink-3">Studying from </span>
         <b className="font-semibold text-ink">{c.name}</b>
       </span>
       <button type="button" onClick={onChange} aria-label={`Change country, currently ${c.name}`} className="h-7 shrink-0 rounded-full bg-accent-soft px-2.5 text-[13px] font-[650] text-accent-soft-ink" data-testid="country-change">

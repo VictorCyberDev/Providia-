@@ -15,9 +15,11 @@ import { spring } from "@/lib/motion";
 import { useHydrated, useStore, type State } from "@/lib/store";
 import { OfflineBanner } from "./OfflineBanner";
 import { DeletionBanner } from "@/components/account/DeletionBanner";
+import { CountryConfirmationNotice } from "@/components/account/CountryConfirmationNotice";
 
 const selUser = (s: State) => s.user;
 const selOnboarded = (s: State) => s.profile.onboarded;
+const selCountryConfirmed = (s: State) => s.profile.countryConfirmed === true;
 const selUnread = (s: State) => s.notices.reduce((n, x) => n + (x.read ? 0 : 1), 0);
 const selMaint = (s: State) => s.admin.maintenance;
 
@@ -32,6 +34,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const hydrated = useHydrated();
   const user = useStore(selUser);
   const onboarded = useStore(selOnboarded);
+  const countryConfirmed = useStore(selCountryConfirmed);
   const unread = useStore(selUnread);
   const maintenance = useStore(selMaint);
   const [quick, setQuick] = useState(false);
@@ -79,6 +82,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       <OfflineBanner />
+      {ready && !countryConfirmed && <CountryConfirmationNotice />}
 
       <main id="main" className="mx-auto w-full max-w-[var(--pv-content-max)] px-5 pb-[calc(var(--pv-tabbar-h)+env(safe-area-inset-bottom)+120px)] pt-4 sm:px-6 lg:px-10 lg:pb-16 lg:pt-10">
         {ready && <DeletionBanner />}

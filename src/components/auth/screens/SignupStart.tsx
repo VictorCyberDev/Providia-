@@ -35,8 +35,11 @@ export function SignupStart() {
       subtitle={country.status === "detecting" ? "Takes about a minute." : "Takes about a minute. We’ll only ask what we need right now."}
       footer={
         <>
-          <GoogleButton onClick={() => setGoogle(true)} />
-          {GOOGLE_ON && <OrDivider />}
+          {country.confirmed ? <GoogleButton onClick={() => setGoogle(true)} /> : null}
+          {country.confirmed && GOOGLE_ON && <OrDivider />}
+          {GOOGLE_ON && !country.confirmed && (
+            <p className="text-center text-[13px] leading-[18px] text-ink-3">Confirm the suggested country above to continue with Google.</p>
+          )}
           <Button
             variant="secondary"
             block
@@ -59,7 +62,7 @@ export function SignupStart() {
         </>
       }
     >
-      <CountryChip status={country.status} code={country.code} source={country.source} onChange={() => setSheet(true)} />
+      <CountryChip status={country.status} code={country.code} source={country.source} confirmed={country.confirmed} onChange={() => setSheet(true)} onConfirm={country.confirm} />
       <CountrySheet open={sheet} onClose={() => setSheet(false)} value={country.code} failed={country.status === "failed"} onPick={(c) => country.set(c.code)} />
       <GoogleChooser open={google} onClose={() => setGoogle(false)} />
     </AuthPage>
