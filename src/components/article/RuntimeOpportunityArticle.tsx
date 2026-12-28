@@ -137,7 +137,7 @@ export function RuntimeOpportunityArticle({
           <p className="mb-4 text-[14px] leading-6 text-ink-2">
             {archived ? "This page is retained as a historical reference and is not an open call. Check the provider’s current website for any later cycle." : "Check the eligibility rules, prepare the evidence requested by the provider and work backwards from the deadline. The provider makes the final selection."}
           </p>
-          {!archived ? <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="hero" /> : null}
+          {!archived ? <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="hero" kind={kindOfOpportunity(opportunity)} closed={archived} /> : null}
         </div>
       </header>
 
@@ -183,7 +183,7 @@ export function RuntimeOpportunityArticle({
               </p>
             )}
             <div className="mt-5">
-              {!archived ? <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="checklist" /> : null}
+              {!archived ? <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="checklist" kind={kindOfOpportunity(opportunity)} closed={archived} /> : null}
             </div>
           </section>
 
@@ -286,7 +286,7 @@ export function RuntimeOpportunityArticle({
           <div className="rounded-xl border border-line bg-surface-2 p-5">
             <h2 className="text-[16px] font-semibold">Managing several applications?</h2>
             <p className="mt-2 text-[14px] leading-6 text-ink-2">Keep deadlines, documents and next steps organised in one workspace.</p>
-            <div className="mt-3">{!archived ? <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="bottom" /> : null}</div>
+            <div className="mt-3">{!archived ? <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="bottom" kind={kindOfOpportunity(opportunity)} closed={archived} /> : null}</div>
           </div>
         </aside>
       </div>
