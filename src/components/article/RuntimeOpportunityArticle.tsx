@@ -249,7 +249,7 @@ export function RuntimeOpportunityArticle({
               </div>
               <div>
                 <h3 className="font-semibold text-ink">{archived ? "Was the opportunity open internationally?" : "Is the opportunity open internationally?"}</h3>
-                <p className="mt-1 text-[15px] leading-6 text-ink-2">{opportunity.eligibility.countries === "any" ? "The current record indicates broad international eligibility; check the provider's exclusions and residency rules." : Array.isArray(opportunity.eligibility.countries) ? `The recorded eligible countries include: ${opportunity.eligibility.countries.join(", ")}. Check the current provider list before applying.` : "The available record does not establish a complete nationality list. Check the official eligibility rules."}</p>
+                <p className="mt-1 text-[15px] leading-6 text-ink-2">{opportunity.eligibility.countries === "any" ? "The current record indicates broad international eligibility; check the provider's exclusions and residency rules." : Array.isArray(opportunity.eligibility.countries) && opportunity.eligibility.countries.length ? `The recorded eligible countries include: ${opportunity.eligibility.countries.map(countryName).join(", ")}. Check the current provider list before applying.` : "The available official record does not publish a complete nationality list. Check the provider’s application rules before applying."}</p>
               </div>
               <div>
                 <h3 className="font-semibold text-ink">{archived ? "Where can I check for a later cycle?" : "Where should I submit?"}</h3>
