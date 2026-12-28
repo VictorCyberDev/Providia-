@@ -245,6 +245,7 @@ const INDEXABLE_ARCHIVE_PROGRAMMES = new Set([
   "undp-africa-young-innovates-programme-20262027",
   "university-of-vienna-faculty-of-law-fellowship-programme",
   "purdue-university-summer-undergraduate-research-fellowship",
+  "internet-society-fellowship",
 ]);
 const ARCHIVE_LOOKUP_SLUGS = new Set([
   ...INDEXABLE_ARCHIVE_PROGRAMMES,
@@ -263,6 +264,7 @@ const ARCHIVE_LOOKUP_SLUGS = new Set([
   "undp-africa-young-innovates-programme-20262027",
   "university-of-vienna-faculty-of-law-fellowship-programme-2027",
   "purdue-university-summer-undergraduate-research-fellowship-2027",
+  "internet-society-fellowship-2027",
 ]);
 
 export function isKnownOpportunityArchiveSlug(slug: string): boolean {
@@ -277,9 +279,18 @@ export function isIndexableOpportunityArchive(opportunity: Opportunity): boolean
 
 /** Fetch the small, curated set of expired records that have demonstrated search value. */
 export async function getRuntimeOpportunityArchives(): Promise<Opportunity[]> {
+  const byProgramme = new Map<string, Opportunity>();
+  const staticArchives = OPPORTUNITIES
+    .filter((item) => INDEXABLE_ARCHIVE_PROGRAMMES.has(item.domain?.programmeSlug ?? item.slug))
+    .map((item) => ({ ...item, archived: true }));
+  for (const item of staticArchives) {
+    byProgramme.set(item.domain?.programmeSlug ?? item.slug, item);
+  }
+
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return [];
+  if (!url || !key) return [...byProgramme.values()];
+
   try {
     const response = await fetch(`${url}/rest/v1/collected_opportunities?select=record,status&status=eq.expired&limit=2000`, {
       headers: { apikey: key, Authorization: `Bearer ${key}` },
@@ -288,10 +299,9 @@ export async function getRuntimeOpportunityArchives(): Promise<Opportunity[]> {
     });
     if (!response.ok) {
       console.error("Historical opportunity archive unavailable", response.status);
-      return [];
+      return [...byProgramme.values()];
     }
     const rows = await response.json() as Array<{ record?: Record<string, any>; status?: string }>;
-    const byProgramme = new Map<string, Opportunity>();
     for (const row of rows) {
       if (!row.record) continue;
       // This call is a fellowship, not an unspecified generic opportunity.
@@ -307,7 +317,7 @@ export async function getRuntimeOpportunityArchives(): Promise<Opportunity[]> {
     return [...byProgramme.values()];
   } catch (error) {
     console.error("Historical opportunity archive request failed", error);
-    return [];
+    return [...byProgramme.values()];
   }
 }
 
