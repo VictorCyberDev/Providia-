@@ -78,6 +78,7 @@ export function RuntimeOpportunityArticle({
     const confirmedRequirements = opportunity.requirements.filter((item) => item.status === "confirmed");
   const requirementsToCheck = opportunity.requirements.filter((item) => item.status === "verify");
   const courses = courseRecommendations(kind);
+  const applicationSteps = (article?.howToApply ?? []).filter((step) => !/review current eligibility, funding and deadline on the official programme page|submit through the official application route before the deadline|confirm the current award and academic requirements on the official scholarship page|prepare the documents requested by the provider|submit through the official provider.s application channel before the deadline/i.test(step));
   const sourceLinks = [...new Set([opportunity.officialUrl, ...(opportunity.sources ?? [])])].filter((url) => /^https:\/\//.test(url)).slice(0, 4);
 
   return (
@@ -157,13 +158,15 @@ export function RuntimeOpportunityArticle({
 
           <section aria-labelledby="application-steps">
             <h2 id="application-steps" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">How to {editorial.action}</h2>
-            <ol className="list-decimal space-y-3 pl-6 text-[16px] leading-7 text-ink-2">
-              {(article?.howToApply?.length ? article.howToApply : [
-                `Read the current ${editorial.singular} call on the official provider website and note every eligibility condition.`,
-                "Prepare only the documents and evidence requested in the provider's instructions.",
-                `Submit through the official application channel before ${deadline} and keep the confirmation.`,
-              ]).map((item, index) => <li key={index}>{item.replace(/^\d+\.\s*/, "")}</li>)}
-            </ol>
+            {applicationSteps.length ? (
+              <ol className="list-decimal space-y-3 pl-6 text-[16px] leading-7 text-ink-2">
+                {applicationSteps.map((item, index) => <li key={index}>{item.replace(/^\\d+\\.\\s*/, "")}</li>)}
+              </ol>
+            ) : (
+              <p className="text-[16px] leading-7 text-ink-2">
+                Providia has not transcribed a sufficiently specific step-by-step application sequence for this call. Use the provider’s current application guide for the exact order, required documents and submission method.
+              </p>
+            )}
             <div className="mt-5">
               <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="checklist" />
             </div>
