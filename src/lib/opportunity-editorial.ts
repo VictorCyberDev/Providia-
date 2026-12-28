@@ -104,8 +104,28 @@ const RESOURCES: Record<string, PreparationResource[]> = {
     { title: "Job search systems", description: "Build a repeatable pipeline for finding and pursuing roles.", href: "/learn/job-search-systems" },
     { title: "CV and résumé mastery", description: "Tailor your evidence to the role requirements.", href: "/learn/cv-and-resume-mastery" },
   ],
+  exchange: [
+    { title: "International study applications", description: "Understand the planning and evidence behind international study applications.", href: "/learn/international-study-applications" },
+    { title: "Personal statements", description: "Explain your academic purpose and the value of the exchange.", href: "/learn/personal-statements" },
+  ],
+  training: [
+    { title: "Remote work readiness", description: "Build communication, collaboration and independent learning habits.", href: "/learn/remote-work-readiness" },
+    { title: "CV and résumé mastery", description: "Present relevant experience and learning outcomes.", href: "/learn/cv-and-resume-mastery" },
+  ],
+  conference: [
+    { title: "CV and résumé mastery", description: "Prepare a concise profile of your work and experience.", href: "/learn/cv-and-resume-mastery" },
+    { title: "Personal statements", description: "Make your research interests and reasons for attending clear.", href: "/learn/personal-statements" },
+  ],
+  award: [
+    { title: "Scholarship application mastery", description: "Organise your evidence and application requirements.", href: "/learn/scholarship-application-mastery" },
+    { title: "CV and résumé mastery", description: "Present achievements and relevant experience clearly.", href: "/learn/cv-and-resume-mastery" },
+  ],
+  other: [
+    { title: "CV and résumé mastery", description: "Present your experience and transferable skills clearly.", href: "/learn/cv-and-resume-mastery" },
+    { title: "Career strategy in the AI age", description: "Build a practical plan for learning and career development.", href: "/learn/career-strategy-in-the-ai-age" },
+  ],
 };
 export function preparationResources(opportunity: Opportunity): PreparationResource[] {
   const kind = String(kindOfOpportunity(opportunity));
-  return RESOURCES[kind] ?? RESOURCES[editorialProfile(opportunity).taxonomy] ?? RESOURCES.scholarship;
+  return RESOURCES[kind] ?? RESOURCES.other;
 }
