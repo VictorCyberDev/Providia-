@@ -23,7 +23,7 @@ export const SEARCH_TAXONOMIES: SearchTaxonomy[] = [
 export const taxonomyBySlug = (slug: string) => SEARCH_TAXONOMIES.find((taxonomy) => taxonomy.slug === slug);
 
 /**
- * Confirmed duplicate programme URLs from the December 2026 Search Console audit.
+ * Confirmed duplicate programme URLs and legacy cycle slugs from the December 2026 Search Console audit.
  * Each legacy URL resolves to one durable programme identity. The canonical choice
  * preserves the established short programme URL; the longer research-intake aliases
  * are retained as redirects, not separate indexable articles.
