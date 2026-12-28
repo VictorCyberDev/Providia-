@@ -11,51 +11,46 @@ export interface SearchTaxonomy {
 }
 
 export const SEARCH_TAXONOMIES: SearchTaxonomy[] = [
-  {
-    slug: "opportunities",
-    title: "Funding opportunities",
-    description: "Scholarships, fellowships, grants, competitions, internships and accelerators with deadlines and official sources.",
-    kinds: null,
-  },
-  {
-    slug: "scholarships",
-    title: "Scholarships",
-    description: "Scholarships, bursaries and education awards for students around the world.",
-    kinds: ["scholarship", "bursary", "award"],
-  },
-  {
-    slug: "fellowships",
-    title: "Fellowships",
-    description: "Open fellowships and funded professional or research programmes.",
-    kinds: ["fellowship", "research_opportunity", "exchange", "training", "conference"],
-  },
-  {
-    slug: "grants",
-    title: "Grants",
-    description: "Open grants and funding programmes with official-source details and deadlines.",
-    kinds: ["grant"],
-  },
-  {
-    slug: "competitions",
-    title: "Competitions",
-    description: "Competitions and awards with funding, prizes or career opportunities.",
-    kinds: ["competition"],
-  },
-  {
-    slug: "internships",
-    title: "Internships and graduate programmes",
-    description: "Internships, traineeships and graduate programmes open to students and early-career applicants.",
-    kinds: ["internship", "graduate_programme", "traineeship"],
-  },
-  {
-    slug: "accelerators",
-    title: "Accelerators",
-    description: "Accelerators and founder programmes offering funding, support or structured growth opportunities.",
-    kinds: ["accelerator"],
-  },
+  { slug: "opportunities", title: "Opportunities", description: "Scholarships, fellowships, grants, competitions, internships and professional programmes, with deadlines and original provider sources.", kinds: null },
+  { slug: "scholarships", title: "Scholarships", description: "Scholarships, bursaries and education awards for students around the world.", kinds: ["scholarship", "bursary", "award"] },
+  { slug: "fellowships", title: "Fellowships", description: "Research, professional and leadership fellowships with eligibility, programme details and official sources.", kinds: ["fellowship", "research_opportunity", "exchange", "training", "conference"] },
+  { slug: "grants", title: "Grants", description: "Research, project and community grants with award conditions, deadlines and official application information.", kinds: ["grant"] },
+  { slug: "competitions", title: "Competitions", description: "Essay, innovation, research, creative and other competitions with entry rules, prizes and deadlines.", kinds: ["competition"] },
+  { slug: "internships", title: "Internships and graduate programmes", description: "Internships, traineeships, apprenticeships and graduate programmes for students and early-career applicants.", kinds: ["internship", "graduate_programme", "traineeship", "apprenticeship"] },
+  { slug: "accelerators", title: "Accelerators", description: "Accelerators and founder programmes offering structured support, mentorship and potential funding.", kinds: ["accelerator"] },
 ];
 
 export const taxonomyBySlug = (slug: string) => SEARCH_TAXONOMIES.find((taxonomy) => taxonomy.slug === slug);
+
+/**
+ * Confirmed duplicate programme URLs from the December 2026 Search Console audit.
+ * Each legacy URL resolves to one durable programme identity. The canonical choice
+ * preserves the established short programme URL; the longer research-intake aliases
+ * are retained as redirects, not separate indexable articles.
+ */
+const PROGRAMME_URL_ALIASES: Record<string, string> = {
+  "research-intake-200-033-globe-erasmus-mundus-global-change-ecology-2027": "globe-global-change-ecology",
+  "research-intake-200-030-glodep-erasmus-mundus-global-development-policy-2027": "glodep-global-development-policy",
+  "densys-erasmus-mundus-smart-energy-systems-2027": "densys-smart-energy-systems",
+  "emildai-erasmus-mundus-law-data-and-ai-2027": "emildai-law-data-ai",
+  "research-intake-200-047-replay-erasmus-mundus-game-design-2027": "replay-erasmus-mundus-game-design-2027",
+  "research-intake-200-044-euroculture-erasmus-mundus-cultural-studies-2027": "euroculture",
+  "european-master-in-law-and-economics-2027-28": "emle-law-economics",
+  "research-intake-200-042-docnomadsplus-erasmus-mundus-documentary-film-2027": "docnomadsplus-documentary-film",
+  "research-intake-200-045-resound-erasmus-mundus-sound-and-media-2027": "resound-sound-media",
+  "research-intake-200-028-europubhealth-european-public-health-master-scholarship-2027": "europubhealth-plus",
+  "research-intake-200-037-clmce-erasmus-mundus-children-s-literature-media-and-culture-2027": "clmce-childrens-literature-media",
+  "research-intake-200-039-biopham-erasmus-mundus-pharmaceutical-materials-2027": "biopham-pharmaceutical-materials-science",
+  "swedish-institute-scholarships-2027-for-global-professionals-for-masters-level-s": "swedish-institute-scholarship-for-global-professionals-2027",
+};
+
+const CONSOLIDATED_PROGRAMMES = new Set(Object.values(PROGRAMME_URL_ALIASES));
+const canonicalProgramme = (slug: string) => PROGRAMME_URL_ALIASES[slug] ?? slug;
+const consolidatedId = (slug: string) => `programme:consolidated:${slug}`;
+
+export function programmeSlugForRequest(slug: string): string {
+  return canonicalProgramme(slug);
+}
 
 export function kindOfOpportunity(o: Opportunity): SearchKind {
   return (o.domain?.kind ?? (o.type === "graduate_program" ? "graduate_programme" : o.type === "research" ? "research_opportunity" : o.type ?? "other")) as SearchKind;
@@ -66,17 +61,23 @@ export function taxonomyForKind(kind: SearchKind): SearchTaxonomySlug {
   if (["fellowship", "research_opportunity", "exchange", "training", "conference"].includes(kind)) return "fellowships";
   if (kind === "grant") return "grants";
   if (kind === "competition") return "competitions";
-  if (["internship", "graduate_programme", "traineeship"].includes(kind)) return "internships";
+  if (["internship", "graduate_programme", "traineeship", "apprenticeship"].includes(kind)) return "internships";
   if (kind === "accelerator") return "accelerators";
   return "opportunities";
 }
 
 export function programmeSlugOf(o: Pick<Opportunity, "slug"> & { domain?: { programmeSlug: string } }): string {
-  return o.domain?.programmeSlug ?? o.slug;
+  const slug = canonicalProgramme(o.slug);
+  return CONSOLIDATED_PROGRAMMES.has(slug) || PROGRAMME_URL_ALIASES[o.slug]
+    ? slug
+    : o.domain?.programmeSlug ?? o.slug;
 }
 
 export function programmeIdOf(o: Opportunity): string {
-  return o.domain?.programmeId ?? `legacy-programme:${o.id}`;
+  const slug = programmeSlugOf(o);
+  return CONSOLIDATED_PROGRAMMES.has(slug)
+    ? consolidatedId(slug)
+    : o.domain?.programmeId ?? `legacy-programme:${o.id}`;
 }
 
 /** Evergreen public identity. Taxonomy changes never change this URL. */
@@ -85,7 +86,8 @@ export function programmeCanonicalPath(o: Pick<Opportunity, "slug"> & { domain?:
 }
 
 export function programmeCycles(opportunities: Opportunity[], programmeSlug: string): Opportunity[] {
-  return opportunities.filter((o) => o.trust !== "warning" && programmeSlugOf(o) === programmeSlug);
+  const canonical = canonicalProgramme(programmeSlug);
+  return opportunities.filter((o) => o.trust !== "warning" && programmeSlugOf(o) === canonical);
 }
 
 /** Prefer an open cycle, then an announced/upcoming cycle, then the most recently closed cycle. */
