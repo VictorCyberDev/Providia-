@@ -60,15 +60,21 @@ export function opportunityDescription(o: Opportunity): string {
   const deadline = o.deadline ? formatDate(o.deadline, { day: "numeric", month: "short", year: "numeric" }) : "";
   const country = place(o.country);
   const confirmedFunding = o.verification?.funding?.status === "confirmed" && clean(o.amountText);
-  const lead = clean(o.article?.dek || o.summary);
+  const lead = clip(clean(o.article?.dek || o.summary), 52);
   const audience = clean(o.eligibility.note || audienceOf(o));
+  const action = kindOfOpportunity(o) === "competition"
+    ? "Read the official entry rules."
+    : kindOfOpportunity(o) === "conference"
+      ? "Check the official registration instructions."
+      : "Read the provider’s official application rules.";
   const parts = [
-    lead || `${name}: ${kind} details, eligibility and application information.`,
+    `${name} ${kind}.`,
     country ? `Location: ${country}.` : "",
     audience ? `Eligibility: ${audience}.` : "",
     confirmedFunding ? `Award: ${confirmedFunding}.` : "",
     deadline ? `Deadline: ${deadline}.` : "",
-    kindOfOpportunity(o) === "competition" ? "Read the provider’s official rules before entering." : kindOfOpportunity(o) === "conference" ? "Check the provider’s official registration instructions." : "Read the provider’s official rules before applying.",
+    lead,
+    action,
   ].filter(Boolean);
   return clip(parts.join(" ").replace(/\s+/g, " "), 158);
 }
