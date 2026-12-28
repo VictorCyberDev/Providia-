@@ -248,7 +248,7 @@ export async function getRuntimeOpportunityArchive(programmeSlug: string): Promi
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return undefined;
   try {
-    const response = await fetch(`${url}/rest/v1/collected_opportunities?select=record&status=eq.expired&limit=2000`, {
+    const response = await fetch(`${url}/rest/v1/collected_opportunities?select=record,status&status=eq.expired&limit=2000`, {
       headers: { apikey: key, Authorization: `Bearer ${key}` },
       cache: "no-store",
       signal: AbortSignal.timeout(20_000),
@@ -258,7 +258,7 @@ export async function getRuntimeOpportunityArchive(programmeSlug: string): Promi
       return undefined;
     }
     const rows = await response.json() as Array<{ record?: Record<string, any> }>;
-    const archived = rows.map((row) => row.record ? normalize(row.record, true) : null)
+    const archived = rows.map((row) => row.record ? normalize({ ...row.record, status: row.status }, true) : null)
       .filter((item): item is Opportunity => Boolean(item && item.archived));
     return archived
       .filter((item) => item.slug === programmeSlug || (item.domain?.programmeSlug ?? item.slug) === programmeSlug)
