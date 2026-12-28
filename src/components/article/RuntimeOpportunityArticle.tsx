@@ -26,6 +26,7 @@ function hasProgrammeSpecificApplicationSteps(steps: string[] | undefined): step
 function fundingLabel(opportunity: Opportunity): string {
   const status = opportunity.verification?.funding?.status;
   if (status !== "confirmed" || !opportunity.amountText?.trim()) return "Not stated by provider";
+  if (/not stated|not specified|unconfirmed|unknown|reported/i.test(opportunity.amountText)) return "Value not confirmed";
   if (opportunity.funding === "full") return "Full funding stated";
   if (opportunity.funding === "partial") return "Partial funding stated";
   if (opportunity.funding === "stipend") return "Stipend stated";
