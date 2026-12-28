@@ -20,6 +20,12 @@ const ARCHIVE_SLUGS = new Set([
   "sabi-arts-playwright-prize-20262027",
   "the-human-thread-grant-2026",
   "tka-solid-foundations-2027-nigerian-scholarship",
+  "better-futures-fellowship-2027",
+  "epfl-summer-internship-2027",
+  "milliman-opportunity-non-us-2027",
+  "milliman-opportunity-us-2027",
+  "undp-africa-young-innovates-programme-20262027",
+  "university-of-vienna-faculty-of-law-fellowship-programme-2027",
 ]);
 const AFRICA = "DZ AO BJ BW BF BI CV CM CF TD KM CG CD CI DJ EG GQ ER SZ ET GA GM GH GN GW KE LS LR LY MG MW ML MR MU MA MZ NA NE NG RW ST SN SC SL SO ZA SS SD TZ TG TN UG ZM ZW".split(" ");
 const EUROPE = "AL AD AT BY BE BA BG HR CY CZ DK EE FI FR DE GR HU IS IE IT LV LI LT LU MT MD MC ME NL MK NO PL PT RO RU SM RS SK SI ES SE CH UA GB VA".split(" ");
