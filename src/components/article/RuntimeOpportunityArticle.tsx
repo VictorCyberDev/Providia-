@@ -277,8 +277,8 @@ export function RuntimeOpportunityArticle({
               <div><dt className="text-ink-3">Provider</dt><dd className="mt-1 font-semibold text-ink">{opportunity.provider}</dd></div>
               <div><dt className="text-ink-3">Opportunity type</dt><dd className="mt-1 font-semibold text-ink">{editorial.singular}</dd></div>
               <div><dt className="text-ink-3">{archived ? "Past deadline" : "Deadline"}</dt><dd className="mt-1 font-semibold text-ink">{deadline}</dd></div>
-              <div><dt className="text-ink-3">Levels</dt><dd className="mt-1 font-semibold text-ink">{opportunity.levels.join(", ")}</dd></div>
-              <div><dt className="text-ink-3">Fields</dt><dd className="mt-1 font-semibold text-ink">{opportunity.fields.join(", ")}</dd></div>
+              <div><dt className="text-ink-3">Levels</dt><dd className="mt-1 font-semibold text-ink">{opportunity.levels.length ? opportunity.levels.join(", ") : "Not specified by the provider"}</dd></div>
+              <div><dt className="text-ink-3">Fields</dt><dd className="mt-1 font-semibold text-ink">{opportunity.fields.length && !opportunity.fields.includes("any") ? opportunity.fields.join(", ") : "Not specified by the provider"}</dd></div>
               <div><dt className="text-ink-3">Last checked</dt><dd className="mt-1 font-semibold text-ink">{dateLabel(opportunity.lastVerified)}</dd></div>
             </dl>
             <p className="mt-5 text-[12px] leading-5 text-ink-3">Providia summarises information in published sources. The provider&apos;s current terms always take precedence.</p>
