@@ -76,7 +76,7 @@ export function RuntimeOpportunityArticle({ opportunity, related = [] }: { oppor
           <p className="mb-4 text-[14px] leading-6 text-ink-2">
             Check the eligibility rules, selection process and deadline with the provider before submitting. Providia explains the published call; the provider makes all selection and award decisions.
           </p>
-          <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="hero" />
+          <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="hero" kind={profile.singular} />
         </div>
       </header>
 
@@ -107,7 +107,7 @@ export function RuntimeOpportunityArticle({ opportunity, related = [] }: { oppor
                 <p>Keep a copy of your submission and any confirmation email. These are preparation steps, not a substitute for the provider’s published process.</p>
               </div>
             )}
-            <div className="mt-5"><ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="checklist" /></div>
+            <div className="mt-5"><ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="checklist" kind={profile.singular} /></div>
           </section>
 
           <section aria-labelledby="requirements">
@@ -166,7 +166,7 @@ export function RuntimeOpportunityArticle({ opportunity, related = [] }: { oppor
           <div className="rounded-xl border border-line bg-surface-2 p-5">
             <h2 className="text-[16px] font-semibold">Tracking several applications?</h2>
             <p className="mt-2 text-[14px] leading-6 text-ink-2">Compare deadlines and organise your next steps in one workspace.</p>
-            <div className="mt-3"><ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="bottom" /></div>
+            <div className="mt-3"><ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="bottom" kind={profile.singular} /></div>
           </div>
         </aside>
       </div>
