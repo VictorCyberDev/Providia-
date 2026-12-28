@@ -139,7 +139,7 @@ export default async function ProgrammePage({ params }: Params) {
     <>
       <JsonLd data={structuredData(opportunity)} />
       {editorial?.slug === opportunity.slug
-        ? <ArticleView slug={opportunity.slug} mode="public" opportunity={opportunity} />
+        ? <ArticleView slug={opportunity.slug} mode="public" opportunity={opportunity} related={related} />
         : <RuntimeOpportunityArticle opportunity={opportunity} related={related} />}
       <OpportunityProvenance opportunity={opportunity} />
     </>
