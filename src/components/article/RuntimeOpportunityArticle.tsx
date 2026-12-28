@@ -77,6 +77,11 @@ export function RuntimeOpportunityArticle({
   const deadline = dateLabel(opportunity.deadline);
   const fundingStatus = opportunity.verification?.funding?.status;
   const fundingConfirmed = (fundingStatus === "confirmed" && Boolean(opportunity.amountText.trim())) || (!opportunity.verification && Boolean(opportunity.amountText.trim()));
+  const articleBenefits = article?.whatYouGet?.trim() ?? "";
+  const unconfirmedFinancialClaim = /fully funded|partially funded|partial funding|full tuition|tuition waiver|stipend|grant of|award of|travel allowance|accommodation|fee waiver|\\b(?:USD|NGN|EUR|GBP)\\b|[$₦€£]/i.test(articleBenefits);
+  const benefitsText = articleBenefits && (fundingConfirmed || !unconfirmedFinancialClaim)
+    ? articleBenefits
+    : fundingConfirmed ? opportunity.amountText : "The current source record does not confirm a funding amount or complete financial benefit package. Check the provider’s published terms.";
     const confirmedRequirements = opportunity.requirements.filter((item) => item.status === "confirmed");
   const requirementsToCheck = opportunity.requirements.filter((item) => item.status === "verify");
   const courses = courseRecommendations(kind);
@@ -149,7 +154,7 @@ export function RuntimeOpportunityArticle({
           <section aria-labelledby="benefits">
             <h2 id="benefits" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">{archived ? `What did ${label} offer?` : `What does ${label} offer?`}</h2>
             <p className="text-[16px] leading-7 text-ink-2">
-              {article?.whatYouGet || (fundingConfirmed ? opportunity.amountText : "The current source record does not confirm a funding amount or complete benefit package. Check the provider’s published terms.")}
+              {benefitsText}
             </p>
             {!fundingConfirmed ? (
               <p className="mt-3 text-[13px] leading-5 text-ink-3">
