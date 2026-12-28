@@ -204,7 +204,7 @@ async function collected(): Promise<Opportunity[]> {
       fetch(`${url}/rest/v1/collected_opportunities?select=record&status=eq.live&limit=2000`, {
         headers, cache: "no-store", signal: AbortSignal.timeout(20_000),
       }),
-      fetch(`${url}/rest/v1/collected_opportunities?select=slug,status,record&status=eq.expired&slug=in.(${[...ARCHIVE_SLUGS].join(",")})&limit=10`, {
+      fetch(`${url}/rest/v1/collected_opportunities?select=slug,status,record&status=eq.expired&slug=in.(${[...ARCHIVE_SLUGS].join(",")})&limit=30`, {
         headers, cache: "no-store", signal: AbortSignal.timeout(20_000),
       }),
     ]);
