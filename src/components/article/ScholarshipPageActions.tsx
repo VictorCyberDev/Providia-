@@ -66,8 +66,6 @@ export function ScholarshipPageActions({
         {closed
           ? "This application cycle has closed. Providia retains this page as a historical reference; check the provider for any future call."
           : "No Providia account is needed to open the official provider page. Any fees, prizes, compensation or awards are determined by that provider, not Providia."}
-      </p>      <p className="text-[12px] leading-5 text-ink-3">
-        No Providia account is needed to open the official provider page. Any fees, prizes, compensation or awards are determined by that provider, not Providia.
       </p>
     </div>
   );
