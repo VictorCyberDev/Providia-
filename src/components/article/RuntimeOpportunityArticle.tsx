@@ -207,11 +207,13 @@ export function RuntimeOpportunityArticle({ opportunity, related = [] }: { oppor
             </dl>
             <p className="mt-5 text-[12px] leading-5 text-ink-3">Providia summarises published sources. The provider’s current rules always take precedence.</p>
           </div>
-          <div className="rounded-xl border border-line bg-surface-2 p-5">
-            <h2 className="text-[16px] font-semibold">Tracking several applications?</h2>
-            <p className="mt-2 text-[14px] leading-6 text-ink-2">Compare deadlines and organise your next steps in one workspace.</p>
-            <div className="mt-3"><ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="bottom" kind={profile.singular} closed={isArchived} /></div>
-          </div>
+          {!isArchived ? (
+            <div className="rounded-xl border border-line bg-surface-2 p-5">
+              <h2 className="text-[16px] font-semibold">Tracking several applications?</h2>
+              <p className="mt-2 text-[14px] leading-6 text-ink-2">Compare deadlines and organise your next steps in one workspace.</p>
+              <div className="mt-3"><ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="bottom" kind={profile.singular} /></div>
+            </div>
+          ) : null}
         </aside>
       </div>
 
