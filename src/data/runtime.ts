@@ -261,7 +261,7 @@ export async function getRuntimeOpportunityArchive(programmeSlug: string): Promi
     const archived = rows.map((row) => row.record ? normalize(row.record, true) : null)
       .filter((item): item is Opportunity => Boolean(item && item.archived));
     return archived
-      .filter((item) => (item.domain?.programmeSlug ?? item.slug) === programmeSlug)
+      .filter((item) => item.slug === programmeSlug || (item.domain?.programmeSlug ?? item.slug) === programmeSlug)
       .sort((a, b) => b.deadline.localeCompare(a.deadline))[0];
   } catch (error) {
     console.error("Historical opportunity archive request failed", error);
