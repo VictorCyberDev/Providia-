@@ -38,6 +38,27 @@ const selApps = (s: State) => s.applications;
 const SHARED = { layout: { type: "spring" as const, stiffness: 380, damping: 32 } };
 const TYPE_LABEL: Record<string, string> = { scholarship: "scholarship", bursary: "bursary", award: "award", fellowship: "fellowship", grant: "grant", competition: "competition", internship: "internship", graduate_programme: "graduate programme", traineeship: "traineeship", apprenticeship: "apprenticeship", job: "role", accelerator: "accelerator", research_opportunity: "research opportunity", research: "research opportunity", exchange: "exchange programme", training: "training programme", conference: "conference", other: "opportunity" };
 
+const LEARNING_LINKS: Record<string, Array<{ slug: string; title: string }>> = {
+  scholarship: [{ slug: "how-to-find-scholarships", title: "How to Find Scholarships" }, { slug: "scholarship-application-mastery", title: "Scholarship Application Mastery" }, { slug: "personal-statements", title: "Personal Statements" }],
+  bursary: [{ slug: "how-to-find-scholarships", title: "How to Find Scholarships" }, { slug: "scholarship-application-mastery", title: "Scholarship Application Mastery" }, { slug: "personal-statements", title: "Personal Statements" }],
+  award: [{ slug: "scholarship-application-mastery", title: "Scholarship Application Mastery" }, { slug: "personal-statements", title: "Personal Statements" }, { slug: "cv-and-resume-mastery", title: "CV and Résumé Mastery" }],
+  fellowship: [{ slug: "fellowship-applications", title: "Fellowship Applications" }, { slug: "research-proposals", title: "Research Proposals" }, { slug: "personal-statements", title: "Personal Statements" }],
+  grant: [{ slug: "grant-applications", title: "Grant Applications" }, { slug: "research-proposals", title: "Research Proposals" }, { slug: "entrepreneurship-fundamentals", title: "Entrepreneurship Fundamentals" }],
+  competition: [{ slug: "startup-ideation", title: "Startup Ideation" }, { slug: "startup-validation", title: "Startup Validation" }, { slug: "build-a-technical-portfolio", title: "Build a Technical Portfolio" }],
+  internship: [{ slug: "cv-and-resume-mastery", title: "CV and Résumé Mastery" }, { slug: "behavioral-interviews", title: "Behavioural Interviews" }, { slug: "technical-interview-preparation", title: "Technical Interview Preparation" }],
+  graduate_programme: [{ slug: "international-study-applications", title: "International Study Applications" }, { slug: "personal-statements", title: "Personal Statements" }, { slug: "cv-and-resume-mastery", title: "CV and Résumé Mastery" }],
+  traineeship: [{ slug: "cv-and-resume-mastery", title: "CV and Résumé Mastery" }, { slug: "job-search-systems", title: "Job Search Systems" }, { slug: "remote-work-readiness", title: "Remote Work Readiness" }],
+  apprenticeship: [{ slug: "cv-and-resume-mastery", title: "CV and Résumé Mastery" }, { slug: "job-search-systems", title: "Job Search Systems" }, { slug: "technical-interview-preparation", title: "Technical Interview Preparation" }],
+  job: [{ slug: "cv-and-resume-mastery", title: "CV and Résumé Mastery" }, { slug: "job-search-systems", title: "Job Search Systems" }, { slug: "behavioral-interviews", title: "Behavioural Interviews" }],
+  accelerator: [{ slug: "entrepreneurship-fundamentals", title: "Entrepreneurship Fundamentals" }, { slug: "startup-validation", title: "Startup Validation" }, { slug: "go-to-market-strategy", title: "Go-to-Market Strategy" }],
+  research_opportunity: [{ slug: "research-proposals", title: "Research Proposals" }, { slug: "advanced-python", title: "Advanced Python" }, { slug: "python-fundamentals", title: "Python Fundamentals" }],
+  research: [{ slug: "research-proposals", title: "Research Proposals" }, { slug: "advanced-python", title: "Advanced Python" }, { slug: "python-fundamentals", title: "Python Fundamentals" }],
+  exchange: [{ slug: "international-study-applications", title: "International Study Applications" }, { slug: "personal-statements", title: "Personal Statements" }, { slug: "cv-and-resume-mastery", title: "CV and Résumé Mastery" }],
+  training: [{ slug: "career-strategy-in-the-ai-age", title: "Career Strategy in the AI Age" }, { slug: "remote-work-readiness", title: "Remote Work Readiness" }, { slug: "cv-and-resume-mastery", title: "CV and Résumé Mastery" }],
+  conference: [{ slug: "executive-communication", title: "Executive Communication" }, { slug: "research-proposals", title: "Research Proposals" }, { slug: "linkedin-profile-strategy", title: "LinkedIn Profile Strategy" }],
+  other: [{ slug: "cv-and-resume-mastery", title: "CV and Résumé Mastery" }, { slug: "personal-statements", title: "Personal Statements" }, { slug: "job-search-systems", title: "Job Search Systems" }],
+};
+
 /**
  * One article template for both surfaces (ArticleDesktop / ArticleMobile boards):
  *  - public `/s/[slug]`: labelled ad placeholders for signed-out readers only, logged-out Insight.
@@ -55,7 +76,9 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
   const router = useRouter();
   const taxonomySlug = taxonomyForKind(kindOfOpportunity(o));
   const taxonomyLabel = taxonomyBySlug(taxonomySlug)?.title ?? "Opportunities";
-  const typeLabel = TYPE_LABEL[kindOfOpportunity(o)] ?? "opportunity";
+  const opportunityKind = kindOfOpportunity(o);
+  const typeLabel = TYPE_LABEL[opportunityKind] ?? "opportunity";
+  const learningLinks = LEARNING_LINKS[opportunityKind] ?? LEARNING_LINKS.other;
   const hydrated = useHydrated();
   const user = useStore(selUser);
   const apps = useStore(selApps);
@@ -301,6 +324,18 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
                 </li>
               ))}
             </ol>
+          </Section>
+
+          <Section id="preparation" title="Study resources to prepare">
+            <p>These free learning modules can help you build the skills behind a stronger application. They are preparation resources, not provider requirements.</p>
+            <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+              {learningLinks.map((course) => (
+                <li key={course.slug}>
+                  <Link href={"/learn/" + course.slug} className="font-semibold text-accent-soft-ink underline underline-offset-2">{course.title}</Link>
+                </li>
+              ))}
+            </ul>
+            <Link href="/learn" className="mt-3 inline-block text-[13px] font-semibold text-accent-soft-ink underline underline-offset-2">Explore the full learning catalogue</Link>
           </Section>
 
           {c.tips && (
