@@ -47,6 +47,7 @@ export function RuntimeOpportunityArticle({ opportunity, related = [] }: { oppor
   const requirementsToCheck = opportunity.requirements.filter((item) => item.status === "verify");
   const specificApplicationSteps = hasProgrammeSpecificApplicationSteps(article?.howToApply) ? article.howToApply : null;
   const isScholarship = ["scholarship", "bursary", "award"].includes(profile.singular);
+  const isArchived = opportunity.archived === true;
   const benefits = article?.whatYouGet || (opportunity.verification?.funding?.status === "confirmed" ? opportunity.amountText : "The provider has not published a confirmed funding or benefits statement in the information available to Providia.");
 
   return (
@@ -58,6 +59,7 @@ export function RuntimeOpportunityArticle({ opportunity, related = [] }: { oppor
       </nav>
 
       <header className="flex flex-col gap-4 border-b border-line pb-8">
+        {isArchived ? <div role="status" className="rounded-lg border border-line bg-surface-2 px-4 py-3 text-[14px] leading-6 text-ink-2">This application cycle has closed. This page is retained as a historical reference; check the provider for any future cycle.</div> : null}
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-full bg-accent-soft px-3 py-1 text-[12px] font-semibold text-accent-soft-ink">
             Official-source check: {dateLabel(opportunity.lastVerified)}
@@ -84,11 +86,11 @@ export function RuntimeOpportunityArticle({ opportunity, related = [] }: { oppor
         </dl>
 
         <div className="rounded-xl border border-line bg-surface-2 p-5">
-          <h2 className="mb-1 text-[18px] font-bold">{profile.action}</h2>
+          <h2 className="mb-1 text-[18px] font-bold">{isArchived ? "Archived programme details" : profile.action}</h2>
           <p className="mb-4 text-[14px] leading-6 text-ink-2">
             Check the eligibility rules, selection process and deadline with the provider before submitting. Providia explains the published call; the provider makes all selection and award decisions.
           </p>
-          <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="hero" kind={profile.singular} />
+          <ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="hero" kind={profile.singular} closed={isArchived} />
         </div>
       </header>
 
@@ -109,7 +111,7 @@ export function RuntimeOpportunityArticle({ opportunity, related = [] }: { oppor
           </section>
 
           <section aria-labelledby="application-steps">
-            <h2 id="application-steps" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">How to apply for {label}</h2>
+            <h2 id="application-steps" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">{isArchived ? "How the previous cycle worked" : `How to apply for ${label}`}</h2>
             {specificApplicationSteps ? (
               <ol className="list-decimal space-y-3 pl-6 text-[16px] leading-7 text-ink-2">{specificApplicationSteps.map((item, index) => <li key={index}>{item}</li>)}</ol>
             ) : (
@@ -119,7 +121,7 @@ export function RuntimeOpportunityArticle({ opportunity, related = [] }: { oppor
                 <p>Keep a copy of your submission and any confirmation email. These are preparation steps, not a substitute for the provider’s published process.</p>
               </div>
             )}
-            <div className="mt-5"><ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="checklist" kind={profile.singular} /></div>
+            <div className="mt-5"><ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="checklist" kind={profile.singular} closed={isArchived} /></div>
           </section>
 
           <section aria-labelledby="requirements">
@@ -197,7 +199,7 @@ export function RuntimeOpportunityArticle({ opportunity, related = [] }: { oppor
             <dl className="mt-4 space-y-4 text-[14px]">
               <div><dt className="text-ink-3">Provider</dt><dd className="mt-1 font-semibold text-ink">{opportunity.provider}</dd></div>
               <div><dt className="text-ink-3">Deadline</dt><dd className="mt-1 font-semibold text-ink">{deadline}</dd></div>
-              <div><dt className="text-ink-3">Opportunity type</dt><dd className="mt-1 font-semibold capitalize text-ink">{profile.singular}</dd></div>
+              <div><dt className="text-ink-3">Opportunity type</dt><dd className="mt-1 font-semibold capitalize text-ink">{profile.singular}{isArchived ? " · archived" : ""}</dd></div>
               <div><dt className="text-ink-3">Levels</dt><dd className="mt-1 font-semibold text-ink">{opportunity.levels.join(", ") || "See provider criteria"}</dd></div>
               <div><dt className="text-ink-3">Fields</dt><dd className="mt-1 font-semibold text-ink">{opportunity.fields.join(", ")}</dd></div>
               <div><dt className="text-ink-3">Last checked</dt><dd className="mt-1 font-semibold text-ink">{dateLabel(opportunity.lastVerified)}</dd></div>
@@ -207,7 +209,7 @@ export function RuntimeOpportunityArticle({ opportunity, related = [] }: { oppor
           <div className="rounded-xl border border-line bg-surface-2 p-5">
             <h2 className="text-[16px] font-semibold">Tracking several applications?</h2>
             <p className="mt-2 text-[14px] leading-6 text-ink-2">Compare deadlines and organise your next steps in one workspace.</p>
-            <div className="mt-3"><ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="bottom" kind={profile.singular} /></div>
+            <div className="mt-3"><ScholarshipPageActions slug={opportunity.slug} officialUrl={opportunity.officialUrl} placement="bottom" kind={profile.singular} closed={isArchived} /></div>
           </div>
         </aside>
       </div>
