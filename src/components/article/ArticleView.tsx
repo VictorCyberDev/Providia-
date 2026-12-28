@@ -251,7 +251,7 @@ function Article({ o, mode, related: relatedProp }: { o: Opportunity; mode: Arti
           <Insight o={o} c={c} signedIn={signedIn} />
           {signedIn && <WhyPanel intel={intel} />}
 
-          <Section id="who" title="Who it’s for">
+          <Section id="who" title={`Eligibility for ${o.shortTitle || o.title}`}>
             <ul className="flex list-disc flex-col gap-2.5 pl-6 marker:text-ink-3">
               {c.whoFor.map((w) => (
                 <li key={w}>{w}</li>
@@ -270,7 +270,7 @@ function Article({ o, mode, related: relatedProp }: { o: Opportunity; mode: Arti
             </>
           )}
 
-          <Section id="get" title="What you get">
+          <Section id="get" title={`What does ${o.shortTitle || o.title} offer?`}>
             <p>
               <MoneyText text={c.whatYouGet} />
             </p>
@@ -305,7 +305,7 @@ function Article({ o, mode, related: relatedProp }: { o: Opportunity; mode: Arti
             )}
           </Section>
 
-          <Section id="apply" title="How to apply">
+          <Section id="apply" title={`Application instructions for ${o.shortTitle || o.title}`}>
             {c.howToApply.length ? (
               <ol className="flex list-decimal flex-col gap-2.5 pl-6 marker:font-semibold marker:text-ink-3">
                 {c.howToApply.map((s) => <li key={s}>{s}</li>)}
