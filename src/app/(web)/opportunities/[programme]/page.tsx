@@ -34,7 +34,14 @@ function resolveProgramme(programme: string, opportunities: Opportunity[]) {
 }
 
 async function resolveRuntimeProgramme(programme: string) {
-  return resolveProgramme(programmeSlugForRequest(programme), await getRuntimeOpportunities());
+  const canonicalProgramme = programmeSlugForRequest(programme);
+  const candidate = resolveProgramme(canonicalProgramme, await getRuntimeOpportunities());
+  const today = new Date().toISOString().slice(0, 10);
+  if (!candidate || candidate.deadline < today) {
+    const archive = await getRuntimeOpportunityArchive(canonicalProgramme);
+    if (archive) return archive;
+  }
+  return candidate;
 }
 
 function relatedFor(opportunity: Opportunity, opportunities: Opportunity[], today: string) {
@@ -97,11 +104,19 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const opportunity = await resolveRuntimeProgramme(canonicalProgramme);
   if (opportunity) {
     const base = opportunityMetadata(opportunity, programmeCanonicalPath(opportunity));
-    if (opportunity.trust !== "verified") {
+    if (isIndexableOpportunityArchive(opportunity)) {
       return {
         ...base,
-        title: `${opportunity.shortTitle || opportunity.title} — verification pending | Providia`,
-        description: "Providia is rechecking this listing against the provider's official information. It is not currently presented as a verified active opportunity.",
+        title: `Closed cycle: ${opportunity.shortTitle || opportunity.title} — archive | Providia`,
+        description: `The ${opportunity.shortTitle || opportunity.title} cycle closed on ${opportunity.deadline}. This historical record is retained for reference; check the provider for any later cycle.`,
+        robots: { index: true, follow: true },
+      };
+    }
+    if (opportunity.trust !== "verified" || opportunity.deadline < new Date().toISOString().slice(0, 10)) {
+      return {
+        ...base,
+        title: `${opportunity.shortTitle || opportunity.title} — closed or verification pending | Providia`,
+        description: "This opportunity is not currently presented as a verified active cycle. Check the provider's official information for a current announcement.",
         robots: { index: false, follow: true },
       };
     }
@@ -129,17 +144,21 @@ export default async function ProgrammePage({ params }: Params) {
 
   const runtimeOpportunities = await getRuntimeOpportunities();
   const today = new Date().toISOString().slice(0, 10);
-  const opportunity = resolveProgramme(canonicalProgramme, runtimeOpportunities);
+  const candidate = resolveProgramme(canonicalProgramme, runtimeOpportunities);
+  const archive = !candidate || candidate.deadline < today
+    ? await getRuntimeOpportunityArchive(canonicalProgramme)
+    : undefined;
+  const opportunity = archive ?? candidate;
 
-  if (!opportunity || programmeSlugOf(opportunity) !== canonicalProgramme) {
-    const archive = await getRuntimeOpportunityArchive(canonicalProgramme);
-    if (!archive) notFound();
-    const related = relatedFor(archive, runtimeOpportunities, today);
+  if (!opportunity || programmeSlugOf(opportunity) !== canonicalProgramme) notFound();
+
+  if (isIndexableOpportunityArchive(opportunity)) {
+    const related = relatedFor(opportunity, runtimeOpportunities, today);
     return (
       <>
-        <JsonLd data={structuredData(archive)} />
-        <RuntimeOpportunityArticle opportunity={archive} related={related} archived />
-        <OpportunityProvenance opportunity={archive} />
+        <JsonLd data={structuredData(opportunity)} />
+        <RuntimeOpportunityArticle opportunity={opportunity} related={related} archived />
+        <OpportunityProvenance opportunity={opportunity} />
       </>
     );
   }
