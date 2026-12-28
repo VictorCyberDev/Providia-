@@ -69,6 +69,7 @@ const nextConfig: NextConfig = {
       { source: "/opportunities/research-intake-200-039-biopham-erasmus-mundus-pharmaceutical-materials-2027", destination: "/opportunities/biopham-pharmaceutical-materials-science", permanent: true },
       { source: "/opportunities/swedish-institute-scholarships-2027-for-global-professionals-for-masters-level-s", destination: "/opportunities/swedish-institute-scholarship-for-global-professionals-2027", permanent: true },
       { source: "/opportunities/bridging-divides-graduate-student-stipend-program-2027", destination: "/opportunities/bridging-divides-graduate-student-stipend-program", permanent: true },
+      { source: "/opportunities/aspire-leaders-program-2026-cohort-4", destination: "/opportunities/2027-aspire-leaders-program", permanent: true },
     ];
   },
   // IndexNow needs its key file at the site root; the route answers 404 unless the key matches INDEXNOW_KEY.
