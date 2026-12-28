@@ -283,11 +283,13 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
           </Section>
 
           <Section id="apply" title="How to apply">
-            <ol className="flex list-decimal flex-col gap-2.5 pl-6 marker:font-semibold marker:text-ink-3">
-              {c.howToApply.map((s) => (
-                <li key={s}>{s}</li>
-              ))}
-            </ol>
+            {c.howToApply.length ? (
+              <ol className="flex list-decimal flex-col gap-2.5 pl-6 marker:font-semibold marker:text-ink-3">
+                {c.howToApply.map((s) => <li key={s}>{s}</li>)}
+              </ol>
+            ) : (
+              <p>The available record does not contain a sufficiently specific step-by-step application sequence. Use the provider’s current application guide for the exact order, required documents and submission method.</p>
+            )}
           </Section>
 
           <Section id="timeline" title="Timeline">
