@@ -12,6 +12,17 @@ function dateLabel(iso: string) {
   });
 }
 
+function hasProgrammeSpecificApplicationSteps(steps: string[] | undefined): steps is string[] {
+  if (!steps?.length) return false;
+  const boilerplate = steps.map((step) => step.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\\s+/g, " ").trim());
+  const generic = boilerplate.every((step) =>
+    /^(review|check|confirm) (the )?(current )?(eligibility|requirements|funding|deadline).*(official|provider|programme|program) page/.test(step) ||
+    /^(submit|apply) through (the )?(official )?(application )?(route|portal|channel).*(deadline|provider)/.test(step) ||
+    /^prepare the documents requested by the provider$/.test(step),
+  );
+  return !generic;
+}
+
 function fundingLabel(opportunity: Opportunity): string {
   const status = opportunity.verification?.funding?.status;
   if (status !== "confirmed" || !opportunity.amountText?.trim()) return "Not stated by provider";
@@ -34,6 +45,7 @@ export function RuntimeOpportunityArticle({ opportunity, related = [] }: { oppor
   const resources = preparationResources(opportunity);
   const confirmedRequirements = opportunity.requirements.filter((item) => item.status === "confirmed");
   const requirementsToCheck = opportunity.requirements.filter((item) => item.status === "verify");
+  const specificApplicationSteps = hasProgrammeSpecificApplicationSteps(article?.howToApply) ? article.howToApply : null;
   const isScholarship = ["scholarship", "bursary", "award"].includes(profile.singular);
   const benefits = article?.whatYouGet || (opportunity.verification?.funding?.status === "confirmed" ? opportunity.amountText : "The provider has not published a confirmed funding or benefits statement in the information available to Providia.");
 
@@ -98,11 +110,11 @@ export function RuntimeOpportunityArticle({ opportunity, related = [] }: { oppor
 
           <section aria-labelledby="application-steps">
             <h2 id="application-steps" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">How to apply for {label}</h2>
-            {article?.howToApply?.length ? (
-              <ol className="list-decimal space-y-3 pl-6 text-[16px] leading-7 text-ink-2">{article.howToApply.map((item, index) => <li key={index}>{item}</li>)}</ol>
+            {specificApplicationSteps ? (
+              <ol className="list-decimal space-y-3 pl-6 text-[16px] leading-7 text-ink-2">{specificApplicationSteps.map((item, index) => <li key={index}>{item}</li>)}</ol>
             ) : (
               <div className="space-y-3 text-[16px] leading-7 text-ink-2">
-                <p>Start with the official call linked on this page. Confirm that applications are open and that the current cycle matches the dates shown here.</p>
+                <p>Providia has not captured a programme-specific step-by-step application sequence for this listing. Start with the official call linked on this page and confirm that applications are open for the current cycle.</p>
                 <p>Use the provider’s own instructions to prepare the required evidence, complete its application form and submit through its official channel.</p>
                 <p>Keep a copy of your submission and any confirmation email. These are preparation steps, not a substitute for the provider’s published process.</p>
               </div>
