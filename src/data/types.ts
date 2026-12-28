@@ -126,6 +126,8 @@ export interface Opportunity {
   officialUrl: string; // the official apply/info page
   lastVerified: string; // ISO date
   sponsored?: boolean;
+  /** A deliberately retained, closed cycle with material historical search demand. */
+  archived?: boolean;
   scamSignals: ScamSignalId[]; // non-empty only when trust === "warning"
   /** Pages the details were checked against (official page first). */
   sources?: string[];
