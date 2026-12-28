@@ -36,6 +36,7 @@ const selUser = (s: State) => s.user;
 const selApps = (s: State) => s.applications;
 /** Motion board: shared element card → article, spring 380/32. */
 const SHARED = { layout: { type: "spring" as const, stiffness: 380, damping: 32 } };
+const TYPE_LABEL: Record<string, string> = { scholarship: "scholarship", bursary: "bursary", award: "award", fellowship: "fellowship", grant: "grant", competition: "competition", internship: "internship", graduate_programme: "graduate programme", traineeship: "traineeship", apprenticeship: "apprenticeship", job: "role", accelerator: "accelerator", research_opportunity: "research opportunity", research: "research opportunity", exchange: "exchange programme", training: "training programme", conference: "conference", other: "opportunity" };
 
 /**
  * One article template for both surfaces (ArticleDesktop / ArticleMobile boards):
@@ -54,6 +55,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
   const router = useRouter();
   const taxonomySlug = taxonomyForKind(kindOfOpportunity(o));
   const taxonomyLabel = taxonomyBySlug(taxonomySlug)?.title ?? "Opportunities";
+  const typeLabel = TYPE_LABEL[kindOfOpportunity(o)] ?? "opportunity";
   const hydrated = useHydrated();
   const user = useStore(selUser);
   const apps = useStore(selApps);
@@ -137,7 +139,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
             <div role="status" className="flex flex-col gap-2 rounded-lg bg-surface-2 p-4">
               <span className="flex items-center gap-2 text-[16px] font-bold text-ink">
                 <CalendarX2 aria-hidden className="size-5 text-ink-2" />
-                This {taxonomyLabel.toLowerCase().replace(/s$/, "")} has closed
+                This {typeLabel} has closed
               </span>
               <span className="text-[15px] leading-[21px] text-ink-2">
                 The deadline was {dayMonth(o.deadline, true)}. The provider may announce another cycle, but no future opening is guaranteed.{" "}
