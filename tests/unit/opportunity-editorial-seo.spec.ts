@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { getOpportunities, type Opportunity } from "@/data";
+import { isIndexableOpportunityArchive } from "@/data/runtime";
 import { opportunityDescription, opportunityMetadata, opportunitySearchQueries, opportunityTitle } from "@/lib/seo";
 import { currentProgrammeOpportunities, programmeSlugForRequest, programmeSlugOf } from "@/lib/search";
 
@@ -39,6 +40,12 @@ test.describe("opportunity editorial SEO", () => {
       expect(programmeSlugForRequest(alias), alias).toBe(canonical);
       expect(programmeSlugForRequest(canonical), canonical).toBe(canonical);
     }
+  });
+
+  test("the historical Internet Society fellowship remains an indexable static archive", () => {
+    const opportunity = getOpportunities().find((item) => programmeSlugOf(item) === "internet-society-fellowship");
+    expect(opportunity).toBeDefined();
+    expect(isIndexableOpportunityArchive({ ...opportunity!, archived: true })).toBe(true);
   });
 
   test("duplicate programme identities collapse to one current programme record", () => {
