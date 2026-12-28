@@ -129,6 +129,35 @@ export function RuntimeOpportunityArticle({ opportunity, related = [] }: { oppor
             </section>
           ) : null}
 
+          {article?.pullQuote ? (
+            <blockquote className="border-l-2 border-accent-soft-ink pl-5 text-[20px] font-semibold leading-8 text-ink-2">
+              “{article.pullQuote}”
+            </blockquote>
+          ) : null}
+
+          {article?.timeline?.length ? (
+            <section aria-labelledby="programme-timeline">
+              <h2 id="programme-timeline" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">Key dates and selection timeline</h2>
+              <dl className="grid gap-3 sm:grid-cols-2">
+                {article.timeline.map((item, index) => (
+                  <div key={item.label + index} className="rounded-lg border border-line bg-surface p-4">
+                    <dt className="text-[12px] font-semibold uppercase tracking-wide text-ink-3">{item.label}</dt>
+                    <dd className="mt-1 text-[15px] leading-6 text-ink">{item.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ) : null}
+
+          {article?.extraSections?.map((section, index) => (
+            <section key={section.heading + index} aria-labelledby={`editorial-extra-${index}`}>
+              <h2 id={`editorial-extra-${index}`} className="mb-3 text-[23px] font-bold tracking-[-0.02em]">{section.heading}</h2>
+              <div className="space-y-3 text-[16px] leading-7 text-ink-2">
+                {section.body.map((paragraph, paragraphIndex) => <p key={paragraphIndex}>{paragraph}</p>)}
+              </div>
+            </section>
+          ))}
+
           <section aria-labelledby="questions">
             <h2 id="questions" className="mb-4 text-[23px] font-bold tracking-[-0.02em]">Questions about {label}</h2>
             <div className="space-y-5">
