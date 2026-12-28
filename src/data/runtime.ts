@@ -8,6 +8,15 @@ const FIELDS = new Set<Field>(["engineering", "medicine", "law", "business", "sc
 const FUNDING = new Set<Funding>(["full", "partial", "stipend", "travel"]);
 const DOCS = new Set(["waec", "jamb", "cgpa-slip", "transcript", "student-id", "passport", "english-test", "cv", "recommendation", "statement", "proof-of-funds", "admission-letter", "research-proposal", "state-of-origin"]);
 const TYPES = new Set<OpportunityType>(["scholarship", "fellowship", "internship", "competition", "research", "graduate_program", "grant", "apprenticeship", "traineeship", "accelerator", "job", "other"]);
+
+// Closed pages retained only where Search Console proved meaningful historical demand and the original record is available.
+const ARCHIVE_SLUGS = new Set([
+  "tiktok-youth-council-2027",
+  "global-frontline-leaders-2027-mental-health-and-psychosocial-support-for-childre",
+  "knust-educational-pathways-international-2027",
+  "knust-fondazione-edu-2027",
+  "writeability-fellows-program-20272028",
+]);
 const AFRICA = "DZ AO BJ BW BF BI CV CM CF TD KM CG CD CI DJ EG GQ ER SZ ET GA GM GH GN GW KE LS LR LY MG MW ML MR MU MA MZ NA NE NG RW ST SN SC SL SO ZA SS SD TZ TG TN UG ZM ZW".split(" ");
 const EUROPE = "AL AD AT BY BE BA BG HR CY CZ DK EE FI FR DE GR HU IS IE IT LV LI LT LU MT MD MC ME NL MK NO PL PT RO RU SM RS SK SI ES SE CH UA GB VA".split(" ");
 const AMERICAS = "AR BS BB BZ BO BR CA CL CO CR CU DM DO EC SV GD GT GY HT HN JM MX NI PA PY PE KN LC VC SR TT US UY VE".split(" ");
@@ -71,9 +80,9 @@ function verificationOf(record: Record<string, any>, lastVerified: string): Veri
   return base;
 }
 
-function normalize(record: Record<string, any>): Opportunity | null {
+function normalize(record: Record<string, any>, allowExpired = false): Opportunity | null {
   const now = today();
-  if (record.status === "expired" || record.status === "rejected") return null;
+  if (record.status === "rejected" || (record.status === "expired" && !allowExpired)) return null;
   const slug = typeof record.slug === "string" ? record.slug : "";
   if (!slug || !/^[a-z0-9-]+$/.test(slug)) return null;
   const officialUrl = typeof record.officialUrl === "string" ? record.officialUrl : "";
@@ -82,7 +91,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
   if (sources.length < (record.strictVerified === true ? 1 : 2)) return null;
   const deadline = typeof record.deadline === "string" ? record.deadline : "";
   if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return null;
-  if (deadline && deadline < now) return null;
+  if (deadline && deadline < now && !allowExpired) return null;
   if (!deadline && !record.deadlineUnconfirmed) return null;
 
   // The editorial/M3 catalogue uses a broader taxonomy than the legacy Explore card model.
@@ -122,7 +131,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
     shortTitle: String(record.shortTitle || record.title || slug),
     summary: String(record.summary ?? ""),
     provider: String(record.provider ?? ""),
-    trust: record.strictVerified === true && age(lastVerified) <= 21 ? "verified" : record.verification && typeof record.verification === "object" && record.verification.officialSource?.status !== "confirmed" ? "unverified" : age(lastVerified) <= 21 ? "verified" : "unverified",
+    trust: allowExpired ? "unverified" : record.strictVerified === true && age(lastVerified) <= 21 ? "verified" : record.verification && typeof record.verification === "object" && record.verification.officialSource?.status !== "confirmed" ? "unverified" : age(lastVerified) <= 21 ? "verified" : "unverified",
     country: host,
     continent: continentOf(host),
     levels,
@@ -142,6 +151,7 @@ function normalize(record: Record<string, any>): Opportunity | null {
     ...inferred,
     verification: verificationOf(record, lastVerified),
     ...(record.career && typeof record.career === "object" ? { career: record.career } : {}),
+    ...(allowExpired ? { archived: true } : {}),
     ...(record.domain && typeof record.domain === "object" ? { domain: record.domain } : {}),
     scamSignals: [],
     sources,
@@ -179,9 +189,12 @@ async function collected(): Promise<Opportunity[]> {
   try {
     // The strict-verification view is the authoritative, deployment-free publication feed.
     // It exposes only currently open cycles whose M3 editorial state is strictly verified.
-    const [publishedResponse, collectedResponse] = await Promise.all([
+    const [publishedResponse, collectedResponse, archiveResponse] = await Promise.all([
       request("public_verified_opportunity_catalogue"),
       fetch(`${url}/rest/v1/collected_opportunities?select=record&status=eq.live&limit=2000`, {
+        headers, cache: "no-store", signal: AbortSignal.timeout(20_000),
+      }),
+      fetch(`${url}/rest/v1/collected_opportunities?select=slug,status,record&status=eq.expired&limit=2000`, {
         headers, cache: "no-store", signal: AbortSignal.timeout(20_000),
       }),
     ]);
@@ -196,6 +209,16 @@ async function collected(): Promise<Opportunity[]> {
         .filter((item): item is Opportunity => Boolean(item));
     } else {
       console.error("Legacy collected-opportunity feed unavailable", collectedResponse.status);
+    }
+    if (archiveResponse.ok) {
+      const rows = await archiveResponse.json() as Array<{ slug?: string; record?: Record<string, any> }>;
+      const archives = rows
+        .filter((row) => typeof row.slug === "string" && ARCHIVE_SLUGS.has(row.slug))
+        .map((row) => row.record ? normalize({ ...row.record, slug: row.slug }, true) : null)
+        .filter((item): item is Opportunity => Boolean(item));
+      legacy.push(...archives);
+    } else {
+      console.error("Historical opportunity archive feed unavailable", archiveResponse.status);
     }
     const bySlug = new Map<string, Opportunity>();
     for (const item of [...legacy, ...published]) bySlug.set(item.slug, item);
