@@ -80,6 +80,7 @@ const nextConfig: NextConfig = {
       { source: "/opportunities/milliman-opportunity-non-us-2027", destination: "/opportunities/milliman-opportunity-non-us", permanent: true },
       { source: "/opportunities/milliman-opportunity-us-2027", destination: "/opportunities/milliman-opportunity-us", permanent: true },
       { source: "/opportunities/university-of-vienna-faculty-of-law-fellowship-programme-2027", destination: "/opportunities/university-of-vienna-faculty-of-law-fellowship-programme", permanent: true },
+      { source: "/opportunities/purdue-university-summer-undergraduate-research-fellowship-2027", destination: "/opportunities/purdue-university-summer-undergraduate-research-fellowship", permanent: true },
     ];
   },
   // IndexNow needs its key file at the site root; the route answers 404 unless the key matches INDEXNOW_KEY.
