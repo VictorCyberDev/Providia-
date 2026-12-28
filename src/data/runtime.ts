@@ -4,7 +4,7 @@ import { OPPORTUNITIES } from "./opportunities";
 import type { Field, Funding, Level, Opportunity, OpportunityType, Requirement, Verification } from "./types";
 
 const FIELDS = new Set<Field>(["engineering", "medicine", "law", "business", "science", "computing", "arts", "any"]);
-const FUNDING = new Set<Funding>(["full", "partial", "stipend", "travel"]);
+const FUNDING = new Set<Funding>(["full", "partial", "stipend", "travel", "unspecified"]);
 const DOCS = new Set(["waec", "jamb", "cgpa-slip", "transcript", "student-id", "passport", "english-test", "cv", "recommendation", "statement", "proof-of-funds", "admission-letter", "research-proposal", "state-of-origin"]);
 const TYPES = new Set<OpportunityType>(["scholarship", "fellowship", "internship", "competition", "research", "graduate_program", "grant", "apprenticeship", "traineeship", "accelerator", "job", "other"]);
 const AFRICA = "DZ AO BJ BW BF BI CV CM CF TD KM CG CD CI DJ EG GQ ER SZ ET GA GM GH GN GW KE LS LR LY MG MW ML MR MU MA MZ NA NE NG RW ST SN SC SL SO ZA SS SD TZ TG TN UG ZM ZW".split(" ");
@@ -99,8 +99,8 @@ function normalize(record: Record<string, any>, includeExpired = false): Opportu
   // Preserve discoverability for a published, strictly verified record with a newer level label.
   if (!levels.length && rawLevels.length && record.strictVerified === true) levels.push("postgraduate");
   const fields = (Array.isArray(record.fields) ? record.fields : []).filter((value: unknown): value is Field => typeof value === "string" && FIELDS.has(value as Field));
-  if (!levels.length && !record.career) return null;
-  const funding: Funding = FUNDING.has(record.funding as Funding) ? record.funding as Funding : "partial";
+  // A verified competition, grant or other non-degree opportunity can legitimately omit academic level.\n  if (!levels.length && !record.career && record.strictVerified !== true) return null;
+  const funding: Funding = FUNDING.has(record.funding as Funding) ? record.funding as Funding : "unspecified";
   const requirements: Requirement[] = (Array.isArray(record.requirements) ? record.requirements : [])
     .filter((item: any) => item && DOCS.has(item.doc))
     .map((item: any) => ({ doc: item.doc, label: String(item.label ?? item.doc), status: item.status === "confirmed" ? "confirmed" : "verify", ...(item.min && typeof item.min === "object" ? { min: item.min } : {}) }));
@@ -134,7 +134,7 @@ function normalize(record: Record<string, any>, includeExpired = false): Opportu
     ...(record.deadlineNote ? { deadlineNote: String(record.deadlineNote) } : {}),
     badges,
     ...(record.minCgpa?.value && record.minCgpa?.scale ? { minCgpa: record.minCgpa } : {}),
-    eligibility: { countries: record.eligibleCountries === "any" ? "any" : Array.isArray(record.eligibleCountries) ? record.eligibleCountries : record.career ? [] : "any", ...(record.eligibilityNote ? { note: String(record.eligibilityNote) } : {}) },
+    eligibility: { countries: record.eligibleCountries === "any" ? "any" : Array.isArray(record.eligibleCountries) ? record.eligibleCountries : [], ...(record.eligibilityNote ? { note: String(record.eligibilityNote) } : {}) },
     requirements,
     ...(record.statementPrompt?.prompt ? { statementPrompt: { prompt: String(record.statementPrompt.prompt), ...(Number(record.statementPrompt.words) > 0 ? { words: Number(record.statementPrompt.words) } : {}) } } : {}),
     officialUrl,
