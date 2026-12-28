@@ -37,7 +37,7 @@ export default function Methodology() {
   return (
     <>
       <JsonLd data={webPageLd({ path: "/methodology", name: TITLE, description: DESCRIPTION })} />
-      <SimplePage eyebrow="Methodology" title={TITLE} lede="What our labels mean and what they do not. The detailed rules are in the Editorial Policy and the AI Usage Policy, which this page links to and summarises.">
+      <SimplePage eyebrow="Methodology" title={TITLE} lede="What our labels mean, how sources are handled, and where automated collection ends and human editorial review begins.">
         <Block title="Where listings come from">
           <P>Details are taken from the official source and summarised in our own words with AI assistance, then checked against the source before publishing.</P>
           <Paras texts={policyText("editorial", "sources")} />
@@ -72,7 +72,7 @@ export default function Methodology() {
 
         <Block title="How often listings are updated">
           <P>
-            An automated collector finds new opportunities and confirms them on their official pages before they are added, and listings whose deadline has passed are removed. Existing listings are re-checked by hand, not on a fixed schedule. A listing’s own label is the best guide: it shows when that listing was last checked, which can be weeks ago.
+            Automated collection helps discover and structure new calls. Source checks and editorial review are separate steps: an automated-summary label does not mean a human editor reviewed the copy. Listings are not guaranteed to be rechecked on a fixed daily schedule. The date on each page records the latest source check, not a promise that the provider has made no later changes. Confirm the live call before applying.
           </P>
         </Block>
 
