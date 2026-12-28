@@ -78,7 +78,7 @@ export function RuntimeOpportunityArticle({
   const fundingStatus = opportunity.verification?.funding?.status;
   const fundingConfirmed = (fundingStatus === "confirmed" && Boolean(opportunity.amountText.trim())) || (!opportunity.verification && Boolean(opportunity.amountText.trim()));
   const articleBenefits = article?.whatYouGet?.trim() ?? "";
-  const unconfirmedFinancialClaim = /fully funded|partially funded|partial funding|full tuition|tuition waiver|stipend|grant of|award of|travel allowance|accommodation|fee waiver|\\b(?:USD|NGN|EUR|GBP)\\b|[$₦€£]/i.test(articleBenefits);
+  const unconfirmedFinancialClaim = /fully funded|partially funded|partial funding|full tuition|tuition waiver|stipend|grant of|award of|travel allowance|accommodation|fee waiver|\b(?:USD|NGN|EUR|GBP)\b|[$₦€£]/i.test(articleBenefits);
   const benefitsText = articleBenefits && (fundingConfirmed || !unconfirmedFinancialClaim)
     ? articleBenefits
     : fundingConfirmed ? opportunity.amountText : "The current source record does not confirm a funding amount or complete financial benefit package. Check the provider’s published terms.";
