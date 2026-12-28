@@ -1,5 +1,4 @@
 import Link from "next/link";
-import Link from "next/link";
 import { DeadlineChip } from "@/components/opportunity/DeadlineChip";
 import { ScholarshipPageActions } from "@/components/article/ScholarshipPageActions";
 import { countryName, type Opportunity } from "@/data";
