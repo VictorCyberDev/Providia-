@@ -235,6 +235,17 @@ const INDEXABLE_ARCHIVE_PROGRAMMES = new Set([
   "knust-educational-pathways-international",
   "knust-fondazione-edu",
   "writeability-fellows-program-20272028",
+  "finnish-dinner-date",
+  "sabi-arts-playwright-prize-20262027",
+  "the-human-thread-grant",
+  "tka-solid-foundations-2027-nigerian-scholarship",
+  "better-futures-fellowship",
+  "epfl-summer-internship",
+  "milliman-opportunity-non-us",
+  "milliman-opportunity-us",
+  "undp-africa-young-innovates-programme-20262027",
+  "university-of-vienna-faculty-of-law-fellowship-programme",
+  "purdue-university-summer-undergraduate-research-fellowship",
 ]);
 const ARCHIVE_LOOKUP_SLUGS = new Set([
   ...INDEXABLE_ARCHIVE_PROGRAMMES,
@@ -242,6 +253,17 @@ const ARCHIVE_LOOKUP_SLUGS = new Set([
   "tpacolloquium-national-essay-competition-2026",
   "knust-educational-pathways-international-2027",
   "knust-fondazione-edu-2027",
+  "finnish-dinner-date-2027",
+  "sabi-arts-playwright-prize-20262027",
+  "the-human-thread-grant-2026",
+  "tka-solid-foundations-2027-nigerian-scholarship",
+  "better-futures-fellowship-2027",
+  "epfl-summer-internship-2027",
+  "milliman-opportunity-non-us-2027",
+  "milliman-opportunity-us-2027",
+  "undp-africa-young-innovates-programme-20262027",
+  "university-of-vienna-faculty-of-law-fellowship-programme-2027",
+  "purdue-university-summer-undergraduate-research-fellowship-2027",
 ]);
 
 export function isKnownOpportunityArchiveSlug(slug: string): boolean {
