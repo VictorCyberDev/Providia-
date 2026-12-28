@@ -254,11 +254,11 @@ export function isIndexableOpportunityArchive(opportunity: Opportunity): boolean
   return opportunity.archived === true && INDEXABLE_ARCHIVE_PROGRAMMES.has(programme);
 }
 
-/** Fetch one expired cycle for a historical programme without putting it back in the live Explore feed. */
-export async function getRuntimeOpportunityArchive(programmeSlug: string): Promise<Opportunity | undefined> {
+/** Fetch the small, curated set of expired records that have demonstrated search value. */
+export async function getRuntimeOpportunityArchives(): Promise<Opportunity[]> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key || !isKnownOpportunityArchiveSlug(programmeSlug)) return undefined;
+  if (!url || !key) return [];
   try {
     const response = await fetch(`${url}/rest/v1/collected_opportunities?select=record,status&status=eq.expired&limit=2000`, {
       headers: { apikey: key, Authorization: `Bearer ${key}` },
@@ -267,16 +267,23 @@ export async function getRuntimeOpportunityArchive(programmeSlug: string): Promi
     });
     if (!response.ok) {
       console.error("Historical opportunity archive unavailable", response.status);
-      return undefined;
+      return [];
     }
     const rows = await response.json() as Array<{ record?: Record<string, any>; status?: string }>;
     const archived = rows.map((row) => row.record ? normalize({ ...row.record, status: row.status }, true) : null)
-      .filter((item): item is Opportunity => Boolean(item && item.archived));
-    return archived
-      .filter((item) => item.slug === programmeSlug || (item.domain?.programmeSlug ?? item.slug) === programmeSlug)
-      .sort((a, b) => b.deadline.localeCompare(a.deadline))[0];
+      .filter((item): item is Opportunity => Boolean(item && item.archived && isIndexableOpportunityArchive(item)));
+    return archived;
   } catch (error) {
     console.error("Historical opportunity archive request failed", error);
-    return undefined;
+    return [];
   }
+}
+
+/** Fetch one researched archive by canonical programme slug or its legacy cycle slug. */
+export async function getRuntimeOpportunityArchive(programmeSlug: string): Promise<Opportunity | undefined> {
+  if (!isKnownOpportunityArchiveSlug(programmeSlug)) return undefined;
+  const archived = await getRuntimeOpportunityArchives();
+  return archived
+    .filter((item) => item.slug === programmeSlug || (item.domain?.programmeSlug ?? item.slug) === programmeSlug)
+    .sort((a, b) => b.deadline.localeCompare(a.deadline))[0];
 }
