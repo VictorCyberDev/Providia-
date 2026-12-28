@@ -64,9 +64,11 @@ function courseRecommendations(kind: string) {
 export function RuntimeOpportunityArticle({
   opportunity,
   related = [],
+  archived = opportunity.archived === true,
 }: {
   opportunity: Opportunity;
   related?: Opportunity[];
+  archived?: boolean;
 }) {
   const article = opportunity.article;
   const label = opportunity.shortTitle || opportunity.title;
@@ -93,7 +95,7 @@ export function RuntimeOpportunityArticle({
           <span className="rounded-full bg-accent-soft px-3 py-1 text-[12px] font-semibold text-accent-soft-ink">
             Provider information checked {dateLabel(opportunity.lastVerified)}
           </span>
-          {opportunity.deadline ? <DeadlineChip deadline={opportunity.deadline} /> : null}
+          {archived ? <span className="rounded-full border border-line bg-surface-2 px-3 py-1 text-[12px] font-semibold text-ink-2">Closed cycle · historical record</span> : opportunity.deadline ? <DeadlineChip deadline={opportunity.deadline} /> : null}
         </div>
         <h1 className="max-w-[920px] text-[34px] font-[760] leading-[1.08] tracking-[-0.035em] lg:text-[50px]">
           {opportunity.title}
@@ -145,7 +147,7 @@ export function RuntimeOpportunityArticle({
           </section>
 
           <section aria-labelledby="benefits">
-            <h2 id="benefits" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">What does the programme offer?</h2>
+            <h2 id="benefits" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">{archived ? "What did the programme offer?" : "What does the programme offer?"}</h2>
             <p className="text-[16px] leading-7 text-ink-2">
               {article?.whatYouGet || (fundingConfirmed ? opportunity.amountText : "The current source record does not confirm a funding amount or complete benefit package. Check the provider’s published terms.")}
             </p>
@@ -157,7 +159,7 @@ export function RuntimeOpportunityArticle({
           </section>
 
           <section aria-labelledby="application-steps">
-            <h2 id="application-steps" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">How to {editorial.action}</h2>
+            <h2 id="application-steps" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">{archived ? "How the past cycle worked" : `How to ${editorial.action}`}</h2>
             {applicationSteps.length ? (
               <ol className="list-decimal space-y-3 pl-6 text-[16px] leading-7 text-ink-2">
                 {applicationSteps.map((item, index) => <li key={index}>{item.replace(/^\d+\.\s*/, "")}</li>)}
@@ -278,7 +280,7 @@ export function RuntimeOpportunityArticle({
 
       {related.length ? (
         <section aria-labelledby="related-opportunities" className="mt-12 border-t border-line pt-8">
-          <h2 id="related-opportunities" className="mb-4 text-[23px] font-bold tracking-[-0.02em]">Related opportunities to compare</h2>
+          <h2 id="related-opportunities" className="mb-4 text-[23px] font-bold tracking-[-0.02em]">{archived ? "Current opportunities to consider" : "Related opportunities to compare"}</h2>
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {related.map((item) => (
               <li key={item.id} className="rounded-lg border border-line bg-surface p-4">
