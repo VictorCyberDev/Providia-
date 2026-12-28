@@ -250,7 +250,7 @@ export function RuntimeOpportunityArticle({
             <p className="mb-3 text-[14px] leading-6 text-ink-2">This page is a guide to the published call, not a substitute for it. If a provider updates its rules, the provider's current notice takes precedence.</p>
             <ul className="space-y-2">
               {sourceLinks.map((source, index) => (
-                <li key={source}><a href={source} target="_blank" rel="noopener noreferrer" className="break-all text-[14px] font-semibold text-accent-soft-ink underline underline-offset-2">{index === 0 ? \`Official provider · \${new URL(source).hostname}\` : \`Further source · \${new URL(source).hostname}\`}</a></li>
+                <li key={source}><a href={source} target="_blank" rel="noopener noreferrer" className="break-all text-[14px] font-semibold text-accent-soft-ink underline underline-offset-2">{index === 0 ? "Official provider · " + new URL(source).hostname : "Further source · " + new URL(source).hostname}</a></li>
               ))}
             </ul>
             <p className="mt-3 text-[12px] leading-5 text-ink-3">Last source check: {dateLabel(opportunity.lastVerified)}. <Link href="/methodology" className="underline underline-offset-2">How Providia verifies listings</Link> · <Link href="/editorial" className="underline underline-offset-2">Editorial standards and corrections</Link>.</p>
