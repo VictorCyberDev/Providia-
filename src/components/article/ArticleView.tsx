@@ -65,14 +65,14 @@ const LEARNING_LINKS: Record<string, Array<{ slug: string; title: string }>> = {
  *  - in-app `/app/s/[slug]`: NO ads, Insight mapped to the Vault, "Why 94%".
  * Warning listings render the Scam Shield page instead (no Apply, no ads).
  */
-export function ArticleView({ slug, mode, opportunity }: { slug: string; mode: ArticleMode; opportunity?: Opportunity }) {
+export function ArticleView({ slug, mode, opportunity, related }: { slug: string; mode: ArticleMode; opportunity?: Opportunity; related?: Opportunity[] }) {
   const o = opportunity ?? getOpportunity(slug);
   if (!o) return null; // pages call notFound() before rendering
   if (o.trust === "warning") return <WarningListing o={o} mode={mode} />;
-  return <Article o={o} mode={mode} />;
+  return <Article o={o} mode={mode} related={related} />;
 }
 
-function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
+function Article({ o, mode, related: relatedProp }: { o: Opportunity; mode: ArticleMode; related?: Opportunity[] }) {
   const router = useRouter();
   const taxonomySlug = taxonomyForKind(kindOfOpportunity(o));
   const taxonomyLabel = taxonomyBySlug(taxonomySlug)?.title ?? "Opportunities";
@@ -91,7 +91,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
   const c = useMemo(() => articleContent(o), [o]);
   const days = daysLeft(o.deadline);
   const closed = days < 0;
-  const related = useMemo(() => similarOpen(o, closed ? 3 : 2), [o, closed]);
+  const related = useMemo(() => relatedProp ?? similarOpen(o, closed ? 3 : 2), [relatedProp, o, closed]);
   const existing = apps.find((a) => a.oppId === o.id);
   const [leave, setLeave] = useState(false);
   const [report, setReport] = useState<{ kind: "scam" | "error"; n: number; open: boolean }>({ kind: "scam", n: 0, open: false });
