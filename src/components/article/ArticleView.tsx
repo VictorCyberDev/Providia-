@@ -90,7 +90,7 @@ function Article({ o, mode, related: relatedProp }: { o: Opportunity; mode: Arti
   const { saved, toggle } = useSave(o.slug);
   const c = useMemo(() => articleContent(o), [o]);
   const days = daysLeft(o.deadline);
-  const hasMoney = /(?:[$₦€£¥₹]\\s*\\d|\\b(?:USD|NGN|EUR|GBP)\\s*\\d)/i.test(c.whatYouGet);
+  const hasMoney = /(?:[$₦€£¥₹]\s*\d|\b(?:USD|NGN|EUR|GBP)\s*\d)/i.test(c.whatYouGet);
   const closed = days < 0;
   const related = useMemo(() => relatedProp ?? similarOpen(o, closed ? 3 : 2), [relatedProp, o, closed]);
   const existing = apps.find((a) => a.oppId === o.id);
