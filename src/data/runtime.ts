@@ -159,6 +159,9 @@ function normalize(record: Record<string, any>): Opportunity | null {
       howToApply: Array.isArray(article.howToApply) ? article.howToApply.map(String) : [],
       tips: String(article.tips ?? ""),
       insight: { commonMistake: String(article.commonMistake ?? ""), typicalTimeline: String(article.typicalTimeline ?? "") },
+      ...(typeof article.pullQuote === "string" && article.pullQuote.trim() ? { pullQuote: article.pullQuote.trim() } : {}),
+      ...(Array.isArray(article.timeline) ? { timeline: article.timeline.filter((item: any) => item && typeof item.label === "string" && typeof item.value === "string").map((item: any) => ({ label: item.label, value: item.value })) } : {}),
+      ...(Array.isArray(article.extraSections) ? { extraSections: article.extraSections.filter((section: any) => section && typeof section.heading === "string" && Array.isArray(section.body)).map((section: any) => ({ heading: section.heading, body: section.body.filter((paragraph: unknown) => typeof paragraph === "string") })) } : {}),
     } } : {}),
   };
 }
