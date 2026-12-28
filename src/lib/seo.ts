@@ -3,63 +3,95 @@ import { countryName, type Opportunity } from "@/data";
 import { audienceOf } from "@/data/global";
 import { formatDate } from "@/lib/format";
 import type { Guide } from "@/content/guides";
+import { kindOfOpportunity } from "@/lib/search";
 
-/**
- * Search-friendly titles and descriptions for scholarship and guide pages, written the way people search:
- * "Fully Funded [Scholarship] in the [Country] for International Students".
- */
 const THE = new Set(["GB", "US", "NL", "AE", "PH", "CZ", "DO", "BS", "GM"]);
 const place = (code: string) => (!code || code === "XX" ? "" : `${THE.has(code) ? "the " : ""}${countryName(code)}`);
-const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1).replace(/[\s,;:.-]+\S*$/, "")}…`);
+const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1).replace(/[\\s,;:.-]+\\S*$/, "")}…`);
 
-export function scholarshipTitle(o: Opportunity): string {
-  const name = o.shortTitle || o.title;
-  const funded = o.funding === "full" && !/fully funded/i.test(name) ? "Fully Funded " : "";
-  const where = place(o.country);
-  return `${funded}${name}${where ? ` in ${where}` : ""} for ${audienceOf(o)}`;
+const KIND_LABEL: Record<string, string> = {
+  scholarship: "scholarship", bursary: "bursary", award: "award",
+  fellowship: "fellowship", grant: "grant", competition: "competition",
+  internship: "internship", graduate_programme: "graduate programme",
+  traineeship: "traineeship", apprenticeship: "apprenticeship", job: "job",
+  accelerator: "accelerator", research_opportunity: "research opportunity",
+  exchange: "exchange programme", training: "training programme",
+  conference: "conference", other: "opportunity",
+};
+
+const clean = (value: string) => value.replace(/\\s+/g, " ").trim();
+const yearOf = (o: Opportunity) => /^\\d{4}/.test(o.deadline) ? o.deadline.slice(0, 4) : "";
+
+export function opportunitySearchQueries(o: Opportunity): string[] {
+  const name = clean(o.shortTitle || o.title);
+  const kind = KIND_LABEL[kindOfOpportunity(o)] ?? "opportunity";
+  const year = yearOf(o);
+  const country = place(o.country);
+  const audience = clean(audienceOf(o)).toLowerCase();
+  const fields = o.fields.includes("any") ? [] : o.fields.slice(0, 2).map((field) => field.replace(/_/g, " "));
+  return [...new Set([
+    name,
+    [name, year].filter(Boolean).join(" "),
+    `${name} eligibility`,
+    `${name} deadline`,
+    `${name} how to apply`,
+    [name, country].filter(Boolean).join(" "),
+    [kind, country, audience].filter(Boolean).join(" "),
+    fields.length ? [name, ...fields].join(" ") : "",
+  ].map(clean).filter(Boolean))].slice(0, 8);
 }
 
-export function scholarshipDescription(o: Opportunity): string {
-  const who = audienceOf(o).replace(/ Students$/, " students");
+export function opportunityTitle(o: Opportunity): string {
+  const name = clean(o.shortTitle || o.title);
+  const kind = KIND_LABEL[kindOfOpportunity(o)] ?? "opportunity";
+  const year = yearOf(o);
+  const hasKind = new RegExp(`\\\\b${kind.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")}s?\\\\b`, "i").test(name);
+  const subject = hasKind ? name : `${name} ${kind}`;
+  return clip(`${subject}${year && !name.includes(year) ? ` ${year}` : ""} — eligibility and how to apply`, 72);
+}
+
+export function opportunityDescription(o: Opportunity): string {
+  const name = clean(o.shortTitle || o.title);
+  const kind = KIND_LABEL[kindOfOpportunity(o)] ?? "opportunity";
+  const deadline = o.deadline ? formatDate(o.deadline, { day: "numeric", month: "short", year: "numeric" }) : "";
+  const country = place(o.country);
+  const confirmedFunding = o.verification?.funding?.status === "confirmed" && clean(o.amountText);
+  const lead = clean(o.article?.dek || o.summary);
+  const audience = clean(o.eligibility.note || audienceOf(o));
   const parts = [
-    o.amountText && `${o.amountText}.`,
-    `Open to ${who}`,
-    o.deadline && `· deadline ${formatDate(o.deadline, { day: "numeric", month: "long", year: "numeric" })}.`,
-    `Eligibility, documents and how to apply, checked against the official ${o.provider} page.`,
+    lead || `${name}: ${kind} details, eligibility and application information.`,
+    country ? `Location: ${country}.` : "",
+    audience ? `Eligibility: ${audience}.` : "",
+    confirmedFunding ? `Award: ${confirmedFunding}.` : "",
+    deadline ? `Deadline: ${deadline}.` : "",
+    "Read the provider's official rules before applying.",
   ].filter(Boolean);
-  return clip(parts.join(" ").replace(/\s+·/g, " ·"), 158);
+  return clip(parts.join(" ").replace(/\\s+/g, " "), 158);
 }
 
-export function scholarshipMetadata(o: Opportunity, path: string): Metadata {
-  if (o.trust === "warning") return { title: `Warning: likely scam — ${o.shortTitle}`, description: "Scam Shield flagged this listing. Don’t pay or share bank details.", robots: { index: false } };
-  const title = scholarshipTitle(o);
-  const description = scholarshipDescription(o);
+/** Compatibility exports retained for older editorial and guide call sites. */
+export const scholarshipTitle = opportunityTitle;
+export const scholarshipDescription = opportunityDescription;
+
+export function opportunityMetadata(o: Opportunity, path: string): Metadata {
+  if (o.trust === "warning") {
+    return { title: `Warning: likely scam — ${o.shortTitle}`, description: "Scam Shield flagged this listing. Do not pay or share bank details.", robots: { index: false, follow: true } };
+  }
+  const title = opportunityTitle(o);
+  const description = opportunityDescription(o);
+  const keywords = opportunitySearchQueries(o);
   return {
     title,
     description,
+    keywords,
     alternates: { canonical: path },
     openGraph: { type: "article", title, description, url: path },
     twitter: { card: "summary_large_image", title, description },
   };
 }
 
-export function scholarshipIntentMetadata(o: Opportunity, path: string): Metadata {
-  // One canonical per programme; fact-led snippets for live collector records rather than
-  // repetitive "fully funded in X for international students" boilerplate.
-  const name = o.shortTitle || o.title;
-  const day = formatDate(o.deadline, { day: "numeric", month: "short", year: "numeric" });
-  const title = clip(`${name} — ${day} Deadline & Eligibility`, 78);
-  const funded = o.amountText?.trim() ? `${o.amountText.trim()}. ` : "";
-  const eligibility = o.eligibility.note || o.summary;
-  const description = clip(`Apply by ${day}. ${funded}${eligibility} Read the official rules and get ready on Providia.`, 158);
-  return {
-    title,
-    description,
-    alternates: { canonical: path },
-    openGraph: { type: "article", title, description, url: path },
-    twitter: { card: "summary_large_image", title, description },
-  };
-}
+export const scholarshipMetadata = opportunityMetadata;
+export const scholarshipIntentMetadata = opportunityMetadata;
 
 export function guideMetadata(g: Guide): Metadata {
   const description = clip(g.description, 158);
