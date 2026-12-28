@@ -21,7 +21,7 @@ const aliases: Record<string, string> = {
 };
 
 test.describe("opportunity editorial SEO", () => {
-  test("all 13 duplicate programme aliases resolve to their one canonical URL", () => {
+  test("all audited duplicate and legacy programme aliases resolve to one canonical URL", () => {
     for (const [alias, canonical] of Object.entries(aliases)) {
       expect(programmeSlugForRequest(alias), alias).toBe(canonical);
       expect(programmeSlugForRequest(canonical), canonical).toBe(canonical);
