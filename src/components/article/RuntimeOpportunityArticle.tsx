@@ -160,7 +160,7 @@ export function RuntimeOpportunityArticle({
             <h2 id="application-steps" className="mb-3 text-[23px] font-bold tracking-[-0.02em]">How to {editorial.action}</h2>
             {applicationSteps.length ? (
               <ol className="list-decimal space-y-3 pl-6 text-[16px] leading-7 text-ink-2">
-                {applicationSteps.map((item, index) => <li key={index}>{item.replace(/^\\d+\\.\\s*/, "")}</li>)}
+                {applicationSteps.map((item, index) => <li key={index}>{item.replace(/^\d+\.\s*/, "")}</li>)}
               </ol>
             ) : (
               <p className="text-[16px] leading-7 text-ink-2">
