@@ -4,7 +4,8 @@ import { toast } from "@/components/ui/Toast";
 import { getOpportunity } from "@/data";
 import { cacheForOffline, uncacheForOffline } from "@/lib/offlineCache";
 import { programmeCanonicalPath } from "@/lib/search";
-import { actions, useHydrated, useStore, type State } from "@/lib/store";
+import { actions, getState, useHydrated, useStore, type State } from "@/lib/store";
+import { completeScholarshipIntent } from "./scholarshipSaveClient";
 
 const selSaved = (s: State) => s.saved;
 const selUser = (s: State) => s.user;
@@ -30,6 +31,7 @@ export function useSave(slug: string) {
       uncacheForOffline(urls);
       toast("Removed from saved", { tone: "info", action: { label: "Undo", onClick: () => actions.toggleSaved(slug) } });
     } else {
+      if (getState().saved.includes(slug)) completeScholarshipIntent(slug);
       cacheForOffline(urls);
       toast("Saved. You can read it offline too.");
     }

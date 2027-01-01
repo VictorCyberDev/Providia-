@@ -14,6 +14,7 @@ import { haptic } from "@/lib/haptics";
 import { spring } from "@/lib/motion";
 import { useHydrated, useStore, type State } from "@/lib/store";
 import { OfflineBanner } from "./OfflineBanner";
+import { ScholarshipSaveContinuation } from "./ScholarshipSaveContinuation";
 import { DeletionBanner } from "@/components/account/DeletionBanner";
 
 const selUser = (s: State) => s.user;
@@ -82,6 +83,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <main id="main" className="mx-auto w-full max-w-[var(--pv-content-max)] px-5 pb-[calc(var(--pv-tabbar-h)+env(safe-area-inset-bottom)+120px)] pt-4 sm:px-6 lg:px-10 lg:pb-16 lg:pt-10">
         {ready && <DeletionBanner />}
+        {ready && !maintenance && <ScholarshipSaveContinuation path={path} />}
         {ready ? children : <ShellSkeleton />}
       </main>
 

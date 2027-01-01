@@ -183,7 +183,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
                 </>
               )}
             </div>
-            <div className={cn("flex shrink-0 gap-1.5", mode === "app" && "hidden lg:flex")}>
+            <div className="flex shrink-0 gap-1.5">
               <button
                 type="button"
                 onClick={toggle}
@@ -197,7 +197,7 @@ function Article({ o, mode }: { o: Opportunity; mode: ArticleMode }) {
                 type="button"
                 onClick={() => void shareLink(c.headline, path)}
                 aria-label="Share"
-                className="grid size-11 place-items-center rounded-full bg-surface-2 text-ink transition-transform active:scale-[0.92]"
+                className={cn("grid size-11 place-items-center rounded-full bg-surface-2 text-ink transition-transform active:scale-[0.92]", mode === "app" && "hidden lg:grid")}
               >
                 <Share2 aria-hidden className="size-5" />
               </button>
