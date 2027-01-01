@@ -38,7 +38,8 @@ test.describe("2027 research-led SEO campaign", () => {
       expect(guide.faqs.length, guide.slug).toBeGreaterThanOrEqual(3);
       expect(guide.sources?.length ?? 0, guide.slug).toBeGreaterThanOrEqual(2);
       expect(guide.primaryAction?.length ?? 0, guide.slug).toBeGreaterThan(15);
-      expect(guide.updated, guide.slug).toBe("2026-11-19");
+      expect(guide.updated, guide.slug).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(guide.updated >= "2026-11-19", `${guide.slug}: review date predates the first source review`).toBe(true);
       const words = guide.sections.flatMap((s) => [...(s.paras || []), ...(s.list || []), ...(s.steps || [])]).join(" ").split(/\s+/).length;
       expect(words, guide.slug).toBeGreaterThan(350);
       for (const source of guide.sources || []) {
@@ -57,8 +58,9 @@ test.describe("2027 research-led SEO campaign", () => {
   test("time-sensitive facts are not turned into misleading universal deadlines", () => {
     const hungary = guideBySlug("stipendium-hungaricum-2027-2028")!;
     expect(hungary.status).toBe("preparing");
-    expect(hungary.statusText).toMatch(/not yet published/i);
+    expect(hungary.statusText).toMatch(/opening soon.*no open call confirmed/i);
     const eth = guideBySlug("eth-zurich-esop-scholarship-2027")!;
+    expect(eth.status).toBe("closed");
     expect(JSON.stringify(eth)).toMatch(/11:59 a\.m\. CET/);
     expect(JSON.stringify(eth)).not.toMatch(/30 November 2026[^"]*23:59/);
     const mastercard = guideBySlug("mastercard-foundation-scholarships-2027")!;

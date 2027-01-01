@@ -432,7 +432,7 @@ export const GUIDES_2027: Guide[] = [
     "slug": "stipendium-hungaricum-2027-2028",
     "title": "Stipendium Hungaricum 2027/28: official status, sending partners and preparation guide",
     "description": "The 2027/28 call was not published at the time of review. Learn how nominations work, what the scholarship may cover and how to prepare without trusting imaginary deadlines.",
-    "updated": "2026-11-19",
+    "updated": "2026-12-03",
     "readMinutes": 10,
     "topics": [
       "undergraduate",
@@ -440,7 +440,7 @@ export const GUIDES_2027: Guide[] = [
       "study-abroad"
     ],
     "status": "preparing",
-    "statusText": "2027/28 call not yet published · verified 19 November 2026",
+    "statusText": "2027/28 announced as opening soon · no open call confirmed",
     "primaryAction": "Prepare my Hungary scholarship checklist",
     "featuredOpportunitySlugs": [],
     "facts": [
@@ -461,7 +461,7 @@ export const GUIDES_2027: Guide[] = [
       {
         "heading": "The official status: do not apply through an imitation 2027 portal",
         "paras": [
-          "As of the 19 November 2026 review, the Embassy of Hungary in Abuja explicitly says the 2027/28 scholarship call has not yet been published and there is no open application. Some websites have already published pages naming estimated dates; these are not an official application announcement.",
+          "On 26 November 2026, Stipendium Hungaricum said the 2027/28 cycle would open soon. When checked on 3 December, the programme homepage still said it would open soon. A prior-cycle date or a third-party estimate is not a deadline for this cycle.",
           "Keep one source of truth: the Stipendium Hungaricum official Apply page and the sending-partner guidance for your country. Once the new call is released, the new cycle's published terms and deadline replace any timetable copied from 2026/27."
         ]
       },
@@ -529,7 +529,7 @@ export const GUIDES_2027: Guide[] = [
     "faqs": [
       {
         "q": "Is Stipendium Hungaricum 2027/28 open today?",
-        "a": "The Hungarian Embassy's current guidance says the 2027/28 call has not been published. Check the official Apply page for any subsequent announcement."
+        "a": "The official programme announced it would open soon; an open call was not confirmed on 3 December. Check the programme homepage or Apply page for the launch and final dates."
       },
       {
         "q": "Is there a confirmed 2027/28 deadline?",
@@ -545,6 +545,10 @@ export const GUIDES_2027: Guide[] = [
       }
     ],
     "sources": [
+      {
+        "label": "Stipendium Hungaricum — 26 November official opening update",
+        "url": "https://stipendiumhungaricum.hu/news/stipendium-hungaricum-scholarship-applications-opening-soon/"
+      },
       {
         "label": "Hungarian Embassy in Abuja — official cycle status and nomination FAQ",
         "url": "https://abuja.mfa.gov.hu/en/articles/general-information-and-faq-of-the-stipendium-hungaricum-scholarship-program"
@@ -1177,17 +1181,17 @@ export const GUIDES_2027: Guide[] = [
   {
     "slug": "eth-zurich-esop-scholarship-2027",
     "title": "ETH Zurich ESOP 2027: eligibility, CHF 13,500 stipend and application checklist",
-    "description": "The official ETH Zurich ESOP application window closes at 11:59 a.m. CET on 30 November 2026. Check the top-10%-of-class guidance, thesis pre-proposal, references and master's application process.",
-    "updated": "2026-11-19",
+    "description": "The autumn 2027 ETH Zurich ESOP window closed on 30 November 2026 at 11:59 a.m. CET. Check the selection timeline, eligibility, funding and checklist for a future cycle.",
+    "updated": "2026-12-03",
     "readMinutes": 10,
     "topics": [
       "masters-and-phd",
       "fully-funded",
       "study-abroad"
     ],
-    "status": "open",
-    "statusText": "Open · closes 30 November 2026 at 11:59 a.m. CET",
-    "primaryAction": "Prepare my ETH Zurich scholarship application",
+    "status": "closed",
+    "statusText": "Autumn 2027 applications closed · 30 November 2026 at 11:59 a.m. CET",
+    "primaryAction": "Build a shortlist of current scholarships",
     "featuredOpportunitySlugs": [
       "eth-zurich-excellence-masters-scholarship-2027"
     ],
@@ -1221,9 +1225,9 @@ export const GUIDES_2027: Guide[] = [
         ]
       },
       {
-        "heading": "How and when to apply",
+        "heading": "What applicants needed for the autumn 2027 cycle",
         "paras": [
-          "The application window is 1–30 November 2026. ETH's official application date page specifies a close of 11:59 a.m. Central European Time (CET) on 30 November; this is before noon, not midnight. ESOP applications are submitted within the university's eApply master's admission system, not by emailing a scholarship agent.",
+          "The application window ran 1–30 November 2026 and closed at 11:59 a.m. Central European Time (CET) on 30 November, before noon. ESOP required the first ETH master’s application window via eApply. The separate April 2027 Swiss-degree window is not an extension for ESOP.",
           "The programme asks for a thesis pre-proposal produced by the applicant and handled with scientific citation standards. Applicants whose master's course does not ordinarily request references must name two professors to provide letters under the ESOP route. Incomplete or plagiarised work risks disqualification."
         ],
         "steps": [
@@ -1232,7 +1236,7 @@ export const GUIDES_2027: Guide[] = [
           "Prepare the ESOP thesis pre-proposal yourself with citations",
           "Invite two professors or complete the references the relevant course requires",
           "Check contact information and keep yourself reachable for a potential interview",
-          "Submit the complete application by 30 November 2026, 11:59 a.m. CET"
+          "Check the new official ETH dates before using this checklist for a future cycle"
         ]
       },
       {
@@ -1245,7 +1249,7 @@ export const GUIDES_2027: Guide[] = [
       {
         "heading": "A realistic readiness check",
         "paras": [
-          "If you are not in the expected top academic cohort, first check if your credentials plausibly meet the advertised ESOP standard. If you do, make sure the degree prerequisites, proposal, recommendations and deadline are all achievable. The best use of the next few days is completion and independent proofreading—not collecting dozens of other blogs.",
+          "If you are not in the expected top academic cohort, first check if your credentials plausibly meet the advertised ESOP standard. If you do, make sure the degree prerequisites, proposal, recommendations and deadline are all achievable. If you submitted, stay reachable at the contact details in your CV. ETH says selection may include an interview in February and decisions are communicated by the end of March. If you missed the deadline, compare open master’s scholarships instead.",
           "Providia can help organise documents and track the deadline. The official university admission portal alone confirms whether an application was submitted."
         ],
         "table": {
@@ -1280,8 +1284,8 @@ export const GUIDES_2027: Guide[] = [
     ],
     "faqs": [
       {
-        "q": "When is the ETH Zurich ESOP 2027 deadline?",
-        "a": "30 November 2026 at 11:59 a.m. CET for the autumn 2027 intake, according to ETH Zurich."
+        "q": "When did the ETH Zurich ESOP 2027 application close?",
+        "a": "The 2027 cycle closed on 30 November 2026 at 11:59 a.m. CET, according to ETH Zurich. Do not treat the Swiss-degree April admissions window as an ESOP reopening."
       },
       {
         "q": "How much is the ESOP stipend in 2027?",
