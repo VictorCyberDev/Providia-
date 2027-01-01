@@ -6,7 +6,7 @@ import { listItems } from "@/lib/today/public";
 
 export const revalidate = 900;
 export const metadata: Metadata = {
-  title: "Newsroom",
+  title: "Providia Newsroom: Opportunity Updates & Deadlines",
   description: "Newly checked opportunities, recorded changes and closing deadlines, each linked to its official source.",
   alternates: { canonical: "/newsroom", types: { "application/atom+xml": "/newsroom/feed.xml" } },
 };

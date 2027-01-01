@@ -13,8 +13,15 @@ export function daysUntil(iso: string, now: Date = new Date()): number {
   return Math.round((d.getTime() - today) / 86_400_000);
 }
 
-export function formatDate(iso: string, opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" }): string {
+/**
+ * Guards against a missing/malformed iso (collector-sourced records occasionally lack a deadline) so callers
+ * like generateMetadata never throw over a bad date — a thrown error there drops the page's whole <head>
+ * (title, canonical, OG tags), which is worse than showing a placeholder.
+ */
+export function formatDate(iso: string | null | undefined, opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" }): string {
+  if (!iso || typeof iso !== "string") return "date to be confirmed";
   const d = new Date(iso + (iso.length === 10 ? "T00:00:00Z" : ""));
+  if (Number.isNaN(d.getTime())) return "date to be confirmed";
   return new Intl.DateTimeFormat("en-GB", { ...opts, timeZone: "UTC" }).format(d);
 }
 

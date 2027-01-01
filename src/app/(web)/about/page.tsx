@@ -5,7 +5,7 @@ import { Block, DemoNote, SimplePage } from "@/components/web/SimplePage";
 import { JsonLd } from "@/components/web/JsonLd";
 import { aboutPageLd } from "@/lib/jsonld";
 
-export const metadata: Metadata = { title: "About", description: "Why Providia exists and how it works.", alternates: { canonical: "/about" } };
+export const metadata: Metadata = { title: "About Providia: How We Check Scholarships", description: "Why Providia exists and how it works.", alternates: { canonical: "/about" } };
 
 export default function About() {
   return (

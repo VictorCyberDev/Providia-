@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Block, SimplePage } from "@/components/web/SimplePage";
+import { JsonLd } from "@/components/web/JsonLd";
+import { webPageLd } from "@/lib/jsonld";
 import { SITE_URL } from "@/lib/config";
 import { parseWidgetParams, WIDGETS, type Widget } from "@/domain/partners/widgets";
 import { buildWidgetModel } from "@/lib/widgets/data";
@@ -8,8 +10,9 @@ import { renderWidget } from "@/lib/widgets/render";
 import { loadDeps } from "@/lib/widgets/server";
 import { iframeSnippet, scriptSnippet } from "@/lib/widgets/snippet";
 
+const TITLE = "Widgets for partners";
 const DESCRIPTION = "Live previews and copy-paste iframe code for Providia's four free widgets, with the security and privacy rules each one follows.";
-export const metadata: Metadata = { title: "Widgets for partners", description: DESCRIPTION, alternates: { canonical: "/partners/widgets" } };
+export const metadata: Metadata = { title: TITLE, description: DESCRIPTION, alternates: { canonical: "/partners/widgets" } };
 export const revalidate = 3600;
 
 const COPY: Record<Widget, { title: string; text: string; options: string }> = {
@@ -22,6 +25,8 @@ const COPY: Record<Widget, { title: string; text: string; options: string }> = {
 export default function WidgetsPage() {
   const deps = loadDeps();
   return (
+    <>
+    <JsonLd data={webPageLd({ path: "/partners/widgets", name: TITLE, description: DESCRIPTION })} />
     <SimplePage eyebrow="Partners" title="Widgets" lede="Paste an iframe. That is all. Each widget is a small server-rendered page of public, source-checked data: read only, no cookies, no third-party requests.">
       {WIDGETS.map((w) => {
         const html = renderWidget(buildWidgetModel(w, parseWidgetParams(new URLSearchParams("limit=3")), deps), { siteUrl: SITE_URL, key: null, theme: "light" });
@@ -65,5 +70,6 @@ export default function WidgetsPage() {
         </p>
       </Block>
     </SimplePage>
+    </>
   );
 }

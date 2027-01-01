@@ -22,7 +22,9 @@ function find(slug: string, lessonId: string) { const course = courseBySlug(slug
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug, lessonId } = await params; const f = find(slug, lessonId); if (!f) return { title: "Lesson not found" };
-  return { title: `${f.lesson.title} | ${f.course.title} | Providia Learn`, description: clip(plain(f.lesson.objectives[0] ? `${f.lesson.objectives[0]} ${f.lesson.explanation}` : f.lesson.explanation), 158), alternates: { canonical: `/learn/${slug}/${lessonId}` } };
+  // Capped at 60 chars, and "Providia Learn" dropped: the root layout's title template already appends
+  // "· Providia", so the old `${lesson} | ${course} | Providia Learn` doubled the brand and ran 70-110+ chars.
+  return { title: clip(`${f.lesson.title} | ${f.course.title}`, 60), description: clip(plain(f.lesson.objectives[0] ? `${f.lesson.objectives[0]} ${f.lesson.explanation}` : f.lesson.explanation), 158), alternates: { canonical: `/learn/${slug}/${lessonId}` } };
 }
 
 export default async function LessonPage({ params, searchParams }: Props) {

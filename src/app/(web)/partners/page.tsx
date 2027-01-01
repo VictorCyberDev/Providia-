@@ -7,7 +7,7 @@ import { webPageLd } from "@/lib/jsonld";
 const TITLE = "Partners: free, checked opportunity tools for your site";
 const DESCRIPTION = "Universities, scholarship providers, NGOs, communities and creators can embed Providia's checked opportunity feed, funding summary, readiness checklist and learning roadmaps for free. What they do, what they do not do, and how campus ambassadors work.";
 
-export const metadata: Metadata = { title: "Partners", description: DESCRIPTION, alternates: { canonical: "/partners" } };
+export const metadata: Metadata = { title: TITLE, description: DESCRIPTION, alternates: { canonical: "/partners" } };
 
 const P = ({ children }: { children: React.ReactNode }) => <p className="mb-2 last:mb-0">{children}</p>;
 const Li = ({ children }: { children: React.ReactNode }) => <li className="list-disc">{children}</li>;
