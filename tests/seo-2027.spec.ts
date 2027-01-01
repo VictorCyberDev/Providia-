@@ -29,18 +29,18 @@ test.describe("SEO 2027 browser release acceptance", () => {
       const sourceBlock = article.getByRole("heading", { name: "Official sources and verification" });
       await expect(sourceBlock).toBeVisible();
       await expect(article.locator('a[href^="https://"]').first()).toBeVisible();
-      const primary = article.locator('a[href^="/signup?utm_source=seo"]');
-      await expect(primary.first()).toBeVisible();
-      expect(await primary.count()).toBeGreaterThanOrEqual(3);
-      const href = await primary.first().getAttribute("href");
-      expect(href).toContain(`utm_content=${encodeURIComponent(slug)}`);
-      expect(href).toContain(`utm_campaign=scholarships-2027-${encodeURIComponent(slug)}`);
+      // An internal guide link must not overwrite the visitor's acquisition source.
+      const signup = article.getByRole("complementary", { name: "Personalize your scholarship search" }).locator('a[href="/signup"]');
+      await expect(signup.first()).toBeVisible();
+      expect(await signup.count()).toBeGreaterThanOrEqual(3);
+      await expect(article.locator('a[href^="/signup?utm_source=seo"]')).toHaveCount(0);
       await expect(article.getByRole("link", { name: "Browse without signing up" }).first()).toBeVisible();
     });
   }
 
   test("ETH deadline is explicitly before noon, with no contradictory midnight claim", async ({ page }) => {
     await page.goto("/guides/eth-zurich-esop-scholarship-2027");
+    await expect(page.getByText(/autumn 2027 applications closed/i)).toBeVisible();
     const body = await page.locator("article").innerText();
     expect(body).toMatch(/30 November 2026[^.]*11:59 a\.m\. CET/);
     expect(body).not.toMatch(/30 November 2026[^\n]*23:59/);
@@ -48,7 +48,7 @@ test.describe("SEO 2027 browser release acceptance", () => {
 
   test("Hungary guide is an honest preparation guide and not an open-application claim", async ({ page }) => {
     await page.goto("/guides/stipendium-hungaricum-2027-2028");
-    await expect(page.getByText(/2027\/28 call not yet published/i)).toBeVisible();
+    await expect(page.getByText(/2027\/28 announced as opening soon/i)).toBeVisible();
   });
 
   test("canonical closing-soon page retains sitemap eligibility and a real deadline calendar", async ({ page }) => {
@@ -77,10 +77,10 @@ test.describe("SEO 2027 browser release acceptance", () => {
     for (const slug of slugs) expect(text, slug).toContain(`/guides/${slug}`);
   });
 
-  test("one tracked guide signup CTA opens the actual free account screen", async ({ page }) => {
+  test("the guide signup opens the free account screen without a fabricated source", async ({ page }) => {
     await page.goto("/guides/commonwealth-shared-scholarship-2027");
-    await page.locator('a[href^="/signup?utm_source=seo"]').first().click();
-    await expect(page).toHaveURL(/\/signup\?utm_source=seo/);
+    await page.getByRole("complementary", { name: "Personalize your scholarship search" }).locator('a[href="/signup"]').first().click();
+    await expect(page).toHaveURL(/\/signup$/);
     await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
   });
 

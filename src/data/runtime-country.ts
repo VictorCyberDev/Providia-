@@ -1,7 +1,7 @@
 import "server-only";
 
 import { BROWSE_COUNTRIES, countrySlug, isHostedOnlyHub } from "@/components/web/countries";
-import { daysLeft } from "@/components/opportunity/DeadlineChip";
+import { currentUtcDay, isOpenCatalogueCycle } from "@/lib/search/open-inventory";
 import type { Opportunity } from "@/data";
 
 export function runtimeHubCountries(opportunities: Opportunity[]): string[] {
@@ -19,8 +19,8 @@ export function runtimeCodeFromSlug(slug: string, opportunities: Opportunity[]):
   return runtimeHubCountries(opportunities).find((code) => countrySlug(code) === normalized) ?? null;
 }
 
-export function runtimeHubListingsFor(code: string, opportunities: Opportunity[]) {
-  const open = opportunities.filter((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0);
+export function runtimeHubListingsFor(code: string, opportunities: Opportunity[], asOf = currentUtcDay()) {
+  const open = opportunities.filter((o) => isOpenCatalogueCycle(o, asOf));
   if (isHostedOnlyHub(code)) {
     const hosted = open.filter((o) => o.country === code);
     return { own: hosted, shared: [] as Opportunity[] };
@@ -31,7 +31,7 @@ export function runtimeHubListingsFor(code: string, opportunities: Opportunity[]
   return { own, shared };
 }
 
-export function runtimeHubIndexable(code: string, opportunities: Opportunity[]): boolean {
-  const { own, shared } = runtimeHubListingsFor(code, opportunities);
+export function runtimeHubIndexable(code: string, opportunities: Opportunity[], asOf = currentUtcDay()): boolean {
+  const { own, shared } = runtimeHubListingsFor(code, opportunities, asOf);
   return own.length >= 1 && own.length + shared.length >= 3;
 }

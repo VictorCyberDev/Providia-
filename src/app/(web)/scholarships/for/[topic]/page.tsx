@@ -8,7 +8,7 @@ import { TOPICS, cycle, topicBySlug } from "@/components/web/topics";
 import { GUIDES } from "@/content/guides";
 import { getRuntimeOpportunities } from "@/data/runtime";
 import type { Opportunity } from "@/data";
-import { daysLeft } from "@/components/opportunity/DeadlineChip";
+import { currentUtcDay, isOpenCatalogueCycle } from "@/lib/search/open-inventory";
 import { SITE_URL } from "@/lib/config";
 import { programmeCanonicalPath } from "@/lib/search";
 
@@ -21,9 +21,9 @@ export function generateStaticParams() {
 function listingsForTopic(slug: string, opportunities: Opportunity[]) {
   const topic = topicBySlug(slug);
   if (!topic) return [];
+  const asOf = currentUtcDay();
   return opportunities
-    .filter((o) => o.trust !== "warning" && daysLeft(o.deadline) >= 0)
-    .filter(topic.filter)
+    .filter((o) => isOpenCatalogueCycle(o, asOf) && topic.filter(o, asOf))
     .sort((a, b) => a.deadline.localeCompare(b.deadline));
 }
 
