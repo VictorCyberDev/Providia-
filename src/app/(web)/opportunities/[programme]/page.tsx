@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { TKA_2027_HOLD } from "@/data/opportunity-source-holds";
 import { notFound } from "next/navigation";
 import { ArticleView } from "@/components/article/ArticleView";
 import { RuntimeOpportunityArticle } from "@/components/article/RuntimeOpportunityArticle";
@@ -36,6 +38,9 @@ async function resolveRuntimeProgramme(programme: string) {
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { programme } = await params;
+  if (programme === TKA_2027_HOLD.slug) {
+    return { title: TKA_2027_HOLD.title, description: TKA_2027_HOLD.description, alternates: { canonical: `/opportunities/${programme}` } };
+  }
   const opportunity = await resolveRuntimeProgramme(programme);
   if (!opportunity) return { title: "Opportunity not found", robots: { index: false, follow: true } };
   const canonical = programmeCanonicalPath(opportunity);
@@ -47,6 +52,20 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 /** Evergreen programme page. Runtime collector cycles publish here without a rebuild. */
 export default async function ProgrammePage({ params }: Params) {
   const { programme } = await params;
+  if (programme === TKA_2027_HOLD.slug) {
+    return (
+      <article className="mx-auto max-w-[800px] px-5 py-12 sm:px-8">
+        <p className="text-[14px] font-semibold text-ink-2">Provider reports applications closed</p>
+        <h1 className="my-4 text-3xl font-bold tracking-tight sm:text-4xl">{TKA_2027_HOLD.title}</h1>
+        <p className="text-[17px] leading-7 text-ink-2">{TKA_2027_HOLD.description}</p>
+        <p className="mt-2 text-[14px] text-ink-3">Official source reviewed <time dateTime={TKA_2027_HOLD.checkedOn}>3 December 2026</time>.</p>
+        <div className="mt-5 flex flex-wrap gap-x-5 gap-y-1">
+          <a href={TKA_2027_HOLD.source} className="inline-flex min-h-11 items-center font-semibold text-accent-soft-ink underline underline-offset-4">Check official status</a>
+          <Link href="/scholarships/nigeria" className="inline-flex min-h-11 items-center font-semibold text-accent-soft-ink underline underline-offset-4">See other scholarships for Nigerian students</Link>
+        </div>
+      </article>
+    );
+  }
   const runtimeOpportunities = await getRuntimeOpportunities();
   const opportunity = resolveProgramme(programme, runtimeOpportunities);
   if (!opportunity || programmeSlugOf(opportunity) !== programme) notFound();

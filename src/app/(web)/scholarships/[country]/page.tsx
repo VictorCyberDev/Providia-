@@ -32,7 +32,7 @@ export async function generateMetadata({ params }: { params: Promise<{ country: 
     };
   }
   return {
-    title: `Scholarships in ${countryInName(code)} and for ${demonym(code)} Students`,
+    title: code === "NG" ? "Scholarships for Nigerian Students: Eligibility & Deadlines" : `Scholarships in ${countryInName(code)} and for ${demonym(code)} Students`,
     description: `Open scholarships in ${countryInName(code)} and awards that accept ${demonym(code)} applicants, checked against official sources, plus what applicants usually need.`,
     alternates: { canonical: `/scholarships/${country}` },
     ...(indexable ? {} : { robots: { index: false, follow: true } }),
@@ -77,7 +77,7 @@ export default async function CountryHub({ params }: { params: Promise<{ country
       <header className="mb-6 flex flex-col gap-2.5">
         <h1 className="text-[34px] font-[740] leading-10 tracking-[-0.035em] lg:text-[48px] lg:leading-[52px]">{heading}</h1>
         <p className="text-[15px] text-ink-3">
-          <span className="tabular">{listings.length}</span> open {hostedOnly ? "now" : "· updated today"} ·{" "}
+          <span className="tabular">{listings.length}</span> open listings shown ·{" "}
           <a href="#usually-need" className="font-medium text-accent-soft-ink underline underline-offset-[3px]">
             what {demonym(code)} applicants usually need
           </a>
@@ -106,6 +106,13 @@ export default async function CountryHub({ params }: { params: Promise<{ country
           </p>
         )}
       </header>
+
+      {code === "NG" ? (
+        <nav aria-label="How to find and prepare for Nigerian scholarships" className="mb-6 flex flex-wrap gap-x-5 gap-y-1 border-y border-line py-2">
+          <Link href="/scholarships/for/closing-soon" className="inline-flex min-h-11 items-center text-[14px] font-semibold text-accent-soft-ink underline underline-offset-4">Scholarships closing soon</Link>
+          <Link href="/guides/how-to-apply-for-scholarships-in-nigeria" className="inline-flex min-h-11 items-center text-[14px] font-semibold text-accent-soft-ink underline underline-offset-4">How to apply in Nigeria</Link>
+        </nav>
+      ) : null}
 
       <RuntimeHubList opportunities={listings} countryLabel={countryInName(code)} />
 

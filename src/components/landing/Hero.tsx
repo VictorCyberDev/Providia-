@@ -1,59 +1,38 @@
-"use client";
-import { motion, useScroll, useTransform } from "framer-motion";
-import { ArrowRight, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { useCalmMotion } from "@/lib/motion";
-import { useMedia } from "@/lib/useMedia";
-import { ArticleScreen, HomeScreen } from "./Phones";
 
-/**
- * Hero: one primary action + Log in, no invented stats. Phone mockups are HTML/CSS
- * with parallax; reduced motion and mobile keep the composition calm.
- */
 export function Hero() {
-  const reduced = useCalmMotion();
-  const desktop = useMedia("(min-width: 1024px)");
-  const calm = reduced || !desktop;
-  const { scrollY } = useScroll();
-  const backY = useTransform(scrollY, [0, 800], [0, 800 * 0.15]);
-  const frontY = useTransform(scrollY, [0, 800], [0, -800 * 0.1]);
-
   return (
-    <section className="mx-auto grid overflow-x-clip max-w-[1440px] items-center gap-10 px-5 pb-8 pt-6 sm:pt-10 lg:grid-cols-[1.1fr_1fr] lg:px-[120px] lg:pb-[60px] lg:pt-[90px]">
-      <div className="flex flex-col items-start gap-5 lg:gap-7">
-        <span className="inline-flex h-8 items-center gap-[5px] whitespace-nowrap rounded-full bg-accent-soft px-3 text-[13px] font-semibold text-accent-soft-ink">
-          <Sparkles aria-hidden strokeWidth={1.8} className="size-3.5" />
-          Free to start · for students and early-career people worldwide
-        </span>
-        <h1 className="text-[44px] font-[760] leading-[46px] tracking-[-0.05em] sm:text-[64px] sm:leading-[64px] lg:text-[84px] lg:leading-[84px] lg:tracking-[-0.055em]">
-          Find the right opportunity. Get ready for it. Move forward.
-        </h1>
-        <p className="max-w-[560px] text-[17px] leading-[26px] text-ink-2 lg:text-[22px] lg:leading-8">
-          Providia matches you with verified scholarships, fellowships, internships and career paths, then shows what is missing and what to do next.
+    <section className="mx-auto grid max-w-[1280px] items-center gap-8 px-5 pb-8 pt-8 sm:px-8 sm:pt-12 lg:grid-cols-[1.15fr_0.85fr] lg:gap-14 lg:px-14 lg:pb-16 lg:pt-20">
+      <div className="min-w-0">
+        <p className="mb-4 text-[14px] font-semibold text-accent-soft-ink">
+          For students and early-career people worldwide
         </p>
-        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
-          <Button href="/signup" iconRight={<ArrowRight aria-hidden />} className="h-[58px] w-full sm:w-auto">
-            Get started
+        <h1 className="max-w-[720px] text-[clamp(2.375rem,6vw,4.75rem)] font-[760] leading-[1.05] tracking-[-0.045em]">
+          Find opportunities. Build your skills. Move forward.
+        </h1>
+        <p className="mt-4 max-w-[540px] text-[17px] leading-7 text-ink-2 sm:text-[20px]">
+          Browse scholarships, fellowships and internships with links to the official source. See what you need to apply, or build a skill for your next step.
+        </p>
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <Button href="/opportunities" iconRight={<ArrowRight aria-hidden />} className="min-h-11">
+            Browse opportunities
           </Button>
-          <Button href="/login" variant="secondary" className="h-[58px] max-sm:hidden">
-            Log in
-          </Button>
+          <Link href="/signup" className="inline-flex min-h-11 items-center px-2 text-[15px] font-semibold text-accent-soft-ink underline underline-offset-4">
+            Create a free account
+          </Link>
         </div>
-        <span className="text-[14px] text-ink-3">No card needed · We never ask for application fees</span>
+        <p className="mt-3 text-[14px] leading-6 text-ink-3">Browse without an account. Providia never charges an application fee.</p>
       </div>
 
-      <div className="relative mx-auto h-[400px] w-full max-w-[560px] lg:h-[640px]">
-        <div aria-hidden className="pv-glow absolute left-1/2 top-[20px] size-[420px] -translate-x-1/2 rounded-full lg:left-[40px] lg:top-[40px] lg:size-[520px] lg:translate-x-0" />
-        <motion.div style={calm ? undefined : { y: backY }} className="absolute left-[calc(50%-176px)] top-[40px] scale-[0.7] origin-top-left lg:left-[60px] lg:top-[70px] lg:scale-100">
-          <div className="-rotate-[4deg]">
-            <HomeScreen />
-          </div>
-        </motion.div>
-        <motion.div style={calm ? undefined : { y: frontY }} className="absolute left-[calc(50%+2px)] top-[10px] scale-[0.7] origin-top-left lg:left-[290px] lg:top-[20px] lg:scale-100">
-          <div className="rotate-[3deg]">
-            <ArticleScreen />
-          </div>
-        </motion.div>
+      <div className="rounded-lg border border-line bg-surface p-5 sm:p-7">
+        <h2 className="text-xl font-bold tracking-tight">Start with what you need</h2>
+        <ul className="mt-3 divide-y divide-line">
+          <li><Link href="/scholarships/for/closing-soon" className="flex min-h-11 items-center gap-2 py-3 font-semibold text-accent-soft-ink hover:underline">Scholarships closing soon <ArrowRight aria-hidden className="size-4 shrink-0" /></Link></li>
+          <li><Link href="/learn" className="flex min-h-11 items-center gap-2 py-3 font-semibold text-accent-soft-ink hover:underline">Explore learning and Paths <ArrowRight aria-hidden className="size-4 shrink-0" /></Link></li>
+          <li><Link href="/tools/scholarship-recommendation-letter" className="flex min-h-11 items-center gap-2 py-3 font-semibold text-accent-soft-ink hover:underline">Prepare a referee request <ArrowRight aria-hidden className="size-4 shrink-0" /></Link></li>
+        </ul>
       </div>
     </section>
   );

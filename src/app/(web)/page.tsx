@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { ColdOpen } from "@/components/landing/ColdOpen";
 import { Hero } from "@/components/landing/Hero";
 import { ScrollStory } from "@/components/landing/ScrollStory";
 import { CountryChips, FinalCta, OpenNow, SafetySection, TrustStrip } from "@/components/landing/Sections";
@@ -32,7 +31,6 @@ export default function Landing() {
           ],
         }}
       />
-      <ColdOpen />
       <Hero />
       <TrustStrip />
       <ScrollStory />
